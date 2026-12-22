@@ -1,0 +1,77 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-23 07:45:20 +0800
+批次: 2026-12-23-publish-0.0.1
+主任务: 提交并推送 PyQSW 占位发布、创建 stab0 标签，发布 pyqsw 0.0.1 到 PyPI 与双语 Read the Docs 站点
+触发原因: 任务完成
+摘要: 提交 afd89e2 并推 Gitee/GitHub、创建 stab0；PyPI 发布 pyqsw-0.0.1.tar.gz 并复验安装；RTD 英文与中文构建成功且 16 页全 200。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 提交、标签与推送
+- 目标: 提交占位框架、创建首个发布标签并同步远端。
+- 命令/操作: `git commit -m "release: PyQSW placeholder framework, pyqsw 0.0.1 package, and bilingual RTD site"`；`git tag -a stab0 -m "stab0 init, 1. ...; 2. ...; 3. ...; [claude code]."`；`git push origin main`；`git push origin refs/tags/stab0`。
+- 关键输出: 提交 `afd89e298246a4c98cbd564d75686345811a8fd1`（60 files changed, 1851 insertions, 1 deletion）；标签对象 `1b05401b1fb0a0a1e1350fff42bb148b813c1b5b`，peeled `afd89e2`；`tag-chain.sh --check` → `PASS: follow 链、提交祖先关系均正常。`（Managed tags: 1）；Gitee `main` 与 `refs/tags/stab0^{}` 均为 `afd89e2`，GitHub 镜像与 Gitee 同 hash。
+- 退出码: 0
+- 证据与判断: `git ls-remote git@gitee.com:zhangxin8069/PyQSW.git` 与 `https://github.com/ZhangXin8069/PyQSW.git` 均返回 `afd89e2... refs/heads/main`、标签对象与 peeled commit；GitHub API `commits/main` 同样为 `afd89e2`。
+
+### S2 — PyPI 发布与复验
+- 目标: 从已提交树构建 sdist 并发布到 PyPI。
+- 命令/操作: `python3 -m build --sdist`；`python3 -m twine check dist/pyqsw-0.0.1.tar.gz`；`TWINE_USERNAME=__token__ TWINE_PASSWORD="$PYPI_ZHANGXIN8069_API_KEY" python3 -m twine upload --non-interactive dist/pyqsw-0.0.1.tar.gz`（token 只从环境变量读取，未回显/入库）。
+- 关键输出: 上传前 PyPI JSON 404（名称可用）；构建产物 `dist/pyqsw-0.0.1.tar.gz` 6099 bytes，sha256 `1851e0cacd68779b98c184066cc8d47c9fe811504d17bc258b9d3d4dbd1e5511`；twine check `PASSED`；twine upload exit 0；PyPI JSON `https://pypi.org/pypi/pyqsw/0.0.1/json` HTTP 200（name=pyqsw, version=0.0.1, requires_python=>=3.9, sdist 6099 bytes + 同 sha256，project_urls 含 Documentation/Homepage/Issues/Gitee/GitHub）；simple 索引含 `pyqsw-0.0.1.tar.gz`。
+- 退出码: 0
+- 证据与判断: `pip install --no-deps --index-url https://pypi.org/simple --target data/tmp/pyqsw-pypi-check pyqsw==0.0.1` 成功，导入为 `0.0.1`，`python -m pyqsw --json` 输出 placeholder/switp。
+
+### S3 — Read the Docs 发布与按页核验
+- 目标: 由 GitHub 镜像触发 `pyqsw` 英文项目与 `pyqsw-zh` 中文翻译构建并核验页面。
+- 命令/操作: 轮询 RTD API `builds/`；curl 核验 `https://pyqsw.readthedocs.io/{en/latest,zh-cn/latest}/` 及七个页面。
+- 关键输出: 英文构建 `36872027` finished success=True duration=37 commit=`afd89e2`；中文翻译构建 `36872028` finished success=True duration=30 commit=`afd89e2`；此前两次失败为缺配置的旧构建。按页探测 en/latest 与 zh-cn/latest 的 index + acknowledgements/overview/quickstart/core/auxiliary/install/supplement 共 16 页全部 HTTP 200，标题含 `PyQSW 0.0.1` / `PyQSW（中文文档） 0.0.1` 对应章节名。
+- 退出码: 0
+- 证据与判断: RTD 项目 `pyqsw` 与翻译 `pyqsw-zh` 均完成构建；PyPI 项目页 `https://pypi.org/project/pyqsw/0.0.1/` HTTP 200。
+
+## 验证与证据
+- 测试/检查: 提交前 `bash skills/form/scripts/form-audit.sh`、`form-audit.test.sh`、`form-data-tracking-check.sh --quiet`、`form-large-files-check.sh`、`git diff --cached --check`、`python3 -m unittest -v pyqsw.testing.test_placeholder`、`python3 -m build --sdist`、`twine check`；发布后 `git ls-remote` 三端回读、PyPI JSON/simple/干净安装、RTD builds API 与 16 页 HTTP 探测。
+- 结果: 本地审计 PASS（2 个技能目录与索引一致，豁免 9 个已登记本地例外）；单测 3/3 OK；sdist 6099 bytes / sha256 `1851e0…` / twine PASSED；三端 commit `afd89e2` 与标签一致；PyPI 200 且干净安装成功；RTD 两站构建成功、16 页全部 200。
+- 未验证项: 无（发布链路各端均已实测）；`refer/git-rep/PyQCD` 在 macOS 大小写不敏感卷上的 `m` 标记为已知文件系统碰撞，非本次改动。
+
+## 变更与产物
+- 文件: 提交 `afd89e2` 中的 60 个文件（占位包、打包配置、双语文档、技能与审计包装器、参考子库、既有日志）；本发布台账与 `logs/AGENTS.md`。
+- 产物: 标签 `stab0`（注释标签，peeled `afd89e2`）；PyPI `pyqsw==0.0.1` sdist；RTD `https://pyqsw.readthedocs.io/en/latest/` 与 `https://pyqsw.readthedocs.io/zh-cn/latest/`。
+- 未改动范围: 参考子库工作树内容、`refer/` 保密本地资料、已有标签（无删除/改写）。
+
+## 风险、限制与下一步
+- 风险: 无阻塞；占位版本功能仅为框架，后续需按移植任务实现。
+- 阻塞: 无。
+- 下一步: 推送发布台账提交（`docs(logs): record pyqsw 0.0.1 release...`）到 Gitee/GitHub；后续按移植任务在 `pyqsw/`、`pyqsw/testing/`、`skills/pyqsw-*` 扩展实现。
+
+## 用户输入指令
+push~tag并发布
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+## 改动内容
+1. **提交**：`afd89e2` `release: PyQSW placeholder framework, pyqsw 0.0.1 package, and bilingual RTD site`（60 files changed, 1851 insertions, 1 deletion），只提交任务文件。
+2. **标签**：创建首个注释标签 `stab0`（标签对象 `1b05401b1fb0a0a1e1350fff42bb148b813c1b5b`，peeled commit `afd89e298246a4c98cbd564d75686345811a8fd1`），消息格式 `stab0 init, 1. ...; 2. ...; 3. ...; [claude code].`，`tag-chain.sh --check` PASS。
+3. **推送**：`git push origin main` 与 `git push origin refs/tags/stab0` 成功；Gitee 与 GitHub 镜像的 `main` 均为 `afd89e2`，标签对象及 peeled commit 一致。
+4. **PyPI 发布**：从提交树重建 `dist/pyqsw-0.0.1.tar.gz`（6099 bytes，sha256 `1851e0cacd68779b98c184066cc8d47c9fe811504d17bc258b9d3d4dbd1e5511`），`twine check` PASSED 后上传成功（token 仅从 `PYPI_ZHANGXIN8069_API_KEY` 环境变量读取，未回显/入库）。PyPI JSON `0.0.1` HTTP 200，simple 索引包含 sdist，项目页链接含 RTD/GitHub/Gitee/Issues；从 PyPI 干净安装并导入/CLI 复验成功。
+5. **Read the Docs 发布**：GitHub 镜像更新触发构建；英文 `pyqsw` 构建 `36872027` success（37 s），中文翻译 `pyqsw-zh` 构建 `36872028` success（30 s），均为 commit `afd89e2`。`en/latest` 与 `zh-cn/latest` 的 8+8 个页面全部 HTTP 200，标题/版本 `0.0.1` 正确。
+6. **发布台账**：本日志与 `logs/AGENTS.md` 由 `log` 技能归档。
+
+## 推理依据
+- 按 `pyqcu-tag` 规则：首个标签用 `<type>0 init, ...; [agent].`，发布语境推断为 `stab0`；先推提交再推标签，GitHub 仅通过 Gitee 镜像核验，不直接推送或强推。
+- 按 `pyqcu-pypi-release`：只发布 sdist，版本/产物来自已提交树；twine check 后上传；上传后以 PyPI JSON、simple 索引与干净安装复验。
+- 按 `pyqcu-docs`：RTD 英文与中文按语言配置，构建后按页核验而非只看根页。
+
+## 验证结果
+- 提交前：本地 form 审计 PASS（豁免 9 个已登记例外）；数据边界 exit 0；大文件闸门通过；`git diff --cached --check` exit 0；单测 3/3 OK。
+- 推送：Gitee/GitHub `refs/heads/main` = `afd89e2`；`refs/tags/stab0` 对象 = `1b05401b...`，peeled = `afd89e2`；GitHub API 同为 `afd89e2`。
+- PyPI：上传 exit 0；JSON 200（name `pyqsw`, version `0.0.1`, sdist 6099 bytes + 匹配 sha256）；`pip install --target ... pyqsw==0.0.1` 成功，`pyqsw.__version__ == 0.0.1`，CLI JSON 正常。
+- RTD：两站构建 success=True，16 页全部 HTTP 200；PyPI 项目页 HTTP 200。
+- 未验证项：无。
+
+## 后续步骤
+- 将发布台账提交以 `docs(logs): record pyqsw 0.0.1 release, PyPI and RTD verification` 推送 Gitee/GitHub（提交位于 `stab0` 之后，不移动标签）。
+- 后续按移植任务扩展 `pyqsw/` 实现、测试与 `skills/pyqsw-*` 技能。
+--- report end ---

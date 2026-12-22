@@ -24,3 +24,11 @@
 - 关键内容: 新增占位包 pyqsw 与打包配置、双语 RTD 站点与本地 form 审计包装器；sdist/twine、单测、Sphinx -W 与全部审计通过；未对外发布。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
+## 2026-12-23-publish-0.0.1 - final - 2026-12-23 07:45:20 +0800
+- 主任务: 提交并推送 PyQSW 占位发布、创建 stab0 标签，发布 pyqsw 0.0.1 到 PyPI 与双语 Read the Docs 站点
+- 日志文件: logs/v2026122307-4.txt
+- 文件大小: 8238 bytes
+- 触发原因: 任务完成
+- 关键内容: 提交 afd89e2 并推 Gitee/GitHub、创建 stab0；PyPI 发布 pyqsw-0.0.1.tar.gz 并复验安装；RTD 英文与中文构建成功且 16 页全 200。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
