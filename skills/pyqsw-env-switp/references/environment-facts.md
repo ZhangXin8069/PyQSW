@@ -1,7 +1,27 @@
 # switp 环境实测事实
 
-> 状态：初始化模板，尚无实测数据。每条记录必须附实际命令、退出码、关键输出与日期；
-> 禁止填入推测值或把本地保密开发指南原文抄入本文件。
+> 状态：仅在登录网关侧完成一次连接尝试，尚未进入 switp 主机，无主机内实测数据。
+> 每条记录必须附实际命令、退出码、关键输出与日期；禁止填入推测值或把本地保密
+> 开发指南原文抄入本文件。凭据一律以占位符指代（`<switp-login-id>`、`<switp-host>`、
+> `<switp-password>`）。
+
+## 登录与访问尝试
+
+### 2026-12-23 — JumpServer SSH 网关连接被拒
+
+- 日期/节点：2026-12-23，JumpServer SSH 网关（`<switp-login-id>@<switp-host>`）。
+- 目标：使用本地保密登录方式进入 switp，执行最小只读环境探针。
+- 命令/方法：SSH 连接 JumpServer 网关（密码以 `<switp-password>` 指代，未明文记录）；
+  只读探测服务端软件与认证方法。
+- 关键输出：
+  - `Remote protocol version 2.0, remote software version JumpServer`
+  - `Authentications that can continue: password,publickey`
+  - 密码认证两次尝试（原始登录 id 与小写变体）均返回
+    `Permission denied (password,publickey)`；未进入主机。
+- 结论与适用条件：网关网络可达，但所给凭据当前未通过 SSH 密码认证；密码认证被拒，
+  未尝试公钥认证（无可用私钥）。主机内环境信息仍需在登录成功后实测。
+- 未验证项：主机内所有环境项（节点/分区、调度器、架构、编译器、MPI、Python、
+  环境变量、构建与验证命令）均保持“待实测”。
 
 ## 待实测项目
 

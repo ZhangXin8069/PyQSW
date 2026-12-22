@@ -1,0 +1,16 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-23 07:57:47 +0800
+批次: 2026-12-23-switp-login-attempt
+主任务: 尝试 switp JumpServer SSH 登录并记录脱敏环境经验
+触发原因: 一般记录
+摘要: JumpServer 网关可达但密码认证被拒（Permission denied (password,publickey)），未进入主机；已按脱敏占位写入 skills/pyqsw-env-switp。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — switp JumpServer SSH 登录尝试（凭据已脱敏）
+- 目标: 使用用户提供的保密登录方式连接 switp 环境，执行最小只读环境探针并写入 skills/pyqsw-env-switp。
+- 操作: 通过 SSH 连接 JumpServer 网关（登录 id、host/IP、password 以 `<switp-login-id>`、`<switp-host>`、`<switp-password>` 指代，不记录明文）；只读探测认证方法；密码认证尝试（原始及小写 id 变体）两次。
+- 关键输出: `Remote protocol version 2.0, remote software version JumpServer`；`Authentications that can continue: password,publickey`；两次尝试均返回 `Permission denied (password,publickey)`；未进入 switp 主机，未执行主机内命令。
+- 结论: 网关网络可达，但当前提供的密码凭据未通过 SSH 认证；主机内所有环境项仍为“待实测”。待核实登录凭据/认证方式后重试。
+- 脱敏: 未在任何入库文件、日志或命令示例中写入明文 id/IP/password；机密模式扫描 0 命中。

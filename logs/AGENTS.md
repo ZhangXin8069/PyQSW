@@ -32,3 +32,11 @@
 - 关键内容: 提交 afd89e2 并推 Gitee/GitHub、创建 stab0；PyPI 发布 pyqsw-0.0.1.tar.gz 并复验安装；RTD 英文与中文构建成功且 16 页全 200。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: complete
+## 2026-12-23-switp-login-attempt - general - 2026-12-23 07:57:47 +0800
+- 主任务: 尝试 switp JumpServer SSH 登录并记录脱敏环境经验
+- 日志文件: logs/v20261223075747.txt
+- 文件大小: 1461 bytes
+- 触发原因: 一般记录
+- 关键内容: JumpServer 网关可达但密码认证被拒（Permission denied (password,publickey)），未进入主机；已按脱敏占位写入 skills/pyqsw-env-switp。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress

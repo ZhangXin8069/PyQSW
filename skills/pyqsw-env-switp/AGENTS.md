@@ -9,4 +9,8 @@ switp（SW 神威计算环境）环境配置、约定与实测经验技能。
   复制进本技能或其他入库文件。
 - **硬边界 3**：首次配置先做最小只读探针，把命令、退出码、输出写入
   `references/environment-facts.md` 后再更新 `SKILL.md` 硬约束。
-- 文件：`references/environment-facts.md`（当前为待实测模板，禁止填入推测值）。
+- **硬边界 4（凭据脱敏）**：SSH 登录 id、host/IP、password 只用占位符
+  `<switp-login-id>`、`<switp-host>`、`<switp-password>` 指代；禁止明文写入任何入库文件、
+  日志或输出。
+- 文件：`references/environment-facts.md`（已记录 2026-12-23 首次 JumpServer 登录尝试：
+  `Permission denied (password,publickey)`，未进入主机；主机内环境项仍为待实测）。

@@ -13,7 +13,13 @@ metadata:
 
 ## 状态
 
-- 本技能当前为初始化骨架：**尚未在 switp 环境执行任何命令，无实测数值**。
+- **首次登录尝试（2026-12-23）**：通过本地保密登录方式连接 JumpServer SSH 网关
+  （`<switp-login-id>@<switp-host>`，密码以 `<switp-password>` 指代）。网关可达，
+  服务端软件版本为 `JumpServer`，可用认证方法为 `password,publickey`；使用所给
+  密码认证被拒（`Permission denied (password,publickey)`），未进入 switp 主机。
+  尚未在 switp 主机内执行任何命令，无主机内实测数据；所有环境项仍为“待实测”。
+  待核实登录凭据/认证方式后继续；细节见
+  [`references/environment-facts.md`](references/environment-facts.md)。
 - 已知定位：PyQSW 将 `PyQCU`（多 rank）、`PyQCD`（主要为 `pyqcd.einsum`，单 rank）
   与 `refer/BlendingSystem`（本地参考实现）移植到 `switp`（神威 SW 计算环境）。
   SW 计算环境开发指南为本地保密目录 `refer/sw-docs`，只能本地查阅；不得复制其内容、
@@ -24,9 +30,11 @@ metadata:
 1. **只记录实测**：每条环境事实必须来自在当前 switp 环境实际运行的命令，写明
    日期/节点、命令、退出码、关键输出与结论；未运行项一律标记“待实测”，禁止猜测
    编译器、MPI、数学库、调度器、模块名、路径或版本号。
-2. **保密资料不入库**：本地 `refer/sw-docs` 开发指南与 `refer/BlendingSystem` 等本地
-   保密资料只在本地查阅或使用；不把其原文、页面截图、目录清单或数据写入 `skills/`、
-   `docs/`、`logs/` 或其他入库文件。
+2. **保密资料与凭据不入库**：本地 `refer/sw-docs` 开发指南与 `refer/BlendingSystem` 等
+   本地保密资料只在本地查阅或使用；不把其原文、页面截图、目录清单或数据写入 `skills/`、
+   `docs/`、`logs/` 或其他入库文件。SSH 登录 id、host/IP、password 一律只使用占位符
+   `<switp-login-id>`、`<switp-host>`、`<switp-password>` 指代，禁止明文写入仓库、
+   日志、命令示例或报告中。
 3. **验证先于结论**：环境配置改动后运行最小构建/冒烟命令并保留退出码；跳过或未运行项
    须注明 SKIP 与原因，不得把未验证项写成通过。
 4. **经验可复用**：首次实测得到的环境事实与陷阱写入
