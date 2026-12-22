@@ -1,0 +1,65 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-23 07:26:20 +0800
+批次: 2026-12-23-positioning-update
+主任务: 补充 PyQSW 定位：PyQCU 多 rank、PyQCD（pyqcd.einsum）单 rank、refer/BlendingSystem 移植到 switp，开发指南为 refer/sw-docs
+触发原因: 任务完成
+摘要: 将精确移植定位（PyQCU 多 rank、PyQCD pyqcd.einsum 单 rank、refer/BlendingSystem、switp、refer/sw-docs）同步到根规则、README、refer 说明、form 技能、pyqsw-env-switp 与任务文档；审计全部通过。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 定位同步
+- 目标: 按用户细化后的定位更新所有相关文档与技能，不复制 refer/ 保密目录内容。
+- 命令/操作: 编辑 `AGENTS.md`、`README.md`、`refer/AGENTS.md`、`refer/git-rep/README.md`、`skills/form/SKILL.md`、`skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/AGENTS.md`、`docs/form_pyqsw_20261223.md`；显式 `git add` 上述文件。
+- 关键输出: 定位记载为 PyQCU（多 rank）、PyQCD（主要为 `pyqcd.einsum`，单 rank）、`refer/BlendingSystem`（本地参考实现）移植到 `switp`（神威 SW 计算环境）；SW 计算环境开发指南为 `refer/sw-docs`（仅本地保留、不入库）；整体形式继承 `refer/git-rep/PyQCU`。
+- 退出码: 0
+- 证据与判断: 全部修改仅涉及文档/技能文本，未修改 `.gitignore` 保密隔离规则，也未读取或复制 `refer/` 保密目录内容；`refer/BlendingSystem`、`refer/sw-docs` 仍被根 `.gitignore` 第 7 节忽略。
+
+## 验证与证据
+- 测试/检查: `form-audit.sh --root . --strict`；`form-data-tracking-check.sh --root . --quiet`；`form-large-files-check.sh --root .`；`git diff --cached --check`；`git diff --check`；`git check-ignore -q refer/BlendingSystem/run.py`。
+- 结果: form-audit `findings=0 errors=0 warnings=0`（exit 0）；data gate exit 0；大文件闸门通过（已检查 20，限制 10,000,000 字节）；`git diff --cached --check` 与 `git diff --check` 均 exit 0；保密目录仍被忽略（check-ignore exit 0）。
+- 未验证项: 与前述一致，switp 实测环境与嵌套 submodule 未验证。
+
+## 变更与产物
+- 文件: `AGENTS.md`、`README.md`、`refer/AGENTS.md`、`refer/git-rep/README.md`、`skills/form/SKILL.md`、`skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/AGENTS.md`、`docs/form_pyqsw_20261223.md`、本日志与 `logs/AGENTS.md`。
+- 产物: 定位一致的仓库说明与技能文档；所有改动已显式暂存。
+- 未改动范围: `.gitignore` 保密边界、参考子库工作树、`refer/` 保密目录、Git 提交与远程推送。
+
+## 风险、限制与下一步
+- 风险: 文档中仅将本地保密路径作为本地指针引用，未复制其内容；若后续要求连路径名也不得入库，可统一改为泛化描述。
+- 阻塞: 无。
+- 下一步: review 暂存改动并决定提交/推送；进入 switp 环境后按 `skills/pyqsw-env-switp/references/environment-facts.md` 做首次实测填充。
+
+## 用户输入指令
+本库的定位为移植“PyQCU(多rank)和PyQCD[主要是pyqcd.einsum](单rank)和refer/BlendingSystem”到’switp‘[sw计算环境]，sw环境的开发指南为”refer/sw-docs“，本库的整体形式继承“refer/git-rep/PyQCU”。
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+## 改动内容
+- 将精确移植定位同步到 `AGENTS.md`、`README.md`、`refer/AGENTS.md`、`refer/git-rep/README.md`、`skills/form/SKILL.md`、`skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/AGENTS.md`、`docs/form_pyqsw_20261223.md`：
+  - `PyQCU`：多 rank 移植；
+  - `PyQCD`：主要为 `pyqcd.einsum`，单 rank 移植；
+  - `refer/BlendingSystem`：本地参考实现（仅本地保留、不入库）；
+  - 目标环境：`switp`（神威 SW 计算环境）；
+  - SW 环境开发指南：`refer/sw-docs`（本地保密目录，仅本地查阅、不入库）；
+  - 整体形式继承 `refer/git-rep/PyQCU`。
+- 在 `refer/git-rep/README.md` 中分别更新 PyQCU（多 rank 移植参考）与 PyQCD（单 rank，重点 `pyqcd.einsum`）的用途说明。
+- 在 `skills/pyqsw-env-switp` 中明确本地保密开发指南与参考实现只可在本地查阅，禁止复制内容/清单入库。
+
+## 推理依据
+- 用户明确给出分工：PyQCU 多 rank、PyQCD（`pyqcd.einsum`）单 rank；三者均为独立移植对象，需在项目入口、参考库清单、技能与任务文档中一致记录。
+- 保密规则保持不变：`refer/` 下非 `git-rep` 目录仍由根 `.gitignore` 第 7 节隔绝；仅在文档中作为本地路径指针，不复制任何内容、数据或文件清单。
+
+## 验证结果
+- `form-audit.sh --root . --strict` → `findings=0 errors=0 warnings=0`，exit 0。
+- `form-data-tracking-check.sh --root . --quiet` → exit 0。
+- `form-large-files-check.sh --root .` → 通过（已检查 20，限制 10,000,000 字节）。
+- `git diff --cached --check` / `git diff --check` → exit 0。
+- `git check-ignore -q refer/BlendingSystem/run.py` → exit 0（仍被忽略）。
+
+## 后续步骤
+- 改动保持已暂存、未提交、未推送；如需提交/推送请告知。
+- 首次进入 switp 环境时，按 `skills/pyqsw-env-switp/references/environment-facts.md` 做最小只读实测并填充配置与经验。
+--- report end ---

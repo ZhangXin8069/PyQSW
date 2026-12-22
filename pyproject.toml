@@ -1,0 +1,52 @@
+# PEP 517/518 build configuration and PEP 621 metadata for the placeholder
+# `pyqsw` distribution. PyQSW is the lattice-QCD porting scaffold targeting
+# `switp` (the Sunway computing environment); its repository and packaging
+# form inherit the conventions of PyQCU.
+
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyqsw"
+version = "0.0.1"
+description = "Placeholder distribution for the PyQSW lattice-QCD port to switp (Sunway)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ZhangXin8069", email = "zhangxin8069@qq.com" }]
+keywords = [
+  "lattice-qcd",
+  "placeholder",
+  "switp",
+  "sunway",
+]
+dependencies = []
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Intended Audience :: Science/Research",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+
+[project.scripts]
+pyqsw = "pyqsw.__main__:main"
+
+[project.urls]
+Documentation = "https://pyqsw.readthedocs.io/"
+Homepage = "https://github.com/ZhangXin8069/PyQSW"
+"国内发布 (Gitee)" = "https://gitee.com/zhangxin8069/PyQSW"
+"国外发布 (GitHub)" = "https://github.com/ZhangXin8069/PyQSW"
+Issues = "https://github.com/ZhangXin8069/PyQSW/issues"
+
+[tool.setuptools]
+# package discovery is declared in setup.py; no package data is shipped yet.
+include-package-data = false

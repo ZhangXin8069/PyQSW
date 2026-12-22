@@ -1,0 +1,6 @@
+[submodule "refer/git-rep/PyQCU"]
+	path = refer/git-rep/PyQCU
+	url = https://gitlab.itp.ac.cn/ZhangXin8069/PyQCU.git
+[submodule "refer/git-rep/PyQCD"]
+	path = refer/git-rep/PyQCD
+	url = https://gitlab.itp.ac.cn/ZhangXin8069/PyQCD.git

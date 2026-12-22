@@ -1,0 +1,66 @@
+---
+name: form
+description: |
+  当用户要求审计或整改 PyQSW 的命名、目录、文档/日志/数据布局、参考子库
+  `refer/git-rep`、保密边界与 Git 交付格式时使用。
+metadata:
+  openclaw:
+    emoji: 📐
+---
+
+# form — PyQSW 格式治理
+
+遵循本库根 `AGENTS.md` 的 form 章节；本库为 complex 库，主导语言 Python（占位包），
+辅助语言 Bash 与 LaTeX/Markdown。通用流程与命名矩阵读取
+`${CONFIGURE_ROOT:-$HOME/configure}/skills/form/` 的 `SKILL.md` 与 `references/`，
+本地框架、例外、验证命令和目录白名单以根 `AGENTS.md` 为准；冲突时本地已批准规则优先。
+
+本库工程约定继承 `~/PyQCU/skills/pyqcu-form/SKILL.md`：先只读审计，再按依赖顺序
+分批整改；不以“历史文件”为由跳过新违规。
+
+本库定位为将 `PyQCU`（多 rank）、`PyQCD`（主要为 `pyqcd.einsum`，单 rank）及
+`refer/BlendingSystem`（本地参考实现）移植到 `switp`（神威 SW 计算环境）；开发指南为
+本地保密目录 `refer/sw-docs`（仅本地保留）；整体形式继承 `refer/git-rep/PyQCU`。
+
+## 本地规则
+
+- 库类型：complex。
+- 顶层目录白名单：`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`
+  （`pyqsw/` 为面向 `switp` 的占位 Python 包目录）。
+- 根入口文件白名单：`AGENTS.md`、`.gitignore`、`.gitmodules`、`LICENSE`、`README.md`、
+  `README.zh-CN.md`、`pyproject.toml`、`setup.py`、`MANIFEST.in`。
+- 文件命名：Python 模块与 Bash 脚本使用小写下划线；LaTeX/Markdown 使用内容或领域名称；
+  上游参考库与外部资产保留原名。
+- Agent 指令文件唯一名称：`AGENTS.md`；`AGENT.md` 不是兼容别名。
+- 函数/变量/对象：Python 公共接口与内部函数 `snake_case`，私有前缀 `_`；普通变量
+  `snake_case`，模块级不可变常量全大写下划线，类型大驼峰；领域缩写保留完整词。
+- 参考 Git 库：`refer/git-rep/<name>` 必须是 submodule（索引模式 `160000`），来源与致谢
+  写入 `refer/git-rep/README.md`，本库分析文档放 `refer/git-rep/docs/`，子库工作树只读。
+- **保密边界（硬性）**：`refer/` 下除 `refer/git-rep/` 与 `AGENTS.md` 外均为保密本地资料，
+  只保留在工作区；禁止入库、上传、写入公开报告或日志。根 `.gitignore` 第 7 节负责隔绝，
+  不得绕过或使用 `git add -f`。
+- `data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`；`data/cache/**` 零例外。
+- `logs/` 使用紧凑时间戳 `vYYYYMMDD[HH[MM[SS]]].txt`，索引为 `logs/AGENTS.md`。
+- Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；禁止 force push 与改写
+  已推送标签；提交前运行大文件闸门（默认上限 `10,000,000` 字节）。
+
+## 验证入口
+
+```bash
+bash skills/form/scripts/form-audit.sh
+bash skills/form/scripts/form-audit.test.sh
+python3 -m unittest pyqsw.testing.test_placeholder
+python3 -m pyqsw --json
+python3 -m build --sdist
+python3 -m twine check dist/pyqsw-*.tar.gz
+python3 -m sphinx -b html -d data/release_check/doctrees-en -W docs/en data/release_check/sphinx-en
+python3 -m sphinx -b html -d data/release_check/doctrees-zh -W docs/zh data/release_check/sphinx-zh
+"${CONFIGURE_ROOT:-$HOME/configure}/skills/form/scripts/form-data-tracking-check.sh" \
+  --root "$(git rev-parse --show-toplevel)" --quiet
+git diff --check
+git submodule status -- refer/git-rep
+git ls-files -s -- refer/git-rep
+```
+
+当前 `pyqsw/` 为占位包（无物理内核）；新增移植代码时按 PyQCU 约定在 `pyqsw/testing/`
+组织测试并更新根 `AGENTS.md`。对外发布 PyPI/RTD 需用户明确授权。

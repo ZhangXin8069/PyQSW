@@ -1,0 +1,80 @@
+# AGENTS.md — PyQSW
+
+**PyQSW By ZhangXin**：格点 QCD 项目。本库定位为将以下对象移植到 `switp`
+（神威 SW 计算环境）：
+
+- `PyQCU`（多 rank）；
+- `PyQCD`（主要为 `pyqcd.einsum`，单 rank）；
+- `refer/BlendingSystem`（本地参考实现，仅本地保留、不入库）。
+
+SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地查阅、不入库）。
+整体仓库形式继承 `refer/git-rep/PyQCU`（并套用 `~/PyQCU/skills` 的工程约定）；
+公开参考子库 `PyQCU`、`PyQCD` 以 submodule 固定在 `refer/git-rep/`。
+
+## 目录结构
+
+| 路径 | 内容 |
+|---|---|
+| `refer/git-rep/` | 公开参考 Git 子库（submodule）：`PyQCU`、`PyQCD`；来源、固定提交与致谢见 `refer/git-rep/README.md` |
+| `refer/` 其余内容 | **保密本地资料**，仅保留在工作区，不入库、不上传；由根 `.gitignore` 第 7 节隔绝 |
+| `skills/` | 项目技能库；契约继承 `refer/git-rep/PyQCU/skills/AGENTS.md`，含 `form` 特化与 `pyqsw-env-switp`（SW 环境配置与实测经验） |
+| `docs/` | 正式任务文档；`docs/en/`、`docs/zh/` 为 Read the Docs 双语 Sphinx 站点源文，`docs/.gitignore` 仅忽略 `_build/` |
+| `logs/` | agent 三态时间戳日志与 `logs/AGENTS.md` 索引 |
+| `data/` | 本地运行时数据与临时工作区；仅契约文件入库 |
+| `pyqsw/` | 占位 Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`testing/`（不随 sdist 发布的测试骨架） |
+
+## 打包与发布占位
+
+- 根入口：`pyproject.toml`（分发名/导入名 `pyqsw`，PEP 621 元数据）、`setup.py`、`MANIFEST.in`、`LICENSE`、`README.md`、`README.zh-CN.md`。
+- 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
+- 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
+- 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
+- 当前状态：占位版本 `0.0.1`，无物理内核；PyPI 名 `pyqsw` 尚未上传、RTD 尚未构建；对外发布/上传必须获得用户明确授权。
+
+## 关键约定
+
+- **参考子库只读**：`refer/git-rep/PyQCU`、`refer/git-rep/PyQCD` 保持上游固定提交；不修改、
+  不提交子库工作树内容。需要实验补丁或裁剪构建时，在 `data/` 下的独立工作树进行。
+- **保密边界（硬性）**：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外的全部内容为
+  保密本地资料，禁止入库、上传、推送，也禁止写入 `docs/`、`logs/`、`skills/` 等公开产物；
+  禁止 `git add -f` 或修改忽略规则绕过。
+- **技能**：默认遵循 `~/configure/skills` 与 `~/PyQCU/skills` 的工程约定；本库本地治理技能
+  见 `skills/form/SKILL.md`；日志默认按 `log` 技能归档到 `logs/`。
+- **日志命名**：`logs/` 使用紧凑时间戳 `vYYYYMMDD[HH[MM[SS]]].txt`，同名冲突追加 `-2`、`-3`；
+  `logs/AGENTS.md` 为唯一索引。
+- **数据与临时产物**：运行时临时产物写入 `data/tmp/`，不得写入 `logs/`、`docs/` 或仓库其他
+  位置，也不得提交到 Git。
+
+## 快速验证
+
+```bash
+git diff --check
+"$HOME/configure/skills/form/scripts/form-audit.sh" --root "$(git rev-parse --show-toplevel)" --strict
+"$HOME/configure/skills/form/scripts/form-data-tracking-check.sh" --root "$(git rev-parse --show-toplevel)" --quiet
+git submodule status -- refer/git-rep
+git ls-files -s -- refer/git-rep
+```
+
+<!-- form-skill:start -->
+## form 格式约定
+
+> 目标库原有明确约定与本节通用规则冲突时，以原有约定为准；用户明确指令优先于二者。
+
+- 库类型：complex（库名含大写字母）。主导语言：Python（占位包），辅助语言：Bash、LaTeX/Markdown。
+- 文件命名：Python 模块与 Bash 脚本使用小写下划线，私有模块前缀 `_`；LaTeX/Markdown 使用内容或领域名称；上游参考库与外部资产保留原名。
+- Agent 指令唯一名称：`AGENTS.md`；`AGENT.md` 是历史输入错误，不是兼容别名。
+- 函数命名：Python 公共接口与内部函数使用 `snake_case`，私有函数前缀 `_`。
+- 变量命名：普通变量 `snake_case`；模块级不可变常量使用全大写下划线。
+- 对象命名：Python 类型使用大驼峰；领域缩写（QCD、MPI、HDF5、CUDA 等）保留为完整词。
+- 名称质量与标签边界：名称清晰简短且语义完整；Git 标签名只作版本引用，禁止进入路径、对象或标识符。
+- 顶层目录白名单：`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`。
+- 根入口文件白名单：`AGENTS.md`、`.gitignore`、`.gitmodules`、`LICENSE`、`README.md`、`README.zh-CN.md`、`pyproject.toml`、`setup.py`、`MANIFEST.in`。
+- 参考 Git 库：统一以 submodule 放在 `refer/git-rep/<name>`；`refer/git-rep/README.md` 记录来源、固定提交、用途与致谢；本库分析文档放 `refer/git-rep/docs/`；子库工作树只读。
+- 保密边界：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外的全部内容为保密本地资料，只保留在工作区，禁止入库、上传或复制其内容写入公开报告或日志；根 `.gitignore` 第 7 节以 `/refer/*` 加白名单隔绝，禁止 `git add -f` 或修改规则绕过。
+- 文档/日志/数据：正式文档放 `docs/`（md/tex/pdf/图片及 `docs/.gitignore`）；`docs/en/` 与 `docs/zh/` 为 Read the Docs 双语站点源文，per-language 配置为 `docs/{en,zh}/.readthedocs.yaml`，仓库根不设 `.readthedocs.yaml`；`logs/` 使用 `vYYYYMMDD[HH[MM[SS]]].txt` 紧凑时间戳，索引为 `logs/AGENTS.md`；`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`，`data/cache/**` 零例外。
+- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder`（`pyqsw/testing/` 不随 sdist 发布）。
+- 功能复现：`python3 -m pyqsw --json`；打包 `python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`；文档在 `docs/en`、`docs/zh` 上以 `sphinx -W` 构建；形式审计入口 `bash skills/form/scripts/form-audit.sh`（包装通用审计并精确豁免下列已登记例外），提交前运行数据边界与大文件闸门。
+- Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；不自动提交或推送；禁止 force push 与改写已推送标签；对外发布 PyPI/RTD 需用户明确授权。
+- Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。
+- 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；理由与包装器见 `skills/form/scripts/form-audit.sh`。
+<!-- form-skill:end -->

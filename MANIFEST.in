@@ -1,0 +1,26 @@
+# PyQSW source distribution contents (placeholder framework inherited from
+# PyQCU).  The testing tree, docs site, logs, references, and skills never
+# enter the sdist.
+
+include LICENSE
+include README.md
+include README.zh-CN.md
+include pyproject.toml
+include setup.py
+include MANIFEST.in
+
+recursive-include pyqsw *.py *.pyi *.pyx *.pxd
+
+prune pyqsw/testing
+prune build
+prune dist
+prune data
+prune docs
+prune logs
+prune refer
+prune skills
+
+global-exclude *.so *.so.* *.o *.pyc *.pyo *.pyd *.dylib
+global-exclude __pycache__ *.egg-info
+global-exclude CMakeCache.txt cmake_install.cmake CTestTestfile.cmake Makefile
+global-exclude AGENTS.md

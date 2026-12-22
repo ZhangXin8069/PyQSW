@@ -1,0 +1,2 @@
+# Keep the Read the Docs sources (docs/en, docs/zh); ignore local build output only.
+_build/

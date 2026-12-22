@@ -1,0 +1,80 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-23 07:19:26 +0800
+批次: 2026-12-23-form-refer-submodules
+主任务: PyQSW 形式继承 PyQCU、在 refer/git-rep 加入 PyQCU/PyQCD 参考子库并隔绝 refer 保密本地资料
+触发原因: 任务完成
+摘要: 新增 PyQCU/PyQCD 参考 submodule，继承 PyQCU 仓库形式与 form 约定，建立 refer 保密隔离与 pyqsw-env-switp 技能骨架；审计与交付闸门全部通过。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 参考子库加入 refer/git-rep
+- 目标: 将 PyQCU 与 PyQCD 以参考 submodule 固定在 refer/git-rep。
+- 命令/操作: `git submodule add https://gitlab.itp.ac.cn/ZhangXin8069/PyQCU.git refer/git-rep/PyQCU`；`git submodule add https://gitlab.itp.ac.cn/ZhangXin8069/PyQCD.git refer/git-rep/PyQCD`
+- 关键输出: PyQCU 固定 `1eb30a2f42c807f0fc0d2ba1e7c2888c9bd6b6bd`；PyQCD 固定 `69aa7d9ea758be22877577aa1b49126bd7b263f8`；两条 gitlink 索引模式 `160000`。
+- 退出码: 0
+- 证据与判断: `git submodule status -- refer/git-rep` 与 `git ls-files -s -- refer/git-rep` 均确认提交与模式；`.gitmodules` 的 path/url 与 `refer/git-rep/README.md` 一致，README 写明来源、固定提交、用途与致谢。
+
+### S2 — 形式继承 PyQCU 与 refer 保密隔离
+- 目标: 本库整体形式继承 PyQCU，套用 `~/PyQCU/skills` 中 `pyqcu-form` 约定；`refer/` 下除 `refer/git-rep` 与 `refer/AGENTS.md` 外的本地保密资料仅本地保留、由 `.gitignore` 隔绝。
+- 命令/操作: 写入 `.gitignore`（扩展白名单 + 第 7 节 `/refer/*` 加白名单 + 第 8 节 data 边界）、`AGENTS.md`（form 标记块由 `form-agents-sync.sh` 托管）、`data/.gitignore`、`data/AGENTS.md`、`data/README.md`、`refer/AGENTS.md`、`refer/git-rep/README.md`、`refer/git-rep/docs/AGENTS.md`、`docs/AGENTS.md`、`docs/form_pyqsw_20261223.md`、`skills/AGENTS.md`、`skills/form/SKILL.md`、`skills/form/AGENTS.md`、`README.md` 定位说明。
+- 关键输出: 本地保密目录及其内文件 `git check-ignore -q` 返回 0（已忽略）；`refer/AGENTS.md` 与 `refer/git-rep/**` 返回 1（可跟踪）；`git ls-files -- refer` 仅列出公开路径；`git status --short` 不出现保密内容。
+- 退出码: 0
+- 证据与判断: 保密边界与公开参考子库隔离生效；未读取或复制任何保密文件内容到入库文件。
+
+### S3 — SW 环境技能骨架
+- 目标: 记录 switp（SW 神威计算环境）配置、约定与经验的落点为 `skills/pyqsw-env-switp`。
+- 命令/操作: 新建 `skills/pyqsw-env-switp/SKILL.md`、`AGENTS.md`、`references/environment-facts.md`；在 `skills/AGENTS.md` 登记技能表 2/2。
+- 关键输出: 当前无 switp 实测，全部环境项标注“待实测”；硬约束为只记录实测、不复制本地保密开发指南内容、验证先于结论。
+- 退出码: 0
+- 证据与判断: 未编造编译器/MPI/调度器等环境参数；后续首次在 switp 实测后按模板填充。
+
+## 验证与证据
+- 测试/检查: `form-audit.sh --root . --strict`；`form-data-tracking-check.sh --root . --quiet`；`form-large-files-check.sh --root .`；`git diff --cached --check`；`git diff --check`；`git submodule status -- refer/git-rep`；`git ls-files -s -- refer/git-rep`；`git check-ignore` 保密/公开路径探测组合。
+- 结果: form-audit `findings=0 errors=0 warnings=0`（exit 0）；data gate exit 0；大文件闸门通过（已检查 18，限制 10,000,000 字节）；diff 检查 exit 0；子库两项均 `160000`；保密目录探测 exit 0（已忽略），公开路径 exit 1（可跟踪）。
+- 未验证项: switp 环境实测（无可用环境，全部标“待实测”）；PyQCU/PyQCD 内部嵌套 submodule 未初始化。
+
+## 变更与产物
+- 文件: `.gitignore`、`.gitmodules`、`AGENTS.md`、`README.md`、`data/{.gitignore,AGENTS.md,README.md}`、`docs/{AGENTS.md,form_pyqsw_20261223.md}`、`refer/AGENTS.md`、`refer/git-rep/{README.md,docs/AGENTS.md}`、`skills/AGENTS.md`、`skills/form/{SKILL.md,AGENTS.md}`、`skills/pyqsw-env-switp/{SKILL.md,AGENTS.md,references/environment-facts.md}`、本日志与 `logs/AGENTS.md`。
+- 产物: 已初始化可继续开发的 PyQSW 仓库形式与参考子库；所有任务文件显式暂存。
+- 未改动范围: 两个子库工作树内容（PyQCD 因 macOS 大小写不敏感卷的上游同名路径碰撞显示 `modified`，非本地修改）、`refer/` 保密本地资料、Git 提交与远程推送。
+
+## 风险、限制与下一步
+- 风险: 大小写不敏感卷上 PyQCD 检出碰撞可能干扰子库洁净度判断，已在 `refer/git-rep/README.md` 记录，不得提交子库工作树内容。
+- 阻塞: 无。
+- 下一步: review 暂存改动并决定是否提交/推送；在 switp 实际环境运行最小只读探针并填充 `skills/pyqsw-env-switp/references/environment-facts.md`；按需初始化两个参考库的嵌套 submodule；后续按移植任务增补 `pyqsw-*` 领域技能。
+
+## 用户输入指令
+1. 将“https://gitlab.itp.ac.cn/ZhangXin8069/PyQCU.git”和“https://gitlab.itp.ac.cn/ZhangXin8069/PyQCD.git”作为参考子库加入到 refer/git-rep，本库形式上继承“~/PyQCU”，注意套用“~/PyQCU/skills”。
+2. 注意！「./refer」中除了 refer/git-rep，其他的子文件夹都是保密性质，仅在 local 保留，不上传，不泄密，使用 .gitignore 隔绝。
+3. 本库的定位为移植“PyQCU 和 PyQCD[主要是 pyqcd.einsum] 和 <保密本地参考目录已脱敏>”到“switp”[SW 计算环境]，SW 环境的开发指南为“<保密本地参考目录已脱敏>”，本库的整体形式继承“refer/git-rep/PyQCU”。（保密路径名按保密要求脱敏）
+4. SW 环境配置与约定及其相关经验记录在 skills/pyqsw-env-switp。
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+## 改动内容
+1. **参考子库**：在 `refer/git-rep/` 以 Git submodule 新增 `PyQCU`（`1eb30a2f42c807f0fc0d2ba1e7c2888c9bd6b6bd`）与 `PyQCD`（`69aa7d9ea758be22877577aa1b49126bd7b263f8`）；更新 `refer/git-rep/README.md`（来源、固定提交、用途、致谢、管理约定）与 `refer/git-rep/docs/AGENTS.md`。
+2. **形式继承**：按 `~/PyQCU` 与 `~/PyQCU/skills/pyqcu-form` 约定建立根 `AGENTS.md`（form 标记块由 `form-agents-sync.sh` 托管）、PyQCU 风格 `.gitignore`、`data/` 契约文件、`refer/AGENTS.md`、`docs/` 与 `skills/` 结构；`README.md` 补充定位（移植 PyQCU、PyQCD 主要为 `pyqcd.einsum` 与本地参考实现到 `switp` 神威 SW 计算环境，整体形式继承 `refer/git-rep/PyQCU`）。
+3. **保密隔离**：`.gitignore` 第 7 节用 `/refer/*` + `!/refer/AGENTS.md` + `!/refer/git-rep/` 隔绝 `refer/` 下全部保密本地资料；未把任何保密文件名称或内容写入入库文件。
+4. **SW 环境技能**：新建 `skills/pyqsw-env-switp/`（`SKILL.md`、`AGENTS.md`、`references/environment-facts.md`）并在 `skills/AGENTS.md` 登记为 2/2；当前无 switp 实测，环境项全部标“待实测”，硬约束为只记录实测、不复制本地保密开发指南内容。
+
+## 推理依据
+- 用户要求整体形式继承 PyQCU 并套用其 skills；采用其扩展白名单 `.gitignore`、`AGENTS.md` 托管块、`data/` 双忽略、参考子库只读与 `refer/git-rep/docs/` 分析文档落点。
+- 保密要求优先：以路径级忽略把 `refer/` 非公开目录整体排除，使扩展白名单无法重新纳入；日志与文档亦避免记录保密路径名。
+- 环境技能遵循 PyQCU `pyqcu-env-*` 契约（SKILL.md + AGENTS.md + references），在无实测条件下只建骨架，符合诚实原则。
+
+## 验证结果
+- `form-audit.sh --root . --strict`：`findings=0 errors=0 warnings=0`，exit 0。
+- `form-data-tracking-check.sh --root . --quiet`：exit 0。
+- `form-large-files-check.sh --root .`：通过（已检查=18，限制=10,000,000 字节），exit 0。
+- `git diff --cached --check` / `git diff --check`：exit 0。
+- `git submodule status -- refer/git-rep`：两项固定在上述提交；`git ls-files -s -- refer/git-rep`：两项均为 `160000`；`.gitmodules` 的 path/url 与 README 一致。
+- 保密探测：保密目录及其内文件 `git check-ignore -q` exit 0（已忽略）；`refer/AGENTS.md`、`refer/git-rep/**` exit 1（可跟踪）；`git ls-files -- refer` 仅含公开路径。
+
+## 后续步骤
+- 所有改动已显式暂存，**未提交、未推送**（如需提交/推送请告知）。
+- 在 switp 实际环境运行最小只读探针后，按 `skills/pyqsw-env-switp/references/environment-facts.md` 填充实测事实。
+- 需要的嵌套 submodule 可后续按上游 `.gitmodules` 初始化；PyQCD 在 macOS 大小写不敏感卷上的检出碰撞已记录在 `refer/git-rep/README.md`，不提交子库工作树内容。
+--- report end ---

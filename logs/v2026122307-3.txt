@@ -1,0 +1,77 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-23 07:36:53 +0800
+批次: 2026-12-23-placeholder-framework
+主任务: 按 PyQCU 形式搭建 PyQSW 占位框架，准备发布占位 PyPI 包 pyqsw 与占位 Read the Docs 双语站点
+触发原因: 任务完成
+摘要: 新增占位包 pyqsw 与打包配置、双语 RTD 站点与本地 form 审计包装器；sdist/twine、单测、Sphinx -W 与全部审计通过；未对外发布。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 占位包与打包配置
+- 目标: 参考 PyQCU 建立可构建、可安装的 `pyqsw` 占位包。
+- 命令/操作: 新增 `pyproject.toml`、`setup.py`、`MANIFEST.in`、`LICENSE`、`pyqsw/__init__.py`、`pyqsw/__main__.py`、`pyqsw/testing/{__init__,test_placeholder}.py`；更新 `README.md` 并新增 `README.zh-CN.md`。
+- 关键输出: 包名/导入名 `pyqsw`，版本 `0.0.1`；`python3 -m pyqsw --json` 输出占位状态与 `port_target=switp`；`python3 -m unittest -v pyqsw.testing.test_placeholder` 3 tests OK；`python3 -m build --sdist` 产出 `dist/pyqsw-0.0.1.tar.gz`（6087 bytes，19 个 tar 成员）；`python3 -m twine check` 输出 `PASSED`。
+- 退出码: 0
+- 证据与判断: sdist 过滤 testing/docs/AGENTS.md/.so/logs/refer/skills 无命中，`SOURCES.txt` 无 `/home/`；`pip install --no-deps --target data/tmp/pyqsw-install-check dist/pyqsw-0.0.1.tar.gz` 后导入版本 `0.0.1` 成功。
+
+### S2 — 双语 Read the Docs 占位站点
+- 目标: 按 PyQCU 的 per-language RTD 布局建立占位文档站点，匹配已存在的 RTD 项目 `pyqsw`。
+- 命令/操作: 新增 `docs/.gitignore`（仅 `_build/`）、`docs/en/` 与 `docs/zh/` 各 11 个文件（`.readthedocs.yaml`、`conf.py`、`requirements.txt`、`index.rst` 与 7 个页面）；更新 `docs/AGENTS.md`。
+- 关键输出: `python3 -m sphinx -E -b html -d data/release_check/doctrees-en-final -W docs/en data/release_check/sphinx-en-final` exit 0；zh 同命令 exit 0；`index.html` 均生成。
+- 探测: `https://pypi.org/pypi/pyqsw/json` 返回 404（名称未占用）；RTD API `https://readthedocs.org/api/v3/projects/pyqsw/` 返回 200（项目已存在，repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`，配置路径 `docs/en/.readthedocs.yaml`，`latest built=false`）；中文翻译需网页侧添加，尚未执行。
+- 退出码: 0
+- 证据与判断: 初次中文构建发现 `docs/zh/index.rst:4` 行内字面量警告（`-W` 失败），改为纯文本后 fresh `-E` 构建 exit 0；未对外上传或触发 RTD 构建。
+
+### S3 — 本地 form 审计与规则同步
+- 目标: 处理 RTD 站点源文件在通用 `DOC_EXTENSION` 规则下的已登记例外，并同步根规则。
+- 命令/操作: 新增 `skills/form/scripts/form-audit.sh` 与 `form-audit.test.sh`、`skills/form/scripts/AGENTS.md`；用 `form-agents-sync.sh --content data/tmp/form-section.md` 更新根 `AGENTS.md` 托管块；更新 `skills/form/SKILL.md`、`docs/form_pyqsw_20261223.md`。
+- 关键输出: `bash skills/form/scripts/form-audit.sh` → `PASS: form 审计通过；2 个技能目录与索引一致，豁免 9 个已登记本地例外。`；`form-audit.test.sh` → `PASS: form-audit wrapper regression`；`form-agents-sync.sh --check` exit 0。
+- 退出码: 0
+- 证据与判断: 仅精确豁免 `docs/{en,zh}` 的 8 个 RTD 站点源文件与本地包装器回归脚本 1 个 TEST_LOCATION，未放宽其它规则。
+
+## 验证与证据
+- 测试/检查: `python3 -m unittest -v pyqsw.testing.test_placeholder`；`python3 -m pyqsw --json` / `--version`；`python3 -m build --sdist`；`python3 -m twine check dist/pyqsw-0.0.1.tar.gz`；tar 成员与 `SOURCES.txt` 检查；sdist 目标目录安装复验；en/zh `sphinx -E -W` 构建；`bash skills/form/scripts/form-audit.sh`；`form-audit.test.sh`；`form-data-tracking-check.sh --quiet`；`form-large-files-check.sh`；`git diff --cached --check` / `git diff --check`；`git ls-files docs/en docs/zh | wc -l`。
+- 结果: 单测 3/3 OK；twine `PASSED`；sdist 6087 bytes、19 成员、无禁止成员、无 `/home/`；sdist 安装导入成功；双站 Sphinx exit 0；本地审计 PASS（豁免 9）；数据边界 exit 0；大文件闸门通过（已检查 57，限制 10,000,000 字节）；diff 检查 exit 0；docs 双语 tracked 22 文件；`docs/en/conf.py` 可跟踪（check-ignore exit 1）。
+- 未验证项: PyPI 上传、RTD 远程构建、RTD `zh-cn` 翻译与英文配置在 RTD UI 的确认（外部网页操作，未执行）；真实 switp 环境未运行。
+
+## 变更与产物
+- 文件: `pyproject.toml`、`setup.py`、`MANIFEST.in`、`LICENSE`、`README.md`、`README.zh-CN.md`、`pyqsw/**`、`docs/en/**`、`docs/zh/**`、`docs/.gitignore`、`docs/AGENTS.md`、`docs/placeholder_framework_pyqsw_20261223.md`、`docs/form_pyqsw_20261223.md`、`skills/form/**`、`AGENTS.md`、本日志与 `logs/AGENTS.md`。
+- 产物: `dist/pyqsw-0.0.1.tar.gz`（构建产物，git 忽略）；`data/release_check/sphinx-{en,zh}-final`（本地验证产物，git 忽略）；全部任务文件已显式暂存。
+- 未改动范围: 参考子库工作树、`refer/` 保密本地目录、Git 提交与远程推送、PyPI/RTD 外部状态。
+
+## 风险、限制与下一步
+- 风险: 当前为占位版本，无物理内核；文档与包描述均标注 placeholder，后续实现需替换对应页面与说明。
+- 阻塞: 无（对外发布需用户明确授权）。
+- 下一步: 用户审阅并授权后提交/推送；获授权后用环境变量中的 token 上传 `dist/pyqsw-0.0.1.tar.gz` 并在 RTD 网页确认英文配置路径、添加 `zh-cn` 翻译；后续按移植任务补充 `pyqsw/` 实现与相应技能。
+
+## 用户输入指令
+在本库先搭起占位框架,参考PyQCU,并准备发布占位pypi包pyqsw和占位readthedocs
+
+## Agent 全文报告
+--- report begin ---
+状态：finished
+
+## 改动内容
+1. **占位包与打包**：新增 `pyproject.toml`、`setup.py`、`MANIFEST.in`、`LICENSE`、`pyqsw/__init__.py`、`pyqsw/__main__.py`、`pyqsw/testing/{__init__.py,test_placeholder.py}`；更新 `README.md` 并新增 `README.zh-CN.md`。分发名/导入名 `pyqsw`，版本 `0.0.1`，MIT，Python ≥3.9，无第三方运行时依赖，提供 `pyqsw` CLI（`--version`、`--json`）。
+2. **双语 Read the Docs 占位站点**：新增 `docs/.gitignore`（仅忽略 `_build/`）、`docs/en/` 与 `docs/zh/` 各 11 个文件（`.readthedocs.yaml`、`conf.py`、`requirements.txt`、`index.rst`、7 个占位页面），沿用 PyQCU 的 per-language 配置约定（仓库根不设 `.readthedocs.yaml`，中文配置在 RTD 网页按语言指定并添加 `zh-cn` 翻译）。更新 `docs/AGENTS.md`。
+3. **规则与审计**：新增 `skills/form/scripts/form-audit.sh` 本地包装器（精确豁免 `docs/{en,zh}` 的 RTD 站点源文件与包装器回归脚本共 9 项已登记例外，并校验技能索引）及回归脚本 `form-audit.test.sh`；用 `form-agents-sync.sh` 更新根 `AGENTS.md` 托管块；更新 `skills/form/SKILL.md` 与 `docs/form_pyqsw_20261223.md`；新增 `docs/placeholder_framework_pyqsw_20261223.md`。
+4. **外部状态探测（只读）**：PyPI `pyqsw` 名称返回 404（未被占用）；RTD 项目 `pyqsw` 已存在（仓库 `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`，配置路径 `docs/en/.readthedocs.yaml`，`latest` 尚未构建）。**未上传 PyPI、未触发 RTD 构建、未做任何对外发布。**
+
+## 推理依据
+- 参考 `~/PyQCU/skills/pyqcu-pypi-release`、`pyqcu-docs` 与 `pyqcu-form/references/packaging-delivery.md`：只发 sdist、成员过滤、版本同步点、per-language RTD 配置、`conf.py` 不导入包、英文与中文站点结构一致。
+- 下划线/占位命名遵循根 `AGENTS.md` 与 `skills/form/SKILL.md` 的 form 约定；RTD 项目 slug 使用 `pyqsw`，与现有 RTD 项目及仓库 `docs/en/.readthedocs.yaml` 路径一致。
+- 通用 form 审计对 `docs/**` 的 `.rst`/`.py`/`.yaml`/`.txt` 站点源文件会报 `DOC_EXTENSION`；按技能的“已登记例外 + 本地包装器精确豁免”规则处理，未放宽通用检查。
+
+## 验证结果
+- `python3 -m unittest -v pyqsw.testing.test_placeholder` → 3 tests OK，exit 0；`python3 -m pyqsw --json` / `--version` 正常。
+- `python3 -m build --sdist` → `dist/pyqsw-0.0.1.tar.gz`（6087 bytes，19 个 tar 成员）；`python3 -m twine check` → `PASSED`，exit 0；sdist 不含 testing/docs/AGENTS.md/.so/logs/refer/skills，`SOURCES.txt` 无 `/home/`；目标目录安装后导入 `0.0.1` 成功。
+- 双站 `python3 -m sphinx -E -b html -W ...`（en、zh）→ exit 0，均生成 `index.html`。
+- `bash skills/form/scripts/form-audit.sh` → PASS（2 个技能目录与索引一致，豁免 9 个已登记本地例外）；`form-audit.test.sh` → PASS；`form-agents-sync.sh --check` → exit 0；`form-data-tracking-check.sh --quiet` → exit 0；`form-large-files-check.sh` → 通过（已检查 57，限制 10,000,000 字节）；`git diff --cached --check` / `git diff --check` → exit 0。
+- 未验证项：PyPI 上传、RTD 远程构建与 `zh-cn` 翻译配置（需外部网页/授权操作）。
+
+## 后续步骤
+- 所有任务文件已显式暂存，未提交、未推送；是否提交/推送请告知。
+- 获明确授权后可上传 `dist/pyqsw-0.0.1.tar.gz`（凭据只从环境变量读取，不写入仓库）；在 RTD 网页确认英文配置路径并添加 `zh-cn` 翻译。
+- 后续移植任务按 PyQCU 约定在 `pyqsw/` 与 `pyqsw/testing/` 扩展实现、测试和对应技能。
+--- report end ---

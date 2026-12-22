@@ -1,0 +1,100 @@
+# PyQSW repository ignore rules — form inherited from ~/PyQCU.
+# Strategy: extension whitelist + extensionless files + common keep.
+#
+# CONFIDENTIAL BOUNDARY: everything under refer/ except refer/git-rep/ and
+# refer/AGENTS.md is local-only confidential material. It must never be
+# committed, pushed, or copied into docs/logs. Section 7 overrides the
+# extension whitelist for every other refer/ child; never bypass it with
+# `git add -f`.
+
+# ==================================================
+# 1. Ignore everything by default
+# ==================================================
+*
+!*/
+
+# ==================================================
+# 2. Keep existing extensionless files
+# ==================================================
+!/LICENSE
+!/refer/git-rep/PyQCU
+!/refer/git-rep/PyQCD
+
+# ==================================================
+# 3. Keep existing file extensions
+# ==================================================
+!*.cpp
+!*.cu
+!*.h
+!*.hpp
+!*.md
+!*.pdf
+!*.py
+!*.sh
+!*.tex
+!*.txt
+!*.yaml
+
+# ==================================================
+# 4. Ignore hidden files and directories
+# ==================================================
+.*
+
+# ==================================================
+# 5. Keep common files and directories
+# ==================================================
+!.github/
+!.github/**
+!.git*
+!.gitattributes
+!.gitignore
+!.gitkeep
+!.gitmodules
+!AUTHORS
+!CHANGELOG
+!CHANGELOG.\*
+!CONTRIBUTORS
+!COPYING
+!COPYING.\*
+!Containerfile
+!Dockerfile
+!GNUmakefile
+!LICENSE
+!LICENSE.\*
+!Makefile
+!NOTICE
+!NOTICE.\*
+!README
+!README.\*
+!dockerfile
+!makefile
+
+# ==================================================
+# 6. Release / packaging files (must be tracked)
+# ==================================================
+!pyproject.toml
+!MANIFEST.in
+!docs/en/.readthedocs.yaml
+!docs/zh/.readthedocs.yaml
+!docs/en/**
+!docs/zh/**
+*.egg-info/
+build/
+dist/
+
+# ==================================================
+# 7. Confidential local-only boundary for refer/
+# ==================================================
+# Only refer/AGENTS.md and the public reference submodules under
+# refer/git-rep/ may be tracked. All other refer/ children stay local-only.
+/refer/*
+!/refer/AGENTS.md
+!/refer/git-rep/
+
+# ==================================================
+# 8. data/ contract boundary (runtime content never tracked)
+# ==================================================
+/data/*
+!/data/.gitignore
+!/data/AGENTS.md
+!/data/README.md

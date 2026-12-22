@@ -1,0 +1,26 @@
+# Agent 日志索引
+
+## 2026-12-23-form-refer-submodules - final - 2026-12-23 07:19:26 +0800
+- 主任务: PyQSW 形式继承 PyQCU、在 refer/git-rep 加入 PyQCU/PyQCD 参考子库并隔绝 refer 保密本地资料
+- 日志文件: logs/v2026122307.txt
+- 文件大小: 8900 bytes
+- 触发原因: 任务完成
+- 关键内容: 新增 PyQCU/PyQCD 参考 submodule，继承 PyQCU 仓库形式与 form 约定，建立 refer 保密隔离与 pyqsw-env-switp 技能骨架；审计与交付闸门全部通过。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+## 2026-12-23-positioning-update - final - 2026-12-23 07:26:20 +0800
+- 主任务: 补充 PyQSW 定位：PyQCU 多 rank、PyQCD（pyqcd.einsum）单 rank、refer/BlendingSystem 移植到 switp，开发指南为 refer/sw-docs
+- 日志文件: logs/v2026122307-2.txt
+- 文件大小: 5383 bytes
+- 触发原因: 任务完成
+- 关键内容: 将精确移植定位（PyQCU 多 rank、PyQCD pyqcd.einsum 单 rank、refer/BlendingSystem、switp、refer/sw-docs）同步到根规则、README、refer 说明、form 技能、pyqsw-env-switp 与任务文档；审计全部通过。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
+## 2026-12-23-placeholder-framework - final - 2026-12-23 07:36:53 +0800
+- 主任务: 按 PyQCU 形式搭建 PyQSW 占位框架，准备发布占位 PyPI 包 pyqsw 与占位 Read the Docs 双语站点
+- 日志文件: logs/v2026122307-3.txt
+- 文件大小: 9617 bytes
+- 触发原因: 任务完成
+- 关键内容: 新增占位包 pyqsw 与打包配置、双语 RTD 站点与本地 form 审计包装器；sdist/twine、单测、Sphinx -W 与全部审计通过；未对外发布。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: complete
