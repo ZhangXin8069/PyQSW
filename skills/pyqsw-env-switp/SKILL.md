@@ -13,17 +13,35 @@ metadata:
 
 ## 状态
 
-- **首次登录尝试（2026-12-23）**：通过本地保密登录方式连接 JumpServer SSH 网关
-  （`<switp-login-id>@<switp-host>`，密码以 `<switp-password>` 指代）。网关可达，
-  服务端软件版本为 `JumpServer`，可用认证方法为 `password,publickey`；使用所给
-  密码认证被拒（`Permission denied (password,publickey)`），未进入 switp 主机。
-  尚未在 switp 主机内执行任何命令，无主机内实测数据；所有环境项仍为“待实测”。
-  待核实登录凭据/认证方式后继续；细节见
-  [`references/environment-facts.md`](references/environment-facts.md)。
+- **已通过本地 `screen` 会话 `75946.sw` 进入 switp 登录节点 `sw_hpc_186`**（2026-12-23
+  只读实测；会话内已有一条到 JumpServer 的已登录 SSH，未新建 SSH 通道）。登录节点实测
+  事实与未初始化的队列状态见 [`references/environment-facts.md`](references/environment-facts.md)。
+- **登录方式**：本地直连 JumpServer SSH 网关（`<switp-login-id>@<switp-host>`，密码以
+  `<switp-password>` 指代）的密码认证曾返回 `Permission denied (password,publickey)`；
+  当前可用路径是已登录的 screen 会话 `75946.sw`。不得在仓库/日志/命令示例中写明登录
+  id、host/IP、password，只用占位符指代。
+- **计算节点**：当前所在 `sw_hpc_186` 是 KVM 虚拟机登录节点（4 vCPU x86_64，CentOS 7）；
+  `qload -w` 输出 `These nodes are not inition.`、`bqueues` 输出 `No match record found!`，
+  尚无可见队列/未提交过作业。计算节点接入方式据本地 `refer/sw-docs` 为 `bsub -I`
+  交互式提交（详见 references，标记“文档记载，待实测”）。
 - 已知定位：PyQSW 将 `PyQCU`（多 rank）、`PyQCD`（主要为 `pyqcd.einsum`，单 rank）
   与 `refer/BlendingSystem`（本地参考实现）移植到 `switp`（神威 SW 计算环境）。
   SW 计算环境开发指南为本地保密目录 `refer/sw-docs`，只能本地查阅；不得复制其内容、
   页面或目录清单到入库文件。
+
+## 登录节点实测摘要（2026-12-23，只读）
+
+- 主机：`sw_hpc_186.qd.sw`；OS：CentOS Linux 7.7.1908 (Core)；
+  内核：`Linux 3.10.0-862.14.4.el7.sw.x86_64 x86_64`；KVM 虚拟机。
+- CPU：4 vCPU（Intel Xeon Skylake，2200 MHz），约 7.5 GiB 内存；工作目录
+  `/home/export/base/shisuan/switp`（GPFS/NFS）。
+- Python：`/usr/bin/python` 2.7.5；`python3` 不在默认 PATH（`/usr/sw/swpython*` 存在，
+  文档记载需先 source `use-swpython`）。
+- 编译/MPI：`gcc/g++/gfortran` 4.8.5；`mpicc/mpicxx` 位于 `/usr/sw/mpi/mpi_current/bin`
+  （`mpicc -show` 指向 `swgcc`）；`cmake` 3.23.0-rc3；`mpirun`、`python3`、`module`、
+  `sbatch/squeue/srun/nvcc/swcc` 不在默认 PATH。
+- 作业命令：`bsub`、`qload`、`bjobs`、`bkill`、`bqueues` 存在；`bsub -V` 为
+  `COMMAND-1.0(release1 build1301 for sw cluster)`。
 
 ## 硬约束
 
@@ -42,18 +60,22 @@ metadata:
    模板放 `references/` 或 `scripts/`，并在本文件顶部补充硬约束摘要。
 5. **先读后做**：任何涉及 switp 的构建、运行或移植任务，先阅读本技能与该任务的
    参考子库/本地开发指南，再动手。
+6. **会话边界**：只复用已登录的 screen 会话（如 `75946.sw`）；不新建 SSH/SCP/SFTP/nc
+   通道、不传输文件/密钥、不修改远端 `authorized_keys` 或其他安全配置。JumpServer
+   网关认证在网关侧，目标机 `authorized_keys` 不能绕过网关密码认证。
 
 ## 待首次实测清单
 
 | 项目 | 状态 |
 |---|---|
-| 计算环境/节点与分区 | 待实测 |
-| 作业调度器与资源申请约定 | 待实测 |
-| CPU/加速器架构与编程模型 | 待实测 |
-| 编译器、MPI、数学库 | 待实测 |
-| Python 解释器与依赖包 | 待实测 |
-| 环境变量与模块加载约定 | 待实测 |
-| 构建入口与作业模板 | 待实测 |
+| 登录节点环境（OS/CPU/工具链） | 已实测（2026-12-23，见 references） |
+| 计算环境/计算节点与分区 | 待实测（当前登录节点无可见队列） |
+| 作业调度器与资源申请约定 | 命令已确认存在（bsub/qload）；提交待实测 |
+| CPU/加速器架构与编程模型 | 计算节点待实测；登录节点为 x86_64 KVM |
+| 编译器、MPI、数学库 | 登录节点已实测（gcc 4.8.5、mpicc/mpicxx）；计算节点待实测 |
+| Python 解释器与依赖包 | 默认 `/usr/bin/python` 2.7.5；swpython 环境待实测 |
+| 环境变量与模块加载约定 | 登录节点 PATH/LD_LIBRARY_PATH 已记录；无 module 命令 |
+| 构建入口与作业模板 | 待实测（文档记载 bsub -I 示例） |
 | 冒烟与回归验证命令 | 待实测 |
 
 ## 工作流程

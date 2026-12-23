@@ -40,3 +40,11 @@
 - 关键内容: JumpServer 网关可达但密码认证被拒（Permission denied (password,publickey)），未进入主机；已按脱敏占位写入 skills/pyqsw-env-switp。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-23-switp-env-probe - general - 2026-12-23 08:24:00 +0800
+- 主任务: 通过 screen 75946.sw 完成 switp 登录节点只读环境探测，记录计算节点接入参考与密钥登录可行性，并用 conda 安装 flock
+- 日志文件: logs/v20261223082400.txt
+- 文件大小: 4203 bytes
+- 触发原因: 一般记录
+- 关键内容: 登录节点实测：CentOS 7.7 KVM 4 vCPU x86_64、gcc 4.8.5、mpicc/mpicxx 于 /usr/sw/mpi/mpi_current/bin、python 2.7.5、无 python3/mpirun/module；qload/bqueues 无可见队列；文档记载 bsub -I；flock 经 conda-forge util-linux 安装。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress

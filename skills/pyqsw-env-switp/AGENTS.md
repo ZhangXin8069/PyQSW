@@ -12,5 +12,8 @@ switp（SW 神威计算环境）环境配置、约定与实测经验技能。
 - **硬边界 4（凭据脱敏）**：SSH 登录 id、host/IP、password 只用占位符
   `<switp-login-id>`、`<switp-host>`、`<switp-password>` 指代；禁止明文写入任何入库文件、
   日志或输出。
-- 文件：`references/environment-facts.md`（已记录 2026-12-23 首次 JumpServer 登录尝试：
-  `Permission denied (password,publickey)`，未进入主机；主机内环境项仍为待实测）。
+- **硬边界 5（会话边界）**：只复用已有 screen 会话，不新建 SSH 通道、不传文件/密钥、
+  不改远端 `authorized_keys` 等安全配置；目标机 authorized_keys 不能绕过 JumpServer
+  网关认证。
+- 文件：`references/environment-facts.md`（已记录 2026-12-23 登录节点实测事实、
+  JumpServer 登录尝试、`bsub` 文档接入方式与本机队列状态；计算节点环境待实测）。

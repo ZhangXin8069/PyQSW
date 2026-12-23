@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-23 08:24:00 +0800
+批次: 2026-12-23-switp-env-probe
+主任务: 通过 screen 75946.sw 完成 switp 登录节点只读环境探测，记录计算节点接入参考与密钥登录可行性，并用 conda 安装 flock
+触发原因: 一般记录
+摘要: 登录节点实测：CentOS 7.7 KVM 4 vCPU x86_64、gcc 4.8.5、mpicc/mpicxx 于 /usr/sw/mpi/mpi_current/bin、python 2.7.5、无 python3/mpirun/module；qload/bqueues 无可见队列；文档记载 bsub -I；flock 经 conda-forge util-linux 安装。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 本地 conda 安装 flock
+- 目标: 在本地安装 flock 供 screen 保活脚本使用。
+- 操作: `conda install -y -c conda-forge flock` 失败（conda-forge 无独立 flock 包）；改装 `conda-forge util-linux`（提供 flock）。
+- 关键输出: `util-linux-2.41.3` 安装成功；`/Users/zhangxin/miniconda3/envs/qcu/bin/flock` 存在，`flock from util-linux 2.41.3`。
+- 退出码: 0（util-linux）
+- 证据与判断: 使用安装后的 flock 启动并验证了 screen-keepalive 脚本（pid 存活），探测结束后已通过 stopfile 正常退出。
+
+### S2 — 通过 screen 75946.sw 进入 switp 登录节点并实测
+- 目标: 复用已有已登录 screen 会话，执行最小只读环境探测。
+- 操作: `screen -S 75946.sw` 查询；前台为远端 `top` 导致闸门不通过，发送单个 `q` 退出后提示符 `[switp@sw_hpc_186 ~]$` 恢复；通过 `hardcopy` 闸门、`logfile/log on` 与逐行 `stuff` 注入只读命令；探测结束 `log off`。
+- 关键输出: 主机 `sw_hpc_186.qd.sw`；CentOS Linux 7.7.1908；内核 `3.10.0-862.14.4.el7.sw.x86_64`；4 vCPU Intel Xeon Skylake 2200 MHz KVM 虚拟机；约 7.5 GiB 内存；工作目录 `/home/export/base/shisuan/switp`；`/usr/bin/python` 2.7.5；`gcc (GCC) 4.8.5 20150623`；`mpicc/mpicxx` 在 `/usr/sw/mpi/mpi_current/bin`，`mpicc -show` 指向 `swgcc`；`cmake 3.23.0-rc3`；`python3`/`mpirun`/`module`/`sbatch`/`squeue`/`srun`/`nvcc`/`swcc` 不在默认 PATH。
+- 作业侧: `bsub` 指向 `/usr/sw/bin/bsub`，`bsub -V` 输出 `COMMAND-1.0(release1 build1301 for sw cluster)`；`qload -w`/`-w -l` 输出 `These nodes are not inition.`；`bqueues` 输出 `No match record found!`；未提交作业。
+- 退出码: 各只读探测命令通过 screen 回读；未出现登录/node 错误。
+- 证据与判断: screen 日志保存在本地 `data/tmp/sw_probe*.log`；所有实测事实与命令证据写入 `skills/pyqsw-env-switp/references/environment-facts.md`。
+
+### S3 — 计算节点接入参考（本地文档，未实测）与密钥登录分析
+- 目标: 按用户指示查阅本地 `refer/sw-docs`，明确计算节点接入方式并评估密钥登录可行性。
+- 操作: 只读提取本地 PDF 文本：《神威众核编程指南-1》p11–13、《SWPython使用说明》p1–2、《SW环境依赖库移植操作手册-1》p3、《swpytorch113使用手册》p1 等；未复制原文入仓。
+- 关键输出: 文档记载计算节点通过 `bsub -I` 交互提交（如 `bsub -b -I -o out.log -q <队列名> -shared -n 1 -cgsp 64 -share_size 14000 ./exe`；Python 需先 source `use-swpython`/`setenv-swpython`，再用 `bsub ... -I python3 xx.py`）；资源查询用 `qload -w`。当前登录节点 `qload`/`bqueues` 无可见队列，计算节点提交待实测。
+- 密钥登录: SSH 端点为 JumpServer 网关，认证方法 `password,publickey`；目标机 `~/.ssh/authorized_keys` 不能绕过网关认证；免密需 JumpServer 侧配置公钥或直连目标机 sshd。未新建 SSH 通道、未传输密钥、未修改任何安全配置。
+- 结论: 原直连 SSH 阻塞在 JumpServer 密码认证被拒；兜底 screen 会话可用并已完成登录节点探测。
+
+## 用户输入指令（部分含凭据，已脱敏）
+- 提供保密的 switp SSH 登录方式（id/IP/password 已用占位符省略，未记录明文）。
+- 在后台通过 conda 在本地安装 flock。
+- switp 的计算节点接入方式参考 refer/sw-docs。
+- 询问原 SSH 方案因何阻塞、以及能否通过 screen 设置本地到 switp 的密钥连接跳过密码验证。
