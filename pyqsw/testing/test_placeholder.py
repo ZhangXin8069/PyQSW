@@ -1,4 +1,4 @@
-"""Smoke tests for the placeholder pyqsw distribution."""
+"""Smoke tests for the pyqsw distribution and CLI."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class PlaceholderTests(unittest.TestCase):
         info = json.loads(proc.stdout)
         self.assertEqual(info["name"], "pyqsw")
         self.assertEqual(info["version"], __version__)
-        self.assertEqual(info["status"], "placeholder")
+        self.assertEqual(info["status"], "preview")
         self.assertEqual(info["port_target"], "switp")
 
     def test_cli_version(self) -> None:

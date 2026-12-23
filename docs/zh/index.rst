@@ -1,7 +1,7 @@
 PyQSW
 =====
 
-面向 switp（神威 SW 计算环境）的 PyQSW 格点 QCD 移植项目占位文档。
+面向 switp（神威 SW 计算环境）的 PyQSW 格点 QCD 移植项目文档。
 打包与文档布局沿用 PyQCU 的仓库约定。
 
 .. code-block:: bash

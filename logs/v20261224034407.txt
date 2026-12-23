@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 03:44:07 +0800
+批次: 2026-12-24-pyqsw-einsum-sw-backend
+主任务: 移植单 rank pyqcd.einsum 到 pyqsw.einsum，并实现 cpp/einsum SW 从核原生后端及性能验证
+触发原因: 用户指令与 100s 任务书监控
+摘要: 完成 pyqsw/einsum 核心移植与 cpp/einsum SW 主从混合共享库；计算节点 Job 11783777 8 项正确性全部通过；Job 11783943 性能 f64 256³ 45.6×、512³ 1140.6×，c128 128³ 4.0×、256³ 208.8×，c128 bmm 3.67×；预热默认入口 Job 11784207 约 46×/262×。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — pyqsw.einsum 移植与 SW 后端实现
+- 目标: 将单 rank `pyqcd.einsum` 移植为 `pyqsw.einsum`，并用 `cpp/einsum` 从核阵列替代仅主核计算。
+- 操作: 从 `refer/git-rep/PyQCD/pyqcd/einsum` 复制核心模块到 `pyqsw/einsum`（48 文件，`pyqcd`→`pyqsw` 包名替换，剔除 cuda/bench/test 暂不移植）；修改 `kupl/einsum.py` 原生库路径为 `cpp/einsum/libpyqswdeinsum_sw.so`，`_api._kupl_plan_enabled` 默认启用原生 plan 执行；新增 `cpp/einsum/include/einsum_define.h`、`src/sw_internal.h`、`src/sw_host.c`、`src/sw_slave.c`、`make.sh`。
+- 设计: 冻结 C ABI（7 入口，applyPlanQcd 为规划 fail-closed 桩、Python 规划）；数值执行解析 version-2 计划，unary/pair 通用从核内核 + 规范 `[B,M,K]×[B,K,N]` 的 LDM/DMA 分块 GEMM 快速路径（TM=32/TN=32/TK=64，complex128 约 80KB LDM）；`swgcc -mhost/-mslave` 分编、`-mdynamic -shared` 链接、slave `-O3 -mieee -msimd`。
+- 远端构建: `$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/cpp/einsum/libpyqswdeinsum_sw.so`（登录节点 screen 会话构建，401410 bytes）。
+- 关键输出（计算节点 SWPyTorch Python 3.10）:
+  - 正确性 Job `11783777` DONE：8 项（f64/c128 GEMM、c128 bmm、outer、transpose、f32 sum、c128 3-step chain、hadamard）全部与 `np.einsum` 一致。
+  - 性能 Job `11783943` DONE（同环境 `opt_einsum v3.3.0`，`kernel_force=generic`）：
+    f64 256³ 4.890ms vs 222.840ms（45.57×）；f64 512³ 9.628ms vs 10982.202ms（1140.61×）；c128 128³ 4.933ms vs 19.784ms（4.01×）；c128 256³ 7.174ms vs 1497.808ms（208.78×）；c128 bmm [8,64,64] 4.698ms vs 17.251ms（3.67×）。
+  - 预热默认入口 Job `11784207` DONE：f64 256³ 默认 4.768ms vs opt 219.649ms（约 46×）；c128 256³ 5.721ms vs 1498.908ms（约 262×）。
+- 退出码: 构建与各探针脚本 0；作业状态见上。
+- 证据与判断: 从核 LDM/DMA 分块 GEMM 相对初版主存直读内核大幅提速；计算节点实际运行数值正确，已满足“显著超越同环境 opt_einsum”的阶段性能要求（GEMM/批处理矩阵乘）。
+- 脱敏: 未写入明文 id/IP/password。
+
+## 验证与证据
+- 检查: 本地 `python3` 导入 `pyqsw.einsum` 与通用 `contract` smoke；计算节点 bsub 作业日志、`bjobs -a`；本地 form 审计、数据边界、`git diff --check`、凭据扫描。
+- 结果: 本地 form 审计 PASS、数据边界检查 0、`git diff --check` 0、凭据扫描 CLEAN；远端构建与计算节点正确性/性能作业全部 DONE。
+
+## 变更与产物
+- 文件: `pyqsw/einsum/**`（48 文件）、`cpp/einsum/{include,src,make.sh}`、`AGENTS.md`、`skills/form/SKILL.md`、`skills/pyqsw-env-switp/{SKILL.md,AGENTS.md,references/environment-facts.md}`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 远端产物（未删除）: `$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/`（移植包、原生库、探针脚本/日志）与 `cppprobe/`、`envprobe/`。
+- 未改动: 子库工作树、远端安全配置、screen 保活配置。
+
+## 风险、限制与下一步
+- 风险: 远端最小包未含大体积特化表，测试用 `PYQCD_EINSUM_SPECIALIZE=0`；`last_kernel()` 尚未报告 SW 标签；转置/输出置换/多步链仍走通用从核内核，性能待扩展。
+- 阻塞: 无。
+- 下一步: 扩展 GEMM 快速路径布局（转置 A/B、输出置换）、提升通用内核；补全测试、代码注释、文档、skills 与日志；随后开展 `pyqsw.qsw` 与 `refer/BlendingSystem`。

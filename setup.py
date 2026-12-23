@@ -1,4 +1,4 @@
-"""Setuptools entry point for the placeholder ``pyqsw`` distribution.
+"""Setuptools entry point for the ``pyqsw`` distribution.
 
 All PEP 621 metadata lives in ``pyproject.toml``.  This file only declares
 package discovery and excludes the non-shipped testing tree, mirroring the

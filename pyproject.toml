@@ -1,7 +1,7 @@
-# PEP 517/518 build configuration and PEP 621 metadata for the placeholder
-# `pyqsw` distribution. PyQSW is the lattice-QCD porting scaffold targeting
-# `switp` (the Sunway computing environment); its repository and packaging
-# form inherit the conventions of PyQCU.
+# PEP 517/518 build configuration and PEP 621 metadata for the `pyqsw`
+# distribution. PyQSW is the lattice-QCD port targeting `switp` (the Sunway
+# computing environment); its repository and packaging form inherit the
+# conventions of PyQCU.
 
 [build-system]
 requires = ["setuptools>=77", "wheel"]
@@ -9,22 +9,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyqsw"
-version = "0.0.1"
-description = "Placeholder distribution for the PyQSW lattice-QCD port to switp (Sunway)."
+version = "0.1.0"
+description = "PyQSW: lattice-QCD einsum and qsw port to switp (Sunway)."
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "ZhangXin8069", email = "zhangxin8069@qq.com" }]
 keywords = [
+  "einsum",
   "lattice-qcd",
-  "placeholder",
-  "switp",
+  "qsw",
   "sunway",
+  "switp",
 ]
-dependencies = []
+dependencies = ["numpy>=1.20"]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
@@ -48,5 +49,6 @@ Homepage = "https://github.com/ZhangXin8069/PyQSW"
 Issues = "https://github.com/ZhangXin8069/PyQSW/issues"
 
 [tool.setuptools]
-# package discovery is declared in setup.py; no package data is shipped yet.
+# package discovery is declared in setup.py; native C sources ship in the
+# sdist via MANIFEST.in and are built out-of-tree on the target environment.
 include-package-data = false

@@ -1,0 +1,67 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 05:35:21 +0800
+批次: 2026-12-24-pyqsw-qsw-wilson-solvers
+主任务: 开展 pyqsw.qsw（pyqcu.qcu 的 SW 移植）：实现 cpp/qsw 从核 Wilson dslash 与奇偶 Schur BiCGStab/CG 求解器并验证相对 torch-qsw 性能
+触发原因: 用户指令与任务书 100s 监控：完成 pyqsw.einsum 后开展 pyqsw.qsw
+摘要: 实现并实测单 rank c64/c128 compact-parity Wilson hopping/dslash、奇偶 Schur Wilson BiCGStab/CG、Schur 伴随入口与迭代 getter；修正 host 边界相位被 memset 清零的 bug；计算节点验证 dslash 相对误差 c64≈9e-8/c128≈1.7e-16，4⁴ c128 BiCG 22 迭代 41.7ms（rel≈3.8e-10）对比同环境 torch 基线 2668ms（约 64×）；8³×16 c128 dslash 8.84ms 对比 torch 1052ms（约 119×）；确认 SWPyTorch 需全量 SWTensor blacklist 才能跑主机算子。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 调试并修复 qsw Wilson dslash 远程数值差异
+- 目标: 定位本地 C stub 与远端 SW 计算结果不一致（rel≈0.51）的根因，使 dslash 在真实计算节点正确。
+- 操作:
+  - 核对本地/远端 qsw_slave.c、qsw_host.c、qsw_internal.h 及 qsw Python 文件 sha256 一致；确认远端库已按补丁重建；
+  - 构造独立纯 Python 标量参考（不依赖 numpy einsum/线性代数）在远端对比，确认 native 与 reference/scalar 均差 rel=0.51072，排除 reference 错误；
+  - 以 -O2（无 -msimd）与 -O0 两套远端库复测，误差完全相同，排除编译器优化误编译；
+  - 逐行检查 host 代码发现 `decode_boundary_phase(set_ptrs, args.phase)` 在 `memset(&args, 0, sizeof(args))` 之前调用，相位被清零导致所有边界 wrap 项乘 0；将相位解码移到 memset 之后。
+- 关键输出（Job `11788198` DONE，计算节点 SWPyTorch Python 3.10）:
+  - c64 parity 0/1、periodic/antiperiodic：maxdiff 4.265e-06–4.498e-06，rel 8.20e-08–8.63e-08；
+  - c128 parity 0/1、periodic/antiperiodic：maxdiff 7.589e-15–1.005e-14，rel 1.58e-16–1.63e-16；
+  - 8³×16 c128 dslash 8.395ms，16³×16 c128 70.79ms。
+- 退出码: 0
+- 证据与判断: 本地 stub 与远端 SW 输出一致（c128 达 ~1e-16），确认 C 逻辑正确、差异源于 host 相位初始化顺序；该 bug 已写入环境技能作为调试经验。
+- 脱敏: 未写入明文 id/IP/password。
+
+### S2 — 实现任务书阶段 2：qsw Wilson 求解器与从核线性代数内核
+- 目标: 按 cuda-qcu 语义实现 `applyWilsonBistabCgQsw`/`applyWilsonCgQsw`、伴随 Schur 入口与迭代 getter，并全部落在 64 从核阵列。
+- 操作:
+  - 扩展 `cpp/qsw/src/qsw_internal.h`：`QswDslashArgs` 增加 dagger；新增 `QswVecArgs`（向量模式 0–4）、`QswDotArgs`（64 从核部分和）与 `qsw_acc`；
+  - `cpp/qsw/src/qsw_slave.c`：dslash 支持 `_DAGGER_` 交换 gamma 符号（`H†=γ5Hγ5`）、站点按 64 从核连续分块；新增复杂 c64/c128 向量更新核与共轭点积部分和核；
+  - `cpp/qsw/src/qsw_host.c`：`applyInitQsw` 记录每槽 mass/atol/csw/相位，`applyEndQsw` 使槽失效但保留 getter 计数；实现奇偶 Schur `S=I-κ²H_oe H_eo`、`b__o=b_o+κH_oe b_e`、`S x_o=b__o`、`x_e=b_e+κH_eo x_o`；BiCGStab 按共轭点积递推（host 只做标量更新/spawn/join）；CG 解正规方程 `S†S x=S†b__o`；`applyWilsonBistabCgDslashQsw` 应用 S，`applyWilsonCgDslashQsw` 应用 S†S；`getCloverBistabCgIterationsQsw` 返回每槽迭代数；
+  - 修正 `pyqsw/qsw/qsw.py` getter 误把迭代数当状态码 `_check` 的问题；C getter 对非法参数返回 0；
+  - 本地用顺序 64-tid stub 编译完整 host+slave+solver 库，验证单位规范场 BiCG 12 迭代/CG 9 迭代、近幺正规范场 c128 24/30 迭代、c64 24/30 迭代及 antiperiodic 相位一致；新增 `test_qsw.py` 的 Schur 参考与原生 smoke（无库自动 skip）；本地 5 tests OK（无库 skip=1，有库 5/5 OK）。
+- 关键输出（Job `11789937` DONE，计算节点）:
+  - dslash 正确性 c64 rel≈8.8–9.1e-8，c128 rel≈1.66–1.68e-16；
+  - 4⁴近幺正规范场求解：c64 BiCG 22 it rel=1.382e-07 46.60ms；CG 40 it rel=1.842e-07 70.42ms；c64 antiperiodic BiCG 20 it rel=1.234e-07 42.08ms；CG 26 it rel=1.361e-07 47.05ms；
+  - c128 BiCG periodic 22 it rel=3.769e-10 41.73ms；CG periodic 40 it rel=1.353e-09 64.10ms；BiCG antiperiodic 20 it rel=3.666e-10 37.93ms；CG antiperiodic 26 it rel=7.970e-10 42.11ms；
+  - `SCHUR_D biCG rel=7.822e-17`，CG companion finite；8³×16 c128 dslash 8.837ms。
+- 退出码: 0
+- 证据与判断: BiCGStab/CG 与 Schur 伴随数值正确，边界相位在求解器内一致；远端迭代数 getter 已修复并返回实际 20–40 次。
+
+### S3 — 同环境 torch-qsw 基线、SWPyTorch blacklist 与性能对比
+- 目标: 在 SW 计算节点实际建立 torch-qsw 正确性/性能基线，验证 `cpp/qsw` 显著优于同环境 torch 路径。
+- 操作:
+  - 诊断 torch 挂起：SWPyTorch 默认 SWTensor 从核 add 等操作会长期挂起；设置 `SWDNN=OFF` + 全量 `SWT_BLACKLIST`（含 `add/sub/mul/div/copy/zero/one/neg/sum/cat/normal/uniform/fill/.../batched_mm`）后主机算子 `from_numpy`/add/transpose/roll/einsum/matmul/complex64 正常；`PYTHONPATH` 必须前插以保留 torch site-packages；`STASK_SEG_DATA=512` 会触发 8GB cross size malloc 报错；
+  - 运行 `pyqsw.qsw.torch_backend` 正确性与性能探针；另在近幺正规范场运行 torch 后端 dslash+BiCGStab 基线。
+- 关键输出:
+  - Job `11789756` DONE：torch-qsw dslash c64/c128 4⁴正确性 rel 与参考一致（c64≈8.5e-8，c128≈1.6e-16）；8³×16 c64 652.08ms、c128 1094.40ms；
+  - Job `11790038` DONE：c128 8³×16 预展开规范场 torch dslash 1052.38ms（4⁴ 29.90ms）；偶然非幺正随机规范场 BiCGStab 200 迭代不收敛（rel=3.68）作为算例注意；
+  - Job `11790197` DONE：4⁴ 近幺正 c128 torch-qsw BiCGStab 22 it rel=8.726e-10，耗时 2668.31ms；
+  - 对比 `cpp/qsw`：8³×16 c128 dslash 8.84ms vs 1052ms（约 119×）；4⁴ c128 BiCG 22 it 约 41.7ms vs 2668ms（约 64×）。
+- 退出码: 0
+- 证据与判断: 同环境同算例 `cpp/qsw` dslash 与求解器均显著快于 torch-qsw（119×/64×），满足“sw-qsw 性能远强于 torch-qsw”的阶段要求。
+
+## 验证与证据
+- 检查: 本地 `python3 -m unittest -q pyqsw.testing.test_qsw`（5 tests OK，无库 skip=1；stub 库 5/5 OK）；后续将运行全量单测、form 审计、数据边界、`git diff --check`、凭据扫描与 Sphinx `-W`。
+- 结果: 本地测试通过；远端 Job 11788198/11789573/11789756/11789937/11790038/11790197 均 DONE 且关键数值/性能已记录。
+
+## 变更与产物
+- 文件: `cpp/qsw/include/qsw_abi.h`（既有接口）、`cpp/qsw/src/{qsw_internal.h,qsw_slave.c,qsw_host.c}`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/{__init__.py,define.py,qsw.py,reference.py,torch_backend.py,AGENTS.md}`、`pyqsw/testing/test_qsw.py`、`README.md`、`README.zh-CN.md`、`docs/{en,zh}/overview.md`、`AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,AGENTS.md,references/environment-facts.md}`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 远端产物（未删除）: `$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/` 下 qsw 源码、`libpyqsw_qsw.so`、`probe/probe_qsw*.py` 与日志。
+- 未改动: 子库工作树、远端安全配置、screen 保活配置。
+
+## 风险、限制与下一步
+- 风险/限制: qsw 当前仅覆盖单 rank Wilson hopping/dslash 与奇偶 Schur BiCGStab/CG；多 rank halo、Clover（applyClover*）、stout、Laplacian、Gauss、multigrid 与其他 qcu ABI 入口尚未实现；边界相位/多 rank 语义需后续扩展测试；native dslash 已使用 64 从核并行但仍是标量通用内核，后续可用 LDM/DMA/SIMD 进一步优化；torch 基线为 SWTensor blacklist 的主机算子路径。
+- 阻塞: 无。
+- 下一步: 按任务书推进 qsw 扩展或进入 `refer/BlendingSystem` 本地复现（遵守保密边界，仅本地查阅/使用）；保持 100s 自监控与 screen 保活。

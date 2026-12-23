@@ -1,0 +1,35 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 02:41:22 +0800
+批次: 2026-12-24-switp-compute-node-arch
+主任务: 在 switp 计算节点实测 lscpu 与架构信息
+触发原因: 用户询问计算节点 lscpu 结果
+摘要: 计算节点无 lscpu 命令（Job 11780941 EXIT，sh: lscpu: not found）；只读探针 Job 11781009 输出 uname -m=sw_64，/proc/cpuinfo 显示 cpu arch=sw_64、cpu revision=sw39000、cpus active=6。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 计算节点 lscpu 与 /proc/cpuinfo 只读探针
+- 目标: 回答用户“lscpu 在计算节点的结果”，区分 x86_64 登录节点与 SW 计算节点。
+- 操作: 通过默认 screen 会话 `75946.sw`（持 `data/tmp/screen-keepalive/75946.sw.lock` 与保活串行）在 `$HOME/online/pyqsw_sw_test_20261223` 提交只读作业：
+  1) `bsub -o lscpu_probe.log -q q_sw_expr -shared -n 1 -cgsp 64 -share_size 2048 lscpu`；
+  2) 创建只读 `node_probe.sh`（`hostname`/`uname`/`PATH`/`ls /usr/bin/lscpu`/`nproc`/`head -60 /proc/cpuinfo`）后 `bsub -o node_probe.log ... ./node_probe.sh`。
+- 关键输出:
+  - Job `11780941`（Started on `mn426`，EXIT）：`lscpu_probe.log` 为 `sh: lscpu: not found`，`exit_code=1`；`/usr/bin/lscpu` 在计算节点不存在。
+  - Job `11781009`（Started on `mn065`，EXIT，输出完整至 `__PROBE_DONE__`）：`hostname=vn021505`；`uname -a=Linux vn021505 4.4.15-g6fff048 #239 SMP Fri May 14 16:06:39 CST 2021 sw_64 GNU/Linux`；`uname -m=sw_64`；`nproc=1`；`/proc/cpuinfo`：`cpu arch : sw_64`、`cpu revision : sw39000`、`mpe frequency [MHz] : 2100`、`spe frequency [MHz] : 2250`、`imc frequency [MHz] : 825`、`gclk frequency [MHz] : 1650`、`cpus active : 6`、`cpus core online : 0x3f`、page size 8192、virt 53、phys 48。
+- 退出码: 0（screen 探针正常；两作业状态为 EXIT）
+- 证据与判断: 计算节点为 SW39000 神威众核架构（`sw_64`，6 个活跃核组），不是登录节点的 x86_64；计算节点镜像无 `lscpu`，后续用 `/proc/cpuinfo`/`uname` 或 SW 工具链查询。
+- 脱敏: 仅使用占位符；未写入明文 id/IP/password。
+
+## 验证与证据
+- 检查: screen 探针日志（`data/tmp/screen_locked_*.log`）、`bjobs -l` 输出、`node_probe.log`；保活进程在探针后恢复注入 `ls`；本地 form 审计、数据边界检查、`git diff --check` 与明文凭据扫描。
+- 结果: 本地 form 审计 PASS、数据边界检查通过、`git diff --check` 通过、凭据扫描 CLEAN；两路保活进程仍存活并恢复 `inject ls`（`1997.sw` 02:41:38、`75946.sw` 02:41:49）。
+
+## 变更与产物
+- 文件: `skills/pyqsw-env-switp/references/environment-facts.md`、`skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/AGENTS.md`、本日志与 `logs/AGENTS.md`；本地辅助脚本 `data/tmp/sw_screen_locked.py`（未跟踪）。
+- 远端产物（未删除，删除需用户明确授权）: `$HOME/online/pyqsw_sw_test_20261223/{lscpu_probe.log,node_probe.sh,node_probe.log}` 与相关作业记录。
+- 未改动: 远端安全配置、保活配置与 screen 会话本身；仓库其他文件。
+
+## 风险、限制与下一步
+- 风险: 无额外风险；只读作业，未修改系统；远端探针文件保留待授权清理。
+- 阻塞: 无。
+- 下一步: 如需进一步硬件拓扑（核组/缓存/内存通道等），在计算节点用 SW 工具或 `/proc` 只读接口继续采集，不以 `lscpu` 为依赖。

@@ -1,9 +1,9 @@
 PyQSW
 =====
 
-Placeholder documentation for the PyQSW lattice-QCD porting project targeting
-``switp`` (the Sunway computing environment). The package and documentation
-layout follow the repository conventions of PyQCU.
+Documentation for the PyQSW lattice-QCD porting project targeting ``switp``
+(the Sunway computing environment). The package and documentation layout
+follow the repository conventions of PyQCU.
 
 .. code-block:: bash
 

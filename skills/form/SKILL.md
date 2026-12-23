@@ -10,7 +10,7 @@ metadata:
 
 # form — PyQSW 格式治理
 
-遵循本库根 `AGENTS.md` 的 form 章节；本库为 complex 库，主导语言 Python（占位包），
+遵循本库根 `AGENTS.md` 的 form 章节；本库为 complex 库，主导语言 Python，
 辅助语言 Bash 与 LaTeX/Markdown。通用流程与命名矩阵读取
 `${CONFIGURE_ROOT:-$HOME/configure}/skills/form/` 的 `SKILL.md` 与 `references/`，
 本地框架、例外、验证命令和目录白名单以根 `AGENTS.md` 为准；冲突时本地已批准规则优先。
@@ -25,8 +25,9 @@ metadata:
 ## 本地规则
 
 - 库类型：complex。
-- 顶层目录白名单：`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`
-  （`pyqsw/` 为面向 `switp` 的占位 Python 包目录）。
+- 顶层目录白名单：`cpp/`、`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`
+  （`pyqsw/` 为面向 `switp` 的 Python 包目录，含 `pyqsw/einsum`；`cpp/` 为原生后端
+  源码目录，含 `cpp/einsum`；`.so`/`.o` 等构建产物不入库）。
 - 根入口文件白名单：`AGENTS.md`、`.gitignore`、`.gitmodules`、`LICENSE`、`README.md`、
   `README.zh-CN.md`、`pyproject.toml`、`setup.py`、`MANIFEST.in`。
 - 文件命名：Python 模块与 Bash 脚本使用小写下划线；LaTeX/Markdown 使用内容或领域名称；
@@ -49,7 +50,7 @@ metadata:
 ```bash
 bash skills/form/scripts/form-audit.sh
 bash skills/form/scripts/form-audit.test.sh
-python3 -m unittest pyqsw.testing.test_placeholder
+python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw
 python3 -m pyqsw --json
 python3 -m build --sdist
 python3 -m twine check dist/pyqsw-*.tar.gz
@@ -62,5 +63,7 @@ git submodule status -- refer/git-rep
 git ls-files -s -- refer/git-rep
 ```
 
-当前 `pyqsw/` 为占位包（无物理内核）；新增移植代码时按 PyQCU 约定在 `pyqsw/testing/`
-组织测试并更新根 `AGENTS.md`。对外发布 PyPI/RTD 需用户明确授权。
+当前 `pyqsw/` 已包含 `pyqsw.einsum` 单 rank 移植与 `pyqsw.qsw`（单 rank/MPI 多 rank
+Wilson dslash 与奇偶 Schur 求解器）移植及对应 `cpp/einsum`、`cpp/qsw` Sunway SW
+后端源码；其余 PyQCU/PyQCD 入口仍待扩展。新增测试按 PyQCU 约定在 `pyqsw/testing/`
+组织并更新根 `AGENTS.md`。对外发布 PyPI/RTD 需用户明确授权。

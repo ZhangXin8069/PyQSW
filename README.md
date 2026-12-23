@@ -9,10 +9,13 @@ environment. The SW environment development guide is kept in the local
 confidential `refer/sw-docs/` directory and is not published. The overall
 repository form inherits `refer/git-rep/PyQCU`.
 
-> **Placeholder release.** The current release is a scaffold: it provides the
-> distribution metadata, importable `pyqsw` package, CLI diagnostics, test
-> scaffold, and the bilingual Read the Docs site. No physics kernels are
-> implemented yet.
+> **Preview release `0.1.0`.** This first functional preview ships the
+> `pyqsw.einsum` port with its Sunway SW native backend under `cpp/einsum`
+> (slave-core LDM/DMA tiled contraction) and an initial `pyqsw.qsw` port
+> (single-rank and MPI multi-rank Wilson hopping/dslash and parity-Schur
+> BiCGStab/CG solvers) with its SW slave-core backend under `cpp/qsw`.
+> Clover/stout/Laplacian/multigrid routines and the local reference workflow
+> are still under development.
 
 ## Acknowledgements
 
@@ -28,10 +31,9 @@ are listed in [`refer/git-rep/README.md`](refer/git-rep/README.md).
 pip install pyqsw
 ```
 
-Python 3.9 or newer is required. The placeholder package has no third-party
-runtime dependencies.
+Python 3.9 or newer is required. NumPy is required for the numerical APIs.
 
-## Check the placeholder package
+## Check the package
 
 ```bash
 python -m pyqsw
@@ -63,8 +65,9 @@ MIT. See [LICENSE](LICENSE).
 
 ## For developers
 
-* `pyqsw/` — placeholder package and CLI.
-* `pyqsw/testing/` — non-shipped test scaffold.
+* `pyqsw/` — package and CLI; includes `pyqsw/einsum/` (single-rank `pyqcd.einsum` port) and `pyqsw/qsw/` (initial single-rank and MPI multi-rank `pyqcu.qcu` port).
+* `cpp/einsum/`, `cpp/qsw/` — Sunway SW64 host/slave native backends (`swgcc -mdynamic -shared`).
+* `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`).
 * `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs.
 * `skills/` — project skills (`form`, `pyqsw-env-switp`).
 * `refer/git-rep/` — pinned public reference submodules; other `refer/`

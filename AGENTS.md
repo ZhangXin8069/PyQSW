@@ -21,15 +21,16 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 | `docs/` | 正式任务文档；`docs/en/`、`docs/zh/` 为 Read the Docs 双语 Sphinx 站点源文，`docs/.gitignore` 仅忽略 `_build/` |
 | `logs/` | agent 三态时间戳日志与 `logs/AGENTS.md` 索引 |
 | `data/` | 本地运行时数据与临时工作区；仅契约文件入库 |
-| `pyqsw/` | 占位 Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`testing/`（不随 sdist 发布的测试骨架） |
+| `pyqsw/` | Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`einsum/`（单 rank `pyqcd.einsum` 移植与 SW 原生后端绑定）、`qsw/`（初版 `pyqcu.qcu` 移植：单 rank + MPI 多 rank Wilson dslash + 奇偶 Schur BiCGStab/CG 与 SW 原生绑定）、`testing/`（不随 sdist 发布的测试） |
+| `cpp/` | 原生后端源码：`cpp/einsum/`（Sunway SW64 主从混合收缩后端）、`cpp/qsw/`（SW64 从核 Wilson dslash 与线性代数内核；均含冻结 C ABI 与 `make.sh`；编译产物 `.so/.o` 不入库） |
 
-## 打包与发布占位
+## 打包与发布
 
 - 根入口：`pyproject.toml`（分发名/导入名 `pyqsw`，PEP 621 元数据）、`setup.py`、`MANIFEST.in`、`LICENSE`、`README.md`、`README.zh-CN.md`。
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：占位版本 `0.0.1`，无物理内核；PyPI 名 `pyqsw` 尚未上传、RTD 尚未构建；对外发布/上传必须获得用户明确授权。
+- 当前状态：预览版本 `0.1.0`；包含 `pyqsw.einsum` + `cpp/einsum` 与初版（单 rank/MPI 多 rank）`pyqsw.qsw` + `cpp/qsw` 的 SW 原生内核；其余 PyQCU/PyQCD 入口与本地参考工作流待续；对外发布/上传必须获得用户明确授权。
 
 ## 关键约定
 
@@ -60,19 +61,19 @@ git ls-files -s -- refer/git-rep
 
 > 目标库原有明确约定与本节通用规则冲突时，以原有约定为准；用户明确指令优先于二者。
 
-- 库类型：complex（库名含大写字母）。主导语言：Python（占位包），辅助语言：Bash、LaTeX/Markdown。
+- 库类型：complex（库名含大写字母）。主导语言：Python，辅助语言：Bash、LaTeX/Markdown。
 - 文件命名：Python 模块与 Bash 脚本使用小写下划线，私有模块前缀 `_`；LaTeX/Markdown 使用内容或领域名称；上游参考库与外部资产保留原名。
 - Agent 指令唯一名称：`AGENTS.md`；`AGENT.md` 是历史输入错误，不是兼容别名。
 - 函数命名：Python 公共接口与内部函数使用 `snake_case`，私有函数前缀 `_`。
 - 变量命名：普通变量 `snake_case`；模块级不可变常量使用全大写下划线。
 - 对象命名：Python 类型使用大驼峰；领域缩写（QCD、MPI、HDF5、CUDA 等）保留为完整词。
 - 名称质量与标签边界：名称清晰简短且语义完整；Git 标签名只作版本引用，禁止进入路径、对象或标识符。
-- 顶层目录白名单：`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`。
+- 顶层目录白名单：`cpp/`、`data/`、`docs/`、`logs/`、`pyqsw/`、`refer/`、`skills/`。
 - 根入口文件白名单：`AGENTS.md`、`.gitignore`、`.gitmodules`、`LICENSE`、`README.md`、`README.zh-CN.md`、`pyproject.toml`、`setup.py`、`MANIFEST.in`。
 - 参考 Git 库：统一以 submodule 放在 `refer/git-rep/<name>`；`refer/git-rep/README.md` 记录来源、固定提交、用途与致谢；本库分析文档放 `refer/git-rep/docs/`；子库工作树只读。
 - 保密边界：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外的全部内容为保密本地资料，只保留在工作区，禁止入库、上传或复制其内容写入公开报告或日志；根 `.gitignore` 第 7 节以 `/refer/*` 加白名单隔绝，禁止 `git add -f` 或修改规则绕过。
 - 文档/日志/数据：正式文档放 `docs/`（md/tex/pdf/图片及 `docs/.gitignore`）；`docs/en/` 与 `docs/zh/` 为 Read the Docs 双语站点源文，per-language 配置为 `docs/{en,zh}/.readthedocs.yaml`，仓库根不设 `.readthedocs.yaml`；`logs/` 使用 `vYYYYMMDD[HH[MM[SS]]].txt` 紧凑时间戳，索引为 `logs/AGENTS.md`；`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`，`data/cache/**` 零例外。
-- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder`（`pyqsw/testing/` 不随 sdist 发布）。
+- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw`（`pyqsw/testing/` 不随 sdist 发布；`test_qsw` 的本地原生 smoke 在无 SW 库时自动跳过）。
 - 功能复现：`python3 -m pyqsw --json`；打包 `python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`；文档在 `docs/en`、`docs/zh` 上以 `sphinx -W` 构建；形式审计入口 `bash skills/form/scripts/form-audit.sh`（包装通用审计并精确豁免下列已登记例外），提交前运行数据边界与大文件闸门。
 - Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；不自动提交或推送；禁止 force push 与改写已推送标签；对外发布 PyPI/RTD 需用户明确授权。
 - Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。

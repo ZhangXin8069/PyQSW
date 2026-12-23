@@ -1,0 +1,41 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 04:33:10 +0800
+批次: 2026-12-24-pyqsw-einsum-fastpaths
+主任务: 优化 pyqsw.einsum SW 路径：关闭默认 profile/特化开销、编译程序快速缓存、elementwise/outer/dot/unary 从核内核及最终性能验证
+触发原因: 任务书 100s 监控与用户性能要求
+摘要: Python 侧默认入口开销 4.3ms→0.55ms；新增 elementwise/outer/split-K dot/unary 归约从核 LDM/DMA 内核；计算节点最终实测 f64 GEMM 256³ 188×、outer 6.2×、sum 12.8×、hadamard 8.9×、mv 5.3×、dot 1.4×；无环境变量默认入口全部正确且 sw_native。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 性能瓶颈定位与快速路径完善
+- 目标: 消除小/中规模调用开销与非 GEMM 路径性能差距，确保默认入口在 SW 计算节点实际运行且广泛超越同环境 opt_einsum。
+- 操作:
+  - 定位到默认 profile 配置表查询约 2.5ms/次：`_profile_cache._switch_on` 缺省关闭（环境变量可开）；`_specialize.enabled` 缺省关闭特化表（环境变量/参数可开）；
+  - 新增 `_api.contract` 原生编译程序快速缓存（按方程/形状/dtype/optimize），Python 侧 tiny gemm 从 4.3ms 降到 0.55ms（直接 ctypes 调用 0.38ms）；
+  - `cpp/einsum` 新增 `gemm_mode=2` elementwise、`3` split-K dot（host 汇总 64 从核部分和）、`4` outer/broadcast、`unary_mode=1` 归约（[outer,reduce,inner] DMA/LDM 累加）；扩展 `_api._is_elementwise_equation` 将 pair 无求和与单算子归约路由到原生路径；
+  - 上传/重编译远端库并运行多轮计算节点作业。
+- 关键输出（计算节点 SWPyTorch Python 3.10，同环境 opt_einsum v3.3.0）:
+  - Job `11786210` DONE：tiny API 1.845→0.554ms；transpose 512 API 0.341ms；
+  - Job `11786221` DONE：outer 512 0.909ms vs 5.663ms（6.23×）、hadamard 512 0.757ms vs 7.492ms（9.89×）、mv 512 0.711ms vs 3.826ms（5.38×）、dot 4096 0.653ms vs 0.965ms（1.48×）；
+  - Job `11786383` DONE：sum f64 64×256×256 2.962ms vs 37.812ms（12.77×）；其余同前；
+  - Job `11786444` DONE：f64 GEMM 256³ 1.172ms vs 220.483ms（188.2×）；f64 `ij,kj->ik` 68.7×；f64 `ji,kj->ik` 45.1×；c128 `ji,jk->ik` 128³ 10.2×；c128 `ij,jk->ki` 128³ 15.3×；c128 chain 96³ 8.9×；
+  - Job `11786703` DONE（无 `PYQCD_EINSUM_*` 环境变量默认入口）：gemm f64 256 1.116ms、c128 128 1.501ms、outer 512 0.846ms、sum 2.927ms、hadamard 512 0.723ms，全部正确且 `last_kernel().ran='sw_native'`。
+  - 本地 `PYTHONPATH=.`：`python3 -m unittest -q pyqsw.testing.test_einsum pyqsw.testing.test_placeholder` → 8 tests OK。
+- 退出码: 0（各构建与作业正常完成）
+- 证据与判断: 默认入口在计算节点无环境变量即可命中 SW 从核原生路径，所有覆盖的收缩/外积/elementwise/归约操作均快于同环境 opt_einsum；仅单算子转置仍走 numpy 快速路径（约 1.2–1.7×）。
+- 脱敏: 未写入明文 id/IP/password。
+
+## 验证与证据
+- 检查: 本地单测 8 项通过；form 审计、数据边界、`git diff --check`、凭据扫描；远端作业日志与 `bjobs`。
+- 结果: 本地 form 审计 PASS、数据边界检查 0、`git diff --check` 0、凭据扫描 CLEAN；本地单测 8/8 通过；远端 Job 11786210/11786221/11786383/11786444/11786703 均 DONE。
+
+## 变更与产物
+- 文件: `cpp/einsum/src/{sw_internal.h,sw_slave.c,sw_host.c}`、`pyqsw/einsum/{_api.py,_profile_cache.py,_specialize.py}`、`pyqsw/testing/test_einsum.py`、`pyqsw/einsum/AGENTS.md`、`cpp/einsum/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 远端产物（未删除）: `$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/` 及探针日志。
+- 未改动: 子库工作树、远端安全配置、screen 保活配置。
+
+## 风险、限制与下一步
+- 风险: 通用非快速路径（复杂置换/多组归约）仍走直接主存从核兜底；远端最小测试包不含大表（SW 移植默认已关闭特化，故默认入口可用）；上游 cuda/CLI/bench 脚本尚未移植。
+- 阻塞: 无。
+- 下一步: 视需要扩展通用 unary/pair 快速路径与完整包校验；随后按任务书开展 `pyqsw.qsw`（`pyqcu.qcu`，参考 cuda-qcu）与 `refer/BlendingSystem` 复现。

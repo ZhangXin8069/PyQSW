@@ -1,6 +1,6 @@
 # 致谢
 
-PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 移植项目占位仓库。本库的
+PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 移植项目。本库的
 仓库形式、打包布局与文档组织继承自 ZhangXin8069 的 PyQCU 工程约定。
 
 ## 参考仓库
@@ -15,5 +15,5 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 移植项目占
 
 ## 开源软件
 
-占位包与文档构建基于 Python、setuptools、Sphinx、MyST-Parser 与 Read the Docs。
+包与文档构建基于 Python、setuptools、Sphinx、MyST-Parser 与 Read the Docs。
 感谢这些项目的作者与维护者，以及为 PyQSW 提供参考的格点 QCD 社区公开软件与文档。

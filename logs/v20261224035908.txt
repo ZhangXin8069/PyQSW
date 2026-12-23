@@ -1,0 +1,33 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 03:59:08 +0800
+批次: 2026-12-24-pyqsw-einsum-layouts-docs
+主任务: 扩展 pyqsw.einsum SW 从核 GEMM 转置布局/多步链，补测试与文档并验证默认路由
+触发原因: 任务书 100s 监控与用户性能要求
+摘要: 实现 a/b/c 转置布局与多步链从核 GEMM 快速路径；Job 11784628 转置/多步链数值正确且 2.65×–15.6× 加速；complex64/float32 容差 Job 11784736 通过；默认路由 Job 11784819 报告 last_kernel=sw_native 且 45×/258×；新增单测与 AGENTS/README/docs 更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 转置布局与多步链 GEMM 快速路径
+- 目标: 扩大 SW 原生从核后端覆盖，支持 A/B/输出转置布局和常见多步收缩链，并补齐测试、文档与诊断。
+- 操作: 在 `cpp/einsum/src/sw_internal.h`、`sw_host.c`、`sw_slave.c` 增加 `a_trans`/`b_trans`/`c_trans` 布局分析与 LDM 转置缓冲 `sw_ldm_tmp`；重写 slave GEMM 宏支持 `[B,M,K]`/`[B,K,M]`、`[B,K,N]`/`[B,N,K]`、`[B,M,N]`/`[B,N,M]`；更新 `pyqsw/einsum/_api.py` 关闭默认 mixed 降精度路由并在原生成功时报告 `last_kernel().ran='sw_native'`；更新 native 修复提示文案；新增 `pyqsw/testing/test_einsum.py`、`pyqsw/einsum/AGENTS.md`、`cpp/einsum/AGENTS.md`；更新 `.gitignore` 允许公开 `.c` 源文件、`MANIFEST.in` 纳入 `cpp/` 公开源码、README 与 docs 双语 overview、根 `AGENTS.md` 与 `skills/form/SKILL.md`。
+- 关键输出（计算节点 SWPyTorch Python 3.10，同环境 opt_einsum v3.3.0）:
+  - Job `11784628` DONE：转置/多步链全部数值正确（complex64 在 1e-9 判据误报，见下）；f64 `ij,kj->ik` 256³ 5.068 vs 79.062 ms（15.60×）；f64 `ji,kj->ik` 256³ 4.861 vs 55.688 ms（11.46×）；c128 `ji,jk->ik` 128³ 5.010 vs 13.530 ms（2.70×）；c128 `ij,jk->ki` 128³ 5.027 vs 19.687 ms（3.92×）；c128 chain `ij,jk,kl->il` 96³ 5.681 vs 15.076 ms（2.65×）。
+  - Job `11784736` DONE：complex64 maxdiff=7.630e-6、float32 maxdiff=4.292e-6，单精度 1e-4 容差下均 True。
+  - Job `11784819` DONE：默认 `contract`（关闭 mixed）f64 256³ 4.855 ms vs 220.105 ms（约 45.3×）、c128 5.806 ms vs 1499.083 ms（约 258×）；`last_kernel()={'requested': None, 'ran': 'sw_native', ...}`。
+- 退出码: 0（构建、正确性与基准作业正常完成）
+- 证据与判断: 转置/链路径已实测数值正确并显著快于同环境 opt_einsum；`pyqsw.einsum` 本地单测 5 项通过；本地默认完整包导入/规划与 `query_specialization` 正常。
+- 脱敏: 未写入明文 id/IP/password。
+
+## 验证与证据
+- 检查: `python3 -m unittest -v pyqsw.testing.test_einsum`（5 tests OK）；本地 form 审计、数据边界、`git diff --check`、凭据扫描；`.gitignore` 中 refer 保密路径 check-ignore 仍命中第 7 节；远端 Job 11784628/11784736/11784819 DONE。
+- 结果: 本地 form 审计 PASS、数据边界检查 0、`git diff --check` 0、凭据扫描 CLEAN；本地单测 5/5 通过；远端三轮作业均 DONE。
+
+## 变更与产物
+- 文件: `cpp/einsum/{src/sw_internal.h,src/sw_host.c,src/sw_slave.c}`、`cpp/einsum/AGENTS.md`、`pyqsw/einsum/_api.py`、`pyqsw/einsum/AGENTS.md`、`pyqsw/testing/test_einsum.py`、`.gitignore`、`MANIFEST.in`、`README.md`、`README.zh-CN.md`、`docs/en/overview.md`、`docs/zh/overview.md`、`AGENTS.md`、`skills/form/SKILL.md`、`skills/pyqsw-env-switp/*`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 未改动: 子库工作树、远端安全配置、screen 保活配置。
+
+## 风险、限制与下一步
+- 风险: 通用 unary/pair 非快速路径仍直接主存访存（正确但性能待优化）；远端最小测试包仍缺大体积特化表（用 `PYQCD_EINSUM_SPECIALIZE=0`）。
+- 阻塞: 无。
+- 下一步: 优化通用路径与更多 PyQCD 相关方程、上传完整包核对默认特化；随后进入 `pyqsw.qsw` 与 `refer/BlendingSystem`。

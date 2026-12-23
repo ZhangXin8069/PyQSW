@@ -1,0 +1,31 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 02:28:00 +0800
+批次: 2026-12-24-switp-screen-keepalive
+主任务: 将 pyqsw-env-switp 默认接入方式改为 ~screen 接管 [1997.sw,75946.sw]，并始终保活 screen 防 600s 断联
+触发原因: 一般任务
+摘要: 两个 screen 会话均已 Attached；清除远端 top 恢复提示符后启动两路 20s 后台保活并验证注入 ls；技能与日志已同步。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 恢复 screen 提示符并启动保活
+- 目标: 将 switp 默认接入改为用户指定的 `~screen接管:[1997.sw,75946.sw]`，确保始终保活 screen 会话，避免 600s 空闲超时导致 SSH 断联。
+- 操作: `screen -ls` 确认 `1997.sw`、`75946.sw` 均 `Attached`；只读 hardcopy 发现两会话前台为远端 `top`（末行不是提示符），按 screen 技能阻塞处理各发送单个 `q` 后恢复 `[switp@sw_hpc_186 ~]$`；用 `~/configure/skills/screen/scripts/screen-keepalive.sh --interval 20` 为两个会话启动后台保活，`PATH` 加入 `/Users/zhangxin/miniconda3/envs/qcu/bin` 提供 `flock`，状态文件在 `data/tmp/screen-keepalive/`。
+- 关键输出: `screen -ls` 显示 `1997.sw (Attached)`、`75946.sw (Attached)`；清除 `top` 后 hardcopy 末行 `[switp@sw_hpc_186 ~]$`；`1997.sw` pid 5892 与 `75946.sw` pid 5893 均存活，日志 `02:27:28 start`、`02:27:30 inject ls`、`02:27:53 inject ls`；`ps` 显示两保活进程运行中。
+- 退出码: 0
+- 证据与判断: 保活闸门通过并成功注入 `ls`；20s 间隔（<30s）满足 screen 远程保活策略，可避免 600s 空闲超时断联。另有 `49606.sw` 不在本次指定范围，未操作。
+- 脱敏: 未写入任何明文 id/IP/password。
+
+## 验证与证据
+- 检查: `screen -ls`、hardcopy 末行、pidfile + `kill -0` + keepalive 日志、`ps`；本地 form 审计、数据边界检查、`git diff --check` 与明文凭据扫描。
+- 结果: 本地 form 审计 PASS、数据边界检查通过、`git diff --check` 通过、凭据扫描 CLEAN；保活进程 `1997.sw` pid 5892 / `75946.sw` pid 5893 持续存活，`02:28:37` 再次记录 `inject ls`。
+
+## 变更与产物
+- 文件: `skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`、本日志与 `logs/AGENTS.md`。
+- 运行态产物（未跟踪）: `data/tmp/screen-keepalive/{1997.sw,75946.sw}.{lock,activity,keepalive.log,keepalive.pid,keepalive.stop}` 与保活进程。
+- 未改动: 远端环境与 SSH 安全配置；`49606.sw` 会话；仓库其他文件。
+
+## 风险、限制与下一步
+- 风险: 保活进程若退出、screen 会话 PID/名称变化或前台再次进入全屏程序，需重新核实并恢复保活；本机 macOS `stat -c` 不可用，活动跳过逻辑失效但会按固定 20s 注入。
+- 阻塞: 无。
+- 下一步: 保持两路保活运行；后续默认接入一律先核实 `screen -ls` 与提示符，再执行 screen 注入。

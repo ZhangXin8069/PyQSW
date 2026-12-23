@@ -2,8 +2,9 @@
 
 ## Repository layout
 
-- `pyqsw/` — placeholder package and CLI.
-- `pyqsw/testing/` — non-shipped test scaffold.
+- `pyqsw/` — package and CLI (with `einsum/` and `qsw/` modules).
+- `cpp/` — Sunway SW64 native backend C sources (`cpp/einsum`, `cpp/qsw`).
+- `pyqsw/testing/` — non-shipped tests.
 - `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs.
 - `skills/` — project skills (`form`, `pyqsw-env-switp`).
 - `refer/git-rep/` — pinned public reference submodules.

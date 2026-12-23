@@ -1,4 +1,4 @@
-# PyQSW source distribution contents (placeholder framework inherited from
+# PyQSW source distribution contents (repository framework inherited from
 # PyQCU).  The testing tree, docs site, logs, references, and skills never
 # enter the sdist.
 
@@ -10,6 +10,7 @@ include setup.py
 include MANIFEST.in
 
 recursive-include pyqsw *.py *.pyi *.pyx *.pxd
+recursive-include cpp *.c *.h *.cpp *.sh
 
 prune pyqsw/testing
 prune build

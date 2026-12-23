@@ -1,0 +1,33 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 03:02:16 +0800
+批次: 2026-12-24-switp-env-and-taskbook
+主任务: 建立 2026-12-24 任务书、配置 SWPython/SWPyTorch/SW 编译器并启动 100s 自轮询监控
+触发原因: 用户指令
+摘要: 任务书 logs/v20261224.txt 已建立并派发 100s 监控；SW 编译器激活可用，基础 SWPython 计算节点验证通过，SWPyTorch 1.13 Python 3.10 可启动并完成 numpy 运算，跨段变量组合会触发 athread_init 失败、torch 小张量算子待排查。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 环境配置与探针
+- 目标: 配置 swpython、swpytorch 1.13 与 SW 编译器，为单 rank `pyqcd.einsum` 移植准备 Python 3.10 环境。
+- 操作: 通过默认 screen 会话 `75946.sw`（持 keepalive 锁）探测 `/usr/sw/swpython`、`/home/export/online1/share/swpytorch1.13` 环境脚本；提交只读探针脚本 `envprobe/probe_swpython.sh`、`probe_swpytorch.sh`、`probe_swpytorch_min.sh` 到 `q_sw_expr`。
+- 关键输出:
+  - `source /usr/sw/SACA/setenv-All-SACA` 后 `swgcc/swg++/swgfortran` 7.1.0、`swacc/swaCC/swafort` 2.7.0、`ccc` 可见。
+  - Job `11781719`（DONE）：SWPython 基础环境 Python 3.6.8、numpy 1.16.0、scipy 1.4.1、h5py 2.10.0、opt_einsum 2.3.2、Cython 0.29.21、pip 19.0.1；numpy matmul 通过；torch 导入缺 `libswperf_host.so`。
+  - Job `11781798`/`11781873`（EXIT）：SWPyTorch + `STASK_MALLOC_CROSS=1`/`BA_SIZE_GB=50` + `-cross_size 60000` 时 `athread_init` 报 `Alloc stask memory (pri:2MB, text:256MB, data:12000MB failed!`。
+  - Job `11782036`（最小配置，Python 3.10.0、numpy 1.23.4、scipy 1.9.3、h5py 3.11.0、torch 1.13.0a0+gitef93c4b、opt_einsum 3.3.0、Cython 0.29.32，numpy matmul 通过；torch 小张量测试长时间 RUN，已 `bkill`）。
+- 退出码: 探针脚本 0；作业状态见上。
+- 报告/产出：`logs/v20261224.txt` 任务书 + 100s ScheduleWakeup 监控；更新 `skills/pyqsw-env-switp` 环境事实。
+- 脱敏: 未写入明文 id/IP/password。
+
+## 验证与证据
+- 检查: screen 探针日志、`bjobs -a`/日志、本地 form 审计、数据边界、`git diff --check`、凭据扫描。
+- 结果: 本地 form 审计 PASS、数据边界检查 0、`git diff --check` 0、凭据扫描 CLEAN。
+
+## 变更与产物
+- 文件: `logs/v20261224.txt`、`skills/pyqsw-env-switp/references/environment-facts.md`、`SKILL.md`、`AGENTS.md`、本日志与 `logs/AGENTS.md`。
+- 远端产物: `$HOME/online/pyqsw_sw_test_20261223/envprobe/*` 与作业日志（未删除）。
+
+## 风险、限制与下一步
+- 风险: SWPyTorch torch 张量算子运行参数未明；当前 numpy 路线可用于 einsum 数值与规划验证。
+- 下一步: 研究 `pyqcd.einsum` 与 `cpp/einsum` 原生 ABI，开始 `pyqsw.einsum` 单 rank 移植与 SW 原生后端设计。

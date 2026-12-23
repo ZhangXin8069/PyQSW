@@ -6,8 +6,8 @@
 pip install pyqsw
 ```
 
-PyQSW `0.0.1` requires Python 3.9 or newer and has no third-party runtime
-dependencies.
+PyQSW `0.1.0` requires Python 3.9 or newer; NumPy is required at runtime for
+the numerical APIs.
 
 ## Verify the installation
 
@@ -20,7 +20,7 @@ python -c "import pyqsw; print(pyqsw.__version__)"
 
 ```bash
 python -m build --sdist
-python -m twine check dist/pyqsw-0.0.1.tar.gz
+python -m twine check dist/pyqsw-0.1.0.tar.gz
 ```
 
 ## Troubleshooting
@@ -28,5 +28,7 @@ python -m twine check dist/pyqsw-0.0.1.tar.gz
 - If `python -m pyqsw` prints an older version, confirm that the interpreter
   matches the environment where `pyqsw` was installed (`python -m pip show
   pyqsw`).
-- The current release is a placeholder; missing physics functionality is
-  expected and is not an installation failure.
+- `0.1.0` is a preview release: PyQCU/PyQCD coverage is partial (see Core
+  Features), so missing advanced functionality is expected. Native SW backends
+  are built out-of-tree with the provided `make.sh` scripts; without them the
+  pure-Python / NumPy paths remain usable.

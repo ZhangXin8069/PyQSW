@@ -89,3 +89,83 @@
 - 关键内容: PyQCU 子库 fast-forward 1eb30a2f → 404fc2d9（2026-12-24，main），PyQCD 已是最新 69aa7d9e 无变化；同步 README 固定提交，子库工作树保持上游状态。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-24-switp-ssh-retry - general - 2026-12-24 02:09:17 +0800
+- 主任务: 按用户提供的新凭据重新尝试 switp JumpServer 直接 SSH 登录
+- 日志文件: logs/v20261224020917.txt
+- 文件大小: 2758 bytes
+- 触发原因: 一般记录
+- 关键内容: JumpServer 网关可达；两个保密口令按两种顺序填入两次 password 提示均被拒（Permission denied），未进入主机；继续使用 screen 75946.sw；结果已脱敏写入 skills/pyqsw-env-switp。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-switp-ssh-retry-2 - general - 2026-12-24 02:14:33 +0800
+- 主任务: 按用户新提供的凭据和指定口令顺序再次尝试 switp JumpServer 直接 SSH 登录
+- 日志文件: logs/v20261224021433.txt
+- 文件大小: 2750 bytes
+- 触发原因: 一般记录
+- 关键内容: 按先主口令、后第二口令的顺序提交，两次提示后均被拒（Permission denied (password,publickey)）并 EOF，未进入主机；已脱敏写入 skills/pyqsw-env-switp。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-switp-screen-keepalive - general - 2026-12-24 02:28:00 +0800
+- 主任务: 将 pyqsw-env-switp 默认接入方式改为 ~screen 接管 [1997.sw,75946.sw]，并始终保活 screen 防 600s 断联
+- 日志文件: logs/v20261224022800.txt
+- 文件大小: 3025 bytes
+- 触发原因: 一般任务
+- 关键内容: 两个 screen 会话均已 Attached；清除远端 top 恢复提示符后启动两路 20s 后台保活并验证注入 ls；技能与日志已同步。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-switp-compute-node-arch - general - 2026-12-24 02:41:22 +0800
+- 主任务: 在 switp 计算节点实测 lscpu 与架构信息
+- 日志文件: logs/v20261224024122.txt
+- 文件大小: 3475 bytes
+- 触发原因: 用户询问计算节点 lscpu 结果
+- 关键内容: 计算节点无 lscpu 命令（Job 11780941 EXIT，sh: lscpu: not found）；只读探针 Job 11781009 输出 uname -m=sw_64，/proc/cpuinfo 显示 cpu arch=sw_64、cpu revision=sw39000、cpus active=6。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-switp-env-and-taskbook - general - 2026-12-24 03:02:16 +0800
+- 主任务: 建立 2026-12-24 任务书、配置 SWPython/SWPyTorch/SW 编译器并启动 100s 自轮询监控
+- 日志文件: logs/v20261224030216.txt
+- 文件大小: 2864 bytes
+- 触发原因: 用户指令
+- 关键内容: 任务书 logs/v20261224.txt 已建立并派发 100s 监控；SW 编译器激活可用，基础 SWPython 计算节点验证通过，SWPyTorch 1.13 Python 3.10 可启动并完成 numpy 运算，跨段变量组合会触发 athread_init 失败、torch 小张量算子待排查。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-einsum-sw-backend - general - 2026-12-24 03:44:07 +0800
+- 主任务: 移植单 rank pyqcd.einsum 到 pyqsw.einsum，并实现 cpp/einsum SW 从核原生后端及性能验证
+- 日志文件: logs/v20261224034407.txt
+- 文件大小: 4183 bytes
+- 触发原因: 用户指令与 100s 任务书监控
+- 关键内容: 完成 pyqsw/einsum 核心移植与 cpp/einsum SW 主从混合共享库；计算节点 Job 11783777 8 项正确性全部通过；Job 11783943 性能 f64 256³ 45.6×、512³ 1140.6×，c128 128³ 4.0×、256³ 208.8×，c128 bmm 3.67×；预热默认入口 Job 11784207 约 46×/262×。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-einsum-layouts-docs - general - 2026-12-24 03:59:08 +0800
+- 主任务: 扩展 pyqsw.einsum SW 从核 GEMM 转置布局/多步链，补测试与文档并验证默认路由
+- 日志文件: logs/v20261224035908.txt
+- 文件大小: 4014 bytes
+- 触发原因: 任务书 100s 监控与用户性能要求
+- 关键内容: 实现 a/b/c 转置布局与多步链从核 GEMM 快速路径；Job 11784628 转置/多步链数值正确且 2.65×–15.6× 加速；complex64/float32 容差 Job 11784736 通过；默认路由 Job 11784819 报告 last_kernel=sw_native 且 45×/258×；新增单测与 AGENTS/README/docs 更新。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-einsum-fastpaths - general - 2026-12-24 04:33:10 +0800
+- 主任务: 优化 pyqsw.einsum SW 路径：关闭默认 profile/特化开销、编译程序快速缓存、elementwise/outer/dot/unary 从核内核及最终性能验证
+- 日志文件: logs/v20261224043310.txt
+- 文件大小: 4386 bytes
+- 触发原因: 任务书 100s 监控与用户性能要求
+- 关键内容: Python 侧默认入口开销 4.3ms→0.55ms；新增 elementwise/outer/split-K dot/unary 归约从核 LDM/DMA 内核；计算节点最终实测 f64 GEMM 256³ 188×、outer 6.2×、sum 12.8×、hadamard 8.9×、mv 5.3×、dot 1.4×；无环境变量默认入口全部正确且 sw_native。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-wilson-solvers - general - 2026-12-24 05:35:21 +0800
+- 主任务: 开展 pyqsw.qsw（pyqcu.qcu 的 SW 移植）：实现 cpp/qsw 从核 Wilson dslash 与奇偶 Schur BiCGStab/CG 求解器并验证相对 torch-qsw 性能
+- 日志文件: logs/v20261224053521.txt
+- 文件大小: 8120 bytes
+- 触发原因: 用户指令与任务书 100s 监控：完成 pyqsw.einsum 后开展 pyqsw.qsw
+- 关键内容: 修复 host 相位被 memset 清零 bug；实现 c64/c128 Wilson dslash、奇偶 Schur BiCGStab/CG、Schur 伴随入口与迭代 getter；计算节点验证 dslash rel c64≈9e-8/c128≈1.7e-16，4⁴ c128 BiCG 22 it 41.7ms（rel≈3.8e-10）对比同环境 torch 基线 2668ms（约 64×），8³×16 c128 dslash 8.84ms 对比 torch 1052ms（约 119×）；确认 SWPyTorch 主机算子需 SWDNN=OFF+全量 SWTensor blacklist。
+- 验证: 本地 test_qsw 5 tests OK（stub 库 5/5）；远端 Job 11788198/11789573/11789756/11789937/11790038/11790197 均 DONE；form/data/diff/凭据/Sphinx 检查待本批次最终复跑。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-multirank - general - 2026-12-24 06:49:12 +0800
+- 主任务: 为 pyqsw.qsw 实现并验证 MPI 多 rank 支持（四维进程网格、rank-local compact 场与 halo/全局归约）
+- 日志文件: logs/v20261224064912.txt
+- 文件大小: 8881 bytes
+- 触发原因: 用户询问“pyqsw.qsw的多rank支持呢?”并要求参考 skills/sw-docs
+- 关键内容: 实现 cpp/qsw 四维 halo（低面原始源旋子+高面后向 hop 贡献）、边界相位全局 wrap 语义、MPI 全局点积与 qsw mpi helpers；确认 SW 多 rank Python 必须由 bsub 直接作为 MPE 任务启动，且共享库须用 dlopen 绑定 libmpi（直接链接会破坏 slave section）；2/4 rank 计算节点实测 dslash c128 rel≈1.7e-16、c64≈9.2e-8，BiCGStab/CG 真残差 rel≈2.5e-11–1.8e-10 全部通过。
+- 验证: 本地全量 13 tests OK（无 SW 库 skip 1；stub test_qsw 5/5）；远端 Job 11794077/11794086/11794187 DONE；form 审计 errors=0、数据边界/diff/Sphinx -W 均通过。
+- 批次状态: in-progress

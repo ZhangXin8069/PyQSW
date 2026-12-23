@@ -1,16 +1,15 @@
 """Sphinx configuration for the English PyQSW site.
 
-This file deliberately avoids importing pyqsw: the site documents the public
-placeholder package interfaces and can be built before the package is
-installed.
+This file deliberately avoids importing pyqsw: the site documents public
+package interfaces and can be built before the package is installed.
 """
 
 project = "PyQSW"
 copyright = "2026, ZhangXin8069"
 author = "ZhangXin8069"
 
-version = "0.0"
-release = "0.0.1"
+version = "0.1"
+release = "0.1.0"
 
 extensions = ["myst_parser"]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}

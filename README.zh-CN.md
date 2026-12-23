@@ -8,8 +8,11 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 `refer/sw-docs/`（仅本地保留、不对外发布）。本库整体形式继承
 `refer/git-rep/PyQCU`。
 
-> **占位版本。** 当前版本仅为骨架：提供发行元数据、可导入的 `pyqsw` 包、
-> 命令行诊断、测试骨架和双语 Read the Docs 站点；尚未实现任何物理内核。
+> **预览版本 `0.1.0`。** 首个功能预览版本包含单 rank `pyqsw.einsum` 移植与
+> `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩），以及初版 `pyqsw.qsw`
+> 移植（单 rank 与 MPI 多 rank Wilson hopping/dslash 与奇偶 Schur
+> BiCGStab/CG 求解器）和对应 `cpp/qsw` 神威 SW 从核后端；Clover/stout/Laplacian/多重网格接口与
+> 本地参考工作流仍在开发中。
 
 ## 致谢
 
@@ -24,9 +27,9 @@ submodule 固定在 `refer/git-rep/` 下：`PyQCU` 与 `PyQCD`；上游 URL、�
 pip install pyqsw
 ```
 
-需要 Python 3.9 或更高版本。占位包没有第三方运行时依赖。
+需要 Python 3.9 或更高版本；数值接口运行时需要 NumPy。
 
-## 检查占位包
+## 检查安装
 
 ```bash
 python -m pyqsw
@@ -57,8 +60,9 @@ MIT。见 [LICENSE](LICENSE)。
 
 ## 开发者内容
 
-* `pyqsw/` — 占位包与命令行入口。
-* `pyqsw/testing/` — 不随源发行包发布的测试骨架。
+* `pyqsw/` — 包与命令行入口，含 `pyqsw/einsum/`（单 rank `pyqcd.einsum` 移植）与 `pyqsw/qsw/`（初版单 rank 与 MPI 多 rank `pyqcu.qcu` 移植）。
+* `cpp/einsum/`、`cpp/qsw/` — 神威 SW64 主从混合原生后端（`swgcc -mdynamic -shared`）。
+* `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`）。
 * `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文。
 * `skills/` — 项目技能（`form`、`pyqsw-env-switp`）。
 * `refer/git-rep/` — 固定的公开参考 submodule；`refer/` 其余内容仅在本地保留，

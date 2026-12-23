@@ -1,0 +1,67 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 06:49:12 +0800
+批次: 2026-12-24-pyqsw-qsw-multirank
+主任务: 为 pyqsw.qsw 实现并验证 MPI 多 rank 支持（PyQCU qcu 语义：四维进程网格、rank-local compact 场与 halo/全局归约）
+触发原因: 用户询问“pyqsw.qsw的多rank支持呢?”并要求参考 skills/sw-docs
+摘要: 实现 cpp/qsw 四维进程网格 halo 交换（低面原始源旋子 + 高面后向 hop 贡献）、rank-local 场布局、边界相位全局 wrap 语义、MPI 全局点积 Allreduce 与 qsw.mpi_rank/mpi_size/mpi_barrier 辅助；解决 SW MPI 启动与链接陷阱（Python 必须作为 bsub MPE 任务直接启动，共享库用 dlopen 绑定 libmpi 避免破坏 slave section）；2 rank 与 4 rank 计算节点实测 dslash c128 rel≈1.7e-16、c64≈9.2e-8，BiCGStab/CG 真残差 rel≈2.5e-11–1.8e-10，全部通过。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — SW MPI 环境与启动方式实测
+- 目标: 确认 switp 计算节点上多进程 MPI 的实际可用方式，为 qsw 多 rank 提供可运行基础。
+- 操作:
+  - 检查 `/usr/sw/mpi/mpi_current/bin`（仅 mpicc/mpicxx/mpifort/mpivars，无 mpirun）与多版本 mpi 目录；检查 `/usr/sw/mpi`、`/lib/libmpi*`；发现计算节点作业内 `/usr/sw/mpi/...` 不存在，实际使用 `/lib/libmpi.so.0.0.0`（3.3MB）；
+  - 两种 `bsub -n 2` 方式对比：提交 shell 包装脚本时 MPE 任务是 shell，Python 为孙进程，`MPI_Init`（及 `mpi4py` 导入）SIGSEGV；改为在提交 shell 预 source SWPyTorch 环境并 export PYTHONPATH，然后 `bsub ... -n 2 ... python3 script.py` 直接让 Python 成为 MPE 任务后，ctypes 共享库的 MPI_Init/Comm_rank/Comm_size/Allreduce/Sendrecv 全部正常；
+  - 编译测试：`mpicc` 默认静态链接（含 `-fPIC`/`-mieee` 变体）`MPI_Init` SIGSEGV；`mpicc -mdynamic -fPIC` 动态可执行程序可运行（rank 0/1 size=2，allreduce=1）。
+- 关键输出:
+  - Job `11790678`：`bsub -n 2` shell 脚本得到两个 shell PID，无 PMI/OMPI rank 环境变量；
+  - Job `11790863`/`11791352`：静态 MPI 可执行程序 MPI_Init SIGSEGV（exit 139）；
+  - Job `11791360` DONE：动态 MPI 可执行程序输出 `MPI_PROBE rank=0/1 size=2 allreduce_sum=1`；
+  - Job `11792798` DONE（Python 直接作为 MPE 任务）：ctypes 共享库输出 rank 0/1 size=2、allreduce=1、sendrecv 互得 17/7。
+- 退出码: 0（最终直接 Python 方式 DONE；早期测试 EXIT 已定位原因）
+- 证据与判断: 多 rank Python 必须直接作为 bsub MPE 任务；mpi4py 在 SWPyTorch 环境不可用，改用 C 库 dlopen MPI + Python helper。
+
+### S2 — cpp/qsw 多 rank 数据协议与从核 halo 内核
+- 目标: 按 PyQCU qcu 语义实现四维进程网格多 rank 的 dslash 与求解器。
+- 操作:
+  - `QswDslashArgs` 增加 `grid[4]`、`coord[4]`、`halo_phase`（0 单 rank 完整、1 打包/计算 send、2 用 recv 执行 stencil）与四方向 `send/recv_fwd/bwd` 面缓冲（组件主序 `[12][face_sites]`）；
+  - 从核内核：方向 `d, grid[d]>1` 时低面打包原始源旋子（发 rank-minus，供对方高面前向 hop），高面预计算后向 hop 贡献（发 rank-plus，供对方低面后向 hop）；本地 kernel 跳过跨 rank 边界 hop，使用 recv 缓冲补齐高面前向/低面后向 hop；四方向边界相位只在全局 wrap 生效（`grid[d]==1` 本地 wrap 或 `coord[d]==grid[d]-1`）；时间方向按 compact `t2` 与 `b=eo^parity` 判定边界（前向 `t2==Ht-1&&b==1`，后向 `t2==0&&b==0`）；
+  - host：`prepare_distribution` 校验 `grid` 乘积、`_NODE_RANK_/_NODE_SIZE_` 与 MPI rank/size 一致性并按 `rank=ct+Gt*(cz+Gz*(cy+Gy*cx))` 解码 rank 坐标；`spawn_dslash` 多 rank 时 malloc 面缓冲、phase1 从核打包、MPI Irecv/Isend 四方向（tag 1100+d/1200+d）与 Waitall、phase2 从核 stencil；`dot_op` 本地 64 从核部分和经 `MPI_Allreduce` 汇总；单 rank 路径完全跳过 MPI；
+  - `applyInitQsw`/`applyWilsonDslashQsw`/`resolve_solver` 统一走分布校验；新增 C ABI `getMpiRankQsw/getMpiSizeQsw/barrierMpiQsw/finalizeMpiQsw` 与 Python `mpi_rank()/mpi_size()/mpi_barrier()/mpi_finalize()`。
+- 关键输出: 本地 stub 单 rank dslash 相对误差 c128≈1.2e-16，`test_qsw` 5/5 通过；单 rank 计算节点 Job `11794077` DONE（`SR_DONE 12288.0`）。
+- 退出码: 0
+- 证据与判断: 本地与单 rank 回归保持正确，多 rank halo 逻辑符合全局 compact 场参考。
+
+### S3 — SW 混合共享库链接 MPI 的陷阱与 dlopen 修复
+- 目标: 使 MPI 多 rank 代码在 SW 混合共享库中可加载并运行 slave 内核。
+- 操作:
+  - 首次把 `-L/usr/sw/mpi/.../single_dynamic -lmpi ...` 直接链入 `libpyqsw_qsw.so` 后，单 rank 首次 `athread_spawn` 即报 `CPE core exception: OVPC1, PC=<lib base>+0x38`；对比无 MPI 构建（可用）与 MPI 构建的 `readelf -S`，发现链接 libmpi 后 `.text1` 尺寸异常变小且多个 `.rodata1.slave_*` 段消失（slave section 布局被破坏）；改用 `mpicc -mdynamic -shared` 或只加 `-lmpi` 均复现；
+  - 修复：qsw 库不再链接 libmpi；host C 在首次多 rank 操作时 `dlopen("libmpi.so.0", RTLD_NOW|RTLD_GLOBAL)` + `dlsym` 动态绑定 MPI_Init/Initialized/Finalized/Finalize/Comm_rank/Comm_size/Allreduce/Irecv/Isend/Waitall/Barrier；make.sh 仅加 `-DQSW_WITH_MPI -I/usr/sw/mpi/mpi_current/include` 与 `-ldl`，不链接 `-lmpi`。
+- 关键输出: 重建后库保留完整 slave sections（`.rodata1.slave_*` 等），单 rank Job `11794077` 正常；多 rank Job `11794086`/`11794187` 正常。
+- 退出码: 0
+- 证据与判断: dlopen 方案保留经过验证的 slave 镜像，只把 MPI 作为 host 运行时依赖。
+
+### S4 — 多 rank 计算节点正确性验证
+- 目标: 验证空间/时间/多轴切分下 dslash 与 BiCGStab/CG 的全局正确性。
+- 操作: 编写 `probe_qsw_mpi.py`：各 rank 从全局 random-unitary 规范场/随机源切片构造 rank-local compact 场；dslash 结果写文件后本地屏障，rank0 嵌入全局 compact 场并与 `reference.qcu_wilson_dslash_reference` 比较；求解器输出嵌入全局场后用全局 Wilson 算子计算真残差；2 rank 测试 grid `(2,1,1,1)`/`(1,1,1,2)`，4 rank 测试 grid `(2,2,1,1)`/`(2,1,1,2)`；直接以 `bsub ... -n 2/4 python3` 启动。
+- 关键输出:
+  - Job `11794086` DONE（2 rank）：c128 dslash parity 0/1 periodic/antiperiodic rel=1.648e-16–1.727e-16；c64 rel=9.201e-08；x 切分 BiCG 30 it rel=4.742e-11、CG 57 it rel=7.571e-11；t 切分 antiperiodic BiCG 29 it rel=7.284e-11、CG 45 it rel=1.846e-10；
+  - Job `11794187` DONE（4 rank）：xy 切分 dslash rel=1.693e-16/1.706e-16，BiCG 32 it rel=2.480e-11、CG 54 it rel=9.492e-11；xt 切分 dslash rel=1.697e-16/1.669e-16，antiperiodic BiCG 31 it rel=3.538e-11、CG 47 it rel=8.149e-11；
+  - 枚举 4 rank 输出均打印 `QSW_MPI_DONE`。
+- 退出码: 0
+- 证据与判断: 空间/时间/多轴 rank 切分、parity 0/1、周期/反周期边界与求解器全局归约全部正确。
+
+## 验证与证据
+- 检查: 本地 `python3 -m unittest -q pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw` 13 tests OK（无 SW 库 skip 1）；本地 stub test_qsw 5/5 OK；远端单 rank Job 11794077、多 rank Job 11794086/11794187 DONE；form 审计 errors=0（仅既有已登记 9 warnings）、数据边界检查通过、`git diff --check` 无输出、Sphinx `-W` 英文/中文构建通过。
+- 结果: 多 rank 功能与全局数值验证通过。
+
+## 变更与产物
+- 文件: `cpp/qsw/include/qsw_abi.h`、`cpp/qsw/src/{qsw_internal.h,qsw_slave.c,qsw_host.c}`、`cpp/qsw/make.sh`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/{qsw.py,__init__.py,torch_backend.py,AGENTS.md}`、`README.md`、`README.zh-CN.md`、`docs/{en,zh}/overview.md`、`skills/pyqsw-env-switp/{SKILL.md,AGENTS.md,references/environment-facts.md}`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 远端产物（未删除）: `$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/` 下 qsw 源码、`libpyqsw_qsw.so`、`probe/probe_qsw_mpi.py`、MPI 探针脚本与日志。
+- 未改动: 子库工作树、远端安全配置、screen 保活配置。
+
+## 风险、限制与下一步
+- 限制: 多 rank 当前仍是单节点进程网格（每个 rank 一个 MPE 任务，`-cgsp 64` 每 rank 64 从核）；多节点跨节点 halo 与更大规模性能仍需后续验证；halo 打包在从核完成但 host 仍调用两次 spawn（phase1/phase2），大格点可用 LDM/DMA 进一步优化；`mpi4py` 在 SWPyTorch 下不可用，使用时须用 qsw 的 MPI helper 并由 bsub 直接启动 Python。
+- 阻塞: 无。
+- 下一步: 继续扩展 qsw（Clover/stout/Laplacian 等）并按任务书推进 `refer/BlendingSystem` 本地复现；保持 100s 监控与 screen 保活。

@@ -2,8 +2,9 @@
 
 ## 仓库布局
 
-- `pyqsw/` — 占位包与命令行入口。
-- `pyqsw/testing/` — 不随源发行包发布的测试骨架。
+- `pyqsw/` — 包与命令行入口（含 `einsum/`、`qsw/` 模块）。
+- `cpp/` — 神威 SW64 原生后端 C 源码（`cpp/einsum`、`cpp/qsw`）。
+- `pyqsw/testing/` — 不随源发行包发布的测试。
 - `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文。
 - `skills/` — 项目技能（`form`、`pyqsw-env-switp`）。
 - `refer/git-rep/` — 固定的公开参考 submodule。

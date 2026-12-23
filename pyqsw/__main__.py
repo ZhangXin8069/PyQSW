@@ -1,7 +1,7 @@
-"""Command-line diagnostics for the placeholder PyQSW distribution.
+"""Command-line diagnostics for the PyQSW distribution.
 
 ``pyqsw`` (or ``python -m pyqsw``) prints the distribution version, package
-location, and placeholder status.  ``--json`` emits the same fields in
+location, and preview status.  ``--json`` emits the same fields in
 machine-readable form; ``--version`` prints only the version string.
 """
 
@@ -19,7 +19,7 @@ def _info() -> dict[str, object]:
         "name": "pyqsw",
         "version": __version__,
         "location": str(Path(__file__).resolve().parent.parent),
-        "status": "placeholder",
+        "status": "preview",
         "port_target": "switp",
     }
 
@@ -27,7 +27,7 @@ def _info() -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pyqsw",
-        description="PyQSW placeholder diagnostics (no physics kernels yet).",
+        description="PyQSW diagnostics (preview release with einsum and qsw modules).",
     )
     parser.add_argument(
         "--version", action="store_true", help="print the pyqsw version"

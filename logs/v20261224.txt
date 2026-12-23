@@ -1,0 +1,188 @@
+任务书：PyQSW 环境配置与 pyqcd.einsum 单 rank 移植（含 SW 原生后端）
+日期：2026-12-24
+状态：执行中（环境验证完成；pyqsw.einsum 与 cpp/einsum 已通过计算节点正确性与性能实测；pyqsw.qsw 初版含单 rank 与 MPI 多 rank Wilson dslash/奇偶 Schur BiCGStab/CG 及 cpp/qsw 从核后端，已完成 2/4 rank 计算节点正确性实测；继续扩展 qsw 并推进 BlendingSystem）
+
+一、总目标（用户 2026-12-24 指令）
+1. 先配置好 swpython、swpytorch 和 SW 编译器，并实测确认可用。
+2. 先尝试移植单 rank 的 pyqcd.einsum，目标模块名 `pyqsw.einsum`。
+3. 必须编写 SW 原生 `cpp/einsum` 后端来发挥神威真正的计算能力（从核阵列、LDM、
+   DMA/RMA、SIMD/并行 C 等）；只调用主核没有实用价值，不能作为最终交付。
+   性能验收（用户 2026-12-24 强调）：`pyqsw.einsum` 的真实性能必须显著超越同等
+   SW 计算环境下 `opt_einsum` 的实测性能，不能只满足“能跑”。
+4. 完成 `pyqsw.einsum` 后，开展 `pyqsw.qsw`（`pyqcu.qcu` 的移植，主要参考
+   cuda-qcu 的架构与实现）；用户要求后续 `sw-qsw[cpp/qsw]` 性能同样必须远强于
+   同等 SW 计算环境下的 `torch-qsw`。
+5. 最后复现本地参考实现 `refer/BlendingSystem`（保密本地资料，禁止入库/上传）。
+6. 同步整理并完善并更新任务书 `logs/v20261224.txt`、所有此次相关文档、日志、
+   代码注释与 skills；派发针对本 agent 自身的 100s 轮询永久监控器，提示词为：
+   “继续推进.任务书为[logs/v20261224.txt]”。
+
+二、硬约束与边界
+- 默认接入 `~screen接管:[1997.sw,75946.sw]`，两路 20s 保活始终运行，闸门与 flock
+  串行化遵守 screen 技能；不新建 SSH/SCP/SFTP/nc 通道。
+- `refer/git-rep/*` 子库工作树只读；实验修改在 `data/` 或其他新目录进行。
+- `refer/` 非 `git-rep` 内容（含 `refer/sw-docs`、`refer/BlendingSystem`）为保密本地
+  资料，禁止入库、上传、写入公开 docs/logs/skills 或提交内容。
+- `skills/sw-docs` 为本地保密技能，不得把其正文/代码/参数表复制到公开文件、日志或
+  对外回复；引用时附本地来源文件与页码。
+- 凭据一律用占位符，禁止明文写入仓库/日志/输出。
+- 只记录实测；未验证项标注待实测/SKIP；不编造环境事实。
+- 对外发布/推送/提交等按仓库既有授权边界执行；不自动提交或推送。
+
+三、阶段 0：环境配置（进行中，已获关键实测）
+1. SW 编译器：`source /usr/sw/SACA/setenv-All-SACA` 后 `swgcc/swg++/swgfortran`
+   7.1.0（目标 `sw_64sw6a-sunway-linux-gnu`）、`swacc/swaCC/swafort` 2.7.0、`ccc`
+   均可见；此前已在计算节点实测 SIMD/OpenACC/并行 C 3 个实例 PASS。继续将标准
+   环境激活命令与验证步骤整理进 `skills/pyqsw-env-switp` 和可复用脚本。
+2. SWPython：计算节点 Job 11781719（q_sw_expr）DONE；`source /usr/sw/swpython/setenv-swpython`
+   后 Python 3.6.8、numpy 1.16.0、scipy 1.4.1、h5py 2.10.0、opt_einsum 2.3.2、
+   Cython 0.29.21、pip 19.0.1 可导入；基础环境 torch 导入缺 `libswperf_host.so`。
+3. SWPyTorch 1.13：源码 `/home/export/online1/share/swpytorch1.13/setenv-swpython` +
+   `setenv-swpytorch`；按文档同时导出 `STASK_MALLOC_CROSS=1`/`BA_SIZE_GB=50` 并加
+   `-cross_size 60000` 时 `athread_init` 分配 stask data 12000MB 失败（Job 11781798/
+   11781873 EXIT）；去掉这些跨段变量、使用 `bsub -q q_sw_expr -shared -akernel
+   -n 1 -cgsp 64 -share_size 2048` 后 Job 11782036 可启动并输出 Python 3.10.0、
+   numpy 1.23.4、scipy 1.9.3、h5py 3.11.0、torch 1.13.0a0+gitef93c4b、
+   opt_einsum 3.3.0、Cython 0.29.32、pip 22.3；numpy matmul 通过。
+   遗留：该任务在 torch 小张量加法测试处长时间 RUN，已 bkill 停止；需继续定位
+   SWPyTorch 张量算子配置/环境变量（或确认仅用 numpy 后端即可满足 einsum 移植）。
+4. **环境决策（用户 2026-12-24 指示）**：独立基础 SWPython（Python 3.6.8）与
+   SWPyTorch 自带 SWPython 3.10 是两套分开环境，存在版本/依赖重合；放弃独立基础
+   SWPython，统一使用 SWPyTorch 1.13 自带 SWPython 3.10 环境
+   （`source /home/export/online1/share/swpytorch1.13/setenv-swpython` +
+   `setenv-swpytorch`）作为后续构建与运行环境；基础 SWPython 版本仅保留为历史探针记录。
+4. 远端探针目录：`$HOME/online/pyqsw_sw_test_20261223/envprobe/`；本地辅助脚本
+   `data/tmp/sw_screen_locked.py`；相关记录写入 `skills/pyqsw-env-switp/references/environment-facts.md`。
+
+四、阶段 1：pyqsw.einsum 单 rank 移植 + cpp/einsum SW 原生后端（待开展）
+1. 研究 `refer/git-rep/PyQCD/pyqcd/einsum` 公共 API、纯 Python 规划器
+   （`_plan_py.py`/`parser.py`/`helpers.py`/`blas.py`）、执行层与 KUPL/CUDA 原生 ABI
+   （`cpp/kupl/einsum/include/einsum_define.h` 冻结 C ABI）。
+2. 在 PyQSW 内建立 `pyqsw/einsum`（遵守 form 命名/打包/测试约定），优先保证
+   `contract` / `contract_path` / `contract_expression` / `PathInfo` / `shared_intermediates`
+   等公共接口与单 rank NumPy 路径可运行；明确 Python 3.10/依赖兼容性（swpytorch
+   环境 numpy 1.23.4、scipy 1.9.3、opt_einsum 3.3.0）。
+3. 设计并实现 SW 原生 `cpp/einsum` 后端：导出冻结 C ABI（`applyPlanQcd`、
+   `applyContractQcd`、`applyCompileQcd`、`applyCompiledQcd`、`applyDestroyQcd`、
+   `applyInitQcd`、`applyEndQcd`），用 `swgcc` 主从混合/并行 C/OpenACC/SIMD 在计算
+   节点从核阵列执行收缩，利用 LDM、DMA/RMA、SIMD；避免仅主核实现。
+   - 先评估移植现有 `cpp/kupl` 的规划/执行框架与裁剪可行性，再对照 `cpp/cuda` 接口；
+   - 支持至少常见二元收缩路径（batch GEMM/outer/transpose 等）并在发布前做数值
+     对照（与 numpy.einsum/opt_einsum 容差内一致）与性能/从核使用证据；
+   - 不支持的结构 fail-closed 并回落到受控 Python 路径，同时确保实际使用原生后端的
+     调用链有可验证证据。
+4. 本地测试与计算节点 bsub 作业实测；记录构建命令、作业号、日志、退出码与数值结果；
+   遵守保密边界，不传本地保密资料。
+5. 完成后同步文档、注释、skills 与日志。
+
+五、阶段 2：pyqsw.qsw（初版已完成，继续扩展）
+- 已完成初版单 rank：`pyqsw/qsw`（define/qsw/reference/torch_backend）与 `cpp/qsw`
+  SW64 主从混合从核后端，覆盖 compact-parity Wilson hopping/dslash（c64/c128、
+  parity 0/1、四方向边界相位、dagger）与奇偶 Schur Wilson BiCGStab/CG 求解器、
+  Schur 伴随入口与 `getCloverBistabCgIterationsQsw`；host 仅做参数/状态管理与标量
+  递推，dslash/向量更新/点积均 64 从核并行。
+- 数值与性能验收（计算节点 SWPyTorch Python 3.10 实测）：
+  - dslash 相对误差 c64≈9e-8、c128≈1.7e-16（parity×periodic/antiperiodic），
+    Job 11788198/11789937 DONE；
+  - 4⁴ 近幺正规范场 c128 BiCGStab 22 it rel≈3.8e-10 约 41.7ms、CG 40 it
+    rel≈1.4e-9 约 64ms；c64 BiCG 22 it rel≈1.4e-7 约 46.6ms、CG 40 it<<200；
+  - 同环境 torch-qsw（`SWDNN=OFF` + 全量 `SWT_BLACKLIST` 主机算子基线与
+    `pyqsw.qsw.torch_backend`）：8³×16 c128 dslash 1052ms vs native 8.84ms（约 119×）；
+    4⁴ c128 BiCGStab 22 it 2668ms vs native 41.7ms（约 64×）；Job
+    11789756/11790038/11790197 DONE；
+  - 修复 `qsw_host.c` 中边界相位在 memset 前解码被清零的 bug；修复 getter 把迭代数
+    误当状态码的 Python 检查。
+- 多 rank 已实现（2026-12-24 06:49）：支持四维进程网格 `grid=(Gx,Gy,Gz,Gt)` 与
+  rank-local compact 场（全局 compact 切片），方向 halo 交换（低面原始源旋子 +
+  高面后向 hop 贡献）、全局边界相位仅全局 wrap 生效、时间 compact parity 折叠，
+  以及求解器全局点积 `MPI_Allreduce`；新增 `qsw.mpi_rank()/mpi_size()/mpi_barrier()`
+  与 `getMpiRankQsw/getMpiSizeQsw/barrierMpiQsw/finalizeMpiQsw`。
+  - SW 多 rank 启动规则（实测）：Python 必须由 `bsub` 直接作为 MPE 任务启动
+    （如 `bsub -o log -q q_sw_expr -shared -akernel -n 4 -cgsp 64 -share_size 2048
+    python3 script.py`），提交 shell 先 source SWPyTorch 环境并 export PYTHONPATH；
+    经 shell wrapper 启动时 `MPI_Init`/mpi4py 会 SIGSEGV；
+  - SW 混合共享库链接陷阱：直接在 link 行加 `-lmpi` 会破坏 slave section 布局
+    （从核 CPE OVPC1 异常），`cpp/qsw` 改为 host C 以 `dlopen("libmpi.so.0")` 动态
+    绑定 MPI，仅链接 `-ldl`；单 rank 路径不加载 MPI；
+  - 计算节点实测：Job `11794086`（2 rank，x/t 切分）与 Job `11794187`（4 rank，
+    xy/xt 切分）：dslash c128 rel≈1.65–1.73e-16、c64≈9.2e-8（parity×periodic/
+    antiperiodic），BiCGStab/CG 全局真残差 rel≈2.5e-11–1.8e-10，全部通过。
+- 待扩展：Clover（applyClover*/applyClovers*）、stout、Laplacian、Gauss、multigrid
+  及其他 `pyqcu.qcu` ABI 入口；多节点 halo 与 dslash LDM/DMA/SIMD 优化；所有扩展保持
+  同一 ABI、fail-closed 与计算节点数值回归。
+
+六、阶段 3：复现 refer/BlendingSystem（待开展）
+- 在本地保密边界内对照 `refer/BlendingSystem` 复现其行为/算法；产出不泄露其内容到
+  公开产物；待阶段 2 后细化验收项。
+
+七、文档/日志/技能与监控
+- 每次阶段进展及时写入 `logs/` 新日志、更新 `logs/AGENTS.md`；同步更新
+  `skills/pyqsw-env-switp`（环境实测）、`skills/sw-docs`（仅本地保密，不回写实测）；
+  代码注释保持充分、规范；所有相关文档同步更新。
+- 永久监控：100s 轮询，提示词固定为“继续推进.任务书为[logs/v20261224.txt]”；
+  每次收到提示时核对本任务书、继续推进未完成项并更新进展；若已收敛则如实报告，
+  保持监控直到用户要求暂停。
+
+八、当前进度快照（2026-12-24 03:43）
+- 已完成：SW 编译器路径/版本核实；SWPyTorch 1.13（Python 3.10）计算节点干净验证
+  （Job 11782496 DONE，`sw_64`、numpy/scipy/h5py/torch/opt_einsum 可用）；放弃独立
+  基础 SWPython；计算节点架构实测（SW39000）；screen 默认接入与保活；主从混合共享库
+  编译链路与 ctypes/64 从核调用验证（Job 11782835 DONE）。
+- 已完成（阶段 1 初版）：本地复制 `pyqcd.einsum` 核心模块为 `pyqsw/einsum`（48 文件，
+  包名替换、native 库路径与 plan 开关适配）；新增 `cpp/einsum` SW 原生后端源码与
+  `make.sh`；在远端计算节点构建 `libpyqswdeinsum_sw.so`。
+  - 实现：Python 规划 + C ABI 数值执行；unary/pair 通用从核内核 + `[B,M,K]×[B,K,N]`
+    的 LDM/DMA 分块 GEMM 快速路径（host/slave 分编，`-mdynamic -shared`，
+    slave `-O3 -mieee -msimd`）。
+  - 正确性：Job 11783777 DONE，8 项全通过（f64/c128 GEMM、batched c128、outer、
+    transpose、sum f32、3-step chain、hadamard）。
+  - 性能（Job 11783943 DONE，同环境 opt_einsum v3.3.0）：f64 256³ 45.6×、f64 512³
+    1140.6×、c128 128³ 4.0×、c128 256³ 208.8×、c128 bmm 3.67×；预热默认入口
+    （Job 11784207 DONE）f64 256³ 约 46×、c128 256³ 约 262×。
+- 已完成（阶段 1 扩展）：
+  - GEMM 快速路径支持 A/B/输出转置与多步链（`a_trans`/`b_trans`/`c_trans`、
+    `sw_ldm_tmp` 转置缓冲），Job 11784628 DONE：f64 `ij,kj->ik` 256³ 15.60×、
+    `ji,kj->ik` 11.46×；c128 `ji,jk->ik` 128³ 2.70×、`ij,jk->ki` 3.92×、
+    3-step chain 96³ 2.65×；complex64/float32 容差复测 Job 11784736 通过
+    （maxdiff 7.63e-6 / 4.29e-6，单精度 1e-4 内）。
+  - 关闭默认 mixed 降精度路由并让原生成功时 `last_kernel().ran='sw_native'`；
+    Job 11784819 DONE：默认 256³ f64 4.855ms vs 220.105ms（45.3×），
+    c128 5.806ms vs 1499.083ms（258×）。
+  - 新增 `pyqsw/testing/test_einsum.py`（本地 5 项单测通过）、
+    `pyqsw/einsum/AGENTS.md`、`cpp/einsum/AGENTS.md`；更新根 `AGENTS.md` 与
+    `skills/form/SKILL.md` 顶层目录白名单（加入 `cpp/`）。
+- 已完成（阶段 1 性能收尾，2026-12-24 04:32）：
+  - 关闭 SW 移植默认 profile 查询与特化默认（显式 `PYQCD_EINSUM_PROFILE=1` /
+    `PYQCD_EINSUM_SPECIALIZE=1` 可开）；新增 `_api.contract` 原生编译程序快速缓存
+    （Python 小调用开销 4.3ms → 0.55ms）；新增 elementwise/outer/split-K dot/unary
+    reduction 从核 LDM/DMA 内核。
+  - 计算节点实测（同环境 opt_einsum）：Job 11786444 f64 GEMM 256³ **188×**、转置
+    f64 256³ 45–69×、c128 128³ 10–15×、chain 8.9×；Job 11786383 outer 6.2×、
+    sum 12.8×、hadamard 8.9×、mv 5.3×、dot 1.43×、transpose 1.23×；Job 11786703
+    无环境变量默认入口全部正确且 `last_kernel=sw_native`。
+  - 本地 `pyqsw.testing.test_einsum` 5 项、form 审计、数据边界与凭据扫描通过；远端
+    核心最小包已验证；完整包保留在本地。
+- 进行中：通用非快速路径（任意 unary/pair 置换/归约组合）继续用直接主存从核兜底；
+  完整包远端大表上传/打包与更多回归测试；随后转入 `pyqsw.qsw`。
+- 已完成（阶段 2 初版，2026-12-24 05:35）：
+  - `pyqsw/qsw/{define,qsw,reference,torch_backend,__init__}.py` 与 `cpp/qsw`
+    （`qsw_abi.h`/`qsw_internal.h`/`qsw_host.c`/`qsw_slave.c`/`make.sh`）；
+  - 计算节点验证：dslash c64 rel≈9e-8、c128≈1.7e-16；4⁴ c128 BiCGStab 22 it
+    rel≈3.8e-10 41.7ms、CG 40 it rel≈1.4e-9 64ms；c64 BiCG 22 it rel≈1.4e-7 46.6ms；
+    Schur companion rel≈7.8e-17；
+  - 同环境 torch-qsw 基线（SWDNN=OFF + 全量 SWT_BLACKLIST）：8³×16 c128 dslash
+    1052ms vs native 8.84ms（约 119×）；4⁴ c128 BiCGStab 22 it 2668ms vs 41.7ms
+    （约 64×）；
+  - 本地 `pyqsw.testing.test_qsw` 5 tests OK（无 SW 库 skip 1；本地 stub 库 5/5）；
+    新增 `pyqsw/qsw/AGENTS.md`、更新 `cpp/qsw/AGENTS.md`、README/docs/AGENTS 与
+    `skills/pyqsw-env-switp`。
+- 已完成（阶段 2 多 rank，2026-12-24 06:49）：
+  - `cpp/qsw` 四维进程网格 halo（低面源旋子 + 高面后向贡献）、rank-local 场切片语义、
+    边界相位全局 wrap、MPI 全局点积 Allreduce；`qsw.mpi_rank()/mpi_size()/mpi_barrier()`
+    等 helper；`cpp/qsw` 以 dlopen 动态绑定 libmpi 避免 slave section 损坏；
+  - 计算节点验证：Job `11794086`（2 rank）与 `11794187`（4 rank）dslash c128
+    rel≈1.7e-16、c64≈9.2e-8，BiCGStab/CG 真残差 rel≈2.5e-11–1.8e-10；单 rank
+    Job `11794077` 回归通过；
+  - 本地 `pyqsw.testing.test_qsw` 5 tests OK（stub 5/5）。
+- 待继续：`pyqsw.qsw` 的 Clover/stout/Laplacian/Gauss/multigrid 等接口与多节点扩展；
+  `refer/BlendingSystem` 复现。
