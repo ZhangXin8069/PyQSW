@@ -65,8 +65,13 @@ skill_count=0
 
 while IFS= read -r skill_dir; do
     [[ -f "$skill_dir/SKILL.md" ]] || continue
-    skill_count=$((skill_count + 1))
     skill_name=${skill_dir##*/}
+    # Confidential local-only skills are excluded by Git and keep their own
+    # local index; they must never enter the tracked public skill index.
+    if git -C "$repo_root" check-ignore -q -- "skills/$skill_name/"; then
+        continue
+    fi
+    skill_count=$((skill_count + 1))
     declared_name=$(sed -n 's/^name:[[:space:]]*//p' "$skill_dir/SKILL.md" | head -n 1)
     if [[ "$declared_name" != "$skill_name" ]]; then
         printf 'ERROR\tSKILL_FRONTMATTER\tskills/%s/SKILL.md\tname=%s 与目录名不一致\n' \

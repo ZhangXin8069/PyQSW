@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-23 09:01:37 +0800
+批次: 2026-12-23-sw-docs-examples-monitor
+主任务: 补齐 skills/sw-docs 上手文档与可复制的注释化开发实例，并派发 200s 本 agent 自轮询监控
+触发原因: 一般记录
+摘要: 新增 quickstart 与 assets/examples（01 混合矩阵乘+构建/提交脚本、02 SIMD、03 OpenACC、04 并行C），任务书落盘 logs/v20261223.txt，调度 ScheduleWakeup 200s 自轮询。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 任务书与实例补强
+- 目标: 将用户任务要求固化为任务书，补齐整理、优化、充分注释且可直接上手的开发实例。
+- 操作: 写入 `logs/v20261223.txt`（含原始要求与补充要求）；在本地保密技能新增 `references/quickstart.md` 与 `assets/examples/README.md`、`01_hybrid_matmul/{main.c,master.c,slave.c,matmul.h,build.sh,run.sh}`、`02_simd_vector_add/simd_vector_add.c`、`03_openacc_vector_add/openacc_vector_add.c`、`04_parallel_c_shared_sum/ccc_shared_sum.c`；同步 `SKILL.md`、`references/{examples,document-map}.md`、`AGENTS.md`。
+- 关键输出: 实例覆盖主从核混合编译/提交、DMA+LDM 分块优化、SIMD 向量加法、OpenACC 循环映射、并行 C 共享 LDM 无锁归约；源码附英文充分注释与来源页码；`build.sh`/`run.sh` 使用 `QUEUE`/`SWCC` 显式占位。
+- 退出码: 0
+- 证据与判断: 本地无 swgcc/crts.h/simd.h/parallel.h；用 `data/tmp/sw_stubs` 桩头文件执行 `clang -std=c99 -fsyntax-only -Wall -Wextra` 四例全部通过（仅语法验证，不代表 SW 实机编译）；`bash -n build.sh run.sh` 通过；Markdown 链接完整；grep 无 TODO/TBD/p??/敏感凭据形状；`skills/sw-docs` 仍被 .gitignore 隔离且 git status 不显示。
+
+### S2 — 自轮询监控器
+- 目标: 在任务书完成后派发 200s 轮询、针对本 agent 自身的永久监控提示。
+- 操作: 调用 `ScheduleWakeup(delaySeconds=200, prompt="继续推进,任务书为logs/v20261223.txt", noop=false)`。
+- 关键输出: `Next wakeup scheduled for 09:04:00 (in 220s)`；每次唤醒后继续按任务书推进并重新调度 200s，形成持续轮询。
+- 退出码: 0
+- 证据与判断: 监控器由运行时按计划重新唤醒本 agent；本回合正常结束等待唤醒。
+
+## 验证与证据
+- 检查: C 语法桩校验（4 个实例）；`bash -n skills/sw-docs/assets/examples/01_hybrid_matmul/*.sh`；Markdown 链接检查；本地 form 审计与回归；`git check-ignore -q skills/sw-docs/SKILL.md`；`git status --short`。
+- 结果: 四个 C 实例语法通过；shell 语法通过；链接无缺失；审计 PASS；sw-docs 仍忽略且未进入 git 状态；任务书与实例仅本地保密。
+
+## 变更与产物
+- 本地保密（不入库）: `skills/sw-docs/**`（quickstart + examples 等，约 17 个本地文件）。
+- 公开可入库: `logs/v20261223.txt`、`logs/AGENTS.md`、本日志、`.gitignore`、`skills/form/scripts/form-audit.sh`。
+- 外部状态: 200s 自轮询已调度（首次约 09:04:00）。
+
+## 风险、限制与下一步
+- 风险: 实例仅通过本地 clang+stub 语法检查，未在 SW 工具链/计算节点编译运行；需在真实环境验证并回填 `pyqsw-env-switp`。
+- 阻塞: 无。
+- 下一步: 收到“继续推进,任务书为logs/v20261223.txt”后按任务书核对并继续；每次唤醒重新调度 200s 监控。
+
+## 用户输入指令（脱敏）
+将上述任务要求整理为任务书 logs/v20261223.txt，补充提炼范围/深度要求；直接派发 200s 轮询的针对本 agent 自身的永久监控器（提示词“继续推进,任务书为logs/v20261223.txt”）。

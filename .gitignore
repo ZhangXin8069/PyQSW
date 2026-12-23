@@ -98,3 +98,8 @@ dist/
 !/data/.gitignore
 !/data/AGENTS.md
 !/data/README.md
+
+# ==================================================
+# 9. Confidential local-only skill derived from local confidential docs
+# ==================================================
+/skills/sw-docs/

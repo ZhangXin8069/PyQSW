@@ -48,3 +48,20 @@
 - 关键内容: 登录节点实测：CentOS 7.7 KVM 4 vCPU x86_64、gcc 4.8.5、mpicc/mpicxx 于 /usr/sw/mpi/mpi_current/bin、python 2.7.5、无 python3/mpirun/module；qload/bqueues 无可见队列；文档记载 bsub -I；flock 经 conda-forge util-linux 安装。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-23-distill-sw-docs - general - 2026-12-23 08:53:36 +0800
+- 主任务: 在本地将 refer/sw-docs 提炼为继承其保密属性的本地技能 skills/sw-docs
+- 日志文件: logs/v20261223085336.txt
+- 文件大小: 3605 bytes
+- 触发原因: 一般记录
+- 关键内容: 本地生成 skills/sw-docs（SKILL.md+AGENTS.md+11 份 references，聚焦架构/实例/接口，剔除 GUI）；已用 .gitignore 第 9 节隔绝且不进入公开索引，未入库未推送任何技能内容。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
+
+## 2026-12-23-sw-docs-examples-monitor - general - 2026-12-23 09:01:37 +0800
+- 主任务: 补齐 skills/sw-docs 上手文档与可复制的注释化开发实例，并派发 200s 本 agent 自轮询监控
+- 日志文件: logs/v20261223090137.txt
+- 文件大小: 3708 bytes
+- 触发原因: 一般记录
+- 关键内容: 新增 quickstart 与 assets/examples（01 混合矩阵乘+构建/提交脚本、02 SIMD、03 OpenACC、04 并行C），任务书落盘 logs/v20261223.txt，调度 ScheduleWakeup 200s 自轮询。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress

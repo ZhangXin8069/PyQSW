@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-23 08:53:36 +0800
+批次: 2026-12-23-distill-sw-docs
+主任务: 在本地将 refer/sw-docs 提炼为继承其保密属性的本地技能 skills/sw-docs
+触发原因: 一般记录
+摘要: 本地生成 skills/sw-docs（SKILL.md+AGENTS.md+11 份 references，聚焦架构/实例/接口，剔除 GUI）；已用 .gitignore 第 9 节隔绝且不进入公开索引，未入库未推送任何技能内容。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 文档盘点与提炼
+- 目标: 在本地把 `refer/sw-docs`（22 份 PDF，1385 页）提炼为本地保密技能 `skills/sw-docs`，聚焦硬件架构、开发实例与接口文档，舍弃 GUI/图形化操作部分。
+- 操作: 在 `data/tmp/swdocs_txt` 建立本地文本索引；按 PDF 目录与页面提取架构、编译器、运行时/athread、SIMD、OpenACC/并行C、数学/辅助/存储库、Python/AI、性能/调试 CLI 与示例；生成 `skills/sw-docs/SKILL.md`、`AGENTS.md`、`references/{document-map,architecture,compiler-and-tools,runtime-athread,simd,programming-models,libraries,python-and-ai,performance-and-debug,examples,AGENTS}.md`。
+- 关键输出: 技能共 13 个本地文件（约 1438 行）；每条事实标注本地来源 PDF 与页码；剔除并行开发环境/集成开发环境 GUI 手册、penv_debug 图形界面、GUI 截图章节。
+- 退出码: 0
+- 证据与判断: `grep` 无 TODO/TBD/p??/敏感 id 形状；`SKILL.md` frontmatter name 与目录一致；所有 `references/` 链接存在。
+
+### S2 — 保密隔离与审计兼容
+- 目标: 让 `skills/sw-docs` 继承 `refer/sw-docs` 的保密属性，不入库/不推送。
+- 操作: `.gitignore` 第 9 节新增 `/skills/sw-docs/`；`skills/form/scripts/form-audit.sh` 跳过 `git check-ignore` 命中的本地保密技能目录，不将其计入公开技能索引。
+- 关键输出: `git check-ignore -q skills/sw-docs/SKILL.md` 返回 0（已忽略）；`git status --short --untracked-files=all` 不显示 `skills/sw-docs`；本地审计 `PASS: form 审计通过；2 个技能目录与索引一致，豁免 9 个已登记本地例外。`。
+- 退出码: 0
+- 证据与判断: 技能内容未被暂存/提交/推送；公开仓库仅包含 `.gitignore` 规则与通用审计跳过逻辑。
+
+## 验证与证据
+- 检查: `git check-ignore -q skills/sw-docs/SKILL.md`；`git status --short --untracked-files=all`；`bash skills/form/scripts/form-audit.sh`；`bash skills/form/scripts/form-audit.test.sh`；`bash -n skills/form/scripts/form-audit.sh`；链接/frontmatter 自检脚本。
+- 结果: 忽略检查 exit 0；`skills/sw-docs` 不出现在 git 状态；本地审计 PASS、回归 PASS；13 个技能文件齐全、链接无缺失；content scan 无占位/敏感 id。
+
+## 变更与产物
+- 产物（仅本地保密，不提交）: `skills/sw-docs/**`。
+- 可公开变更: `.gitignore`（第 9 节忽略规则）、`skills/form/scripts/form-audit.sh`（跳过被忽略的本地技能）、本日志与 `logs/AGENTS.md`。
+
+## 风险、限制与下一步
+- 风险: 技能中所有技术事实来自文档记载，尚未在 `switp` 实测；实际命令/路径以 `skills/pyqsw-env-switp` 实测为准。
+- 阻塞: 无。
+- 下一步: 在具体开发/移植任务中按需阅读 `skills/sw-docs`；如需扩充，继续只增补本地保密目录，绝不入库。
+
+## 用户输入指令（脱敏）
+先在本地将本地保密文档提炼为 `skills/sw-docs`（剔除 GUI 部分，聚焦硬件架构、开发实例、接口文档），并继承原文档保密属性。
