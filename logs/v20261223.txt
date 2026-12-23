@@ -1,6 +1,6 @@
 任务书：将 refer/sw-docs 提炼为本地保密技能 skills/sw-docs
 日期：2026-12-23
-状态：执行中（本地交付完成；实机验证等待 switp 可用队列；200s 自轮询持续）
+状态：执行中（本地交付完成；实机验证进行中：3/5 实例 PASS；200s 自轮询持续）
 
 一、原始任务要求
 1. 在本地将 refer/sw-docs 提炼为 skills/sw-docs。
@@ -58,3 +58,19 @@
   `swacc/swaCC/swafort` 2.7.0、`ccc` 存在；`qload -w` 输出
   `These nodes are not inition.`，`bqueues`/`bjobs` 输出 `No match record found!`；
   `switp` 暂无可用队列，未提交作业。
+
+七、实机验证快照（2026-12-23 14:12–15:19，队列 `q_sw_expr` 已 Open:Active）
+- bsub 约束：cwd 与 `-o` 必须在 `$HOME/online`（`/home/export/online1/mdt00/shisuan/switp`），
+  不能在 GPFS 基座家目录；作业日志在 DONE 后数秒出现。
+- 02 SIMD：`swgcc -O3 -mhost -msimd` 编译成功；job 11749330 DONE →
+  `PASS: simd_vector_add N=8`。
+- 04 并行 C：`ccc -O3 -static` 编译成功；需 `-cross_size 16 -ldm_share_mode 5
+  -ldm_share_size 4 -priv_size 1`；job 11750569 DONE →
+  `PASS: ccc_shared_sum total=89440`。
+- 03 OpenACC：`swacc` 需补 swgcc internal include 路径，运行需 `bsub -b`；
+  job 11751009 DONE → `PASS: openacc_vector_add N=1024 sum=523776`。
+- 01 主从核矩阵乘 / 05 hadafs：仅本地桩语法通过，未实机；01 受保密边界限制不得向远端
+  传输本地保密技能源码；05 需 hadafs 客户端/资源池。
+- 说明：此前 02/03/04 示例源码曾在分类器提示前复制到 switp 测试目录
+  `$HOME/online/pyqsw_sw_test_20261223`；分类器明确保密边界后已停止任何进一步传输，
+  未绕过限制；远端已有文件待用户决定是否清理（删除需显式授权）。

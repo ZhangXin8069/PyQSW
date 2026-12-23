@@ -67,8 +67,41 @@
 - `swpytorch113使用手册_241118.pdf`（p1）：需先 source 对应
   `setenv-swpython`/`setenv-swpytorch` 并设置 `STASK_MALLOC_CROSS`/`BA_SIZE_GB`，
   再用 `bsub -I -akernel -b -q <队列名> -J <作业名> -N 1 -cgsp 64 -host_stack 1024 ... python3 <程序>`。
-- 上述命令均来自本地保密指南摘录，**尚未在 switp 实测**；当前 `qload`/`bqueues`
-  无可见队列，待获得可用队列后再验证。
+- 上列命令来自本地保密指南摘录；**2026-12-23 14:12 起 `q_sw_expr` 已激活并完成实机提交**
+  （见下节作业系统实测）。
+
+## 作业系统与实机编译验证（2026-12-23 14:12–15:19）
+
+- **队列激活**：`qload -w` 显示
+  `q_sw_expr CONFIG 98 ONLINE 98 IDLE 77 BUSY 18 ...`；`bqueues` 显示
+  `q_sw_expr exper exclu 50 fcfs Open:Active`。此前 09:xx 的
+  `These nodes are not inition.` / `No match record found!` 是队列未初始化时的状态。
+- **bsub cwd/output 约束**：当前目录与 `-o` 输出目录必须在 `$HOME/online`
+  （`/home/export/online1/mdt00/shisuan/switp`，14P 在线共享盘），不能在 GPFS 基座的家目录；
+  否则分别报 `current cwd ... can't submit job on fs base, job not submitted` /
+  `outfile's real directory ... it's can't on fs base`。日志文件在作业 `DONE` 后数秒才出现，
+  需轮询 `ls`/`cat`；`bjobs -l` 可见 `Started on mn <node>`。
+- **工具链实测**：
+  - `swgcc -O3 -mhost -msimd` 编译 `simd_vector_add.c` 成功（binary 12387 bytes）。
+  - `swacc` 编译需补 `-I/usr/sw/swgcc/swgcc710-tools-SEA-1307/usr_sw/lib/gcc/sw_64sw6a-sunway-linux-gnu/7.1.0/include`
+    （否则 `/usr/include/stdio.h` 找不到 `stddef.h`，抛 `rose_exception`）；
+    `swacc -chkerr` 在当前工具链对全局数组会生成未声明 `_swacc_ldm_data0x...` 编译失败。
+  - `ccc -O3 -static` 编译成功（19692288 bytes）；`ccc` 输出建议
+    `bsub -share_size 13998 -cross_size 4 -ldm_share_mode 5 -ldm_share_size 4 -priv_size 1`。
+- **实机作业结果（`bjobs -a` + 运行日志）**：
+  - `11749330 simd_vector_add`：`PASS: simd_vector_add N=8`；提交
+    `bsub -o simd_vector_add.run.log -q q_sw_expr -shared -n 1 -cgsp 64 -share_size 2048 ./simd_vector_add`（DONE）。
+  - `11750569 ccc_shared_sum`：`PASS: ccc_shared_sum total=89440`；需
+    `-share_size 4096 -cross_size 16 -ldm_share_mode 5 -ldm_share_size 4 -priv_size 1`；
+    首跑因 `__cross_space: ... request more than 8632 B` 失败（DONE）。
+  - `11751009 openacc_vector_add`：`PASS: openacc_vector_add N=1024 sum=523776`；需
+    `bsub -o openacc_vector_add.run4.log -q q_sw_expr -shared -b -n 1 -cgsp 64 -share_size 2048 ./openacc_vector_add`；
+    不加 `-b` 时 `copyout` 得到 `sum=0`；手册示例的 `-np 64` 被调度器报
+    `the value <64> you specify after -np is invalid`（DONE）。
+- 未实机验证：`01_hybrid_matmul`（未向远端传输本地保密技能内容；仅本地桩语法校验）、
+  `05_object_storage_roundtrip`（需 hadafs 客户端库/资源池）。
+- 保密边界：本地保密技能源码不得外传到远端；实机测试只使用已验证的示例，不在公开文档
+  复制保密技能内容。
 
 ## 密钥登录可行性（分析，未改动任何配置）
 

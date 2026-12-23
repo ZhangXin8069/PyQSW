@@ -73,3 +73,11 @@
 - 关键内容: screen 75946.sw 只读确认 swgcc/swg++/swgfortran/sw9gcc、swacc/swaCC/swafort、ccc 可用；swgcc 7.1.0 sw_64sw6a-sunway-linux-gnu，swacc 2.7.0；环境与队列仍未实测提交。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-23-switp-real-compile-tests - general - 2026-12-23 15:22:49 +0800
+- 主任务: 在 switp 实机工具链与队列上验证 sw-docs 开发实例并记录环境经验
+- 日志文件: logs/v20261223152249.txt
+- 文件大小: 4321 bytes
+- 触发原因: 一般记录
+- 关键内容: switp q_sw_expr 已 Open:Active；实机验证 02 SIMD、04 并行C、03 OpenACC 均 PASS；记录 bsub 在线目录、swacc include、OpenACC -b、ccc cross_size 等约束；01/05 未实机。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress

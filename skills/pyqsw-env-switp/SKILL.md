@@ -20,10 +20,13 @@ metadata:
   `<switp-password>` 指代）的密码认证曾返回 `Permission denied (password,publickey)`；
   当前可用路径是已登录的 screen 会话 `75946.sw`。不得在仓库/日志/命令示例中写明登录
   id、host/IP、password，只用占位符指代。
-- **计算节点**：当前所在 `sw_hpc_186` 是 KVM 虚拟机登录节点（4 vCPU x86_64，CentOS 7）；
-  `qload -w` 输出 `These nodes are not inition.`、`bqueues` 输出 `No match record found!`，
-  尚无可见队列/未提交过作业。计算节点接入方式据本地 `refer/sw-docs` 为 `bsub -I`
-  交互式提交（详见 references，标记“文档记载，待实测”）。
+- **计算节点/作业队列（2026-12-23 14:12 起）**：`qload -w`/`bqueues` 显示 `q_sw_expr`
+  `Open:Active`（CONFIG 98 / IDLE 77 等）；已成功用 `bsub` 提交并完成 3 个实机作业
+  （11749330 SIMD PASS、11750569 并行 C PASS、11751009 OpenACC PASS，均 DONE）。
+  `bsub` 的当前目录与 `-o` 输出路径必须在 `$HOME/online`
+  （`/home/export/online1/mdt00/shisuan/switp`）等在线文件系统，不能在 GPFS 基座家目录；
+  `-np 64` 被调度器判为非法值。`swacc` 需补 `-I <swgcc internal include>` 才能编译，
+  OpenACC 运行需 `bsub -b`。详见 `references/environment-facts.md`。
 - 已知定位：PyQSW 将 `PyQCU`（多 rank）、`PyQCD`（主要为 `pyqcd.einsum`，单 rank）
   与 `refer/BlendingSystem`（本地参考实现）移植到 `switp`（神威 SW 计算环境）。
   SW 计算环境开发指南为本地保密目录 `refer/sw-docs`，只能本地查阅；不得复制其内容、
@@ -49,6 +52,10 @@ metadata:
   非默认 PATH。
 - 作业命令：`bsub`、`qload`、`bjobs`、`bkill`、`bqueues` 存在；`bsub -V` 为
   `COMMAND-1.0(release1 build1301 for sw cluster)`。
+- 作业系统实测（14:12 起）：`q_sw_expr` 可提交；需 `cd "$HOME/online/..."` 且 `-o`
+  位于该在线文件系统；输出日志在作业 DONE 后数秒才生成。实测作业：
+  11749330 `simd_vector_add` PASS、11750569 `ccc_shared_sum` PASS、
+  11751009 `openacc_vector_add` PASS。
 
 ## 硬约束
 
@@ -76,14 +83,14 @@ metadata:
 | 项目 | 状态 |
 |---|---|
 | 登录节点环境（OS/CPU/工具链） | 已实测（2026-12-23，见 references） |
-| 计算环境/计算节点与分区 | 待实测（当前登录节点无可见队列） |
-| 作业调度器与资源申请约定 | 命令已确认存在（bsub/qload）；提交待实测 |
-| CPU/加速器架构与编程模型 | 计算节点待实测；登录节点为 x86_64 KVM |
-| 编译器、MPI、数学库 | 登录节点已实测（gcc 4.8.5、swgcc 7.1.0、swacc 2.7.0、mpicc/mpicxx）；计算节点待实测 |
+| 计算环境/节点与分区 | 登录节点 `sw_hpc_186` 已实测；计算节点作业已提交成功 |
+| 作业调度器与资源申请约定 | 已实测：`q_sw_expr` Open:Active；cwd/`-o` 用 `$HOME/online`；`-np 64` 非法 |
+| CPU/加速器架构与编程模型 | 登录节点 x86_64 KVM；计算节点/cgsp 64 作业已验证（3 个实例 PASS） |
+| 编译器、MPI、数学库 | 已实测：`swgcc 7.1.0` 编译、`swacc` 需 include 路径、`ccc` 编译；MPI 应用待实测 |
 | Python 解释器与依赖包 | 默认 `/usr/bin/python` 2.7.5；swpython 环境待实测 |
-| 环境变量与模块加载约定 | 登录节点 PATH/LD_LIBRARY_PATH 已记录；无 module 命令 |
-| 构建入口与作业模板 | 待实测（文档记载 bsub -I 示例） |
-| 冒烟与回归验证命令 | 待实测 |
+| 环境变量与模块加载约定 | 登录节点 PATH/LD_LIBRARY_PATH 已记录；需 `source /usr/sw/SACA/setenv-All-SACA` 补工具链环境 |
+| 构建入口与作业模板 | 已实测 SIMD/OpenACC/并行C 三个实例；主从核/对象存储实例待实测 |
+| 冒烟与回归验证命令 | 已实测：`bsub -o ... -q q_sw_expr ...` 三个实例 PASS |
 
 ## 工作流程
 
