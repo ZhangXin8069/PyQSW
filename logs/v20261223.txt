@@ -1,6 +1,6 @@
 任务书：将 refer/sw-docs 提炼为本地保密技能 skills/sw-docs
 日期：2026-12-23
-状态：执行中
+状态：执行中（本地交付完成；实机验证等待 switp 可用队列；200s 自轮询持续）
 
 一、原始任务要求
 1. 在本地将 refer/sw-docs 提炼为 skills/sw-docs。
@@ -44,3 +44,17 @@
   “继续推进,任务书为logs/v20261223.txt”。
 - 每次收到该提示时按本任务书核对进度、继续推进未完成项；若已收敛则如实报告并继续
   维持监控。
+
+六、进度快照（2026-12-23 12:06）
+- 本地保密技能 `skills/sw-docs` 共 25 个文件：`SKILL.md`、`AGENTS.md`、`references/`
+  （quickstart、document-map、architecture、compiler-and-tools、runtime-athread、simd、
+  programming-models、libraries、python-and-ai、performance-and-debug、examples）与
+  `assets/examples/`（01 主从核矩阵乘+构建/提交脚本、02 SIMD、03 OpenACC、04 并行 C、
+  05 hadafs 对象存储往返，全部软件注有来源页码与接口说明）。
+- 本地验证：5 组 C 实例用临时桩头文件通过 `clang -fsyntax-only -Wall -Wextra`；
+  shell 脚本 `bash -n` 通过；Markdown 链接无缺失；隔离 check-ignore/审计通过；
+  未在 SW 实机编译/运行（依赖队列）。
+- 环境实测：登录节点 `swgcc` 7.1.0（`sw_64sw6a-sunway-linux-gnu`）、
+  `swacc/swaCC/swafort` 2.7.0、`ccc` 存在；`qload -w` 输出
+  `These nodes are not inition.`，`bqueues`/`bjobs` 输出 `No match record found!`；
+  `switp` 暂无可用队列，未提交作业。
