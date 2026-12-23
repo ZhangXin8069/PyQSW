@@ -50,7 +50,7 @@
 | LD_LIBRARY_PATH（关键段） | `/usr/sw/ccc/...:/usr/sw/swgcc/.../lib_for_gcc/lib:/usr/sw/llvm/swclang7.0/9a/lib/:/usr/sw/mpi/mpi_current/lib/single_dynamic:/usr/sw/lib` | `echo $LD_LIBRARY_PATH` |
 | 作业命令 | `bsub`=`/usr/sw/SACA/bin_for_SACA/bsub`（symlink -> `/usr/sw/bin/bsub`）；`qload`=`/usr/sw/bin/qload`；`bjobs`、`bkill`、`bqueues`=`/usr/sw/bin/*` | `command -v ...`；`file` |
 | `bsub` 版本 | `COMMAND-1.0(release1 build1301 for sw cluster)` | `bsub -V` |
-| 队列/节点状态 | `qload -w` 与 `qload -w -l` 输出 `These nodes are not inition.`；`bqueues` 输出 `No match record found!` | 只读探测；当前未发现可见队列，未提交作业 |
+| 队列/节点状态 | 2026-12-23 09:25 复查：`qload -w` 与 `qload -w -l` 输出 `These nodes are not inition.`；`bqueues` 与 `bjobs` 输出 `No match record found!` | 只读探测；当前未发现可见队列，无作业记录/未提交作业 |
 
 ## 计算节点接入（来自本地 `refer/sw-docs`，文档记载、待实测）
 
