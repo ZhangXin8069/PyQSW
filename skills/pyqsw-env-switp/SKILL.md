@@ -42,7 +42,7 @@ metadata:
   `sbatch/squeue/srun/nvcc/swcc` 不在默认 PATH。
 - SW 编译器：`swgcc/swg++/swgfortran/sw9gcc` 位于
   `/usr/sw/swgcc/swgcc710-tools-SEA-1307/usr/bin/`；`swgcc -dumpversion` = `7.1.0`，
-  `-dumpmachine` = `sw_64sw6a-sunway-linux-gnu`；`swacc/swaCC` 版本 `2.7.0`，
+  `-dumpmachine` = `sw_64sw6a-sunway-linux-gnu`；`swacc/swaCC/swafort` 版本 `2.7.0`，
   `swacc/swafort` 位于 `/usr/sw/SACA/bin_for_SACA/`，`swaCC` 位于 `/usr/bin/swaCC`；
   `ccc` 位于 `/usr/sw/ccc/ccc-install-9A/bin/ccc`（`-dumpversion` 返回 `no input file!`，
   版本未取得）。`sw7gcc` 仅在 `/usr/sw/swgcc/swgcc710-tools-599/usr/bin/sw7gcc`，
