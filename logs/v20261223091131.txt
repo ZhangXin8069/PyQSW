@@ -1,0 +1,29 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-23 09:11:31 +0800
+批次: 2026-12-23-switp-swgcc-toolchain
+主任务: 按任务书继续推进：确认 switp SW 编译器工具链可用性与版本并写入环境技能
+触发原因: 一般记录
+摘要: screen 75946.sw 只读确认 swgcc/swg++/swgfortran/sw9gcc、swacc/swaCC/swafort、ccc 可用；swgcc 7.1.0 sw_64sw6a-sunway-linux-gnu，swacc 2.7.0；环境与队列仍未实测提交。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — switp SW 工具链只读确认
+- 目标: 核对任务书所述 SW 开发环境在当前登录节点是否有真实编译器可用，并记录版本。
+- 操作: 通过已有 screen 会话 `75946.sw`（闸门通过、logfile/log on、逐行注入只读命令）查询 `command -v`、`ls`、`find`、`swgcc -dumpversion`、`swgcc -dumpmachine`、`swacc -v`、`swaCC -v`、`ccc -dumpversion`。
+- 关键输出: `swgcc/swg++/swgfortran/sw9gcc` 位于 `/usr/sw/swgcc/swgcc710-tools-SEA-1307/usr/bin/`；`swgcc -dumpversion`=`7.1.0`，`-dumpmachine`=`sw_64sw6a-sunway-linux-gnu`；`swacc/swafort` 在 `/usr/sw/SACA/bin_for_SACA/`、`swaCC` 在 `/usr/bin/swaCC`，版本 `2.7.0(svn 725,...)`（runtime_host/slave 同版本）；`ccc` 在 `/usr/sw/ccc/ccc-install-9A/bin/ccc`，`-dumpversion` 输出 `no input file!`（需输入文件，版本未取得）。
+- 退出码: 0（只读回读；实际未提交作业/未编译示例）
+- 证据与判断: 已将编译器路径与版本事实写入 `skills/pyqsw-env-switp/SKILL.md` 与 `references/environment-facts.md`；screen 日志本地 `data/tmp/sw_probe5_*.log`、`sw_probe6_*.log`。队列仍无可见（前次 `qload -w`/`bqueues`），示例尚未在 SW 实机编译/运行。
+
+## 验证与证据
+- 检查: screen 闸门（Attached/static/prompt）通过后注入；`swgcc -dumpversion/-dumpmachine`、`swacc -v`、`swaCC -v`、`ccc -dumpversion`；本地 form 审计并检查任务书/日志。
+- 结果: 工具链存在且版本已记录；未改动任何保密技能内容到公开路径；未新建 SSH 通道/未传输文件/未提交远程作业。
+
+## 变更与产物
+- 文件: `skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/references/environment-facts.md`、本日志与 `logs/AGENTS.md`。
+- 产物: 更新后的实测环境技能；任务书进度继续中。
+
+## 风险、限制与下一步
+- 风险: `ccc -dumpversion` 未给版本，需源文件才能确认；当前仍无可见计算队列，示例未在 SW 实机编译。
+- 阻塞: 无。
+- 下一步: 队列可用后在真实工具链编译/运行 `skills/sw-docs/assets/examples` 并回填实测；继续按 200s 监控提示推进。

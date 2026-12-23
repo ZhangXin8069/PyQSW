@@ -40,6 +40,13 @@ metadata:
 - 编译/MPI：`gcc/g++/gfortran` 4.8.5；`mpicc/mpicxx` 位于 `/usr/sw/mpi/mpi_current/bin`
   （`mpicc -show` 指向 `swgcc`）；`cmake` 3.23.0-rc3；`mpirun`、`python3`、`module`、
   `sbatch/squeue/srun/nvcc/swcc` 不在默认 PATH。
+- SW 编译器：`swgcc/swg++/swgfortran/sw9gcc` 位于
+  `/usr/sw/swgcc/swgcc710-tools-SEA-1307/usr/bin/`；`swgcc -dumpversion` = `7.1.0`，
+  `-dumpmachine` = `sw_64sw6a-sunway-linux-gnu`；`swacc/swaCC` 版本 `2.7.0`，
+  `swacc/swafort` 位于 `/usr/sw/SACA/bin_for_SACA/`，`swaCC` 位于 `/usr/bin/swaCC`；
+  `ccc` 位于 `/usr/sw/ccc/ccc-install-9A/bin/ccc`（`-dumpversion` 返回 `no input file!`，
+  版本未取得）。`sw7gcc` 仅在 `/usr/sw/swgcc/swgcc710-tools-599/usr/bin/sw7gcc`，
+  非默认 PATH。
 - 作业命令：`bsub`、`qload`、`bjobs`、`bkill`、`bqueues` 存在；`bsub -V` 为
   `COMMAND-1.0(release1 build1301 for sw cluster)`。
 
@@ -72,7 +79,7 @@ metadata:
 | 计算环境/计算节点与分区 | 待实测（当前登录节点无可见队列） |
 | 作业调度器与资源申请约定 | 命令已确认存在（bsub/qload）；提交待实测 |
 | CPU/加速器架构与编程模型 | 计算节点待实测；登录节点为 x86_64 KVM |
-| 编译器、MPI、数学库 | 登录节点已实测（gcc 4.8.5、mpicc/mpicxx）；计算节点待实测 |
+| 编译器、MPI、数学库 | 登录节点已实测（gcc 4.8.5、swgcc 7.1.0、swacc 2.7.0、mpicc/mpicxx）；计算节点待实测 |
 | Python 解释器与依赖包 | 默认 `/usr/bin/python` 2.7.5；swpython 环境待实测 |
 | 环境变量与模块加载约定 | 登录节点 PATH/LD_LIBRARY_PATH 已记录；无 module 命令 |
 | 构建入口与作业模板 | 待实测（文档记载 bsub -I 示例） |

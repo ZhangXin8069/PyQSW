@@ -65,3 +65,11 @@
 - 关键内容: 新增 quickstart 与 assets/examples（01 混合矩阵乘+构建/提交脚本、02 SIMD、03 OpenACC、04 并行C），任务书落盘 logs/v20261223.txt，调度 ScheduleWakeup 200s 自轮询。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-23-switp-swgcc-toolchain - general - 2026-12-23 09:11:31 +0800
+- 主任务: 按任务书继续推进：确认 switp SW 编译器工具链可用性与版本并写入环境技能
+- 日志文件: logs/v20261223091131.txt
+- 文件大小: 2686 bytes
+- 触发原因: 一般记录
+- 关键内容: screen 75946.sw 只读确认 swgcc/swg++/swgfortran/sw9gcc、swacc/swaCC/swafort、ccc 可用；swgcc 7.1.0 sw_64sw6a-sunway-linux-gnu，swacc 2.7.0；环境与队列仍未实测提交。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress
