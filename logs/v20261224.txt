@@ -1,6 +1,6 @@
 任务书：PyQSW 环境配置与 pyqcd.einsum 单 rank 移植（含 SW 原生后端）
 日期：2026-12-24
-状态：执行中（环境验证完成；pyqsw.einsum 与 cpp/einsum 已通过计算节点正确性与性能实测；pyqsw.qsw 初版含单 rank 与 MPI 多 rank Wilson dslash/奇偶 Schur BiCGStab/CG 及 cpp/qsw 从核后端，已完成 2/4 rank 计算节点正确性实测；继续扩展 qsw 并推进 BlendingSystem）
+状态：执行中（0.1.0 预览版已发布：提交 fc44498 + 标签 stab1，已推送 GitLab/Gitee/GitHub 镜像并发布 PyPI 与双语 RTD；继续补齐 cuda-qcu/torch-qcu 迁移并推进 BlendingSystem）
 
 一、总目标（用户 2026-12-24 指令）
 1. 先配置好 swpython、swpytorch 和 SW 编译器，并实测确认可用。

@@ -169,3 +169,11 @@
 - 关键内容: 实现 cpp/qsw 四维 halo（低面原始源旋子+高面后向 hop 贡献）、边界相位全局 wrap 语义、MPI 全局点积与 qsw mpi helpers；确认 SW 多 rank Python 必须由 bsub 直接作为 MPE 任务启动，且共享库须用 dlopen 绑定 libmpi（直接链接会破坏 slave section）；2/4 rank 计算节点实测 dslash c128 rel≈1.7e-16、c64≈9.2e-8，BiCGStab/CG 真残差 rel≈2.5e-11–1.8e-10 全部通过。
 - 验证: 本地全量 13 tests OK（无 SW 库 skip 1；stub test_qsw 5/5）；远端 Job 11794077/11794086/11794187 DONE；form 审计 errors=0、数据边界/diff/Sphinx -W 均通过。
 - 批次状态: in-progress
+## 2026-12-24-publish-0.1.0 - final - 2026-12-24 07:00:50 +0800
+- 主任务: 提交并推送 PyQSW 0.1.0 预览版，创建 stab1 标签并发布到 PyPI 与双语 Read the Docs
+- 日志文件: logs/v20261224070050.txt
+- 文件大小: 6386 bytes
+- 触发原因: 用户指令“先push~tag并发布”
+- 关键内容: 提交 fc44498（113 files），创建 stab1（follow dev0）并推 GitLab/Gitee，GitHub 镜像同步；PyPI 发布 pyqsw-0.1.0.tar.gz（866633 bytes，sha256 650fcf69…）并干净安装复验；RTD 英文/中文构建 36903649/36903650 success，16 页 HTTP 200。
+- 验证: 提交前本地 13 tests OK（skip 1）、form 审计 PASS、数据边界/大文件/diff/Sphinx -W 通过；推送后四端 hash 一致、PyPI JSON/安装通过、RTD 16 页 200。
+- 批次状态: complete

@@ -1,0 +1,56 @@
+[日志元数据]
+日志类型: final
+生成时间: 2026-12-24 07:00:50 +0800
+批次: 2026-12-24-publish-0.1.0
+主任务: 提交并推送 PyQSW 0.1.0 预览版（pyqsw.einsum + qsw 单/多 rank + SW 原生后端），创建 stab1 标签并发布到 PyPI 与双语 Read the Docs
+触发原因: 用户指令“先push~tag并发布”
+摘要: 提交 fc44498 并推送 GitLab/Gitee、GitHub 镜像自动同步；创建 stab1 标签并推送；发布 pyqsw-0.1.0.tar.gz 到 PyPI 并干净安装复验；RTD 英文/中文构建成功且 16 页全部 200。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 版本整理、提交、标签与双远端推送
+- 目标: 将 0.1.0 预览版代码、文档、测试、技能与阶段日志整理为发布提交，创建并同步发布标签。
+- 操作:
+  - 版本同步：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/{overview,install,quickstart,core,auxiliary,acknowledgements,supplement}.md`、`README*`、`AGENTS.md`、`skills/form/SKILL.md` 等更新到 `0.1.0` preview；CLI status 改为 `preview`；`pyproject.toml` 增加 `numpy>=1.20` 运行时依赖与 Alpha 分类；
+  - 仅暂存本任务文件（113 files changed, 49949 insertions, 158 deletions），提交 `fc444985aab8cde789ac43ead8ef1fd2ea126281`（`release: PyQSW 0.1.0 preview with pyqsw.einsum, qsw single/multi-rank, and SW native backends`）；
+  - 创建注释标签 `stab1`：`follow dev0, 1. 移植单 rank pyqsw.einsum 与 cpp/einsum 神威 SW 从核后端并显著超越 opt_einsum; 2. 实现 pyqsw.qsw Wilson dslash、奇偶 Schur BiCGStab/CG、MPI 多 rank 支持与 cpp/qsw 从核后端; 3. 发布 pyqsw 0.1.0 预览版并同步更新双语文档、测试、技能与任务日志; [claude code].`；标签对象 `2b7278e1091507fb8f2257358d3ef9c28f0bb97e`，peeled `fc444985...`；`tag-chain.sh --check` → PASS（Managed tags: 3）；
+  - 推送 `gitlab main`、`origin(Gitee) main`、`gitlab refs/tags/stab1`、`origin(Gitee) refs/tags/stab1`。
+- 关键输出: GitLab/Gitee/GitHub 三端 `refs/heads/main` 均为 `fc44498...`，`refs/tags/stab1` 对象均为 `2b7278e1...`，peeled 均为 `fc44498...`；本地同 hash。
+- 退出码: 0
+- 证据与判断: 双远端 + GitHub 自动镜像四端 hash 一致；标签 follow 链自检通过。
+
+### S2 — PyPI 0.1.0 发布与复验
+- 目标: 从已提交树构建 sdist、校验后发布到 PyPI 并干净安装复验。
+- 操作: 清理旧 `dist/pyqsw-0.1.0.tar.gz`，`python3 -m build --sdist`；`python3 -m twine check dist/pyqsw-0.1.0.tar.gz`；`TWINE_USERNAME=__token__ TWINE_PASSWORD="$PYPI_ZHANGXIN8069_API_KEY" python3 -m twine upload --non-interactive dist/pyqsw-0.1.0.tar.gz`（token 仅从环境变量读取，未回显/入库）。
+- 关键输出:
+  - sdist `dist/pyqsw-0.1.0.tar.gz` 866633 bytes，sha256 `650fcf6943985c8531aeb2a55ffd78e8a26fb322631289f3d5c58872a91b0e89`；94 个 tar 成员，无 `testing/docs/logs/refer/skills/data/AGENTS.md/.so/.o`；包含 `pyqsw/einsum`、`pyqsw/qsw` 与 `cpp/einsum`、`cpp/qsw` 源码；PKG-INFO `Version: 0.1.0`、`Requires-Dist: numpy>=1.20`；
+  - twine check PASSED；twine upload exit 0，项目页 `https://pypi.org/project/pyqsw/0.1.0/` HTTP 200；
+  - PyPI JSON `https://pypi.org/pypi/pyqsw/0.1.0/json` HTTP 200，name=pyqsw、version=0.1.0、requires_python>=3.9、requires_dist=['numpy>=1.20']、sdist 866633 bytes + 匹配 sha256；
+  - `pip install --no-deps --index-url https://pypi.org/simple --target data/tmp/pyqsw-pypi-check-010 pyqsw==0.1.0` 成功；从 `/tmp` 导入 `pyqsw.__version__ == 0.1.0`，`pyqsw.einsum`、`pyqsw.qsw` 可导入，CLI 输出 preview/switp。
+- 退出码: 0
+- 证据与判断: PyPI 0.1.0 sdist 与本地构建同 sha256，干净安装导入/CLI 正常。
+
+### S3 — Read the Docs 双语发布核验
+- 目标: 确认 GitHub 镜像触发英文/中文 RTD 站点构建并核验所有页面。
+- 操作: 查询 RTD API `projects/{pyqsw,pyqsw-zh}/builds/`；curl（带浏览器 User-Agent，RTD 对无 UA 的 urllib 返回 403）核验 `en/latest` 与 `zh-cn/latest` 的 index 及 7 个页面（实际链接路径为 `*.html`）。
+- 关键输出:
+  - 英文 `pyqsw` 最新构建 `36903649`：state=finished、success=True、commit=`fc44498...`；
+  - 中文翻译 `pyqsw-zh` 最新构建 `36903650`：state=finished、success=True、commit=`fc44498...`；
+  - en/zh 各 8 页共 16 页 HTTP 200，标题含 `PyQSW 0.1.0 documentation` / `PyQSW（中文文档） 0.1.0 文档` 对应章节名。
+- 退出码: 0
+- 证据与判断: 双语 RTD 已于 0.1.0 提交构建成功，页面内容版本正确。
+
+## 验证与证据
+- 提交前：本地 `python3 -m unittest -q pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw` 13 tests OK（skip 1）；`python3 -m pyqsw --json` 输出 0.1.0/preview；`git diff --cached --check` 无输出；本地 form 审计 wrapper PASS（2 技能目录，豁免 9 个已登记例外）；数据边界检查 0；大文件闸门通过（113 文件，限制 10,000,000 bytes）；Sphinx `-W` 英/中构建通过；staged 凭据扫描仅命中既有占位符/说明文本。
+- 推送后：三端 `main`/`stab1`/peeled 与本地一致；PyPI JSON/simple/干净安装；RTD 两构建 success、16 页 HTTP 200。
+- 结果: 0.1.0 预览版已完成提交、标签、双远端推送、PyPI 与双语 RTD 发布并核验。
+
+## 变更与产物
+- 文件: 提交 `fc44498` 中 113 个文件（pyqsw/einsum、pyqsw/qsw、cpp/einsum、cpp/qsw、测试、双语文档、技能、任务书与阶段日志等）；本发布台账与 `logs/AGENTS.md`。
+- 产物: 标签 `stab1`（注释标签，peeled `fc44498`）；PyPI `pyqsw==0.1.0` sdist（sha256 `650fcf69...`）；RTD `https://pyqsw.readthedocs.io/en/latest/` 与 `https://pyqsw.readthedocs.io/zh-cn/latest/`。
+- 未改动: 参考子库工作树内容、`refer/` 保密本地资料、已有标签（无删除/改写）。
+
+## 风险、限制与下一步
+- 风险: 0.1.0 为预览版，PyQCU/PyQCD 覆盖仍不完整（cuda-qcu 与 torch-qcu 迁移缺口见任务书）；SW 原生后端需在目标环境源码树外构建。
+- 阻塞: 无。
+- 下一步: 按任务书继续补齐 cuda-qcu/torch-qcu 迁移（Clover/stout/Laplacian/Gauss/multigrid 等与 torch-qcu 对齐），随后推进本地参考工作流；保持 100s 监控与 screen 保活。
