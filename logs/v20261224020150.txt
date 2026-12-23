@@ -1,0 +1,29 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 02:01:50 +0800
+批次: 2026-12-24-update-reference-submodules
+主任务: 更新 refer/git-rep 参考子库至上游最新提交
+触发原因: 一般记录
+摘要: PyQCU 子库 fast-forward 1eb30a2f → 404fc2d9（2026-12-24，main），PyQCD 已是最新 69aa7d9e 无变化；同步 README 固定提交，子库工作树保持上游状态。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 参考子库更新检查
+- 目标: 将 refer/git-rep 下的 PyQCU/PyQCD 参考子库同步到上游 main 最新提交，并更新来源/固定提交记录。
+- 操作: `git ls-remote` 比较上游 main；`git -C refer/git-rep/PyQCU fetch origin main` 后 `merge --ff-only origin/main`；`git -C refer/git-rep/PyQCD fetch origin main` 检查；更新 `refer/git-rep/README.md`。
+- 关键输出: PyQCU 旧 `1eb30a2f42c807f0fc0d2ba1e7c2888c9bd6b6bd` → 新 `404fc2d9f83d6d9ad63b38d388f18a73295e41ef`（2026-12-24 01:46 +0800，41 files changed，Fast-forward）；PyQCD 仍 `69aa7d9ea758be22877577aa1b49126bd7b263f8`（2026-12-21，无更新）。
+- 退出码: 0
+- 证据与判断: 子库 PyQCU HEAD 与 origin/main 一致；PyQCD 未变；README 固定提交已同步到 404fc2d9。
+
+## 验证与证据
+- 检查: `git submodule status -- refer/git-rep`、`git ls-files -s -- refer/git-rep`、`git diff --cached --check`、本地 form 审计与数据/大文件闸门。
+- 结果: 待提交阶段验证（见提交输出）。
+
+## 变更与产物
+- 文件: `refer/git-rep/PyQCU` gitlink（新提交）、`refer/git-rep/README.md`、本日志与 `logs/AGENTS.md`。
+- 未改动: PyQCD 工作树（保留其已知 macOS 大小写碰撞 `m` 标记，不提交子库工作树内容）、`.gitmodules`（URL 未变）。
+
+## 风险、限制与下一步
+- 风险: 无（子库工作树保持上游状态；PyQCD 的 `M` 条目为既有文件系统碰撞，非本次改动）。
+- 阻塞: 无。
+- 下一步: 本地审计确认后提交并推送到 GitLab/Gitee，核验 GitHub 镜像。

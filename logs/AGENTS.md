@@ -81,3 +81,11 @@
 - 关键内容: switp q_sw_expr 已 Open:Active；实机验证 02 SIMD、04 并行C、03 OpenACC 均 PASS；记录 bsub 在线目录、swacc include、OpenACC -b、ccc cross_size 等约束；01/05 未实机。
 - 验证: path, size, required sections, conflict markers
 - 批次状态: in-progress
+## 2026-12-24-update-reference-submodules - general - 2026-12-24 02:01:50 +0800
+- 主任务: 更新 refer/git-rep 参考子库至上游最新提交
+- 日志文件: logs/v20261224020150.txt
+- 文件大小: 2051 bytes
+- 触发原因: 一般记录
+- 关键内容: PyQCU 子库 fast-forward 1eb30a2f → 404fc2d9（2026-12-24，main），PyQCD 已是最新 69aa7d9e 无变化；同步 README 固定提交，子库工作树保持上游状态。
+- 验证: path, size, required sections, conflict markers
+- 批次状态: in-progress

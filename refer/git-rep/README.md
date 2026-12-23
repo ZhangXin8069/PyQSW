@@ -11,7 +11,7 @@
 
 | 路径 | 上游来源 | 固定提交 | 用途 |
 |---|---|---|---|
-| `PyQCU` | <https://gitlab.itp.ac.cn/ZhangXin8069/PyQCU.git> | `1eb30a2f42c807f0fc0d2ba1e7c2888c9bd6b6bd`（`main`，2026-12-22） | 格点 QCD Python/Cython 求解库（CUDA 与鲲鹏/NUMA CPU 后端、Wilson/Clover Dirac 算子、BiStabCG、多重网格、stout smearing、规范场生成）；PyQSW 仓库形式与工程技能继承来源，多 rank 移植参考 |
+| `PyQCU` | <https://gitlab.itp.ac.cn/ZhangXin8069/PyQCU.git> | `404fc2d9f83d6d9ad63b38d388f18a73295e41ef`（`main`，2026-12-24） | 格点 QCD Python/Cython 求解库（CUDA 与鲲鹏/NUMA CPU 后端、Wilson/Clover Dirac 算子、BiStabCG、多重网格、stout smearing、规范场生成）；PyQSW 仓库形式与工程技能继承来源，多 rank 移植参考 |
 | `PyQCD` | <https://gitlab.itp.ac.cn/ZhangXin8069/PyQCD.git> | `69aa7d9ea758be22877577aa1b49126bd7b263f8`（`main`，2026-12-21） | 格点 QCD 研究仓库（梯度流重整化胶子 TMD-PDF 计算与谱学分析管线）；单 rank 移植对象，重点是 `pyqcd.einsum` |
 
 PyQSW 整体仓库形式继承 `PyQCU`，并将 `PyQCU`（多 rank）、`PyQCD`（主要为
