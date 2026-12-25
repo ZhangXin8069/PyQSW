@@ -1123,3 +1123,4 @@
 - `v20261226062000.txt` — torch-qsw同步增量：新增Gell-Mann/generate_gauge_field_torch/check_su3_torch（c64/c128通过SU3检查、同种子逐位可复现、不同种子差0.59、扰动拒绝；新增test_gauge_field_generator_torch_reference，本地53 tests通过）。
 - `v20261226062500.txt` — torch-qsw同步增量：新增point/wall/volume/z2/momentum/fermion_source_torch（范数/相位/Z2可复现/dispatch一致；新增test_lattice_sources_torch_reference，本地54 tests通过）。
 - `v20261226063000.txt` — B6容量复核：225024B LDM池下L48单节点grid(3,1,1,2) Clover make direct_out需188544B(c128)/94272B(c64)≤225024B，可避开clover_ext OOM；待SW单节点6CG job验证；B7非均匀local dims仍待代码。
+- `v20261226063500.txt` — torch-qsw更正：_gell_mann_torch改为complex64常量构造再转dtype（对齐上游c64/c128），Hermitian/迹误差0，54 tests通过。

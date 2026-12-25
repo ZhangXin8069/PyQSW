@@ -368,3 +368,9 @@
 > 188544 B ≤ 225024 B（c64 94272 B），满足现有 `direct_ok` 条件，可完全避开
 > 此前约2.59GB/rank 的 `clover_ext` 分配。B6 现仅需在算力配额允许时提交 SW
 > 单节点6核组作业验证；B7 非均匀 local dims 仍需代码实现。
+
+
+> 2026-12-26 06:35 torch-qsw 同步更正：`_gell_mann_torch` 改为先在 complex64
+> 构造8个Gell-Mann常量（含 float32 舍入的 λ8 元素）再转换目标 dtype，与上游
+> `pyqcu.lattice.gell_mann` 在 c64/c128 规范场生成上完全一致；厄米/无迹误差
+> 仍为0，54 tests通过。

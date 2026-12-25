@@ -418,3 +418,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > existing `direct_ok` path avoids the former ~2.59 GB/rank `clover_ext`
 > allocation.  B6 now only needs an SW single-node 6-core-group validation
 > job when compute quota allows; B7 nonuniform local dims remains code work.
+
+
+> 2026-12-26 06:35 torch-qsw parity correction: `_gell_mann_torch` now builds
+> the eight Gell-Mann constants in complex64 (including float32-rounded λ8
+> entries) before casting to the requested dtype, matching upstream
+> `pyqcu.lattice.gell_mann` exactly for both c64 and c128 gauge generation.
+> Hermitian/traceless error remains 0.0; 54 tests pass.

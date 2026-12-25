@@ -3220,28 +3220,22 @@ def give_null_vecs_torch(null_vecs: torch.Tensor, matvec,
 
 
 def _gell_mann_torch(dtype, device):
+    """Eight Gell-Mann matrices built in complex64 (matching upstream
+    ``pyqcu.lattice.gell_mann`` constants) then cast to the requested dtype."""
     import math
-    gm = torch.zeros(8, 3, 3, dtype=torch.complex128)
-    gm[0] = torch.tensor([[0, 1, 0], [1, 0, 0], [0, 0, 0]],
-                         dtype=torch.complex128)
-    gm[1] = torch.tensor([[0, -1, 0], [1, 0, 0], [0, 0, 0]],
-                         dtype=torch.complex128) * 1j
-    gm[2] = torch.tensor([[1, 0, 0], [0, -1, 0], [0, 0, 0]],
-                         dtype=torch.complex128)
-    gm[3] = torch.tensor([[0, 0, 1], [0, 0, 0], [1, 0, 0]],
-                         dtype=torch.complex128)
-    gm[4] = torch.tensor([[0, 0, -1], [0, 0, 0], [1, 0, 0]],
-                         dtype=torch.complex128) * 1j
-    gm[5] = torch.tensor([[0, 0, 0], [0, 0, 1], [0, 1, 0]],
-                         dtype=torch.complex128)
-    gm[6] = torch.tensor([[0, 0, 0], [0, 0, -1], [0, 1, 0]],
-                         dtype=torch.complex128) * 1j
+    gm = torch.zeros(8, 3, 3, dtype=torch.complex64)
+    gm[0] = torch.tensor([[0, 1, 0], [1, 0, 0], [0, 0, 0]])
+    gm[1] = torch.tensor([[0, -1, 0], [1, 0, 0], [0, 0, 0]]) * 1j
+    gm[2] = torch.tensor([[1, 0, 0], [0, -1, 0], [0, 0, 0]])
+    gm[3] = torch.tensor([[0, 0, 1], [0, 0, 0], [1, 0, 0]])
+    gm[4] = torch.tensor([[0, 0, -1], [0, 0, 0], [1, 0, 0]]) * 1j
+    gm[5] = torch.tensor([[0, 0, 0], [0, 0, 1], [0, 1, 0]])
+    gm[6] = torch.tensor([[0, 0, 0], [0, 0, -1], [0, 1, 0]]) * 1j
     gm[7] = torch.tensor(
         [[1 / math.sqrt(3), 0, 0],
          [0, 1 / math.sqrt(3), 0],
-         [0, 0, -2 / math.sqrt(3)]], dtype=torch.complex128)
+         [0, 0, -2 / math.sqrt(3)]])
     return gm.to(dtype=dtype, device=device)
-
 
 def generate_gauge_field_torch(U: torch.Tensor, sigma: float = 0.1,
                                seed=None, verbose: bool = False):

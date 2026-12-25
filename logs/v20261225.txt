@@ -1203,3 +1203,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 结论：B6代码路径已具备（LDM池扩容+既有direct_out/box_out逻辑），需SW单节点
   6CG作业实测验证 L48单节点 grid(3,1,1,2) applyCloversQsw 与性能；因配额本轮
   未提交大作业，待配额/计划允许时验证。同步记录到 skills/docs。
+
+
+### 2026-12-26 06:35 — torch-qsw _gell_mann_torch 与上游 complex64 常量对齐
+- 发现上一增量用complex128构造Gell-Mann常数，c128时与上游全局complex64
+  gell_mann再转dtype的float32舍入值存在~1e-8差异；改为在complex64构造全部
+  矩阵（含λ8 float32）后再to(dtype/device)，与上游c64/c128逐位口径一致。
+- 复查：Hermitian误差0、迹0；所有54 tests通过（1 skipped）。docs同步记录。
