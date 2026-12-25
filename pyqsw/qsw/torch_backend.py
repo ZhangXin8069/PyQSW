@@ -375,9 +375,12 @@ def _sigma_torch(mu: int, nu: int, dtype, device) -> torch.Tensor:
     return torch.einsum("ab,bc->ac", g[mu], g[nu])
 
 
-def make_clover(U: torch.Tensor, kappa: float, u_0: float = 1.0,
+def make_clover(U: torch.Tensor, kappa=0.1, u_0=1.0,
+                support_parallel: bool = False, verbose: bool = False,
                 csw: float = 1.0) -> torch.Tensor:
-    """Full-lattice Clover term T (without I) for gauge [3,3,4,X,Y,Z,T]."""
+    """Full-lattice Clover term T (without I) for gauge [3,3,4,X,Y,Z,T].
+    Signature follows upstream ``pyqcu.torch.dslash.make_clover``;
+    ``support_parallel`` is accepted for API parity (single-rank periodic)."""
     if U.ndim != 7 or tuple(U.shape[:3]) != (3, 3, 4):
         raise ValueError(
             "expected [3,3,4,X,Y,Z,T] full gauge, got " + str(tuple(U.shape)))
@@ -429,14 +432,14 @@ def make_clover(U: torch.Tensor, kappa: float, u_0: float = 1.0,
     return clover
 
 
-def add_I(clover_term: torch.Tensor) -> torch.Tensor:
+def add_I(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     shape = clover_term.shape
     flat = clover_term.reshape(12, 12, -1)
     eye = torch.eye(12, dtype=flat.dtype, device=flat.device).unsqueeze(-1)
     return (flat + eye).reshape(shape)
 
 
-def cut_I(clover_term: torch.Tensor) -> torch.Tensor:
+def cut_I(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     shape = clover_term.shape
     flat = clover_term.reshape(12, 12, -1)
     eye = torch.eye(12, dtype=flat.dtype, device=flat.device).unsqueeze(-1)
@@ -465,7 +468,7 @@ def _faddeev_leverrier_inverse(mats: torch.Tensor) -> torch.Tensor:
     return -B / ck.view(n, 1, 1)
 
 
-def inverse(clover_term: torch.Tensor) -> torch.Tensor:
+def inverse(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     shape = clover_term.shape
     flat = clover_term.reshape(12, 12, -1)
     batched = flat.permute(2, 0, 1).contiguous()
@@ -476,8 +479,19 @@ def inverse(clover_term: torch.Tensor) -> torch.Tensor:
     return inv.reshape(shape).contiguous()
 
 
-def give_clover(src: torch.Tensor, clover_term: torch.Tensor) -> torch.Tensor:
+def give_clover(src: torch.Tensor, clover_term: torch.Tensor,
+                verbose: bool = False) -> torch.Tensor:
     return torch.einsum("SCscxyzt,scxyzt->SCxyzt", clover_term, src)
+
+
+def give_clover_ee_torch(src_e: torch.Tensor, clover_e: torch.Tensor):
+    """Even-parity Clover contraction (upstream ``give_clover_ee``)."""
+    return give_clover(src_e, clover_e)
+
+
+def give_clover_oo_torch(src_o: torch.Tensor, clover_o: torch.Tensor):
+    """Odd-parity Clover contraction (upstream ``give_clover_oo``)."""
+    return give_clover(src_o, clover_o)
 
 
 def split_clover_parity(clover_full: torch.Tensor):
@@ -614,6 +628,16 @@ def stout_smear_full(U: torch.Tensor, nstep: int = 1, rho: float = 0.12,
             U = U.clone()
             U[:, :, dir_ignore, ...] = U_keep[:, :, dir_ignore, ...]
     return U
+
+
+def stout_smear_full_torch(U: torch.Tensor, nstep: int = 1, rho: float = 0.12,
+                           support_parallel: bool = False,
+                           dir_ignore: int = 4,
+                           staple_convention: str = "quda") -> torch.Tensor:
+    """Full-lattice Stout API with upstream ``stout_smear`` positional order
+    (``support_parallel`` accepted for single-rank API parity)."""
+    return stout_smear_full(U, nstep=nstep, rho=rho, dir_ignore=dir_ignore,
+                            staple_convention=staple_convention)
 
 
 def stout_smear_torch(gauge_eo: torch.Tensor, nstep: int = 1, rho: float = 0.12,

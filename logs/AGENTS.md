@@ -1126,3 +1126,4 @@
 - `v20261226063500.txt` — torch-qsw更正：_gell_mann_torch改为complex64常量构造再转dtype（对齐上游c64/c128），Hermitian/迹误差0，54 tests通过。
 - `v20261226064000.txt` — torch_backend顶部docstring同步；上传L48 B6 setup-only probe并提交SW单节点6CG Job11959654(grid(3,1,1,2),Hte25,direct_out)LIME+Stout+Clover逆校验，结果待记录；本地54 tests通过。
 - `v20261226064500.txt` — B6验证通过 Job11959654：L48单节点6CG grid(3,1,1,2) local(16,48,48,48) c128真实LIME，load116.6-119.0s/stout23.9-26.4s/clover p0 20.43-20.46s p1 20.25-20.44s，抽样M*M^-1-I≤7.77e-16，finite，total249.8-250.0s，direct_out(188544B≤225024B)无OOM，B6关闭。
+- `v20261226065500.txt` — torch-qsw同步增量：make_clover/add_I/cut_I/inverse/give_clover上游参数兼容+give_clover_ee/oo_torch+stout_smear_full_torch；新增test_clover_stout_api_parity_torch_reference，本地55 tests通过。

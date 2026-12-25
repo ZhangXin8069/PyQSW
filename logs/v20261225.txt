@@ -1242,3 +1242,15 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 文档清理（2026-12-26 06:50）：同步更新 docs/en|zh/core.md、skills/pyqsw-env-switp
   SKILL/environment-facts、cpp/qsw/AGENTS.md 中B6待办状态为已验证（Job11959654）；
   B7非均匀核组仍待代码。
+
+
+### 2026-12-26 06:55 — torch-qsw Clover/Stout 公共 API 参数兼容补齐
+- torch_backend.py（→3449行）：make_clover 签名对齐上游 (U,kappa=0.1,u_0=1.0,
+  support_parallel=False,verbose=False,csw=1.0)；add_I/cut_I/inverse/give_clover
+  接受verbose；新增give_clover_ee_torch/give_clover_oo_torch与
+  stout_smear_full_torch（全规范场上游位置参数顺序）。
+- 本地冒烟：默认/显式make_clover逐位一致；add_I/cut_I c64往返误差≤6e-8；
+  inverse有限；ee/oo与give_clover逐位一致；stout_smear_full_torch与
+  stout_smear_full逐位一致；新增test_clover_stout_api_parity_torch_reference
+  （55 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。

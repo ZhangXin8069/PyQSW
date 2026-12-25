@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 06:55 (v20261226065500)
+阶段: torch-qsw 同步矩阵增量：Clover/Stout 公共 API 参数兼容补齐
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3425→3449行）:
+- make_clover(U, kappa=0.1, u_0=1.0, support_parallel=False, verbose=False,
+  csw=1.0)：默认值与位置顺序对齐上游pyqcu.torch.dslash.make_clover；
+  support_parallel单rank兼容接受；
+- add_I/cut_I/inverse/give_clover 增加 verbose=False 关键字；
+- 新增 give_clover_ee_torch/give_clover_oo_torch (上游give_clover_ee/oo)；
+- 新增 stout_smear_full_torch(U, nstep=1, rho=0.12, support_parallel=False,
+  dir_ignore=4, staple_convention="quda") 对齐上游full规范场Stout签名。
+验证:
+- 本地torch 2^4 gauge：make_clover默认与显式逐位一致；add_I/cut_I c64
+  往返maxdiff 5.96e-8；inverse有限；give_clover_ee/oo与give_clover逐位一致；
+  stout_smear_full_torch与stout_smear_full逐位一致；
+- 新增 pyqsw/testing/test_qsw.py::test_clover_stout_api_parity_torch_reference；
+  本地unittest 55 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bmbj9h8ry(100s)+独立守护PID35685；远程队列空/env清空。

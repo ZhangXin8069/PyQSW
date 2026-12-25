@@ -435,3 +435,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 4.44e-16–6.66e-16 (parity1), finite=True, total 249.8–250.0 s.  B6 closed;
 > full L48 single-node MG/solve remains for a quota-permitting run and B7
 > nonuniform local dims remains code work.
+
+
+> 2026-12-26 06:55 torch-qsw parity increment: `make_clover` now accepts the
+> upstream optional defaults/ordering (`kappa=0.1`, `u_0=1.0`,
+> `support_parallel=False`, `verbose=False`, `csw=1.0`); `add_I`/`cut_I`/
+> `inverse`/`give_clover` accept `verbose`; added `give_clover_ee_torch`/
+> `give_clover_oo_torch` and `stout_smear_full_torch` (upstream full-gauge
+> Stout positional signature with `support_parallel` accepted for single-rank
+> API parity).  Local smoke tests cover defaults, roundtrip inverse, parity
+> contractions and full Stout equivalence (55 tests).

@@ -383,3 +383,12 @@
 > M*M^-1-I最大误差parity0 5.55e-16–7.77e-16、parity1 4.44e-16–6.66e-16，
 > finite=True，总耗时249.8–250.0s。B6关闭；L48单节点完整MG/生产solve待配额
 > 允许时安排，B7非均匀local dims仍需代码实现。
+
+
+> 2026-12-26 06:55 torch-qsw 同步矩阵增量：`make_clover` 现在接受上游可选
+> 默认值与参数顺序（`kappa=0.1`、`u_0=1.0`、`support_parallel=False`、
+> `verbose=False`、`csw=1.0`）；`add_I`/`cut_I`/`inverse`/`give_clover` 接受
+> `verbose`；新增 `give_clover_ee_torch`/`give_clover_oo_torch` 与
+> `stout_smear_full_torch`（上游全规范场 Stout 位置参数签名，单rank接受
+> `support_parallel` 以保持 API 兼容）。本地冒烟覆盖默认值、逆往返、宇称收缩
+> 与全 Stout 等价（55 tests）。

@@ -2533,6 +2533,35 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.fermion_source_torch(lat, "bad")
 
+    def test_clover_stout_api_parity_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        u = torch.empty((3, 3, 4, 2, 2, 2, 2), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=21, verbose=False)
+        clover = tb.make_clover(u, kappa=0.1, u_0=1.0,
+                               support_parallel=True, verbose=False, csw=1.0)
+        clover_default = tb.make_clover(u)
+        self.assertTrue(bool(torch.equal(clover, clover_default)))
+        a = tb.add_I(clover, verbose=False)
+        self.assertTrue(bool(torch.allclose(
+            tb.cut_I(a, verbose=False), clover, rtol=1e-5, atol=1e-6)))
+        inv = tb.inverse(a, verbose=False)
+        self.assertTrue(bool(torch.isfinite(inv).all()))
+        src = (torch.randn(4, 3, 2, 2, 2, 2, dtype=torch.complex64) +
+               1j * torch.randn(4, 3, 2, 2, 2, 2, dtype=torch.complex64))
+        self.assertTrue(bool(torch.equal(
+            tb.give_clover(src, clover, verbose=False),
+            tb.give_clover_ee_torch(src, clover))))
+        self.assertTrue(bool(torch.equal(
+            tb.give_clover(src, clover, verbose=False),
+            tb.give_clover_oo_torch(src, clover))))
+        s1 = tb.stout_smear_full(torch.tensor(u), nstep=1, rho=0.12)
+        s2 = tb.stout_smear_full_torch(u, nstep=1, rho=0.12,
+                                       support_parallel=False,
+                                       dir_ignore=4,
+                                       staple_convention="quda")
+        self.assertTrue(bool(torch.equal(s1, s2)))
+
 
 if __name__ == "__main__":
     unittest.main()
