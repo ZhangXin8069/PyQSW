@@ -548,8 +548,9 @@ v8mr3.909s；solve_total76.860s，per_source6.405s，check12.144s，
 prod_total96.594s（含校验raw108.734s）。对照AC9R L32 QCU mixed batch4
 （4r grid(1,1,1,4)：solve77.501s/per6.458s/total88.033s），本结果solve/per-source
 数值略优但使用64核组/16节点（每节点4/6核组），prod total高8.56s（MG setup
-null7.8+stencil1.2及outer66>CUDA45-49）；L32单节点6核组非均匀网格(B7)与
-L48大Ht Clover make/direct_out(B6)仍待办。
+null7.8+stencil1.2及outer66>CUDA45-49）；L32单节点6核组非均匀网格(B7)仍待办；
+L48单节点大Ht Clover make/direct_out(B6)已验证（Job11959654：双parity
+Clover约20.4s、抽样逆误差≤7.77e-16、direct_out 188544B）。
 
 **coarse 邻居交换泛化（2026-12-26 05:00）**：`coarse_nb_exchange` 不再假设固定
 8个(dx,dt)方向或X=T=1/Gy=Gz=1，而是扫描缓存 `nb_off[vol*33]` 表推导本rank实际

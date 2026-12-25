@@ -2080,7 +2080,7 @@
   12/12收敛 its66/69 true_rel1.359e-9..5.241e-9；solve_total76.860s/
   per_src6.405s/check12.144s/prod_total96.594s（raw108.734s）。AC9R L32
   mixed batch4对照solve77.501/per6.458/total88.033（资源4r不同，非同等）；
-  B7单节点6核组与B6 L48大Ht待办。
+  B7单节点6核组待办；B6 L48大Ht Clover make/direct_out已于06:45 Job11959654验证通过。
 - **2026-12-26 05:00 邻居泛化**：coarse_nb_exchange 由 nb_off 推导 peers；
   4-rank Job11957161 (coarse Xc2/Tc2) reldiff3.455e-10、L24 Job11957235
   逐位一致 solve18.133s。L48 grid(6,1,1,12) 72CG结构评估就绪（transfer

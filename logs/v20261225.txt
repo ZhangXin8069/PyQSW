@@ -1238,3 +1238,7 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
   已可用；B6由“待实现/待验证”转为已验证。
 - 后续：L48单节点完整MG/生产solve待配额允许时安排；B7 L32非均匀6核组仍需代码。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685；远程队列空。
+
+- 文档清理（2026-12-26 06:50）：同步更新 docs/en|zh/core.md、skills/pyqsw-env-switp
+  SKILL/environment-facts、cpp/qsw/AGENTS.md 中B6待办状态为已验证（Job11959654）；
+  B7非均匀核组仍待代码。

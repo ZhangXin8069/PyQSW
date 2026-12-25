@@ -700,7 +700,7 @@ metadata:
   12源收敛 its66(batch8)/69(batch4), true_rel1.359e-9..5.241e-9；solve_total
   76.860s/per_src6.405s/prod_total96.594s（check12.144另计）。表明L32大体积
   64rank全优化路径正确；outer66与setup null/stencil是主要差距；单节点6CG需B7
-  非均匀网格，L48需B6大Ht Clover make/direct_out。
+  非均匀网格；L48需B6大Ht Clover make/direct_out（B6已于06:45 Job11959654验证通过）。
 - **2026-12-26 05:00 coarse邻居泛化**：coarse_nb_exchange 改为扫描 nb_off 表
   推导对端rank集合（不限X=T=1/Gy=Gz=1），支持任意局部coarse维度（L32 Xc2/Tc2，
   L48 Xc2/Tc1）；4-rank local coarse Xc2,Tc2 Job11957161 逐位验证通过，

@@ -734,8 +734,9 @@ batch4 (4r grid(1,1,1,4): solve 77.501 s, per-source 6.458 s, total
 88.033 s), solve/per-source values are slightly better but this run uses 64
 core groups on 16 nodes (4/6 per node) and its prod total is 8.56 s higher
 due to MG setup (null 7.8 s + stencil 1.2 s) and outer 66 vs CUDA 45-49;
-L32 full-core-group single-node (B7 nonuniform grid) and L48 (B6 large-Ht
-Clover make/direct_out) remain pending.
+L32 full-core-group single-node (B7 nonuniform grid) remains pending;
+L48 single-node B6 large-Ht Clover make/direct_out is validated (Job11959654:
+clover p0/p1 ~20.4 s, sampled inverse error <=7.77e-16, direct_out 188544 B).
 
 **Generalized coarse neighbor exchange (2026-12-26 05:00):** `coarse_nb_exchange`
 no longer assumes the fixed 8 `(dx,dt)` directions or X=T=1/Gy=Gz=1; it scans

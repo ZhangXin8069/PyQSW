@@ -560,7 +560,7 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   12 源（共享 gauge/Clover A）；A4 deflation；B1 多 RHS LDM 常驻；B2 site-major/大段
   DMA 合并；B3 DMA-计算双缓冲重叠；B4 显式 doublev8/floatv8 SIMD；B5 workspace 13→9
   向量与 L48 compact 重启用；B6 LDM Clover make 大 Ht 分块 direct_out 支持 L48
-  grid `(3,1,1,2)`；B7 L32 非均匀 6 核组；B8 跨节点 `(3,1,1,4)`/通信重叠（Job
+  grid `(3,1,1,2)`（Job11959654已验证）；B7 L32 非均匀 6 核组；B8 跨节点 `(3,1,1,4)`/通信重叠（Job
   `11859599`）；B9 Setup/I/O/资产缓存；B10 核组利用与 roofline。
 - 每次改动同步：本地 37 tests、Sphinx -W、form audit、data boundary、diff check；SW 作业
   记录 Job/数值；新建日志并更新 `logs/AGENTS.md`、任务书、docs/AGENTS/skills/代码注释。
