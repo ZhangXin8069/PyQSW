@@ -1130,3 +1130,4 @@
 - `v20261226070000.txt` — torch-qsw同步增量：新增build_stencil_mt_torch（单rank顺序参考；与build_stencil_torch逐位一致；测试扩展至55 tests通过）。
 - `v20261226071500.txt` — torch-qsw同步增量：新增_bistabcg_batch_torch/give_null_vecs_mt_torch（顺序+批量分块逆迭代近零空间；dof2 c64列norm=1；新增test_give_null_vecs_mt_torch_reference，本地56 tests通过）。
 - `v20261226072000.txt` — torch-qsw同步增量：新增gamma_torch/gamma5_torch/gamma_gamma_torch（gamma5²=I/厄米/六乘积验证；新增test_gamma_constants_torch_reference，本地57 tests通过）。
+- `v20261226073000.txt` — torch-qsw同步增量：新增normalize_boundary_phase_torch/give_wilson_torch/give_wilson_eo/oe_torch（eo/oe与full投影逐位一致，with_I关系与边相位冲突检查；新增test_wilson_hopping_api_torch_reference，本地58 tests通过）。

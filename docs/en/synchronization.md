@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3620 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3689 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -468,3 +468,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > and `gamma_gamma_torch` expose the upstream `pyqcu.lattice` gamma constants
 > ([4,4,4], [4,4], [6,4,4] in xy,xz,xt,yz,yt,zt order).  Local smoke verifies
 > gamma5^2=I, gamma5 Hermitian and all six gamma_gamma products; 57 tests.
+
+
+> 2026-12-26 07:30 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `normalize_boundary_phase_torch`, `give_wilson_torch`,
+> `give_wilson_eo_torch` and `give_wilson_oe_torch` matching upstream
+> `pyqcu.torch.dslash` Wilson hopping APIs (full `with_I`/hopping form,
+> compact odd->even/even->odd hopping, kappa/u_0 factor, boundary_phase and
+> t_boundary consistency).  Local smoke verifies compact eo/oe equal compact
+> extraction of full Wilson hopping for periodic and antiperiodic-t phases
+> (max diff 0.0), and with_I/hopping relation; 58 tests.

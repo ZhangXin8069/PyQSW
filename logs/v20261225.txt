@@ -1279,3 +1279,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 ### 2026-12-26 07:20 — torch-qsw 暴露 gamma 常量参考
 - torch_backend.py（→3620行）新增 gamma_torch/gamma5_torch/gamma_gamma_torch（xy/xz/xt/yz/yt/zt），对齐上游pyqcu.lattice常量；测试验证gamma5²=I、厄米及六个gamma乘积；新增test_gamma_constants_torch_reference（57 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:30 — torch-qsw 补齐 Wilson 公共 hopping API
+- torch_backend.py（→3689行）新增 normalize_boundary_phase_torch/give_wilson_torch/give_wilson_eo_torch/give_wilson_oe_torch（全格点with_I/hopping、紧凑eo/oe、kappa/u0、boundary_phase+t_boundary一致性）。
+- 本地冒烟：周期与x/t反周期相位下eo/oe与full Wilson投影最大差0.0；with_I=src+with_I=False；t_boundary冲突抛ValueError；新增test_wilson_hopping_api_torch_reference（58 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。

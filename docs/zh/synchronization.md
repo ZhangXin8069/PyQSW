@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3620行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3689行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -412,3 +412,12 @@
 > `gamma_gamma_torch`，暴露上游 `pyqcu.lattice` gamma 常量（[4,4,4]、[4,4]、
 > [6,4,4]，xy/xz/xt/yz/yt/zt顺序）。本地冒烟验证 gamma5²=I、厄米及六个
 > gamma_gamma 乘积；57 tests。
+
+
+> 2026-12-26 07:30 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `normalize_boundary_phase_torch`、`give_wilson_torch`、
+> `give_wilson_eo_torch`、`give_wilson_oe_torch`，对齐上游
+> `pyqcu.torch.dslash` Wilson hopping API（全格点 with_I/hopping、
+> 紧凑奇偶 eo/oe hopping、kappa/u_0 因子、boundary_phase 与 t_boundary
+> 一致性检查）。本地冒烟验证周期与反周期t相位下eo/oe与全格点投影逐位一致
+> （max diff 0.0）及with_I/hopping关系；58 tests。

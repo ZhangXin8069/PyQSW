@@ -3618,3 +3618,72 @@ def give_null_vecs_mt_torch(matvec_ops, dof: int, e: int, lat_fine_odd,
               f"({int(nthreads)} threads): {int(dof)} vectors, "
               f"nv_iters={int(nv_iters)}")
     return null
+
+
+def normalize_boundary_phase_torch(boundary_phase, t_boundary=None):
+    """Resolve QUDA/MILC boundary phase to a 4-tuple of +/-1 (upstream helper)."""
+    if boundary_phase is None:
+        phase = [1.0, 1.0, 1.0, 1.0]
+    else:
+        phase = [float(value) for value in boundary_phase]
+        if len(phase) != 4:
+            raise ValueError(
+                "boundary_phase must have four entries (x,y,z,t), "
+                f"got {len(phase)}")
+        for value in phase:
+            if value not in (-1.0, 1.0):
+                raise ValueError(
+                    f"boundary_phase entries must be +1 or -1, got {value}")
+    if t_boundary is not None:
+        value = float(t_boundary)
+        if value not in (-1.0, 1.0):
+            raise ValueError(f"t_boundary must be +1 or -1, got {t_boundary}")
+        if boundary_phase is not None and phase[3] != value:
+            raise ValueError(
+                f"t_boundary={t_boundary} contradicts boundary_phase[3]="
+                f"{phase[3]}")
+        phase[3] = value
+    return tuple(phase)
+
+
+def give_wilson_torch(src: torch.Tensor, U: torch.Tensor, kappa=0.1,
+                      u_0=1.0, with_I: bool = True,
+                      verbose: bool = False, boundary_phase=None,
+                      t_boundary=None) -> torch.Tensor:
+    """Torch reference for upstream ``pyqcu.torch.dslash.give_wilson``:
+    ``dest = (with_I ? src : 0) - (kappa/u_0) * hopping`` on full-lattice
+    fields ``src [4,3,X,Y,Z,T]``, ``U [3,3,4,X,Y,Z,T]``."""
+    phase = normalize_boundary_phase_torch(boundary_phase, t_boundary)
+    factor = float(kappa) / float(u_0)
+    dest = src.clone() if with_I else torch.zeros_like(src)
+    hopping = wilson_hopping_full(src, U, phase=phase)
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::WILSON:\n src={tuple(src.shape)} "
+              f"gauge={tuple(U.shape)} factor={factor} "
+              f"hopping_norm={float(torch.linalg.vector_norm(hopping)):.6e}")
+    dest = dest - factor * hopping
+    return dest
+
+
+def give_wilson_eo_torch(src_o: torch.Tensor, U_eo: torch.Tensor, kappa=0.1,
+                         u_0=1.0, verbose: bool = False,
+                         boundary_phase=None, t_boundary=None) -> torch.Tensor:
+    """Torch reference for upstream ``give_wilson_eo``: odd->even compact
+    Wilson hopping (single-rank periodic/antiperiodic full-expansion path)."""
+    phase = normalize_boundary_phase_torch(boundary_phase, t_boundary)
+    factor = float(kappa) / float(u_0)
+    hop = qcu_wilson_dslash_torch(src_o, U_eo, parity=0,
+                                  boundary_phase=phase)
+    return -factor * hop
+
+
+def give_wilson_oe_torch(src_e: torch.Tensor, U_eo: torch.Tensor, kappa=0.1,
+                         u_0=1.0, verbose: bool = False,
+                         boundary_phase=None, t_boundary=None) -> torch.Tensor:
+    """Torch reference for upstream ``give_wilson_oe``: even->odd compact
+    Wilson hopping (single-rank periodic/antiperiodic full-expansion path)."""
+    phase = normalize_boundary_phase_torch(boundary_phase, t_boundary)
+    factor = float(kappa) / float(u_0)
+    hop = qcu_wilson_dslash_torch(src_e, U_eo, parity=1,
+                                  boundary_phase=phase)
+    return -factor * hop

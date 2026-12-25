@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 07:30 (v20261226073000)
+阶段: torch-qsw 同步矩阵增量：Wilson 公共 hopping API
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3620→3689行）:
+- normalize_boundary_phase_torch(boundary_phase,t_boundary=None):
+  QUDA/MILC +/-1四方向校验，t_boundary仅设t分量，矛盾抛ValueError；
+- give_wilson_torch(src,U,kappa=0.1,u_0=1.0,with_I=True,verbose=False,
+  boundary_phase=None,t_boundary=None): full dir= (with_I?src:0) -
+  (kappa/u0)*wilson_hopping_full(src,U,phase)；
+- give_wilson_eo_torch(src_o,U_eo,kappa=0.1,u_0=1.0,verbose=False,
+  boundary_phase=None,t_boundary=None): 紧凑odd->even，借助
+  qcu_wilson_dslash_torch(parity=0,phase)并乘-factor；
+- give_wilson_oe_torch(src_e,U_eo,...): even->odd同理parity=1。
+验证:
+- 本地torch 2x2x2x4随机SU3 gauge c64：phase(1,1,1,1)与(-1,1,1,-1)下
+  eo/oe分别与full give_wilson_torch(with_I=False)紧凑投影逐位一致maxdiff0.0；
+  with_I=True==src+with_I=False；boundary_phase/t_boundary组合与冲突检查；
+- 新增 pyqsw/testing/test_qsw.py::test_wilson_hopping_api_torch_reference；
+  本地unittest 58 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

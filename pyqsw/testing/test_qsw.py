@@ -2620,6 +2620,64 @@ class TestQswTorchBackend(unittest.TestCase):
                                       (1, 2), (1, 3), (2, 3))):
             self.assertTrue(bool(torch.allclose(gg[idx], g[a] @ g[b])))
 
+    def test_wilson_hopping_api_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(27)
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        u_full = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u_full, sigma=0.1, seed=5,
+                                      verbose=False)
+        u_eo = torch.empty((2, 3, 3, 4, x, y, z, ht),
+                           dtype=torch.complex64)
+        for p in (0, 1):
+            xs = torch.arange(x)[:, None, None, None]
+            ys = torch.arange(y)[None, :, None, None]
+            zs = torch.arange(z)[None, None, :, None]
+            t2 = torch.arange(ht)[None, None, None, :]
+            tf = 2 * t2 + (((xs + ys + zs) & 1) ^ p)
+            idx = (((xs * y + ys) * z + zs) * t + tf).reshape(-1)
+            u_eo[p] = (u_full.reshape(3, 3, 4, -1)[..., idx]
+                       .reshape(3, 3, 4, x, y, z, ht))
+        for phase in ((1, 1, 1, 1), (-1, 1, 1, -1)):
+            src_o = (torch.randn(4, 3, x, y, z, ht,
+                                 dtype=torch.complex64) +
+                     1j * torch.randn(4, 3, x, y, z, ht,
+                                      dtype=torch.complex64))
+            src_e = (torch.randn(4, 3, x, y, z, ht,
+                                 dtype=torch.complex64) +
+                     1j * torch.randn(4, 3, x, y, z, ht,
+                                      dtype=torch.complex64))
+            eo = tb.give_wilson_eo_torch(
+                src_o, u_eo, kappa=0.125, u_0=1.0, boundary_phase=phase)
+            oe = tb.give_wilson_oe_torch(
+                src_e, u_eo, kappa=0.125, u_0=1.0, boundary_phase=phase)
+            full_o = tb.compact_fermion_to_full(src_o, 1)
+            full_e = tb.compact_fermion_to_full(src_e, 0)
+            out_o = tb.give_wilson_torch(
+                full_o, u_full, kappa=0.125, with_I=False,
+                boundary_phase=phase)
+            out_e = tb.give_wilson_torch(
+                full_e, u_full, kappa=0.125, with_I=False,
+                boundary_phase=phase)
+            self.assertTrue(bool(torch.allclose(
+                eo, tb.full_fermion_to_compact(out_o, 0), atol=1e-5)))
+            self.assertTrue(bool(torch.allclose(
+                oe, tb.full_fermion_to_compact(out_e, 1), atol=1e-5)))
+        src = (torch.randn(4, 3, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(4, 3, x, y, z, t, dtype=torch.complex64))
+        w1 = tb.give_wilson_torch(src, u_full, kappa=0.125, with_I=True)
+        w0 = tb.give_wilson_torch(src, u_full, kappa=0.125, with_I=False)
+        self.assertTrue(bool(torch.allclose(w1, src + w0, atol=1e-6)))
+        self.assertEqual(tb.normalize_boundary_phase_torch((1, 1, 1, -1),
+                                                           -1),
+                         (1.0, 1.0, 1.0, -1.0))
+        self.assertEqual(tb.normalize_boundary_phase_torch(None, -1),
+                         (1.0, 1.0, 1.0, -1.0))
+        with self.assertRaises(ValueError):
+            tb.normalize_boundary_phase_torch((1, 1, 1, 1), -1)
+
 
 if __name__ == "__main__":
     unittest.main()
