@@ -624,3 +624,68 @@ metadata:
   基础/宽粗 dslash、粗 BiCGStab、null builder + tagged stencil（精确 Galerkin
   3.93e-7）、全链路 wide FGMRES（5it true_rel7.55e-7）均已 L8 PASS；下一项 c128
   构建器/链路、Strict-MG 组件与 PyQCD/einsum 逐 API 比对。
+- **2026-12-26 00:48 批量 MG/v8 经验**：
+  * 48CG 单源 L24 MG 剖析 phase2(p2) 占 dslash 63%，`swgcc` 不自动向量化
+    hop；显式 v8 8-RHS（`applyCloverWideMgFgmresBatchQsw`）把 per-RHS S 从
+    ~3.9ms 降到 ~1.25ms，B8 最佳 solve29.709s/per_src3.714s（Job11943579，
+    未融合+hybrid+批量粗层）。
+  * v8 缓冲64B对齐；phase2 hybrid均衡；`PYQSW_V8_FUSE=1`融合实测更慢默认关；
+    `PYQSW_MG_NO_V8=1`可回退标量批量。批量粗层用复制全局字段+锁步BiCGStab；
+    批量驱动每RHS必须独立coarse RHS槽位；host转换r外层流式对cast/unpack快，
+    w64→v8 pack ii外层快。
+  * L8批量验证与单源 maxdiff~8e-8；本地37 tests通过。
+- **2026-12-26 01:06 v8 post 分解与融合MR**：B8 62outer post15.88s =
+  v8p2 5.74s(35%)+v8mpi4.36s(27%)+v8clov1.72s+v8p1 1.72s+dotvec2.34s；
+  v8 MR更新融合只省~0.2s；下一步优先降 v8 MPI halo 体积/通信重叠与12源双组。
+- **2026-12-26 02:35 v8 halo 半旋量压缩**：P=gamma(dir,sign) 满足 P²=2P，像仅
+  2旋量(6复分量/站点)，x/t fwd raw与bwd预计算四类 face 缓冲 `[12]→[6]`；p1
+  投影打包、p2展开并在fwd做color-only hop（勿再乘gamma，否则多一个P因子）。
+  多rank必须用 Gx>1,Gt>1 小格点对照验证（4-rank grid(2,1,1,2) local(4,4,4,8)
+  旧库参考 reldiff3.16e-10）。48CG B8 solve25.564s/per_src3.195s(达门禁)/
+  total38.607s；v8mpi4.37→2.21s，v8p11.67→1.31s，v8p25.21→4.89s。
+- **2026-12-26 02:25 融合dot**：Clover mode1 内核内累加<out,src>/<out,out>，
+  去掉每MR步v8_dot2_op spawn；同二进制 A/B 净省0.54s solve；`PYQSW_V8_DOT=0`
+  可回退；`PYQSW_MG_FINE64=1` 必须设置。probe耗时：LIME load约3s、Stout1.1s、
+  Clover1.25s、npz缓存0.79s、8次c128真残差检查6.48s（检查不可算入solve）。
+  12源门禁仍需12-lane/双组+null/stencil setup压缩（fresh E4 null~16.3s）。
+- **2026-12-26 02:58 v8批量restrict/prolong**：`qsw_mg_transfer_v8_slave` 让
+  8 RHS lane共享 scalar null；restrict每粗空间块任务（LDM整块fine约196KB+null），
+  prolong按(粗块,comp)任务；host小coarse批解包/打包，v8w直接进出，消除每outer
+  host transpose(7MB×8≈1.5s+)与16个scalar spawn。48CG B8 solve22.137s/
+  per_src2.767s；txr0.285/coarse1.859/prolong0.140；LDM容量需校验否则回退。
+  注意 coarse_max_iter=4虽省0.9s但outer+6使solve变慢；保持8。fresh null必须
+  nv3/nv_tol=1e-2（nv1/2或tol0.1均使outer增至70+）。
+- **2026-12-26 03:25 host转换从核化**：MPE host内存带宽约1GB/s，c128↔v8
+  transpose/double-f64转换在host上pre~1.3s/mat含unpack~1s；改 `qsw_v8_conv_slave`
+  （每从核连续≤2048 sites，LDM 163840B，DMA contig分块）后pre0.232/mat2.769，
+  48CG B8 Job11951941 solve19.365s/per_src2.421s（3.10×/RHS vs单源）。
+  coarse batch BiCGStab把rho_next并入ts/tt allreduce省1次allreduce但txc不变
+  (1.85s)->主耗时是2次allgather复制9KB×48场；后续应做邻居halo或减少iter。
+  post细分计时 v8p2~4.93/v8mpi2.21/v8p11.31/v8clov0.72/v8dot1.02/v8mr1.32s。
+- **2026-12-26 03:33 v8 null builder**：QswV8ConvArgs mode2/3 c64<->qsw_v8；
+  null_schur_solve_round_v8_c64 E<=8/Gy=Gz=1 启用（PYQSW_NULL_NO_V8=1回退）。
+  active掩码必须仅由全局allreduce dot决定否则多rank死锁；收敛lane冻结更新
+  并zero r lane；9个v8向量L24约64MB。fresh 48CG null16.17→11.96s(-26%)，
+  迭代/真残差同scalar；batch4 solve16.016s；12源8+4 solve≈35.4s但total
+  ≈54.7s>47.492，需继续压coarse(allgather)/v8p2/mr等。
+- **2026-12-26 03:45-03:55**：coarse batch（X=T=1,Gy=Gz=1）用8邻居 Isend/Irecv
+  替代全局allgather（tag=4300+rank*nranks+peer；gather偏移不变，逐位一致），
+  txc1.85→1.34s；coarse_rep_matvec_c64 改 slot→(j,e)→c→rr 系数流式循环
+  txc1.34→1.22s。half-z tile 一次V8_SRC own源+ldm_ext边界片+time复用ldm_src
+  （逐位一致，v8p2 4.89→4.82s，收益小因p2近DMA roofline）。nu_pre=1 最优：
+  outer 62→59，solve18.38s/per_src2.30s；nu_pre=2 outer57但solve略慢。
+  单机host-only重编可只编qsw_host.c并复用build/qsw_slave.o链接，节省~1.5min。
+- **2026-12-26 04:05**：nu_pre=1 最佳（outer 59）；fresh 8源全协议 Job11953875
+  null11.712s/stencil0.770s/solve18.743s/per_src2.343s/total46.184s（含检查
+  6.48s与probe缓存save1.17s；生产式≈38.54s）。12源按8+4估算≈53.0s>47.492s
+  缺口5.5s。验证:4-rank Job11953806 reldiff3.455e-10；L8 Job11953841
+  maxdiff8.606e-8。当前远程库03:51:37/1496369B(host-only重链)。
+- **2026-12-26 04:35 L24门禁达标**：time-face棋盘子集（Z偶,Gt>1）把
+  send_fwd[3]限b==1/send_bwd[3]限b==0，p1按(x,y)行stride2*Ht、p2 cidx，
+  48CG v8p1-0.45s/v8mpi-0.52s/solve-1.18s，4-rank Gt=2逐位指纹一致。
+  SW最优参数：nu_pre=1, nu_post=28, nv_tol=0.1（fresh null4.34s vs
+  tol1e-2 11.7s；outer 50-51），E4/block4优于E8（E8 coarse E²×4）。
+  门禁Job11955629（fresh,no-save,MG_BATCH_SIZES=8,4）：null4.337/stencil0.778/
+  solve34.667s/per_src2.889s/check10.145/prod_total46.433s≤47.492s（raw含校验
+  56.577s）；12/12收敛true_rel1.493e-9..4.960e-9。注意probe缓存save约0.68s
+  不计入生产，用MG_CACHE_SAVE=0获取干净口径。

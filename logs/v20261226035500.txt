@@ -1,0 +1,33 @@
+================================================================================
+时间: 2026-12-26 03:55 (v20261226035500)
+阶段: half-z源复用、coarse系数流式matvec、nu_pre=1 A/B → per_src 2.298s
+================================================================================
+1) half-z tile 自身源复用（qsw_simd_v8_ldm.h）:
+   half-z tile 一次 V8_SRC own tile，内部 z 前后向用 shifted 偏移；末/首切片用
+   ldm_ext（12*Ht qsw_v8，64B对齐放 LDM 尾部，容量检查加 12*Ht*64）；time 前后向
+   复用同一 ldm_src，去掉 half-z 二次 V8_SRC。L24 48CG 验证 Job11953232：
+   迭代/真残差与之前逐位一致；v8p2 4.893→4.815s(-0.078s,小于预期~0.4s，
+   p2已接近DMA roofline且x/y/z邻居源为主；v8p1 1.307→1.427波动+0.12，
+   solve19.026s/per2.378s与之前持平)。保留（bitwise一致）。
+2) coarse_rep_matvec_c64 系数流式循环（qsw_host.c）:
+   改为 slot→(j,e)→c→rr 顺序，流式读 coeff[vol] 并对 cache 内 out[rr][E][vol]
+   累加，消除原 site/slot 序对150KB stencil的跨步访问与 iv tile拷贝；
+   仍用 nb_off 与相同 gather 布局。
+   Job11953553: 迭代/真残差逐位一致；coarse txc1.336→1.222s(-8.5%)，
+   solve18.864s/per2.358s/total33.267s。
+3) nu_pre=1 A/B（缓存_g6118）Job11953643:
+   its 全部59（vs 62/60混合），true_rel1.977e-9..5.519e-9全收敛；
+   solve=**18.382s**, per_src=**2.298s**, total=31.588s（含检查6.48s；
+   不含≈25.1s）。profile: pre0.768(含1步pre-smooth，vs0.232), restrict0.270,
+   coarse1.202, prolong0.137, post11.270, mat2.755, ortho0.957；
+   v8p1=1.417 v8mpi=2.190 v8p2=4.805 v8clov=0.709 v8dot=1.001 v8mr=1.320
+   v8vec=0.076; txr0.269 txc1.202 txp0.038。
+   对比 nu_pre=0 当前最佳18.864s/per2.358s：solve -0.482s(-2.6%)，outer -3。
+   nu_pre=2 正在测试。
+当前记录:
+- 相对最初单源7.493s：每RHS 3.26×；相对门禁 per-source 3.231s：2.298s 余量29%。
+- 12源(8+4)估算：batch8 18.38 + batch4 ~15.3 =33.7s solve（per-source2.81）；
+  fresh full protocol：固定setup~6.6 + v8 null~11.9(待测代数rnorm) + stencil0.76
+  + solve33.7 ≈52.9s > 47.492s（缺口约5.4s）。后续主攻：null/outer/v8mpi
+  time-face子集打包等；8-lane内核下12源实际需8+4两批。
+监控 bw5bncjvg(100s)+独立守护PID35685。

@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 04:10 (v20261226041000)
+阶段: nu_pre=1 下 nu_post 扫描（20/24/28/32）→ 缓存最佳 solve 17.572s
+================================================================================
+配置：48CG B8，缓存_g6118，E4/block4/nv3，tol1e-8，MG_NU_PRE=1。
+- post20 Job11953643: its全59，solve18.382/per2.298/total31.588；
+  post11.270/mat2.755/ortho0.957/coarse1.202/pre0.768。
+- post24 Job11954210: its50-51，solve18.112/per2.264/total31.752；
+  post11.676/mat2.384/ortho0.854/coarse1.025/pre0.666；
+  true_rel2.315e-9..5.452e-9。
+- post28 Job11954272: its全45，solve=**17.572s**, per_src=**2.197s**,
+  total30.185s；post11.867/mat2.106/ortho0.745/coarse0.924/pre0.591/
+  restrict0.206/prolong0.104；true_rel1.996e-9..5.458e-9（全收敛）。
+- post32 Job11954348: its40-43，solve18.267/per2.283/total31.270；
+  post12.918（S步总数增至33*43 vs29*45）、mat2.010/ortho0.696/coarse0.812；
+  v8p2也偏高5.411（系统波动），净变慢。
+结论：pre1 + post28 为当前最佳缓存配置；post32起细粒度S步总数回升，
+outer收益不足以抵消post成本。保持 nu_pre=1, nu_post=28（probe通过环境变量
+MG_NU_PRE/MG_NU_POST指定，生产调用方应传相同值）。
+当前 per-source 2.197s（相对3.231s门禁余量32%）；12源8+4估算 solve≈31.8s，
+full fresh total≈固定setup6.6 + null11.7 + stencil0.77 + 31.8 ≈50.9s
+（仍高于47.492约3.4s）。fresh null tol=0.1 对照 Job11954436 进行中（目标
+压缩null setup，同时用pre1/post28补偿outer质量）。
+监控 bw5bncjvg(100s)+独立守护PID35685。

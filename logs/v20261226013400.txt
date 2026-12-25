@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 01:34 (v20261226013400)
+阶段: v8 phase1 TGC time-gauge 复用尝试（失败，已回退重建）
+================================================================================
+尝试: 在 dslash_v8_p1_c64 高时间面分支使用 a->gauge_time_cache
+（一次 dma_rows_get(ldm_g,tcsrc,Ft,9,n,8) 代替9次小DMA），host
+spawn_dslash_v8_c64 传递 TGC。48CG B8 Job11946302 失败（EXITING，无结果，
+疑TGC布局/recon与v8 p1 9 raw rows不兼容），立即回退 header/host 源码并重建。
+L8不覆盖 Gt>1，本尝试不能用L8验证；后续如再尝试需先用多rank Gt>1小格点
+精确定位TGC布局。回退后库恢复至 Job11945802 的最优版本（solve28.576s/
+per_src3.572s/restrict4.418s），重建日志 /tmp/build_revert_tgc.log。

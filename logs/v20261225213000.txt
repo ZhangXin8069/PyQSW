@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-25 21:30 (v20261225213000)
+阶段: L24 干净环境 S-basis wide MG 首次运行（E4/block4/nv3, CUDA 配置）
+================================================================================
+Job11931007 (6 ranks, grid(3,1,1,2), L24 真实 LIME, c64, E=4, block4
+Xc=2,Yc=6,Zc=6,Tc=4 局部粗格点, nv_iters=3, mu_pre=0, mu_post=20,
+restart=10, coarse max8 tol1e-16, FGMRES tol1e-5 max_iter=20):
+- null builder 时间 74.37s/rank（12 个内层 Clover BiCGStab 求解，含放宽残差门
+  修复后成功；E4 nv_iters=2 早先为 36.36s）；
+- tagged stencil 4.05s (tag0.017/fill0.551/apply2.085/contract1.211/demux0.011)；
+- FGMRES 20 it（conv=0，tol1e-5 未达到）：true dirac_rel=5.953e-05，
+  solve_s=11.690s，total_s=108.16s；
+- 阶段耗时：pre=0.013, restrict=0.073, coarse=0.955 (coarse_its=160=20*8),
+  prolong=0.234, post=9.626, mat=0.418, ortho=0.127；
+  每 S matvec 约 22ms（6CG，未融合 dslash+Clover 路径）。
+发现/结论:
+1) S-basis 与 block4 修复后粗层求解成本从原先 block2 的 ~60s 降到 0.955s
+   (160 次粗迭代)，说明粗格点缩小 16x 与算子对齐生效。
+2) 当前外层收敛速度：20 outer 到 5.95e-5（每 outer 20 MR 步 ≈400 S matvec），
+   按 ~0.61/outer 外推到 5e-9 约 40 outer，与 CUDA best_mg 45-49 outer 同量级。
+3) 但 solve 82% 时间在 post MR（9.63s），且 c64 true residual 底噪 ~1e-7，
+   无法单靠 c64 达到 5e-9；CUDA best_mg c128 使用 c64 fine smoothing（fine64）
+   + c128 outer，SW 需实现混合精度 MG / 或调优 mu_post、coarse、E 与并行度。
+4) setup 74s（6CG）仍是 12 源总门禁瓶颈；需优化 null builder（批量/融合/
+   nv_iters 选择/资产缓存）。
+下一步: 单作业复用 setup 做 mu_post/mu_pre 扫描 + plain c64 BiCG 对照；
+随后实现 mixed MG（c64 fine smoothing + c128 outer）并在 48CG 评估。

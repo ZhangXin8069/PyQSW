@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 01:48 (v20261226014800)
+阶段: 批量粗层 matvec 原生 float 化（对齐 CUDA c64）+ 新最佳
+================================================================================
+实现: `coarse_rep_matvec_c64` 内层由 qsw_acc(double)+wide_vecc_get 改为
+qsw_c64 原生 float 乘加（输入/系数/输出直接 c64 载入写出），与 CUDA
+mixed_solve_typed<float> 精度语义一致。
+L8 Job11946995: st0 its=[1,1] conv[1,1] true_rel1.315e-7/1.311e-7
+  maxdiff_vs_single=8.608e-8 s0.190，通过（float舍入微差）。
+48CG B8 Job11946997（缓存_g6118，E4/block4/nv3/post20,tol1e-8）:
+  st0 its同前全收敛 true_rel同前(2.783e-9..5.321e-9)
+  solve_s=28.443 per_src=3.555 total_s=42.242（新最佳，较double版
+  28.576/3.572仅-0.13s；说明restrict+coarse+prolong主耗时已非host matvec
+  算术而是restrict/prolong/coarse向量更新/collective）。
+  profile: pre1.575 restrict+coarse+prolong4.397 pack+add0.960 post15.344
+  mat4.045 ortho1.020; v8p1=1.760 v8mpi=4.378 v8p2=5.130 v8clov=1.730。
+远程库01:45:24/1471572B；监控 b1gd28uag（100s）+PID35685；screen保活正常。

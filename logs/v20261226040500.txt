@@ -1,0 +1,43 @@
+================================================================================
+时间: 2026-12-26 04:05 (v20261226040500)
+阶段: 最终验证（4-rank/L8）与 fresh 全协议 8源最新基准（nu_pre=1 + null rnorm）
+================================================================================
+验证:
+- 最终 4-rank MPI grid(2,1,1,2) local(4,4,4,8) Job11953806 对照旧库参考
+  Job11948704：global_reldiff=3.455e-10，its=[4,4]，fres4.342e-2/4.257e-2
+  一致，ok=True（覆盖 halo 半旋量、v8 transfer、conv、coarse streaming）。
+- 最终 L8 单rank Job11953841：C64_SETUP st0 s0.706（v8 null + rnorm），
+  BATCH_MG st0 its[1,1] conv[1,1] fres3.370e-5/3.361e-5
+  true_rel1.316e-7/1.312e-7 maxdiff8.606e-8 s0.178 finite=True。
+配置 A/B:
+- nu_pre=1 Job11953643（缓存_g6118,nu_post20）：its全59，solve18.382s/
+  per_src2.298s/total31.588s（当前最佳缓存资产）。
+- nu_pre=2 Job11953723：its全57，solve18.469s/per2.309s（pre1.272增加，
+  净略慢），保持nu_pre=1。
+fresh 全协议 8源 Job11953875（无缓存，tag_v8r3，nu_pre=1，seed42,nv3,tol1e-2）:
+  null=11.712s（代数 rnorm 省 0.243s vs 11.955），stencil=0.770s，
+  cache save（probe额外）共显示 s=13.651（保存≈1.17s，生产不需要）；
+  its=[60,60,60,60,60,60,60,60] 全收敛，true_rel 1.629e-9..4.473e-9；
+  solve=18.743s/per_src2.343s，total=46.184s（含检查6.48s与save1.17s；
+  生产式 fresh 8源总耗 ≈46.184-6.48-1.17 = **38.535s**）。
+  profile: pre0.780 restrict0.274 coarse1.224 prolong0.139 post11.481
+  mat2.808 ortho1.056；v8p1=1.440 v8mpi=2.222 v8p2=4.885 v8clov=0.724
+  v8dot=1.020 v8mr=1.346 v8vec=0.077。
+门禁核算:
+- per-source solve：18.382/8=2.298s（缓存）或18.743/8=2.343s（fresh）
+  ≤3.231s，达标余量约27–29%。
+- 12源 total：8+4两批估算 solve≈18.38+~15.5=33.9s；fresh固定setup≈6.6s
+  + null11.71 + stencil0.77 + solve33.9 ≈52.98s > 47.492s（缺口≈5.5s）。
+  主要缺口来源：8-lane内核下12源必须8+4两批（第二批4 lane仍有~85%耗时）；
+  以及 nullV8 11.7s / post11.5s（v8p2近DMA roofline）。后续路线：time-face
+  子集半bytes打包、null进一步融合/预条件、外层c128批量、或4-lane专用内核。
+远程库: 03:51:37/1496369B（host-only重链自03:44:47 slave二进制，源码一致）；
+队列空；监控 bw5bncjvg(100s)+独立守护PID35685；screen 1997/75946保活。
+
+本地收尾校验:
+- git diff --check 通过；form-audit --strict PASS（豁免9个已登记本地例外）；
+  form-data-tracking-check --quiet 通过；submodule PyQCU/PyQCD 固定提交未变。
+- python3 -m unittest（placeholder/einsum/qsw）37 tests OK (skipped=1)。
+- sphinx-build -W -b html docs/en|zh 均构建成功。
+- 远程队列空、环境变量已清空、库03:51:37/1496369B；本地 screen 1997.sw/
+  75946.sw Attached；永久监控会话 bw5bncjvg(100s)+独立守护 PID35685(已运行1天1h)。

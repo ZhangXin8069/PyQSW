@@ -1,0 +1,25 @@
+================================================================================
+时间: 2026-12-26 00:10 (v20261226001000)
+阶段: 48CG S 阶段剖析 + v8 SIMD 8-RHS MG 平滑器接入（待构建）
+================================================================================
+1) 48CG 单源 MG 阶段剖析 Job11941374（缓存 _g6118，post20，10 outer，
+   同时启用 PYQSW_CLOVER_PROF=1 与 PYQSW_MG_FGMRES_PROF=1）:
+   profile rank0: pre0.025 restrict0.011 coarse0.193 prolong0.021 post0.868
+   mat0.056 ortho0.022; spawns=446; dslash 阶段: p1=0.123 mpi=0.105 p2=0.545
+   （p1=14%, mpi=12%, p2=63% of dslash; post0.868中S dslash 0.773，
+    dot/vec+其他仅0.095）。
+   结论: 单源 post 主瓶颈是 phase2 融合 dslash+Clover 计算/DMA（占63%），
+   其次 phase1/MPI；dot/spawn 不是主因。需要显式 floatv8 SIMD 跨 RHS 车道。
+2) 验证现有 v8 8-RHS mixed BiCGStab 短测（24CG，MAX_ROUNDS=1，max_iter50，
+   PROD_ATOL5e-9）Job11941450：返回 status3（50it远未收敛→fail-closed），
+   非内核错误；未得到吞吐数。
+3) 已实现批量 MG 的 v8 路径（default n_rhs<=8，PYQSW_MG_NO_V8 可关闭）:
+   - `wide_mg_schur_v8_raw`: dslash_v8 → clover_v8 mode0(inv_other) →
+     dslash_v8 → clover_v8 mode1(target, src=in, scale=kappa²)，即
+     C_target*in - kappa² H C_inv_other H in（SIMD 8 lanes）。
+   - `wide_mg_smooth_v8_raw`: S_v8 + v8_dot2_op(<v,r>,<v,v>) +
+     v8_vec_op mode2 两次 (x+=alpha r; r-=alpha v)。
+   - `applyCloverWideMgFgmresBatchQsw`: n_rhs<=8 时外层转换 Vcol→v8 打包
+     （RHS0..7→floatv8 lanes）、MR/后平滑在 v8 布局完成、restrict/coarse/
+     prolong 仍逐 RHS（临时 unpack→w64 再 pack）；v8 缓冲6×len×64B 64B对齐。
+   L8 批量探针将验证 v8 与单源 maxdiff；随后测 48CG B=8/4 速度。

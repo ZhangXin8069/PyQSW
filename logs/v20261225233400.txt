@@ -1,0 +1,29 @@
+================================================================================
+时间: 2026-12-25 23:34 (v20261225233400)
+阶段: 48CG mu_post 长扫 + 4源 mixed multi-RHS BiCGStab + 批量 MG 实现
+================================================================================
+1) 48CG mu_post 长扫（缓存 _g6118，tol1e-8，max_iter120）Job11939219:
+   post=10: 109it conv1 rel5.214e-9 solve9.106s (pre0.271 restrict0.122
+            coarse2.129 prolong0.228 post4.970 mat0.626 ortho0.246)
+   post=12: 94it conv1 rel5.515e-9 solve8.376s
+            (pre0.238 restrict0.104 coarse1.850 prolong0.195 post5.079
+             mat0.542 ortho0.217)
+   post=20: 61it conv1 rel4.723e-9 solve7.493s（最佳）
+   结论: post20 在外层迭代数与总耗时上均最优；post10/12 虽单outer便宜但
+   outer增加过多(109/94)，总耗时更差。保持 CUDA 配置 mu_post=20。
+2) 48CG 4源 mixed multi-RHS BiCGStab（现有接口）Job11939066
+   grid(6,1,1,8), n_rhs=4, rhs_tile=4, PYQSW_CLOVER_MIXED=1,
+   CORR_ATOL=5e-5, atol5e-9:
+   its=[684,670,683,759], rel/true_rel max=4.506e-9,
+   solve_s=24.056, per_src=6.014, total_s=33.320（load+stout1.169+clover1.225）。
+   对比单源 production mixed solve6.45/source：batch4仅-7%，说明现有 batch
+   dslash/clover 内核（无融合、tile 96/64 两波不均衡）摊销不足，需优化。
+3) 已实现（待构建验证）批量 MG 内核/驱动:
+   - `qsw_dslash_batch_ldm.h`: batch phase2 支持 clover_fuse=1/3（共享 gauge
+     + 每 tile 一次装载 site-major Clover 矩阵；mode3 用 ldm_src 按 RHS 装载
+     源向量），并按 nblk%64==0 选 tz（48CG X*Y=96 时选 tz=12,nblk=192 均衡3波）。
+   - host: `spawn_dslash_clover_batch_c64`、`wide_mg_schur_batch_raw`、
+     `wide_mg_smooth_batch_raw`（dot2_batch + vec_batch 更新 x/r）。
+   - 新 API `applyCloverWideMgFgmresBatchQsw`（c128 外层多 RHS 独立 FGMRES +
+     c64 fine mirror 批量 S/MR；restrict/coarse/prolong 暂按 RHS 顺序）与
+     Python wrapper；L8 批量验证探针 `probe_l8_mg_mixed_batch.py` 已上传。

@@ -1,0 +1,30 @@
+================================================================================
+时间: 2026-12-25 22:05 (v20261225220500)
+阶段: L24 compact2/TGC 缓存复测；混合 c64+c128 MG 实现
+================================================================================
+1) Job11932565（6CG，E4/block4/nv3，setup 从 mg_cache 加载 ~2.0s，L24 c64）:
+   - BiCG c64 (200it, atol1e-4): dirac_rel=1.016e-4, s=7.37-7.44（同一基线）。
+   - compact2+TGC S matvec 首次调用（含 4 个矩阵打包 ~4.1s）:
+     mu0_20 10it: dirac_rel=6.005e-4 solve_s=8.754（不含打包约4.65s）。
+   - 第二次调用（mu4_20，缓存复用）: dirac_rel=4.410e-4 solve_s=5.334
+     （原 dense 6.793s，-21.5%）。
+   - 第三次调用（mu0_20，缓存复用）: dirac_rel=6.005e-4 solve_s=4.653
+     （原 dense 5.925s，-21.5%）。
+     profile: post=3.597s/210 S≈17.1ms/S，mat=0.152s/10S=15.2ms/S，
+     coarse=0.475s，restrict0.036/prolong0.118/ortho0.063。
+   - 结论: QswWideMgCache + TGC 缓存消除重复打包，S matvec 稳定降低 ~21%。
+     同时 setup 缓存文件 6×29MB 可复用（load~2s）用于开发调参。
+2) Hybrid c64 MG + c128 warm correction 试验（Job11932924）:
+   - c64 MG 10it 后转 c128 cast，调用 c128 BiCGStab warm start max_iter=400，
+     返回 status3（fail-closed 残差未达 5e-9；依赖 400it 不够，且外推校正
+     仍需数百 c128 it，收益有限）；放弃该简化方案，改做真正混合 MG。
+3) 已实现 mixed fine64/c128 两层 wide MG（`PYQSW_MG_FINE64=1` opt-in）:
+   - QswWideMgCache 扩展支持 c128→c64 mirror：缓存 cast 后 c64 gauge、由
+     c128 raw/inv Clover 直接打包的 site-major compact2 4 矩阵及 TGC；
+   - 外层 FGMRES/Arnoldi/restart residual 在 c128 上使用 S 算子（45 outer 量级）；
+   - V-cycle preconditioner 在 c64 mirror 上：cast Vcol→in64，c64 MR pre-smooth，
+     低层 spawn_mg_transfer(c64) restrict/prolong，c64 coarse BiCGStab（使用 p64
+     本地参数副本调用 applyMultigridACoarseSolveQsw），c64 post-smooth，cast Zcol
+     回 c128；外循环 Arnoldi matvec 仍用 c128 S（c64 仅作预条件器）。
+   - 已在本地实现并上传 qsw_host.c，后台重编中（22:04 开始）；准备 L8 验证
+     probe_l8_mg_mixed.py（8^3x16 E4/block4 c128 gauge+clover + c64 assets）。

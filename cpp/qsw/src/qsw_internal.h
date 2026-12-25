@@ -50,7 +50,10 @@ typedef struct {
     int32_t error;       /* set by a slave on internal failure */
 
     /* Multi-rank halo protocol (grid[d] == 1 disables halo for direction d).
-     * Face buffers are component-major [12][face_sites] compact spinors.
+     * Scalar/batch/SoA paths use component-major [12][face_sites] compact
+     * spinors.  The qsw_v8 (simd_v8) path stores only the compact two-spinor
+     * projector image [6][face_sites] per site (see qsw_simd_v8.h), halving
+     * face buffer bytes and MPI payloads.
      *   send_fwd[d]: raw source psi on local low face  -> rank-minus
      *   send_bwd[d]: backward hop contribution on local high face -> rank-plus
      *   recv_fwd[d]: raw source psi low face from rank-plus
@@ -105,6 +108,32 @@ typedef struct {
     double omega_re, omega_im;
     double beta_re, beta_im;
 } QswVecArgs;
+
+/* Fused MR update: x_out = x + alpha*r (mode2), r_out = r - alpha*v.
+ * Both updates run in one slave spawn to cut per-step spawn/join overhead. */
+typedef struct {
+    int32_t dtype;
+    int64_t len;
+    const void *x;
+    const void *r;
+    const void *v;
+    void *x_out;
+    void *r_out;
+    double alpha_re, alpha_im;
+} QswMrUpdateArgs;
+
+/* Fused v8-lane MR update: per-lane x += alpha_r * r; r -= alpha_r * v.
+ * Eight RHS are packed in qsw_v8 lanes; one spawn replaces two v8_vec_op. */
+typedef struct {
+    int64_t len;
+    const void *x;
+    const void *r;
+    const void *v;
+    void *x_out;
+    void *r_out;
+    double alpha_re[8];
+    double alpha_im[8];
+} QswV8MrArgs;
 
 /* Partial array for conjugate dot product <a,b> = sum conj(a)*b. */
 typedef struct {
@@ -230,6 +259,9 @@ typedef struct {
     int64_t rhs_stride; /* complex elements between consecutive RHS vectors */
     int32_t simd_soa;  /* 1: split SoA planes re[len],im[len]; clover plane [72][HS] */
     int32_t simd_v8;   /* 1: multi-RHS qsw_v8 lanes [12][HS] (8 RHS per vector) */
+    int32_t dot_mode;  /* 1: also accumulate <out,src> and <out,out> partials */
+    qsw_acc *dot_ab;   /* [64][8] partials for <out,src> */
+    qsw_acc *dot_aa;   /* [64][8] partials for <out,out> */
 } QswCloverApplyArgs;
 
 
@@ -264,6 +296,37 @@ typedef struct {
     void *fine_out;
     int32_t error;
 } QswMgTransferArgs;
+
+/* Multi-RHS qsw_v8 (8 RHS lanes) restrict/prolong for c64 fine-grid MG:
+ * null_vecs stays scalar c64 [E][12][fvol] (shared across lanes),
+ * fine is [12][fvol] qsw_v8 and coarse is [E][cvol] qsw_v8 (c64 values in
+ * 8 lanes, 64 B per entry).  Only valid when the CTA can stage the fine
+ * block in LDM; caller falls back to the scalar transfer otherwise. */
+typedef struct {
+    int32_t mode;   /* 0 restrict, 1 prolong */
+    int32_t E;
+    int32_t Xf, Yf, Zf, Tf;
+    int32_t Xc, Yc, Zc, Tc;
+    const void *null_vecs;
+    const void *fine;
+    const void *coarse_in;
+    void *coarse_out;
+    void *fine_out;
+    int32_t error;
+} QswMgTransferV8Args;
+
+/* Host<->v8 layout conversion (transpose + precision cast) offloaded to the
+ * 64-slave LDM/DMA array: mode 0 packs n_rhs c128 vectors [n_rhs][len] into
+ * one qsw_v8 vector [len] (float lanes, padding lanes zero); mode 1 unpacks
+ * qsw_v8 [len] into n_rhs c128 vectors [n_rhs][len]. */
+typedef struct {
+    int32_t mode;
+    int32_t n_rhs;
+    int64_t len;
+    const void *src[8];
+    void *dst[8];
+    int32_t error;
+} QswV8ConvArgs;
 
 /* Coarse-grid operator D_c = sitting + sum_d hopping_pm:
  * fermion [E,X,Y,Z,T], sitting [E,E,X,Y,Z,T],

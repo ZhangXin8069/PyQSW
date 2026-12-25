@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-25 21:35 (v20261225213500)
+阶段: L24 MG 参数扫描（Job11931336）+ S-matvec compact2 优化开发
+================================================================================
+Job11931336（6CG grid(3,1,1,2)，L24，c64，E4/block4/nv3，setup 复用）:
+- setup 同前：null 74.29s、stencil 4.05s。
+- Plain c64 Clover BiCGStab (atol1e-4, max_iter200): it=200,
+  dirac_rel=1.016e-4, s=7.372。
+- FGMRES 10 outer 配置扫描 (coarse max8/tol1e-16, dp restart10, tol1e-5):
+  mu_pre0/mu_post20: dirac_rel=6.005e-4, s=5.925
+  mu_pre0/mu_post10: dirac_rel=2.063e-3, s=3.603
+  mu_pre0/mu_post40: dirac_rel=3.972e-4, s=10.487
+  mu_pre4/mu_post20: dirac_rel=4.410e-4, s=6.793
+  mu_pre2/mu_post2 : dirac_rel=6.347e-3, s=2.246
+- 每 S matvec 约 28ms（MG 路径用 dense/spawn 4 次），BiCG msym 约 18ms/S；
+  因此 MG 当前按时间仅与 BiCG 相当（mu0_20 约 12 outer 到1e-4预估~7.1s vs 7.37s）。
+- 优化方向: 为 c64 wide MG 预打包 compact2 site-major Clover 矩阵（raw+inv），
+  S matvec 使用 compact=2 且 dslash_fuse_ok 时用 fused mode1/mode2 路径（3 spawn→
+  更少 DMA），并在 48CG 测试。已实现并上传 qsw_host.c，正在重编。
+- 监控器续期：旧 Task b75... 实际为 `bo5ta576n` 到期；已重派 `bjzzbburv`（100s），
+  独立守护 PID35685 存活。

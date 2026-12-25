@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-25 22:32 (v20261225223200)
+阶段: L24 6CG mu_post 扫描（缓存 setup，固定10 outer）
+================================================================================
+Job11934849（6CG grid(3,1,1,2)，L24 c64，E4/block4，restart10，coarse8/tol1e-16，
+setup cache load ~1.9s；首次调用含 compact2/TGC 缓存打包 ~4.1s，后续复用）:
+post=2 : 首用 solve5.652s（含打包；纯~1.6s），dirac_rel=1.314e-2
+post=4 : solve1.883s, dirac_rel=6.115e-3
+post=6 : solve2.225s, dirac_rel=4.000e-3
+post=10: solve2.911s, dirac_rel=2.063e-3
+post=15: solve3.983s, dirac_rel=1.038e-3
+post=20: solve4.630s, dirac_rel=6.005e-4
+（均 10 outer，conv=0 tol=1e-9）
+观察: post=4/6 在 10 outer 内每时间残差下降效率（-ln rel / s）≈2.7/2.5，高于
+post20 的1.6；但需测试长迭代尾部收敛率（前10 outer可能偏快），准备混合 c128
+长跑到 tol=1e-8/max_iter=80 比较 post4 vs post20 真实到5e-9的总耗时。

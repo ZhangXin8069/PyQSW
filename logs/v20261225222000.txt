@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-25 22:20 (v20261225222000)
+阶段: L8 mixed fine64/c128 wide MG 验证 PASS
+================================================================================
+Job11934314（L8 8^3x16, E4/block4, c128 gauge/clover Gauss sigma0.7 + csw1.16092,
+c64 mirror assets nv_iters=2/tagged stencil c64, PYQSW_MG_FINE64=1）:
+- C64_SETUP st=0 s=0.535
+- MIXED_MG st=0 its=1 conv=1 fres=3.186134e-05 true_rel=1.244327e-07 s=0.119
+  finite=True（nu_pre0/post20, restart10, tol1e-5, coarse8/tol1e-16）。
+结论: mixed fine64/c128 两层 MG（外层 c128 FGMRES S 算子，V-cycle 在 c64 mirror:
+cast gauge + c128→compact2 clover + TGC 缓存、c64 MR 平滑/restrict/prolong/
+coarse BiCGStab、cast 回 c128）在 L8 数值正确 PASS。
+注: 首次 Job11933826 st=3 因外层 c128 误用 c64 sm 指针；修复后 Job11934314 PASS。
+下一项: L24 6CG 缓存 setup mixed bench（Job11934384 已提交），评估相对 BiCG/
+homogeneous MG 的迭代数与耗时。

@@ -1,0 +1,41 @@
+================================================================================
+时间: 2026-12-26 02:35 (v20261226023500)
+阶段: v8 halo 半旋量压缩成功 → L24 48CG 8源 per-source 3.195s（达3.231s门禁）
+================================================================================
+实现: 利用 P=gamma(dir,sign) 满足 P²=2P，其像仅由 spinor0/1 张成
+  (6复分量/站点)，在 v8 相位1打包时投影、相位2接收时展开：
+  - qsw_simd_v8.h: 新增 qsw_v8c_neg/qsw_v8c_mul_is/qsw_v8c_scale_s/
+    qsw_v8c_expand_pair（四方向解析关系：d0 h2=i*s*h1,h3=i*s*h0;
+    d1 h2=-s*h1,h3=s*h0; d2 h2=i*s*h0,h3=-i*s*h1; d3 h2=-s*h0,h3=-s*h1）。
+  - qsw_simd_v8_ldm.h: 新增 v8_project_compact/v8_expand_compact/v8_color_hop；
+    p1 x/t fwd 投影后写6行，x/t bwd 写前6行；p2 x/t fwd/bwd 接收路径
+    读6行→展开12行→(fwd) color-only U 累积/(bwd)直接加；face 缓冲
+    [12][face_sites]→[6][face_sites]；qsw_internal.h 注释同步。
+  - qsw_host.c spawn_dslash_v8_c64: 每方向缓冲 12*64→6*64 B/site，
+    MPI 消息与 p1/p2 face 流量减半（x/t 四类缓冲均压缩）。
+验证:
+- 4-rank MPI grid(2,1,1,2) local(4,4,4,8) 参考旧库 Job11948704:
+  st0 its=[4,4] fres=4.342e-2/4.257e-2 solve0.040s，输出保存 out_r*.npy。
+- 新库同探针 Job11948998/11949035:
+  MPI_HALO_COMPARE global_reldiff=3.160e-10（local_max 2.5e-9~3.4e-9），
+  its/fres 与旧库相同，ok=True；覆盖 Gx=2,Gt=2 双向跨 rank halo 与边界相位。
+- L8 单rank Job11949054: 数值与之前逐位一致 its=[1,1] conv=[1,1]
+  true_rel=1.314e-7/1.312e-7 maxdiff_vs_single=8.607e-8。
+- 48CG B8 Job11949209（缓存_g6118,E4/block4/nv3/post20,tol1e-8）:
+  its=[62,60,60,62,60,62,60,62] 全收敛 true_rel 2.783e-9..5.321e-9 与之前
+  逐位一致；solve=25.564s, per_src=3.195s, total=38.607s（含8源c128真残差
+  检查6.48s；不含检查约32.1s；缓存资产加载0.79s）。
+  profile: pre1.576 restrict+coarse+prolong4.576 pack+add0.965 post11.908
+  mat3.918 ortho1.071; v8p1=1.311 v8mpi=2.211 v8p2=4.888 v8clov=0.715
+  v8ds=2604 v8cv=1364。
+对比上一最佳(Job11946997 solve28.443/per_src3.555):
+  solve -2.879s(-10.1%)，per_src 3.555→3.195（-10.1%，首次低于3.231门禁）；
+  post 15.344→11.908(-3.44s)：v8mpi 4.378→2.211(-2.17s,≈减半)、
+  v8p1 1.760→1.311(-0.45s)、v8p2 5.130→4.888(-0.24s)；restrict 4.397→4.576。
+门禁状态: per-source solve≤3.231s 已在 B=8 批量下达到(3.195s)；
+  12源 total≤47.492s 仍未达：需要 (a)12源并行(当前8 lane；16 lane或双组
+  共享gauge/Clover)，(b)新资产 null/stencil setup 压缩（当前E4 fresh
+  null~16.3s+stencil0.78s，probe total用缓存0.79s替代；真实全协议需计入），
+  (c)进一步压 post/mat/restrict/pre。
+远程库: 02:26:54/1476845B；队列清空；监控 b133spkiu(100s)+独立守护PID35685；
+screen 1997.sw/75946.sw 保活正常。

@@ -1,0 +1,30 @@
+================================================================================
+时间: 2026-12-26 03:45 (v20261226034500)
+阶段: coarse batch 邻居点对点交换 + null 代数 rnorm（构建中）
+================================================================================
+实现:
+- coarse_nb_exchange：当局部 coarse X=1,T=1 且 Gy=Gz=1（L24 48CG grid(6,1,1,8)
+  local lcoarse=(1,6,6,1) 满足）时，33-point 粗 stencil 只需本rank与8个
+  (dx,dt)邻居，用8对 MPI_Irecv/Isend（tag=4300+rank*nranks+peer，去重，
+  qsw_comm_for_rank local/global 路由）填 gather[peer]；其余布局继续走
+  allgather。gather block 布局 [rank][r][E][site] 与 nb_off 完全一致，因此
+  coarse_rep_matvec_c64 无需修改。
+- match: 与 Job11951941 相比迭代/真残差逐位一致。
+- 临时调试发现 coarse rho 融合 Job11951451 txc无变化系 allgather 带宽受限；
+  邻居交换把 gather 每 matvec 每rank流量 866KB→144KB。
+性能 Job11952959（缓存_g6118, B8, 与 Job11951941 同参数）:
+  its=[62,60,60,62,60,62,60,62] 全收敛 true_rel 2.783e-9..5.321e-9 逐位一致；
+  solve=19.022s, per_src=2.378s, total=33.287s（含检查6.48s；不含≈26.8s）。
+  profile: pre0.232 restrict0.289 coarse=**1.342**(vs1.846,-27.3%) prolong0.140
+  post11.981 mat2.795 ortho1.072；v8p1=1.307 v8mpi=2.203 v8p2=4.893
+  v8clov=0.718 v8dot=1.014 v8mr=1.314 v8vec=0.079。
+- 未达预期的部分：点对点8邻居延迟/同步使 coarse 仅-0.5s（非全部流量收益），
+  但正确且稳定；后续可考虑合并邻居缓冲/单次Alltoallv? 暂保持。
+同时实现（待本构建验证）:
+- null v8 代数 rnorm：用 ||sv-ω tv||² = <sv,sv> - ω*conj(ts) - conj(ω)*ts +
+  |ω|²*tt 由已有 snacc/ts/tt/omega 计算，省去每iter 1次 v8_dot_op+MPI allreduce。
+- v8 phase2 半z tile 自身源复用：克隆 full-z 思路，half-z tile 一次 V8_SRC
+  own tile，内部 z 前后向用 shifted 偏移，首/尾切片用独立 ldm_ext(12*Ht qsw_v8,
+  放 LDM 末尾并纳入容量检查)；time 前后向复用同一 ldm_src，去掉 half-z 的
+  二次 V8_SRC(base_tile)。L24 48CG hybrid 64 full +64 half tiles 受益。
+监控 b50xiau22(100s)+独立守护PID35685。

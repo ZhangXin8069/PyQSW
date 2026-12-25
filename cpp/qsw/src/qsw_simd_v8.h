@@ -116,6 +116,65 @@ static inline void qsw_v8c_gamma(int dir, int sign, const qsw_v8c v[4],
     }
 }
 
+/* Compact halo spinor helpers.  P = gamma(dir, sign) satisfies P^2 = 2 P:
+ * its image is spanned by spinors 0 and 1 while spinors 2 and 3 are fixed
+ * linear combinations of those two (derived directly from qsw_v8c_gamma):
+ *   dir 0: h2 =  i s h1, h3 =  i s h0
+ *   dir 1: h2 = -s h1,   h3 =  s h0
+ *   dir 2: h2 =  i s h0, h3 = -i s h1
+ *   dir 3: h2 = -s h0,   h3 = -s h1
+ * Halo faces therefore carry only 2 spinors (6 complex components) per site
+ * and the receiver expands them back to 4 spinors, halving MPI message bytes
+ * and phase-1/phase-2 face traffic. */
+static inline qsw_v8c qsw_v8c_neg(qsw_v8c a)
+{
+    qsw_v8c r;
+    floatv8 z = qsw_v8_bc(0.0f);
+    r.re = qsw_v8_add_s(z, a.re, -1);
+    r.im = qsw_v8_add_s(z, a.im, -1);
+    return r;
+}
+static inline qsw_v8c qsw_v8c_mul_is(qsw_v8c a, int s)
+{
+    qsw_v8c r, an;
+    if (s > 0) {
+        an = qsw_v8c_neg(a);
+        r.re = an.im;   /* -a.im */
+        r.im = a.re;
+    } else {
+        r.re = a.im;
+        an = qsw_v8c_neg(a);
+        r.im = an.re;   /* -a.re */
+    }
+    return r;
+}
+static inline qsw_v8c qsw_v8c_scale_s(qsw_v8c a, int s)
+{
+    return (s > 0) ? a : qsw_v8c_neg(a);
+}
+static inline void qsw_v8c_expand_pair(int dir, int s, qsw_v8c h0,
+                                       qsw_v8c h1, qsw_v8c *h2, qsw_v8c *h3)
+{
+    switch (dir) {
+    case 0:
+        *h2 = qsw_v8c_mul_is(h1, s);
+        *h3 = qsw_v8c_mul_is(h0, s);
+        break;
+    case 1:
+        *h2 = qsw_v8c_scale_s(h1, -s);
+        *h3 = qsw_v8c_scale_s(h0, s);
+        break;
+    case 2:
+        *h2 = qsw_v8c_mul_is(h0, s);
+        *h3 = qsw_v8c_neg(qsw_v8c_mul_is(h1, s));
+        break;
+    default:
+        *h2 = qsw_v8c_scale_s(h0, -s);
+        *h3 = qsw_v8c_scale_s(h1, -s);
+        break;
+    }
+}
+
 /* Multi-RHS hop: src/gauge/out layouts match qsw_hsp64 but src/out entries
  * are qsw_v8 (8 RHS in lanes); gauge g9 is scalar qsw_c64 [9][gstride]. */
 static void qsw_vh64(const qsw_v8 *restrict src, int sstride,

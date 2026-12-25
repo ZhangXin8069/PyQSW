@@ -1,0 +1,36 @@
+================================================================================
+时间: 2026-12-26 03:25 (v20261226032500)
+阶段: host 转换分块 + coarse rho 融合 + v8 从核转换内核 → per_src 2.421s
+================================================================================
+1) host 缓存分块转换（Job11951153）:
+   8-loop r外层 c128→v8in / v8z→c128 改为 ii0 块1024缓存分块。
+   pre 1.266s（vs1.556），mat 3.770s（vs3.874，含unpack），solve 21.612s，
+   per_src2.702s；收益仅0.53s（MPE 内存带宽约1GB/s，已是访存受限）。
+2) coarse batch 融合下一轮 rho（Job11951451）:
+   将 <rhat,ss>=rs、<rhat,t>=rt 并入原有 ts/tt allreduce，迭代末计算
+   rho_next=rs-omega*rt，下一轮跳过 rho 单独 dot+allreduce（每iter少1次
+   allreduce）。txc 1.859→1.854s 几乎不变 -> coarse 1.85s 并非 allreduce
+   延迟主导（2次allgather复制全局coarse场为主）；保持该融合（无退化）。
+   新增计时: v8dot=1.016s(1240 fused clover+dot spawns), v8mr=1.322s
+   (1240 MR update spawns), v8vec=0.080s；post12.174 = v8p1 1.310 +
+   v8mpi 2.185 + v8p2 5.173 + v8clov 0.720 + v8dot 1.016 + v8mr 1.322
+   + v8vec 0.080 + 余量0.37。
+3) host c128<->qsw_v8 转换卸载到64从核（qsw_v8_conv_slave, QswV8ConvArgs）:
+   mode0 pack c128[r][len]→qsw_v8[len]; mode1 unpack qsw_v8→c128[r][len]；
+   每线程连续区间≤2048 sites，LDM 80*2048=163840B，DMA contig 自动分块；
+   驱动每列 pack/unpack 各1次spawn取代host逐元素循环。
+   验证: L8 Job11951881 st0 its[1,1] true_rel1.314e-7/1.312e-7
+   maxdiff8.601e-8（fres微差3.360e-5/3.362e-5为float转换序）。
+   48CG B8 Job11951941: its=[62,60,60,62,60,62,60,62] 全收敛 true_rel
+   2.783e-9..5.321e-9 与之前逐位一致；solve=**19.365s**, per_src=**2.421s**,
+   total=33.338s（含8源检查6.48s；不含检查≈26.9s）。
+   profile: pre 0.232(vs1.266), restrict0.288, coarse1.846, prolong0.138,
+   post11.900, mat2.769(vs3.770,含unpack), ortho1.049；
+   v8p1=1.306 v8mpi=2.207 v8p2=4.931 v8clov=0.715；
+   v8dot=1.020 v8mr=1.316 v8vec=0.080；txr0.287 txc1.846 txp0.040。
+对比 v8tx Job11950515 solve22.137/per_src2.767 -> solve -2.772s(-12.5%)，
+per_src -12.5%；相对最早单源7.493s为3.10×/RHS。
+下一步: v8 null builder（QswV8ConvArgs modes2/3 c64 pack/unpack +
+null_schur_solve_round_v8_c64 8-lane lockstep BiCGStab，构建中）目标压缩
+fresh null/stencil setup；以及外层 ortho/coarse/平滑继续优化。
+监控 b50xiau22(100s)+独立守护PID35685。

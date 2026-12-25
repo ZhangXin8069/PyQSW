@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 00:30 (v20261226003000)
+阶段: 批量粗层求解器验证 + 48CG B=8 v8 MG 新成绩
+================================================================================
+1) L8 批量验证 Job11942515（v8 + 批量粗层，2 RHS）:
+   st=0 its=[1,1] conv=[1,1] fres=['3.367e-5','3.358e-5']
+   true_rel=['1.315e-7','1.311e-7'] maxdiff_vs_single=8.121e-8 s=0.203
+   finite=True。批量复制的粗层 matvec/BiCGStab 与单源顺序粗层一致到 float 舍入。
+2) 48CG B=8 批量 MG + 批量粗层 Job11942562（缓存 _g6118，E4/block4/post20,
+   tol1e-8，PYQSW_CLOVER_PROF=1+PROF）:
+   st=0 its=[62,60,60,62,60,62,60,62] conv=[1×8]
+   true_rel=['3.694e-9','3.638e-9','4.643e-9','3.558e-9','5.321e-9',
+             '4.482e-9','2.783e-9','4.787e-9']
+   solve_s=30.650 per_src=3.831 total_s=43.746 finite=True。
+   profile rank0: pre1.633 restrict+coarse+prolong4.971（原12.265, -59%）
+   prolong(pack+add)1.429 post16.505 mat3.901(c含z_v8→Zcol转换) ortho1.071。
+   较单源7.493s/source提速1.96×；较原B8 v8 4.750s提速1.24×。
+   新瓶颈: post(v8 S+MR)16.5s(54%)、mat+cast3.9s、restrict/coarse/prolong5.0s、
+   host逐lane转换(pre1.6+pack1.43+mat内cast等)。
+3) 已实现 host v8 转换循环局部性优化（ii外层/r内层、指针数组；n_rhs==8跳过
+   in_v8 memset），待构建后复测；预计可显著压缩 pre/pack/unpack/cast 共~4s。
+   下一步候选: (a) 实测转换优化；(b) v8 dslash+Clover 融合（减2次spawn/中间
+   全局读写）；(c) v8感知 restrict/prolong（省 pack/unpack）；(d) 粗层 host
+   matvec 进一步原生float/SIMD与减少 allgather；(e) setup/null压缩与12源门禁。

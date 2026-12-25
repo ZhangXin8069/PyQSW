@@ -85,3 +85,113 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 2026-12-25 20:40 Local PyQCD/PyQSW einsum parity: 278/278 checks pass across 15 equations, 4 dtypes (f32/f64/c64/c128), 4 optimize modes, contract_path/contract_expression/shared_intermediates/shape_only/format_const/query_specialization (PyQSW intentionally defaults specialize_enabled=False; other fields match). SW remote verification is temporarily blocked because both screen SSH sessions were reset and require re-login.
 
 > 2026-12-25 20:05 Implementation fixes (pending SW re-verification after screen reconnect): wide two-level MG FGMRES now applies the same unpreconditioned odd Schur operator S and prepared RHS as CUDA Legacy-MG (`fine_dslash_op`/`setup_b__o`), fixing a mismatch with the S-based tagged Galerkin stencil; local block CGS2 was rewritten to a single-column LDM streaming kernel (matching CUDA shared-memory strategy), and tagged contract/demux were extended beyond E=16 with column-streamed demux RHS (LDM ~35 KB), enabling the CUDA best_mg E=20 / 4^4-block configuration. Local C harness validated the streaming ortho kernel (c128 Gram maxerr 1.33e-15, in-place identical). Remote L8/L24 re-tests are pending restoration of the SW screen SSH sessions (both reset at 20:12; old credentials rejected).
+
+> 2026-12-25 21:10 SW screens restored; Job 11926114 confirms L8 c64 E=20/4^4-block S-basis full chain: null 2.284 s, tagged stencil 3.130 s, Gram 2.325e-6, exact Galerkin 4.783e-8; FGMRES with mu_pre=0/mu_post=20/coarse 8 it converges in 1 iteration (true rel 1.660e-7).
+
+> 2026-12-25 21:20 L8 core-operator parity: Wilson hopping (anti-periodic T), Laplacian, Stout (dir_ignore 4/3, quda), Clover make/inverse all match torch-qcu L8 references (Job 11929648; c64 rel <= ~1e-8, c128 match to printed precision). The null builder now relaxes the inner-solver residual gate only internally like CUDA (`g_mg_null_relax`), while standalone solves remain fail-closed.
+
+> 2026-12-25 21:30 L24 clean S-basis MG (E4/4^4-block, nv3, mu_pre=0/mu_post=20, coarse 8 it; Job 11931007): null builder 74.37 s, stencil 4.05 s, FGMRES 20 iterations (true rel 5.95e-5, conv=0 at tol 1e-5) solve 11.69 s; profile coarse=0.955 s/post=9.626 s; coarse block-4 cost dropped from ~60 s to 0.955 s, and c64 floor requires mixed fine64/c128 MG later.
+
+**Multi-RHS MG / v8 / batch coarse synchronization status (2026-12-26 00:48):**
+- L8 batch validation (Job 11943578, n_rhs=2, v8+hybrid+batch coarse):
+  iterations `[1,1]`, converged `[1,1]`, true rel `1.315e-7/1.311e-7`,
+  maxdiff vs single `8.121e-8`, finite.
+- L24 48CG B=8 best (Job 11943579, `_g6118`, E4/block4/nv3/post20, tol 1e-8):
+  8/8 converged in 60-62 outer iterations, true rel `2.783e-9..5.321e-9`,
+  solve 29.709 s, per-source 3.714 s, total 43.131 s.
+- L24 48CG fused+hybrid A/B (Job 11943771, `PYQSW_V8_FUSE=1`): solve
+  31.638 s / per-source 3.955 s (slower; keep fusion off by default).
+- L24 48CG single-source referenced baseline: solve 7.493 s (61 its,
+  rel 4.723e-9).  4-source mixed multi-RHS BiCGStab control (Job 11939066):
+  per-source 6.014 s (no effective batching).
+- New env/API: `applyCloverWideMgFgmresBatchQsw`; `PYQSW_MG_NO_V8=1` disables
+  the v8 fine path; `PYQSW_V8_FUSE=1` enables optional fused v8 Clover.
+  Coarse batch uses `applyMultigridACoarseSolveBatchQsw` (host replicated
+  Galerkin matvec + batched MPI allreduce/allgather).
+
+## 2026-12-26 02:25-02:35 — v8 fused dot2 and half-spinor halo
+
+- v8 Clover mode-1 fused dot2 (`QswCloverApplyArgs.dot_mode`, `PYQSW_V8_DOT=0`
+  runtime fallback): L8 bitwise consistent; 48CG B=8 Jobs 11947522/11947867
+  iterations/true residuals identical to before; same-binary A/B Job 11948409
+  shows -0.543 s solve (post 15.366→14.877 s).  Probe section timing: LIME
+  2.955 s, Stout 1.118 s, Clover 1.248 s, cache load 0.790 s, 8 residual checks
+  6.482 s.
+- v8 half-spinor halo compression (`v8_project_compact`/`v8_expand_compact`/
+  `v8_color_hop`; face buffers 12→6 components/site): 4-rank grid (2,1,1,2)
+  Job 11948998 vs old-library reference Job 11948704 has global relative
+  difference 3.160e-10 with identical iterations/residuals; L8 Job 11949054
+  bitwise consistent; 48CG B=8 Job 11949209 gives solve 25.564 s, per-source
+  3.195 s (meets the 3.231 s gate), total 38.607 s with profile pre 1.576 /
+  restrict 4.576 / post 11.908 / mat 3.918 / ortho 1.071 s; v8mpi halved
+  4.372→2.211 s, v8p1 1.674→1.311 s, v8p2 5.208→4.888 s.
+- Remaining 12-source gate needs 12-lane/dual-group solve, fresh null/stencil
+  setup compression (E4 null ~16.3 s when uncached) and further post/mat/
+  restrict/pre reduction; keep `PYQSW_MG_FINE64=1`, `PYQSW_V8_FUSE` off.
+
+## 2026-12-26 02:58-03:05 — v8 MG transfer and coarse A/B
+
+- v8 batch restrict/prolong (`qsw_mg_transfer_v8_slave`, 8 RHS lanes sharing
+  scalar null vectors, eliminates host unpack/pack and 16 scalar spawns):
+  4-rank Job 11950420 reldiff 3.455e-10 vs old reference; L8 Job 11950703
+  bitwise consistent (scalar fallback path); 48CG B=8 Job 11950515 solve
+  22.137 s, per-source 2.767 s, total 34.912 s; profile txr 0.285, txc 1.859,
+  prolong+add 0.140, post 12.128, mat 3.874, pre 1.556, ortho 1.049 s.
+- Coarse iteration A/B: `MG_COARSE_MAX_ITER=4` (Job 11950755) cuts coarse
+  1.859→0.949 s but outer 62→68, solve 22.137→22.928 s; keep 8.
+- Fresh null builder: nv1 1.56 s but outer 80 non-converged; nv2 7.73 s /
+  stencil 0.76 s outer 70-71; nv3 tol 0.1 5.64 s outer 70-71; keep nv3 tol 1e-2.
+
+## 2026-12-26 03:25 — conversion offload and coarse A/B
+
+- Host transposes offloaded to `qsw_v8_conv_slave` (modes 0/1 c128, later 2/3
+  c64): L8 Job 11951881 passes (maxdiff 8.601e-8); 48CG B=8 Job 11951941
+  solve 19.365 s, per-source 2.421 s, total 33.338 s; pre 0.232, mat 2.769
+  (includes unpack), post 11.900, coarse 1.846, restrict 0.288, prolong 0.138,
+  ortho 1.049 s; v8dot 1.020, v8mr 1.316, v8vec 0.080 s.
+- Coarse rho fusion (rs/rt in ts/tt allreduce): txc 1.859→1.854 s, showing the
+  replicated allgathers dominate; kept with no regression.
+- Host blocked transpose alone saved only 0.53 s (MPE ~1 GB/s memory bound).
+
+## 2026-12-26 03:33 — v8 batched null builder fresh comparison
+
+- L8 Job 11952229 passes (maxdiff 8.606e-8); 48CG fresh scalar Job 11952314:
+  null 16.168 s, stencil 0.761 s, solve 19.260 s, per-source 2.407 s, total
+  49.500 s; v8 null Job 11952454: null 11.955 s (-26.1%), stencil 0.762 s,
+  identical outer iterations, true_rel 2.850e-9..5.057e-9, solve 19.387 s,
+  per-source 2.423 s, total 46.021 s (with checks/save; ~39.5 s without).
+- Batch4 control Job 11952570: solve 16.016 s, per-source 4.004 s; 12 sources
+  as 8+4 ≈35.4 s solve (2.95 s/source) meets per-source gate; full protocol
+  total still ~54.7 s vs 47.492 s, needing coarse neighbor exchange, null
+  algebraic rnorm, and v8p2/time-face traffic reductions.
+
+## 2026-12-26 03:45-03:55 — coarse exchange/streaming matvec, half-z, nu_pre=1
+
+- `coarse_nb_exchange`: Job 11952959 bitwise identical its/residuals; coarse
+  1.846→1.342 s, solve 19.022 s, per-source 2.378 s.
+- Streaming `coarse_rep_matvec_c64`: Job 11953553 txc 1.336→1.222 s, solve
+  18.864 s, per-source 2.358 s (bitwise identical).
+- Half-z own-source reuse + `ldm_ext`: Job 11953232 bitwise identical, v8p2
+  4.893→4.815 s, solve 19.026 s.
+- `nu_pre=1` best Job 11953643: outer 59 all, solve 18.382 s, per-source
+  2.298 s, total 31.588 s (with checks; ~25.1 s without).  `nu_pre=2` Job
+  11953723: outer 57, solve 18.469 s (slightly slower); keep nu_pre=1.
+- Final validation: 4-rank Job 11953806 reldiff 3.455e-10; L8 Job 11953841
+  maxdiff 8.606e-8.
+
+## 2026-12-26 04:35 — L24 12-source gate achieved (Job 11955629)
+
+- time-face checkerboard subset packing (even Z, Gt>1): 4-rank Gt=2 Job
+  11955123 reldiff 3.455e-10 identical fingerprint; 48CG Job 11955185
+  bitwise identical, batch8 solve 18.656 s (v8p1 -0.448, v8mpi -0.517),
+  batch4 Job 11955271 solve 16.324 s.
+- Parameter sweeps: nu_pre=1/nu_post=28 best (Job 11954272 cached 17.572 s,
+  45 outer); fresh null nv_tol=0.1 4.589 s; E8 Job 11954668 outer 40-41 but
+  coarse 3.247 s (host E^2×4), slightly worse total than E4.
+- **Gate run Job 11955629** (fresh, no cache save, MG_BATCH_SIZES=8,4,
+  E4/block4/nv3/tol0.1, nu_pre=1/post28, 48CG): null 4.337 s, stencil
+  0.778 s, 12/12 converged, true_rel 1.493e-9..4.960e-9, solve_total
+  34.667 s, per_src 2.889 s ≤ 3.231 s; checks 10.145 s separately; raw
+  total 56.577 s; prod_total_s 46.433 s ≤ 47.492 s (margin 1.06 s).
+  Job 11955445 with cache save confirms (~47.13 s without save).
+- Both L24 gates met; L32/L48 freeze can be lifted.

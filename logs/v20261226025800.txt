@@ -1,0 +1,44 @@
+================================================================================
+时间: 2026-12-26 02:58 (v20261226025800)
+阶段: v8 批量 restrict/prolong（floatv8 8 RHS lane + null共享）→ per_src 2.767s
+================================================================================
+实现:
+- qsw_internal.h 新增 QswMgTransferV8Args（mode 0/1, E/dims, null_vecs scalar
+  c64 [E][12][fvol], fine [12][fvol] qsw_v8, coarse [E][cvol] qsw_v8）。
+- qsw_simd_v8_ldm.h 新增 qsw_mg_transfer_v8_slave:
+  * restrict: 任务=粗空间块 nblk=Xc*Yc*Zc (L24 48CG=36)；每任务一次装入整块
+    12*nsp*Tf qsw_v8（LDM 196608B）+ 逐 comp 装入 E*nsp*Tf null（8192B），
+    逐 comp 先做 qsw_v8c 向量乘加（conj(null)*fine）再转 double per-lane
+    累加避免长链 float 误差；最后每 (eo,tc) 64B DMA 写 coarse qsw_v8。
+    LDM 需求 fine_b+align(null_b)+E*Tc*64 ≤ QSW_LDM_POOL_BYTES（L24 48CG
+    205056B ≤225024B），不满足由 host 回退标量路径。
+  * prolong: 任务=(粗块,comp) 共 nblk*12=432 均衡到64从核；每任务装入粗块
+    E*Tc qsw_v8 + 当前 comp 的 E 份 null 块（E*bx 次 strided DMA），E 项
+    floatv8 累加后写 fine 块（bx 次 strided DMA）；null/coarse 各只读一次。
+- qsw_host.c: 新增 mg_transfer_v8_supported/spawn_mg_transfer_v8；
+  applyCloverWideMgFgmresBatchQsw 在 use_v8 且容量允许时(use_v8_tx)：
+  v8w直接restrict→零散unpack小coarse批→批量coarse solve→pack小coarse批→
+  prolong直接写v8w→v8_vec_op z+=w，彻底移除每outer的 host unpack/pack
+  (28MB+14MB/outer) 和16个顺序scalar transfer spawn；不满足回退原scalar路径。
+  新增 MG_BATCH_PROF 字段 txr/txc/txp（restrict/coarse/prolong-add 细分，
+  restrict字段现为 unpack+restrict，coarse字段首次启用为 coarsesolve）。
+验证:
+- 4-rank MPI grid(2,1,1,2) local(4,4,4,8) Job11950420（use_v8_tx生效：
+  nsp=8 LDM~25KB）：对旧库参考 global_reldiff=3.455e-10，its[4,4]与
+  fres4.342e-2/4.257e-2不变，ok=True。
+- L8 单rank Job11950703（块大→回退 scalar transfer 路径）：逐位一致
+  its[1,1] true_rel1.314e-7/1.312e-7 maxdiff8.607e-8 s0.186。
+- 48CG B8 Job11950515（缓存_g6118）：its=[62,60,60,62,60,62,60,62] 全收敛
+  true_rel 2.783e-9..5.321e-9（与之前一致）；solve=**22.137s**,
+  per_src=**2.767s**, total=34.912s（含8源检查6.48s；不含检查≈28.4s）。
+  profile: pre1.556 restrict(unpack+restrict)0.285 coarse=1.859 prolong=0.140
+  post12.128 mat3.874 ortho1.049; txr=0.285 txc=1.859 txp=0.040;
+  v8p1=1.308 v8mpi=2.186 v8p2=5.170 v8clov=0.719。
+对比 Job11949209（solve25.564/per_src3.195）:
+  solve -3.427s(-13.4%)；restrict+coarse+prolong 4.576→2.284s(-2.29s)，
+  其中 transfer 0.285+0.140；coarse solve 1.859s 成为剩余最大 host/通信项；
+  post12.128 仍占55%（v8p2 5.170/v8mpi2.186/v8p1 1.308/v8clov0.719/其余2.75）。
+下一步: coarse_max_iter A/B（当前8步固定，480 coarse its）、MPI与phase2重叠、
+  半z tile自身源复用、time-face子集压缩、外层c128批量/coarse减少collective、
+  fresh null/stencil全协议测量与压缩。
+远程库: 02:53:27/1485481B；监控 b1hih1v05(100s)+独立守护PID35685。

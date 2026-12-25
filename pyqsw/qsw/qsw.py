@@ -67,6 +67,9 @@ _SIGNATURES = {
     "applyCloverWideMgFgmresQsw": ((_LL,) * 13 + (_I,) * 10 + (_I,) * 2 +
                                    (ctypes.c_double,) + (_I,) * 2 + (_I,) +
                                    (ctypes.c_double,) + (_LL,) * 4),
+    "applyCloverWideMgFgmresBatchQsw": (
+        (_LL,) * 13 + (_I,) * 10 + (_I,) * 2 + (ctypes.c_double,) +
+        (_I,) * 2 + (_I,) + (ctypes.c_double,) + (_I,) + (_LL,) * 4),
     "qswBuildStencilLocalWithLeft": ((_LL,) * 11 + (_I,) * 12 + (_LL,)),
     "applyMultigridStrictInitQsw": (_LL,) * 2 + (_I,) + (_LL,),
     "applyMultigridStrictEndQsw": (_LL,) * 2,
@@ -129,6 +132,7 @@ _STATUS_FUNCTIONS = {
     "applyMultigridBuildStencilLocalQsw",
     "applyMultigridBuildStencilTaggedQsw",
     "applyCloverWideMgFgmresQsw",
+    "applyCloverWideMgFgmresBatchQsw",
     "qswBuildStencilLocalWithLeft",
     "applyMultigridStrictInitQsw",
     "applyMultigridStrictEndQsw",
@@ -808,6 +812,52 @@ def applyCloverWideMgFgmresQsw(
                   int(restart), int(max_iter), float(tolerance),
                   int(nu_pre), int(nu_post), int(coarse_max_iter),
                   float(coarse_tol),
+                  _pointer(iterations, "iterations"),
+                  _pointer(converged, "converged"),
+                  _pointer(final_true_residual, "final_true_residual"),
+                  _pointer(allocated_bytes, "allocated_bytes")))
+
+
+def applyCloverWideMgFgmresBatchQsw(
+        full_out_batch, full_rhs_batch, gauge, clover_ee, clover_oo,
+        clover_ee_inv, clover_oo_inv, fine_null_vectors, sitting, hop_nn,
+        hop_diag, set_ptrs, params, E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+        restart=20, max_iter=200, tolerance=1e-8, nu_pre=2, nu_post=2,
+        coarse_max_iter=100, coarse_tol=1e-2, n_rhs=2,
+        iterations=None, converged=None, final_true_residual=None,
+        allocated_bytes=None) -> int:
+    """Multi-RHS counterpart of applyCloverWideMgFgmresQsw (c128+c64 mirror).
+
+    full_out_batch/full_rhs_batch layout is [n_rhs][2][e*half_sites]
+    complex128; iterations/converged/final_true_residual are per-RHS arrays.
+    """
+    fn = _load_library().applyCloverWideMgFgmresBatchQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    if iterations is None:
+        iterations = np.zeros(n_rhs, dtype=np.int32)
+    if converged is None:
+        converged = np.zeros(n_rhs, dtype=np.int32)
+    if final_true_residual is None:
+        final_true_residual = np.zeros(n_rhs, dtype=np.float64)
+    if allocated_bytes is None:
+        allocated_bytes = np.zeros(1, dtype=np.uint64)
+    return int(fn(_pointer(full_out_batch, "full_out_batch"),
+                  _pointer(full_rhs_batch, "full_rhs_batch"),
+                  _pointer(gauge, "gauge"),
+                  _pointer(clover_ee, "clover_ee"),
+                  _pointer(clover_oo, "clover_oo"),
+                  _pointer(clover_ee_inv, "clover_ee_inv"),
+                  _pointer(clover_oo_inv, "clover_oo_inv"),
+                  _pointer(fine_null_vectors, "fine_null_vectors"),
+                  _pointer(sitting, "sitting"),
+                  _pointer(hop_nn, "hop_nn"),
+                  _pointer(hop_diag, "hop_diag"),
+                  set_ptrs_ptr, params_ptr,
+                  int(E), int(e), int(Xf), int(Yf), int(Zf), int(Tf),
+                  int(Xc), int(Yc), int(Zc), int(Tc),
+                  int(restart), int(max_iter), float(tolerance),
+                  int(nu_pre), int(nu_post), int(coarse_max_iter),
+                  float(coarse_tol), int(n_rhs),
                   _pointer(iterations, "iterations"),
                   _pointer(converged, "converged"),
                   _pointer(final_true_residual, "final_true_residual"),

@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-25 22:22 (v20261225222200)
+阶段: L24 mixed fine64/c128 MG 实测（E4/block4, 6CG, 缓存 setup）
+================================================================================
+Job11934384（6CG grid(3,1,1,2)，L24，c128 gauge/clover + c64 cached null/stencil,
+PYQSW_MG_FINE64=1, mu_pre=0, mu_post=20, coarse8/tol1e-16, tol=1e-9, restart10）:
+- 10 outer: st=0, true_rel=6.006e-04, solve_s=6.716（首次含 mixed c128→c64/compact2
+  缓存打包约1.68s；profile pre.203(含cast)/restrict.036/coarse.471/prolong.116/
+  post3.757/mat.318(32ms/c128 S)/ortho.139，阶段和5.04s）。
+- 25 outer: st=0, true_rel=1.787e-05, solve_s=13.075（缓存复用，profile pre.507/
+  restrict.091/coarse1.179/prolong.290/post9.391/mat.799/ortho.315，阶段和12.57s；
+  每 c64 S≈17.1ms（post:21 S/outer≈376ms），每 c128 S≈32ms）。
+- 收敛率与 homogeneous c64 相同（每 outer factor~0.79），外推 5e-9 需~58 outer，
+  6CG 总 solve ~30s，与 6CG mixed BiCG 基线（29.4s）接近；分析：c64/c128 S 成本
+  在当前路径下均≈17-32ms，MG 每 outer 20 步 post smooth 使总 S 数仅比 mixed
+  BiCG 少约1.1-1.2×（E4 粗空间弱于 E20 best_mg 的 45-49 outer；且 6CG 路径为
+  非融合 compact2，c128 S 仍 dense）。
+下一步:
+1) L8 扫描 E=4/8/20 block4 的 fixed-iteration 收敛曲线，量化粗空间 E 对 outer
+   数的影响（决定 L24 setup 成本/收益）。
+2) 测试 24CG（4 节点，dslash_fuse_ok=true）fused S matvec 与延迟，评估 48CG 门禁；
+3) 优化 c128 outer S（packed blockdiag）及 c64 融合 LDM 分块（6CG 可选 tz=12
+   使 inv/svec LDM 容量满足 fusion）。

@@ -27,28 +27,58 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
         (Gz > 1 && a->coord[2] == Gz - 1) ? a->phase[2] : 1,
         (Gt > 1 && a->coord[3] == Gt - 1) ? a->phase[3] : 1
     };
-    qsw_c64 *ldm_out, *ldm_src, *ldm_g;
+    qsw_c64 *ldm_out, *ldm_src, *ldm_g, *ldm_inv = 0;
     const char *in_b = (const char *)a->in;
     const char *g_b = (const char *)a->gauge;
     char *out_b = (char *)a->out;
-    int tz = 1, span, nzt, cand;
+    int fuse_ok = (a->dtype == 2 && a->clover != 0 &&
+                   (a->clover_fuse == 1 || a->clover_fuse == 3));
+    int rows = 12 * B + 21 + (fuse_ok ? 72 : 0);
+    int tz = 0, span = 0, nzt, cand;
+    int hyb = 0, r_rem = 0, nseg = 0;
     int64_t nblk, blk;
     if (Ht <= 0 || B <= 1 || B > 16 || Gy != 1 || Gz != 1) {
         a->error = 2; return;
     }
-    for (cand = Z; cand >= 1; --cand) {
-        int64_t bytes;
-        if (Z % cand) continue;
-        bytes = ((int64_t)(12 * B + 21)) * cand * Ht * elem;
-        if (bytes <= (int64_t)QSW_LDM_POOL_BYTES) { tz = cand; break; }
+    /* Prefer a full-z tile with balanced hybrid row split when X*Y in (64,128)
+     * (e.g. 48CG X*Y=96: 64 full rows + 64 half-row segments over 64 slaves,
+     * 1.5 rows each).  Otherwise prefer the largest fitting z-tile whose tile
+     * count is a multiple of 64, then the largest fitting tile. */
+    if (X * Y > 64 && X * Y < 128) {
+        int rr = X * Y - 64;
+        if (rr > 0 && (64 % rr) == 0) {
+            int ns = 64 / rr;
+            if (ns >= 2 && (Z % ns) == 0 &&
+                ((int64_t)rows) * Z * Ht * elem <=
+                    (int64_t)QSW_LDM_POOL_BYTES) {
+                tz = Z;
+                r_rem = rr;
+                nseg = ns;
+                hyb = 1;
+            }
+        }
+    }
+    if (tz == 0) {
+        for (cand = Z; cand >= 1; --cand) {
+            int64_t bytes;
+            if (Z % cand) continue;
+            if (((int64_t)X * Y * (Z / cand)) % 64 != 0) continue;
+            bytes = ((int64_t)rows) * cand * Ht * elem;
+            if (bytes <= (int64_t)QSW_LDM_POOL_BYTES) { tz = cand; break; }
+        }
+    }
+    if (tz == 0) {
+        for (cand = Z; cand >= 1; --cand) {
+            int64_t bytes;
+            if (Z % cand) continue;
+            bytes = ((int64_t)rows) * cand * Ht * elem;
+            if (bytes <= (int64_t)QSW_LDM_POOL_BYTES) { tz = cand; break; }
+        }
     }
     if (tz < 2) { a->error = 2; return; }
-    span = tz * Ht;
     nzt = Z / tz;
     nblk = (int64_t)X * Y * nzt;
-    ldm_out = (qsw_c64 *)qsw_ldm_pool;
-    ldm_src = ldm_out + (int64_t)B * 12 * span;
-    ldm_g = ldm_src + 12 * span;
+    if (hyb && nzt != 1) hyb = 0;
 #define BD_GL(GADDR, LEN)                                                      \
     do {                                                                       \
         if (qsw_dma_rows_get(ldm_g, (GADDR), 4 * HS, 6, (LEN), 8) != 0) {      \
@@ -69,12 +99,39 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
     qsw_hsp64(ldm_src, span, ldm_g, span, dir, dag, gs, sign,                  \
               ldm_out + (int64_t)(R) * 12 * span, span,                        \
               (SB), (GB), (OB), (CNT))
-    for (blk = tid; blk < nblk; blk += 64) {
-        int zt = (int)(blk % nzt);
-        int64_t rem = blk / nzt;
-        int y = (int)(rem % Y);
-        int x = (int)(rem / Y);
-        int z0 = zt * tz;
+    {
+    int64_t ntasks = hyb ? 128 : nblk;
+    for (blk = tid; blk < ntasks; blk += 64) {
+        int x, y, z0, tile_tz;
+        if (hyb) {
+            if (blk < 64) {
+                int64_t row = blk;
+                x = (int)(row / Y);
+                y = (int)(row % Y);
+                z0 = 0;
+                tile_tz = Z;
+            } else {
+                int h = (int)(blk - 64);
+                int row = 64 + (h % r_rem);
+                int seg = h / r_rem;
+                x = row / Y;
+                y = row % Y;
+                tile_tz = Z / nseg;
+                z0 = seg * tile_tz;
+            }
+        } else {
+            int zt = (int)(blk % nzt);
+            int64_t rem = blk / nzt;
+            y = (int)(rem % Y);
+            x = (int)(rem / Y);
+            tile_tz = tz;
+            z0 = zt * tile_tz;
+        }
+        span = tile_tz * Ht;
+        ldm_out = (qsw_c64 *)qsw_ldm_pool;
+        ldm_src = ldm_out + (int64_t)B * 12 * span;
+        ldm_g = ldm_src + 12 * span;
+        ldm_inv = fuse_ok ? (qsw_c64 *)(ldm_g + 9 * span) : 0;
         int64_t base_tile = ((int64_t)(x * Y + y) * Z + z0) * Ht;
         int64_t own_xy = ((int64_t)(x * Y + y) * Z);
         int d, zl, r, i;
@@ -179,7 +236,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
         /* z forward (Gz==1) */
         {
             int dir = 2, dag = 0, gs, sign;
-            if (z0 + tz < Z) {
+            if (z0 + tile_tz < Z) {
                 int64_t nb_base = (own_xy + z0 + 1) * Ht;
                 int64_t go = ((int64_t)(target * 36 + 2) * HS + base_tile);
                 BD_GL(g_b + go * 8, span);
@@ -189,7 +246,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                     BD_HOP(r, 0, 0, 0, span);
                 }
             } else {
-                int s1 = (tz - 1) * Ht, off = (tz - 1) * Ht;
+                int s1 = (tile_tz - 1) * Ht, off = (tile_tz - 1) * Ht;
                 int64_t go = ((int64_t)(target * 36 + 2) * HS + base_tile);
                 BD_GL(g_b + go * 8, span);
                 gs = gs_f;
@@ -229,7 +286,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                               0, 0, 0, span);
                 }
             } else {
-                int s1 = (tz - 1) * Ht;
+                int s1 = (tile_tz - 1) * Ht;
                 if (s1 > 0) {
                     int64_t nb_base = own_xy * Ht;
                     int64_t go = ((int64_t)(source * 36 + 2) * HS + nb_base);
@@ -263,7 +320,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
             for (r = 0; r < B; ++r) {
                 int64_t ob = (int64_t)r * 12 * span;
                 BD_SL(in_b + ((int64_t)r * rstride + base_tile) * 8, span);
-                for (zl = 0; zl < tz; ++zl) {
+                for (zl = 0; zl < tile_tz; ++zl) {
                     int z = z0 + zl;
                     int b = ((x + y + z) & 1) ^ target;
                     int off = zl * Ht;
@@ -298,7 +355,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
             for (r = 0; r < B; ++r) {
                 int64_t ob = (int64_t)r * 12 * span;
                 BD_SL(in_b + ((int64_t)r * rstride + base_tile) * 8, span);
-                for (zl = 0; zl < tz; ++zl) {
+                for (zl = 0; zl < tile_tz; ++zl) {
                     int z = z0 + zl;
                     int b = ((x + y + z) & 1) ^ target;
                     int off = zl * Ht;
@@ -330,6 +387,74 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                 }
             }
         }
+        if (fuse_ok) {
+            /* Fused c64 site-major Clover apply on each RHS tile:
+             *   mode1: out_r = A * dslash_out_r
+             *   mode3: out_r = A * src_vec_r - scale * dslash_out_r
+             * A is loaded once per tile and reused across all B RHS; the
+             * source tile for mode3 is staged through ldm_src per RHS. */
+            const qsw_c64 *cl = (const qsw_c64 *)a->clover +
+                                base_tile * 72;
+            int r, s2;
+            if (qsw_dma_contig_get(ldm_inv, (const void *)cl,
+                                   (int64_t)span * 72 * 8) != 0) {
+                a->error = 1; return;
+            }
+            for (r = 0; r < B; ++r) {
+                qsw_c64 *lx = ldm_out + (int64_t)r * 12 * span;
+                if (a->clover_fuse == 3) {
+                    if (a->src_vec == 0 ||
+                        qsw_dma_rows_get(
+                            ldm_src,
+                            (const char *)a->src_vec +
+                                ((int64_t)r * rstride + base_tile) * 8,
+                            HS, 12, span, 8) != 0) {
+                        a->error = 1; return;
+                    }
+                }
+                for (s2 = 0; s2 < span; ++s2) {
+                    int blk2;
+                    for (blk2 = 0; blk2 < 2; ++blk2) {
+                        int cbase = blk2 * 6;
+                        const qsw_c64 *abase = ldm_inv +
+                            (int64_t)s2 * 72 + blk2 * 36;
+                        qsw_c64 acc[6];
+                        int row2, col;
+                        for (row2 = 0; row2 < 6; ++row2) {
+                            acc[row2].re = 0.0f;
+                            acc[row2].im = 0.0f;
+                        }
+                        for (col = 0; col < 6; ++col) {
+                            int xrow = cbase + col;
+                            const qsw_c64 xv = (a->clover_fuse == 3)
+                                ? ldm_src[xrow * span + s2]
+                                : lx[xrow * span + s2];
+                            const qsw_c64 *acol = abase + col;
+                            for (row2 = 0; row2 < 6; ++row2) {
+                                const qsw_c64 av = acol[row2 * 6];
+                                acc[row2].re += av.re * xv.re -
+                                                av.im * xv.im;
+                                acc[row2].im += av.re * xv.im +
+                                                av.im * xv.re;
+                            }
+                        }
+                        for (row2 = 0; row2 < 6; ++row2) {
+                            int orow = cbase + row2;
+                            qsw_c64 val;
+                            if (a->clover_fuse == 3) {
+                                const qsw_c64 dv = lx[orow * span + s2];
+                                float sc = (float)a->clover_scale;
+                                val.re = acc[row2].re - sc * dv.re;
+                                val.im = acc[row2].im - sc * dv.im;
+                            } else {
+                                val = acc[row2];
+                            }
+                            lx[orow * span + s2] = val;
+                        }
+                    }
+                }
+            }
+        }
         for (r = 0; r < B; ++r) {
             if (qsw_dma_rows_put(out_b +
                                  ((int64_t)r * rstride + base_tile) * 8,
@@ -338,6 +463,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                 a->error = 1; return;
             }
         }
+    }
     }
 #undef BD_HOP
 #undef BD_SL

@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 00:56 (v20261226005600)
+阶段: 48CG B=8 v8 分阶段剖析；实现 v8 MR 更新融合内核
+================================================================================
+Job11944342（48CG B8 10 outer，缓存 _g6118，post20，PYQSW_CLOVER_PROF+PROF）:
+  solve_s=5.311（每源0.664s作斜率参考，未收敛因max_iter10）
+  profile: post=2.621s 其中 v8 分解:
+    v8p1=0.270s (10%)
+    v8mpi=0.712s (27%)
+    v8p2=0.937s (35%)
+    v8clov=0.285s (11%)
+    dot2/vec/other = 2.621-2.204=0.417s (16%)
+  dslash调用数 v8ds=420（21 S*2 dslash*10 outer），clover v8cv=420，
+  每 dslash_v8 MPI 交换约1.70ms（8 RHS lanes 消息体积8×，~14MB/rank/dslash）。
+  其余阶段: pre0.254 restrict+coarse+prolong0.810 pack+add0.155 mat0.628
+  ortho0.170。
+- 实现 `qsw_v8_mr_update_slave` + `v8_mr_update_op`（QswV8MrArgs）：
+  单次spawn完成8 lane MR更新 x+=alpha*r、r-=alpha*v（floatv8 SIMD，LDM三缓冲
+  x/r/v分块DMA），替换 wide_mg_smooth_v8_raw 中两次 v8_vec_op（少1次spawn与
+  一次r向量搬运，预计压缩 dot/vec/other 0.417s对应部分）。构建中。

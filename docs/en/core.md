@@ -487,3 +487,222 @@ the CUDA `best_mg` E=20 / 4^4-block configuration.  A local C harness verifies
 the streaming CGS2 kernel (c128 Gram maxerr 1.332e-15, in-place identical).
 Remote L8 E20 and L24 re-tests remain pending because both SW screen SSH
 sessions were reset at 20:12 and require re-login.
+
+**Core-operator L8 parity and null-builder relaxation (2026-12-25 21:20):**
+Against `pyqcu.torch` references at L8 4³×8 (analytic SU(3) gauge, c64/c128),
+SW Wilson hopping (anti-periodic T), 3D Laplacian, Stout (`dir_ignore=4/3`,
+QUDA staple convention), and Clover make/inverse all match (Job 11929648; c64
+relative differences ≤~1e-8, c128 matches to printed precision).  The null-
+vector builder now matches CUDA semantics for inner-solve non-convergence: a
+`g_mg_null_relax` flag is enabled only inside `applyMultigridBuildNullVectorsQsw`
+so the approximate iterate after `max_iter` is used instead of aborting on a
+small residual miss; standalone Clover BiCGStab calls remain fail-closed.
+
+**Wide-MG S-matvec optimization and mixed fine64/c128 path (2026-12-25
+22:00–22:20):** c64 wide-MG packs dense block-diagonal Clover matrices into
+site-major compact2 form (`pack_clover_sm_c64`/`mixed_pack_inverse_sm`), caches
+them plus TGC time-gauge slices in `QswWideMgCache`, and uses fused dslash+Clover
+mode1/mode2 where LDM capacity permits (otherwise compact2 separate applies).
+On L24 6CG the cached S matvec dropped ~22.9→17.1 ms (-21.5%; mu0_20 10-outer
+solve 5.925→4.653 s; first-call packing ~4.1 s amortized by the cache).  An
+opt-in `PYQSW_MG_FINE64=1` mixed path keeps the outer FGMRES/Arnoldi/restart on
+c128 S while running the V-cycle on a cached c64 mirror (cast gauge, compact2
+Clover/TGC, c64 MR smoothing, transfer, coarse BiCGStab via a local `p64`
+params copy, cast back); callers pass c128 gauge/Clover with c64 null/stencil
+assets.  L8 mixed validation passed (Job 11934314, 1 iteration, true rel
+1.244e-7).  On L24 6CG E4/4^4-block mixed MG reaches 6.006e-4 at 10 iterations
+(6.716 s incl first pack) and 1.787e-5 at 25 iterations (13.075 s); the c64
+post-smoothing accounts for most of the cost, and convergence is similar to
+the homogeneous c64 path (~58 outer iterations to 5e-9 extrapolated).
+
+**Multi-RHS floatv8 wide MG and batch coarse solver (2026-12-25 23:00–2026-12-26 00:48):**
+The wide-MG path now exposes `applyCloverWideMgFgmresBatchQsw` (Python
+`pyqsw.qsw.applyCloverWideMgFgmresBatchQsw`): `full_out_batch`/`full_rhs_batch`
+use `[n_rhs][2][e*half_sites]` complex128; per-RHS `iterations`/`converged`/
+`final_true_residual` arrays are returned.  For `n_rhs <= 8` the fine64 mirror
+runs on 8-RHS `qsw_v8` floatv8 lanes (`PYQSW_MG_NO_V8` disables): two v8 dslash
+phase1/2 passes, site-major Clover mode0/mode1 applies, `v8_dot2_op` and
+`v8_vec_op` for MR smoothing, with `qsw_simd_v8_ldm.h` phase2 hybrid row tiling
+(for X*Y=96: 64 full-z + 64 half-z segments, 1.5 rows/slave).  `PYQSW_V8_FUSE=1`
+optionally fuses Clover into the v8 phase2 kernel (mode1 `C*dslash`, mode3
+`C*src - kappa^2*dslash`); A/B showed the separate balanced v8 Clover kernel is
+faster, so fusion defaults off.  The coarse 33-point solve is batched by
+`applyMultigridACoarseSolveBatchQsw`: each matvec does one `MPI_Allgather` of
+the B local coarse vectors and evaluates the local Galerkin rows against the
+replicated global neighbor field on the host, sharing stencil coefficients over
+RHS; lockstep BiCGStab uses 3 batched allreduces per iteration and fixed
+`max_iter` steps (CUDA min_iters=8 contract).  On L24 48CG (grid 6,1,1,8, real
+LIME gauge, E4/block4/nv3/post20, cached setup `_g6118`) 8 sources converge in
+60-62 outer iterations to true rel 2.783e-9..5.321e-9 with solve 29.709 s,
+per-source 3.714 s (2.02x over single-source 7.493 s); profile: pre 1.574,
+restrict+coarse+prolong 5.007, pack+add 0.990, post 16.076, outer mat 3.899,
+ortho 1.042 s.  L8 validation matches the single-source solve to 8.1e-8 max
+difference (float op order).  Negative results recorded: prefetching v8 lane
+unpack with r-inner loops regressed cast/unpack; fusing Clover into v8 dslash
+was slower even with hybrid balance; null-builder unpreconditioned odd-Schur
+fused helper is correct but slightly slower than the M_sym scalar path.
+Remaining gate gap: per-source 3.714 s vs 3.231 s and 12-source total 47.492 s
+(still needs two v8 groups for 12 lanes plus setup/null compression).
+
+**v8 phase breakdown and fused MR update (2026-12-26 01:06):** On 48CG B=8, 62 outer iterations (2604 v8 dslash/Clover calls) spend v8p1 1.716 s (11%), v8mpi 4.364 s (27%), v8p2 5.738 s (35%), v8clov 1.723 s (11%), and dot/vec/other 2.339 s (15%) inside post 15.880 s. A fused `qsw_v8_mr_update_slave` updates x and r in one spawn but only saves ~0.2 s, confirming the v8 post cost is dominated by MPI halo exchange and phase2 memory/compute rather than spawn overhead. Best B=8: solve 29.676 s, per-source 3.709 s, total 44.437 s; L8 maxdiff 8.121e-8.
+
+**v8 full-z own-source reuse (2026-12-26 01:18):** For full-z tiles in `dslash_v8_p2_c64`, the own source tile is loaded once into LDM and reused across z-forward, z-backward, time-forward and time-backward hops (generic path keeps half-z tiles separate), removing two tile source reads (~17% v8 source traffic). On 48CG B=8 (Job 11945263) v8p2 drops 5.738→5.139 s (-10.4%), post 15.880→15.287 s, solve 29.106 s, per-source 3.638 s, total 41.785 s (2.06x vs single 7.493 s); L8 validation is bitwise identical (maxdiff 8.121e-8). Remaining v8 post breakdown: v8p1 1.759, v8mpi 4.377, v8p2 5.139, v8clov 1.724, dot/vec 2.288 s; remaining gate gap per-source 3.231 s (12.6%) and 12-source total 47.492 s.
+
+**Cached coarse neighbor offsets (2026-12-26 01:27):** `coarse_rep_matvec_c64` now caches the vol*33 neighbor offsets keyed by geometry/grid/coord/n_rhs/nranks, removing per-site div/mod and rank mapping from every coarse matvec. On 48CG B=8 (Job 11945802) restrict+coarse+prolong drops 4.991→4.418 s, solve 29.106→28.576 s, per-source 3.572 s, total 42.282 s (2.10x vs single 7.493 s); L8 remains bitwise consistent (maxdiff 8.121e-8). Remaining v8 post breakdown: v8p1 1.756, v8mpi 4.378, v8p2 5.140, v8clov 1.731, dot/vec 2.276 s; gate gap per-source 3.231 s (10.6%).
+
+**Fused v8 Clover-output dot2 and A/B (2026-12-26 02:25):** The v8 Clover
+mode-1 kernel now accumulates `<out,src>` and `<out,out>` partial sums per
+lane during the final Clover application of each MR step (`QswCloverApplyArgs`
+`dot_mode/dot_ab/dot_aa`, `clover_v8_apply_dot_c64`, `wide_mg_schur_v8_dot_raw`),
+eliminating the separate `v8_dot2_op` spawn.  L8 validation is bitwise
+consistent.  On 48CG B=8 (Jobs 11947522/11947867) iterations and true residuals
+are identical; a same-binary A/B with `PYQSW_V8_DOT=0` (Job 11948409, solve
+29.429 s) shows the fused path saves 0.543 s solve (post 15.366→14.877 s);
+restrict+coarse+prolong moved 4.40→5.40 s across rebuilds but is identical for
+both runtime paths, so it is not caused by fusion.  Section timing of the probe:
+LIME load 2.955 s + compact 0.281 s + Stout 1.118 s + Clover 1.248 s + cast
+0.121 s + npz cache load 0.790 s + RHS build 0.109 s = 6.62 s; the 8 c128 Dirac
+residual checks take 6.482 s.
+
+**v8 half-spinor halo compression (2026-12-26 02:35):** Using `P = gamma(dir,
+sign)` with `P^2 = 2P`, its image is spanned by spinors 0 and 1 (6 complex
+components/site); spinors 2/3 follow from the four direction relations
+(`qsw_v8c_expand_pair`).  Phase-1 packs projected 6-row faces (`v8_project_compact`)
+and phase-2 receives/expands them (`v8_expand_compact`), with
+`v8_color_hop` applying the color matrix without a second projector.  All four
+v8 halo buffers (x/t forward raw and backward precomputed) shrink from
+`[12][face_sites]` to `[6][face_sites]`, halving MPI payload and face traffic.
+Validation: 4-rank grid `(2,1,1,2)` local `(4,4,4,8)` against the pre-change
+library reference (Job 11948704) gives global relative difference `3.160e-10`
+with identical iterations/residuals (Job 11948998); L8 matches bitwise
+(maxdiff 8.607e-8, Job 11949054).  On 48CG B=8 (Job 11949209) solve drops
+29.429→25.564 s (-11.5% vs the same-binary dot-off path), per-source 3.195 s
+(reaching the 3.231 s gate), total 38.607 s (including 6.48 s residual checks;
+~32.1 s excluding checks and with cached MG assets).  Profile: pre 1.576,
+restrict+coarse+prolong 4.576, pack+add 0.965, post 11.908, mat 3.918, ortho
+1.071 s; v8p1 1.311, v8mpi 2.211 (halved), v8p2 4.888, v8clov 0.715 s.
+Remaining 12-source gate: 12-lane/dual-group parallel solve, fresh null/stencil
+setup compression (E4 null ~16.3 s + stencil 0.78 s when not cached), and
+further post/mat/restrict/pre reductions.
+
+**v8 batch MG restrict/prolong and host section timing (2026-12-26 02:58):**
+`QswMgTransferV8Args` plus `qsw_mg_transfer_v8_slave` batch the c64 coarse
+transfer across the eight v8 RHS lanes.  Restrict is one task per coarse spatial
+block (36 on L24 48CG) staging the whole `12*nsp*Tf` qsw_v8 fine block
+(196608 B) and per-component null slabs (8192 B) in LDM, accumulating each
+component in floatv8 and converting into per-lane double accumulators; prolong
+uses `(coarse block, component)` tasks (432 tasks, balanced over 64 slaves).
+`applyCloverWideMgFgmresBatchQsw` now feeds `v8w` directly to v8 restrict,
+unpacks/packs only the tiny coarse batches, and prolongs directly into `v8w`,
+eliminating the per-outer host unpack/pack loops and 16 sequential scalar
+transfer spawns; unsupported LDM shapes fall back to the scalar path.
+Validation: 4-rank grid `(2,1,1,2)` Job 11950420 matches the old reference
+with global relative difference 3.455e-10 and identical iterations/residuals;
+L8 single-rank Job 11950703 (falls back to scalar transfer because its block
+does not fit LDM) matches bitwise (maxdiff 8.607e-8).  On 48CG B=8 Job 11950515
+iterations/true residuals are unchanged; solve drops 25.564→22.137 s (-13.4%),
+per-source 3.195→2.767 s, total 34.912 s (including 6.48 s checks).  Profile:
+pre 1.556, unpack+restrict 0.285 (`txr`), coarse solve 1.859 (`txc`),
+prolong+add 0.140, post 12.128, mat 3.874, ortho 1.049 s.  The coarse solver is
+now the dominant transfer cost (1984+ MPI collectives); coarse_max_iter=4
+halves it to 0.949 s but increases outer 62→68 and worsens solve to 22.928 s,
+so 8 coarse steps remain.  Fresh null builder A/B: nv1 null 1.56 s but outer 80
+not converged; nv2 null 7.73 s → outer 70-71; nv3 with nv_tol=0.1 null 5.64 s
+→ outer 70-71; keep nv3 / nv_tol=1e-2.
+
+**Host conversion offload and coarse rho fusion (2026-12-26 03:25):** The
+per-column c128 host transposes into/out of qsw_v8 (packing `v8in` and
+unpacking `v8z`) are now executed on the 64-slave array by `qsw_v8_conv_slave`
+(`QswV8ConvArgs`; mode 0 c128→v8, mode 1 v8→c128, modes 2/3 c64 equivalents),
+2048-site LDM chunks (163840 B) with automatic DMA chunking.  L8 Job 11951881
+passes (maxdiff 8.601e-8); 48CG B=8 Job 11951941 drops pre 1.266→0.232 s and
+mat (including unpack) 3.770→2.769 s, giving solve 19.365 s, per-source
+2.421 s, total 33.338 s (with 6.48 s checks; ~26.9 s without) and 3.10× per
+RHS over the original single-source 7.493 s.  Profile: restrict 0.288, coarse
+1.846, prolong 0.138, post 11.900, mat 2.769, ortho 1.049 s; new timers show
+v8dot 1.020, v8mr 1.316, v8vec 0.080 s inside post.  Fusing the next rho into
+the coarse BiCGStab ts/tt allreduce (rs/rt) leaves txc at 1.854 s, proving the
+coarse cost is dominated by the two per-iteration replicated allgathers rather
+than allreduce latency; the fusion is kept (no regression).  A 1024-site host
+blocked transpose alone only saved 0.53 s because the MPE conversion is already
+host-memory-bandwidth limited (~1 GB/s).
+
+**v8 batch null builder (2026-12-26 03:33):** `null_schur_solve_round_v8_c64`
+solves up to 8 null-vector columns (E≤8, Gy=Gz=1) in parallel qsw_v8 lanes
+with lockstep BiCGStab using `QswV8ConvArgs` modes 2/3 for c64 pack/unpack,
+shared S applies/dots and per-lane active masks derived only from globally
+reduced dots (collective-safe; converged lanes frozen and zeroed).
+`PYQSW_NULL_NO_V8=1` falls back to the scalar solver.  Fresh 48CG B=8
+(seed42, nv3, tol 1e-2): scalar Job 11952314 null 16.168 s / stencil 0.761 s /
+solve 19.260 s / per-source 2.407 s / total 49.500 s (with 6.48 s checks and
+~0.75 s cache save; ~43.0 s without checks); v8 null Job 11952454 null
+11.955 s (-26.1%) / stencil 0.762 s / identical iterations
+`[62,60,60,62,62,62,60,62]` / true_rel 2.850e-9..5.057e-9 / solve 19.387 s /
+per-source 2.423 s / total 46.021 s (~39.5 s without checks).  L8 Job 11952229
+passes (maxdiff 8.606e-8).  Batch4 control Job 11952570 (cached assets): solve
+16.016 s, per-source 4.004 s; 12 sources as 8+4 ≈35.4 s solve (2.95 s/source)
+meets the per-source gate, but the full protocol total is still ~54.7 s vs
+47.492 s; next targets are coarse neighbor exchange (replacing replicated
+allgathers), algebraic rnorm in the null solver, and v8p2/time-face traffic.
+
+**Coarse neighbor exchange, half-z reuse, streaming coarse matvec, nu_pre=1
+(2026-12-26 03:45-03:55):** When the local coarse block is X=1,T=1 with
+Gy=Gz=1 (the 48CG gate geometry), `coarse_nb_exchange` replaces the replicated
+coarse allgather with eight point-to-point neighbor exchanges placed at the
+same gather offsets; Job 11952959 is bitwise identical in iterations/residuals
+and drops coarse solve 1.846→1.342 s (solve 19.022 s, per-source 2.378 s).
+`coarse_rep_matvec_c64` now streams coefficients in slot→(j,e)→c→rr order with
+the compact output accumulator in cache, dropping txc 1.336→1.222 s
+(Job 11953553; bitwise identical result).  Half-z v8 phase2 tiles now load the
+own source tile once and reuse shifted slices for internal z hops plus a
+dedicated `ldm_ext` (12*Ht qsw_v8) for the boundary slices, with the time hops
+reusing the same `ldm_src`; Job 11953232 is bitwise identical and v8p2 moves
+4.893→4.815 s (smaller than the ~0.4 s byte-roofline estimate; v8p1 noise
+offset the difference).  A `nu_pre=1` A/B (Job 11953643) reduces outer
+iterations to 59 for all 8 sources and gives the current best: solve 18.382 s,
+per-source 2.298 s, total 31.588 s (with 6.48 s checks; ~25.1 s without),
+profile pre 0.768 (includes one pre-smooth), restrict 0.270, coarse 1.202,
+prolong 0.137, post 11.270, mat 2.755, ortho 0.957 s.  `nu_pre=2` (Job
+11953723) reaches 57 outer iterations but solve 18.469 s is slightly slower;
+keep nu_pre=1.  Final 4-rank MPI validation Job 11953806 keeps reldiff
+3.455e-10 vs old reference; final L8 Job 11953841 passes (maxdiff 8.606e-8).
+
+**Final validation and fresh 8-source protocol (2026-12-26 04:05):** Job
+11953806 (4-rank grid `(2,1,1,2)`) keeps relative difference 3.455e-10 vs the
+old reference; Job 11953841 (L8) passes (maxdiff 8.606e-8).  `nu_pre=2`
+(Job 11953723) reaches 57 outer iterations but solve 18.469 s is slightly worse
+than `nu_pre=1` (18.382 s cached Job 11953643); keep `nu_pre=1`.  Fresh full
+protocol 8 sources Job 11953875 (no cache, nu_pre=1, seed42, nv3, tol1e-2):
+null 11.712 s (algebraic rnorm saved 0.243 s), stencil 0.770 s, probe cache
+save ~1.17 s, solve 18.743 s, per-source 2.343 s, total 46.184 s including
+6.48 s checks and the 1.17 s save; production-equivalent fresh 8-source total
+is ~38.535 s.  Per-source gate (2.298-2.343 s ≤ 3.231 s) is met with ~27-29%
+margin; 12 sources as 8+4 estimate full total ~53.0 s vs 47.492 s (gap ~5.5 s,
+dominated by two 8-lane batches and null setup).
+
+**Time-face checkerboard packing and L24 12-source gate (2026-12-26 04:35):**
+For even Z the v8 time halo buffers now carry only the checkerboard subset
+needed by each direction: `send_fwd[3]` keeps b==1 sites (t2=0 source for the
+receiver's forward hop) and `send_bwd[3]` keeps b==0 sites (precomputed
+backward contribution), halving time-face buffer bytes and MPI payloads; p1
+packs per (x,y) row at stride 2*Ht with `v8_project_compact`, and p2 indexes the
+compact face by `((x*Y+y)*Z/2)+((z-par)/2)`.  Odd Z keeps the full path.
+Validation: 4-rank grid `(2,1,1,2)` Gt=2 Job 11955123 matches the old
+reference (reldiff 3.455e-10, identical iterations/residuals); 48CG cached
+Job 11955185 is bitwise identical with solve 19.839→18.656 s (v8p1
+1.666→1.218, v8mpi 2.576→2.059, post 13.491→12.491); batch4 Job 11955271
+drops 17.473→16.324 s.  Parameter sweeps: nu_pre=1/nu_post=28 is best
+(cached Job 11954272 solve 17.572 s, 45 outer); fresh null with nv_tol=0.1
+costs 4.589 s vs 11.712 s; E8 (Job 11954668) cuts outer to 40-41 but raises
+coarse to 3.247 s (E^2×4 host matvec), slightly worse overall than E4.
+**L24 12-source fresh full-protocol gate run (Job 11955629)** (no cache,
+MG_CACHE_SAVE=0, MG_BATCH_SIZES=8,4, E4/block4/nv3/nv_tol=0.1, nu_pre=1,
+nu_post=28, seed42, 48CG): null 4.337 s, stencil 0.778 s, 12/12 converged
+its=[50,50,50,51,50,50,50,51,50,50,50,50], true_rel 1.493e-9..4.960e-9;
+solve_total 34.667 s, per_src 2.889 s ≤ 3.231 s; 12 c128 Dirac residual
+checks 10.145 s separately; raw total 56.577 s incl. checks;
+prod_total_s=46.433 s ≤ 47.492 s (margin 1.06 s).  A second run with probe
+cache save (Job 11955445) gives prod 47.807 s including 0.678 s save
+(~47.13 s without), consistent.  Both per-source and 12-source total L24
+gates are therefore met, so the L32/L48 freeze can be lifted and production/
+cross-node validation resumed.

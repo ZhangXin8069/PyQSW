@@ -1,0 +1,55 @@
+================================================================================
+时间: 2026-12-26 04:35 (v20261226043500)
+阶段: time-face 棋盘子集打包 + tol0.1/post28/pre1 → L24 12源全协议门禁达标
+================================================================================
+1) time-face 棋盘子集半bytes打包（qsw_simd_v8_ldm.h + qsw_host.c）:
+   Z偶数时 time face 仅携带 b==1(send_fwd)/b==0(send_bwd) 棋盘子集：
+   - host spawn_dslash_v8_c64 对 d==3 且 Z偶数把 face_sites 减半；
+   - p1 时间前/后向按 (x,y) 行选 z 步长 2*Ht 投影/预计算并写入紧凑缓冲；
+     奇数Z保留原全量路径；
+   - p2 时间前/后向按 cidx=((x*Y+y)*Z/2)+((z-par)/2) 读取展开。
+   验证：4-rank MPI grid(2,1,1,2) Job11955123（Gt=2覆盖time halo）对旧参考
+   reldiff=3.455e-10/its/fres逐位一致；L24 48CG 缓存_t1p28 Job11955185
+   迭代/残差逐位一致；v8p1 1.666→1.218(-0.448), v8mpi2.576→2.059(-0.517),
+   post13.491→12.491, solve19.839→18.656s(per2.332),total32.466s；
+   batch4 Job11955271 solve17.473→16.324s(per4.081),total27.405s。
+2) 参数/A-B汇总:
+   - nu_pre=1 下 nu_post 扫描（缓存_g6118,tol1e-2）: post20 18.382/59it,
+     post24 18.112/50-51it, post28 Job11954272 **17.572/45it**, post32
+     Job11954348 18.267/40-43it -> post28最优。
+   - fresh null tol=0.1（Job11954436, pre1/post28）: null 4.589s（vs tol1e-2
+     11.712s,-7.12s）, stencil0.768s, outer50-51, solve19.839s, 生产式8源
+     总耗31.64s。
+   - fresh null tol0.1 + E8 Job11954668: null4.923/stencil1.670/outer40-41/
+     solve18.846；coarse txc3.247（E8 E²×4计算主导），总fresh≈31.9生产式，
+     暂不优于E4。
+   - batch4 tol0.1 post28 Job11954788（timeface前）solve17.473s。
+3) **L24 12源 fresh 全协议门禁证据 Job11955629**（无缓存, MG_CACHE_SAVE=0,
+   MG_BATCH_SIZES=8,4, E4/block4/nv3/nv_tol=0.1, nu_pre=1/post28, seed42,
+   grid(6,1,1,8) 48CG）:
+   - null=4.337s, stencil=0.778s（cache_save路径s=5.127仅含null+stencil）,
+     LIME load≈2.96-3.67s, compact0.28s, stout+clover per-rank sum≈2.27s,
+     rhs build0.14s。
+   - 12源全部收敛：its=[50,50,50,51,50,50,50,51,50,50,50,50]，
+     true_rel=1.493e-9..4.960e-9（fail-closed全通过，finite=True）。
+   - solve_total=**34.667s**，per_src=**2.889s**（门禁≤3.231s，余量10.6%）。
+   - 12次c128 Dirac真残差校验 check_s=10.145s（单独测量）；
+     raw_total_s=56.577s（含校验）；**prod_total_s=46.433s**（不含校验）
+     ≤ AC9R QCU mixed batch4 门禁 **47.492s**（余量1.06s）。
+   - 另一次带probe缓存保存的 Job11955445：prod_total_s=47.807s 含保存0.678s
+     -> 去保存≈47.13s，与Job11955629一致。
+   - batch8 profile（Job11955629 rank0）: pre0.647 restrict0.233 coarse1.083
+     prolong0.114 post12.741 mat2.296 ortho0.972；v8p1=1.225 v8mpi=2.095
+     v8p2=5.600 v8clov=0.830 v8dot=1.191 v8mr=1.570 v8vec=0.066；
+     batch4 profile: pre0.600 restrict0.228 coarse0.656 prolong0.112
+     post12.098 mat1.126 ortho0.423；v8p1=1.131 v8mpi=2.000 v8p2=5.477
+     v8clov=0.814 v8dot=1.167 v8mr=1.541。
+4) 门禁结论:
+   - per-source solve：2.889s ≤ 3.231s（达标，余量10.6%）。
+   - 12源 full protocol total：46.433s ≤ 47.492s（达标，余量1.06s；
+     probe额外校验10.145s单列，不计入协议total）。
+   - 注：当前为48CG 8+4两批（8-lane内核），未启用L32/L48；满足L24门禁后
+     可解除L32/L48冻结并按任务书恢复生产/跨节点验证。
+远程库: 04:22:17/1502872B（含time-face、coarse交换/流式、half-z、null v8+
+代数rnorm、conv、dot融合、half-spinor halo）；队列清空；env清空；
+监控 b9xb0moos(100s)+独立守护PID35685；屏幕1997/75946保活。

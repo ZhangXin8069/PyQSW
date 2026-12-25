@@ -1823,6 +1823,41 @@ void qsw_vec_slave(void *argp)
     }
 }
 
+/* Fused MR update in a single spawn:
+ *   x_out = x + alpha * r,   r_out = r - alpha * v.
+ * Reuses the element-wise vec kernels for both updates on the same index
+ * range; all callers pass non-aliasing x/r/v or in-place x_out=x, r_out=r. */
+void qsw_mr_update_slave(void *argp)
+{
+    QswMrUpdateArgs *m = (QswMrUpdateArgs *)argp;
+    int tid = (int)CRTS_tid;
+    int64_t start, end;
+    QswVecArgs one;
+    if (m == 0 || m->len <= 0 || tid < 0 || tid >= 64) return;
+    start = (m->len * tid) / 64;
+    end = (m->len * (tid + 1)) / 64;
+    if (start >= end) return;
+    if (m->dtype != 2 && m->dtype != 3) return;
+    memset(&one, 0, sizeof(one));
+    one.dtype = m->dtype;
+    one.mode = 2;
+    one.len = m->len;
+    one.a = m->x;
+    one.b = m->r;
+    one.out = m->x_out;
+    one.alpha_re = m->alpha_re;
+    one.alpha_im = m->alpha_im;
+    if (m->dtype == 3) vec_run_c128(&one, start, end);
+    else vec_run_c64(&one, start, end);
+    one.a = m->r;
+    one.b = m->v;
+    one.out = m->r_out;
+    one.alpha_re = -m->alpha_re;
+    one.alpha_im = -m->alpha_im;
+    if (m->dtype == 3) vec_run_c128(&one, start, end);
+    else vec_run_c64(&one, start, end);
+}
+
 void qsw_dot_slave(void *argp)
 {
     QswDotArgs *d = (QswDotArgs *)argp;
@@ -2069,6 +2104,75 @@ void qsw_v8_dot2_slave(void *argp)
     if (tid < 0 || tid >= 64 || d == 0 || d->len <= 0 ||
         d->partials_ab == 0 || d->partials_aa == 0) return;
     qsw_v8_dot2_run(d, tid);
+}
+
+void qsw_v8_mr_update_slave(void *argp)
+{
+    QswV8MrArgs *m = (QswV8MrArgs *)argp;
+    int tid = (int)CRTS_tid;
+    int64_t len, start, end, pos;
+    int maxe, i, r;
+    size_t stride;
+    float sar[8] __attribute__((aligned(32)));
+    float sai[8] __attribute__((aligned(32)));
+    floatv8 alr, ali;
+    qsw_v8 *lx, *lr, *lv;
+    const qsw_v8 *sx, *sr, *sv;
+    qsw_v8 *ox, *or_;
+    if (tid < 0 || tid >= 64 || m == 0 || m->len <= 0 ||
+        m->x == 0 || m->r == 0 || m->v == 0 ||
+        m->x_out == 0 || m->r_out == 0) return;
+    len = m->len;
+    start = (len * tid) / 64;
+    end = (len * (tid + 1)) / 64;
+    if (start >= end) return;
+    maxe = (int)((QSW_LDM_POOL_BYTES - 512) / (3 * 64));
+    if (maxe < 1) return;
+    stride = (size_t)maxe * 64u;
+    for (r = 0; r < 8; ++r) {
+        sar[r] = (float)m->alpha_re[r];
+        sai[r] = (float)m->alpha_im[r];
+    }
+    simd_load(alr, sar);
+    simd_load(ali, sai);
+    lx = (qsw_v8 *)qsw_ldm_pool;
+    lr = (qsw_v8 *)(qsw_ldm_pool + stride);
+    lv = (qsw_v8 *)(qsw_ldm_pool + 2u * stride);
+    sx = (const qsw_v8 *)m->x;
+    sr = (const qsw_v8 *)m->r;
+    sv = (const qsw_v8 *)m->v;
+    ox = (qsw_v8 *)m->x_out;
+    or_ = (qsw_v8 *)m->r_out;
+    for (pos = start; pos < end; pos += maxe) {
+        int n = (int)((end - pos < maxe) ? (end - pos) : maxe);
+        if (qsw_dma_contig_get(lx, sx + pos, (int64_t)n * 64) != 0 ||
+            qsw_dma_contig_get(lr, sr + pos, (int64_t)n * 64) != 0 ||
+            qsw_dma_contig_get(lv, sv + pos, (int64_t)n * 64) != 0)
+            return;
+        for (i = 0; i < n; ++i) {
+            qsw_v8c xv = qsw_v8c_load(&lx[i]);
+            qsw_v8c rv = qsw_v8c_load(&lr[i]);
+            qsw_v8c vv = qsw_v8c_load(&lv[i]);
+            qsw_v8c tx, tv;
+            tx.re = simd_vsubs(simd_vmuls(alr, rv.re),
+                               simd_vmuls(ali, rv.im));
+            tx.im = simd_vadds(simd_vmuls(alr, rv.im),
+                               simd_vmuls(ali, rv.re));
+            tv.re = simd_vsubs(simd_vmuls(alr, vv.re),
+                               simd_vmuls(ali, vv.im));
+            tv.im = simd_vadds(simd_vmuls(alr, vv.im),
+                               simd_vmuls(ali, vv.re));
+            xv.re = simd_vadds(xv.re, tx.re);
+            xv.im = simd_vadds(xv.im, tx.im);
+            rv.re = simd_vsubs(rv.re, tv.re);
+            rv.im = simd_vsubs(rv.im, tv.im);
+            qsw_v8c_store(&lx[i], xv);
+            qsw_v8c_store(&lr[i], rv);
+        }
+        if (qsw_dma_contig_put(ox + pos, lx, (int64_t)n * 64) != 0 ||
+            qsw_dma_contig_put(or_ + pos, lr, (int64_t)n * 64) != 0)
+            return;
+    }
 }
 
 void qsw_laplacian_slave(void *argp)

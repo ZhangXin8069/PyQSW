@@ -453,3 +453,48 @@
   contract/demux 支持 E>16（demux RHS 逐列求解，LDM 35.4KB）。
 - 相关 L8 逐功能比对已记录于 `logs/v20261225.txt` 与 logs/v20261225*.txt；
   20:12 两 screen SSH 被重置，远端验证待用户恢复 screen 登录。
+
+## 2026-12-26 00:48 — applyCloverWideMgFgmresBatchQsw
+
+- 新增 `pyqsw.qsw.applyCloverWideMgFgmresBatchQsw`（ctypes 桥接
+  `applyCloverWideMgFgmresBatchQsw`）：参数与单源相同再加 `n_rhs=2`；
+  `full_out_batch`/`full_rhs_batch` 布局 `[n_rhs][2][e*half_sites]`
+  complex128；`iterations/converged/final_true_residual` 为长度 n_rhs 数组，
+  `allocated_bytes` 仍1元素。
+- 需在调用前设置 `PYQSW_MG_FINE64=1`（同单源）；`n_rhs<=8` 默认启用 v8
+  floatv8 fine64 路径（`PYQSW_MG_NO_V8=1` 关闭，回退标量批量路径）；
+  `PYQSW_V8_FUSE=1` 可选 v8 Clover 融合（默认关闭，实测更慢）。
+- 每 RHS 独立 FGMRES 迭代/残差，共享 v8 S/MR 与批量粗层；L8 验证
+  maxdiff 8.1e-8；L24 48CG B8 Job11943579 solve29.709s/per_src3.714s。
+- 注意 ctypes argtypes 已在 `qsw.py` 注册；`pyqsw/qsw/__init__.py` 已导出。
+
+## 2026-12-26 补充 — v8 融合 dot2 与 halo 半旋量压缩
+
+- 内部实现（无新增 Python ABI）：`QswCloverApplyArgs` 增加 dot_mode/dot_ab/
+  dot_aa（v8 Clover mode1 融合 dot2）；v8 dslash halo 四点缓冲由 12 旋量分量
+  压缩为 6 分量（`v8_project_compact/v8_expand_compact/v8_color_hop`），
+  spawn_dslash_v8_c64 缓冲相应减半；`PYQSW_V8_DOT=0` 运行期关闭融合dot。
+- 验证：4-rank grid(2,1,1,2) 新库对旧库 reldiff3.16e-10；L8 逐位一致；48CG B8
+  Job11949209 solve25.564s/per_src3.195s/total38.607s（profile post11.908,
+  v8mpi2.211/v8p11.311/v8p24.888）。
+
+- 2026-12-26 02:58：内部新增 v8 批量 restrict/prolong（qsw_mg_transfer_v8_slave，
+  LDM容量不足自动回退 scalar；无Python ABI变化）；48CG B8 Job11950515
+  solve22.137s/per_src2.767s/total34.912s；MG_BATCH_PROF 增加 txr/txc/txp。
+
+- 2026-12-26 03:25：内部新增 QswV8ConvArgs/qsw_v8_conv_slave（c128/c64 host
+  转置卸载），batch驱动 pack/unpack 从核化；48CG B8 Job11951941
+  solve19.365s/per_src2.421s/total33.338s；coarse rho融合无退化。
+
+- 2026-12-26 03:33：内部新增 v8 null builder（null_schur_solve_round_v8_c64 +
+  QswV8ConvArgs mode2/3；E<=8且Gy=Gz=1启用，PYQSW_NULL_NO_V8=1回退scalar）；
+  fresh 48CG null16.17→11.96s，迭代与残差质量一致；batch4 solve16.016s。
+
+- 2026-12-26 03:55：coarse邻居交换/系数流式matvec/half-z源复用落地（逐位一致），
+  nu_pre=1 SW 最优：batch8 Job11953643 solve18.382s/per_src2.298s/total31.588s；
+  nu_pre默认值仍由调用方传入（probe 默认0，A/B用1）。
+
+- 2026-12-26 04:35：time-face棋盘子集打包（内部qsw_simd_v8_ldm.h + host窗口，
+  4-rank/L24逐位一致）与SW最优参数nu_pre=1/nu_post=28/nv_tol=0.1；
+  L24 12源fresh全协议门禁 Job11955629：solve34.667s/per_src2.889s/prod_total46.433s
+  （门禁47.492s），12源全收敛。

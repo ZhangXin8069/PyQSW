@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 00:48 (v20261226004800)
+阶段: v8 fused+hybrid A/B 结论；更新文档/技能/任务书前汇总
+================================================================================
+Job11943771（48CG B=8，PYQSW_V8_FUSE=1 + v8 hybrid 行均衡）:
+  st0 its同前全部收敛，true_rel同前；solve_s=31.638 per_src=3.955
+  profile post=18.156（未融合+hybrid 16.076，仍慢+2.08s）。
+结论: v8 dslash phase2 融合Clover 即使加 hybrid 均衡仍不如独立 v8 Clover
+  kernel（后者按 HS/64 均匀切分，且指令循环更紧凑）；默认保持
+  PYQSW_V8_FUSE=0（未融合路径）。融合代码留作 opt-in。
+当前 L24 48CG 最佳（真实 gauge E4/block4/nv3/post20/tol1e-8）:
+  - 单源: solve 7.493s（61it, rel4.723e-9）
+  - B=8 v8+批量粗层+hybrid: solve 29.709s，per_src 3.714s（单源2.02×），
+    total 43.131s，8源 conv全1 true_rel 2.783e-9..5.321e-9。
+  - profile: pre1.574 restrict+coarse+prolong5.007 pack+add0.990 post16.076
+    mat3.899 ortho1.042。
+门禁缺口: per-source solve 3.231s（仍差15%）；12源 total47.492s 需解决
+  12源分组（v8 8 lanes 需2组）、setup/null 压缩（当前 null~16.3s@48CG E4）
+  与剩余 post/mat/coarse。
+监控: bvezz7svs 到期重派 b9br74ryu（100s，独立守护PID35685存活）。

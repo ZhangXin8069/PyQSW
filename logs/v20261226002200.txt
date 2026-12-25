@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 00:22 (v20261226002200)
+阶段: 48CG B=8 floatv8 SIMD 批量 MG 实测 + 批量粗层求解实现
+================================================================================
+Job11942025（48CG grid(6,1,1,8)，缓存 _g6118，E4/block4/post20，
+n_rhs=8，tol1e-8，max_iter80，PYQSW_CLOVER_PROF=1+PROF）:
+  st=0 its=[62,60,60,62,60,62,60,62] conv=[1×8]
+  true_rel = 3.813e-9,3.638e-9,4.643e-9,3.697e-9,5.321e-9,4.670e-9,
+             2.783e-9,5.062e-9；solve_s=37.998 per_src=4.750 total_s=51.763。
+  对比单源7.493s/source：v8 B8 提速 1.58×；对比标量 batch4 6.312s/source
+  提速 1.33×。v8 SIMD S/Clover/dot/vec 数值正确且 lane 并行生效。
+  profile rank0（部分标签合并）: pre1.667 / restrict+coarse+prolong12.265 /
+  prolong(pack+add)1.433 / post16.548 / mat3.909 / ortho1.025。
+  分析: 单源 S phase2 占63%，v8 将 S 每 RHS 降至~1.25ms（单源~3.9ms，约3×）；
+  但 restrict/coarse/prolong 仍逐 RHS 顺序（8×约11s），host v8逐 lane打包/
+  解包与输入转换亦占数秒，成为新主瓶颈。
+- 已实现批量粗层求解 `applyMultigridACoarseSolveBatchQsw`（c64）：
+  * `coarse_rep_matvec_c64`: 每 matvec 一次 MPI_Allgather 汇总 B 个 local
+    coarse 向量 [rank][r][E][vol]，各 rank 直接用本地33-point Galerkin
+    系数与复制全局邻居场计算本地行（跳过 dist halo/fix 与 slave spawn），
+    sit/hop_nn/hop_diag 系数跨 B RHS 共享；单 rank 直接本地全局周期。
+  * 锁步批量 BiCGStab: 3 次批量 MPI allreduce/iter（rho 2B、den 2B、ts/tt
+    4B）+2 次批量 allgather/iter，固定 max_iter 步（CUDA min_iters=8/tiny
+    coarse_tol 语义）；输出 [r][E][vol] c64。
+  * batch 驱动改为先批量 restrict 写入 crhs_b，批量 coarse solve→cout_b，
+    再批量 prolong；分配 crhs_b/cout_b (n_rhs*c64_coarse_bytes)。
+  待构建后 L8 校验 maxdiff，再测 48CG B=8 速度与 phase 分布。

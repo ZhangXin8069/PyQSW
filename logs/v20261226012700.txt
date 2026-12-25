@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 01:27 (v20261226012700)
+阶段: 批量粗层 host matvec 邻居索引表缓存优化（新最佳）
+================================================================================
+实现: `coarse_rep_matvec_c64` 新增静态 `QswCoarseNbCache`（按 E/X/Y/Z/T/
+grid/coord/n_rhs/nranks 缓存 vol*33 个 neighbor offset），消除每个 matvec
+每 site/slot 的坐标分解、取模与 rank 计算；输出数值不变（相同 double 累加序）。
+L8 Job11945800: st0 its=[1,1] conv[1,1] true_rel1.315e-7/1.311e-7
+  maxdiff_vs_single=8.121e-8 s0.190，与之前一致，通过。
+48CG B=8 Job11945802（缓存_g6118，E4/block4/nv3/post20,tol1e-8）:
+  st0 its=[62,60,60,62,60,62,60,62] conv全1 true_rel同前
+  solve_s=28.576 per_src=3.572 total_s=42.282（新最佳；相对单源7.493为2.10×）
+  profile: pre1.577 restrict+coarse+prolong4.418（旧4.991,-0.573s）
+  pack+add0.961 post15.281 mat4.071 ortho1.047。
+  v8分解: v8p1=1.756 v8mpi=4.378 v8p2=5.140 v8clov=1.731 (dot/vec=2.276s)。
+门禁 per-source 3.231s 差10.6%；12源total47.492s仍需双v8组+null/setup压缩。
+远程库01:23:28/1471828B；监控b3jmba578(100s)+PID35685；screen保活正常。

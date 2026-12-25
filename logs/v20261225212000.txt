@@ -1,0 +1,26 @@
+================================================================================
+时间: 2026-12-25 21:20 (v20261225212000)
+阶段: L8 核心算子逐项比对 PASS；L24 S-basis 首测暴露 null builder 残差门差异
+================================================================================
+1) L8 核心算子比对 (Job11929648, 单 rank, L8 4^3x8, c64/c128, 解析 SU3 gauge):
+   - Wilson hopping (anti-periodic T, source parity1 -> target0):
+     c64 QSW norm=1.790580740172e+02 vs REF 1.790580735391e+02 (rel2.7e-9),
+     proj (-1.228193276760e+02,4.027242304437e+01) vs
+     (-1.228193163863e+02,4.027241798083e+01); c128 打印精度完全一致
+     (norm 1.817612098007e+02, proj(-1.095765646879e+01,1.257274448256e+01)).
+     注: 首次 Job11929088 未设 anti-periodic phase，SW 默认 periodic 与 torch
+     periodic 参考逐位一致，设 phase 后与 anti-periodic 参考一致，PASS。
+   - Laplacian (unit gauge): c64/c128 norm 与 proj 与 torch 参考逐位一致。
+   - Stout (nstep1 rho0.12 quda, dir_ignore=4/3): c64 rel~1e-8、c128 打印精度一致。
+   - Clover make (A=I+T) + inverse (parity0/1): c64 rel~1e-8、c128 打印精度一致。
+   参考脚本 data/tmp/l8_core_ref.py；SW probe data/tmp/probe_l8_core_parity.py。
+
+2) L24 E4/block4/nv3 首测 Job11929494 失败定位:
+   - null builder 内层 Clover BiCGStab 在 max_iter=400 后真残差 4.225e-1，
+     limit 4.157e-1 (relative 1.0164e-2 vs nv_tol 1e-2)，SW 独立求解器的
+     fail-closed 检查返回 status3，导致 builder 中止。
+   - CUDA `launch_multigrid_build_null_vectors` 忽略内层 solver 返回并直接使用
+     max_iter 后的迭代向量；SW 的严格 fail-closed 在 builder 中与 CUDA 不一致。
+   - 修复: 新增 `g_mg_null_relax` 仅由 `applyMultigridBuildNullVectorsQsw`
+     在内部求解循环期间置 1，允许非有限以外的残差未达 tol 继续（返回近似解），
+     结束/失败路径恢复；独立求解器保持 fail-closed。已上传 qsw_host.c 并后台重编。

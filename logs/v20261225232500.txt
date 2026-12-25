@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-25 23:25 (v20261225232500)
+阶段: CUDA 对齐奇偶 Schur 融合空向量构建器验证（L8/24CG）
+================================================================================
+Job11938868 L8 单rank 混合: C64_SETUP st=0 s=0.699；MIXED_MG st=0 its=1
+  conv=1 fres=3.204110e-5 true_rel=1.251348e-7 s=0.117 finite=True；
+  功能通过（残差与旧版1.243e-7同量级）。
+Job11938873 24CG E4 无缓存（新tag _s1）:
+  stout2.261 clover2.180 cast0.275 null24.559 stencil1.328
+  mixed: it=59 conv=1 dirac_rel=5.523e-9 solve10.869s total47.440s
+  profile pre0.301 restrict0.081 coarse1.588 prolong0.204 post7.227 mat0.561
+          ortho0.194
+结论: 新融合S内层未预处理求解器功能正确且 outer 59 vs 旧60（仅-1），但
+  null 24.56s 比旧标量M_sym 22.67s 慢约8%（未预处理S迭代更多），setup未降；
+  说明 E4 空向量质量主要受 E=4 限制，outer 数仍显著高于CUDA E20的45-49。
+  后续: 保留旧标量路径或优化M_sym fused compact2；性能门禁优先做多RHS批处理
+  （batch S/multi-RHS MG 或 multi-RHS mixed BiCGStab 评估）+ setup/null优化。

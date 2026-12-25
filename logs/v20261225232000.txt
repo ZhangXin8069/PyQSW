@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-25 23:20 (v20261225232000)
+阶段: MR 步融合实现/验证（无显著收益）+ 监控器续派 + 空向量求解器对齐 CUDA
+================================================================================
+1) 融合 MR（dot2 单次算 <v,r>,<v,v>；新 qsw_mr_update_slave 单 spawn 更新
+   x+=alpha*r、r-=alpha*v）已构建（23:09，库1439684B）并验证:
+   - L8 单 rank 混合 Job11938133: st0 its1 conv1 fres3.183516e-5
+     true_rel1.243305e-7 s0.116 finite=True（与融合前逐位一致）。
+   - 48CG 缓存 Job11938134: it61 conv1 rel4.723e-9 solve7.591s
+     profile pre0.152 restrict0.067 coarse1.190 prolong0.127 post5.296
+     mat0.348 ortho0.138（融合前 post5.103/solve7.493s）。
+   结论: 融合 dot/update 对 post 无收益（略慢~4%），说明单步主要开销是
+   融合 S 的两次 dslash+MPI halo 通信，不是 host spawn/allreduce。
+2) 分析 CUDA 空向量构建器（multigrid.cu 3146-3395）发现算法对齐缺口:
+   CUDA 强制 PYQCU_CLOVER_BISTABCG_SYMMETRIC=0/EVEN=0，内层求解
+   **未预处理奇偶 Schur S x = b__o**（只保证 A_ee^{-1} 与 raw A_oo），
+   而 SW 旧/批量路径用 M_sym=A_oo^{-1}S 且右端 A_oo^{-1}b__o，tol 相对
+   预处理残差；这会影响空向量基质量与 outer 迭代数（CUDA E20 45-49
+   vs SW E4 61）。已实现 null_schur_solve_round_c64: c64 打包 clover
+   四矩阵 + TGC，直接用 wide_mg_schur_raw mode3 融合 S 做 BiCGStab，
+   以 ||v|| 为相对容差基准（对齐 CUDA），待构建后 L8/L24 E4 对比。
+3) 100s 永久监控会话 b9jffxpmd 到30m上限后已重派 b1fn0fuah
+   （独立守护 PID35685 存活）。

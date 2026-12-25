@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 02:48 (v20261226024800)
+阶段: fresh null/stencil 构建与 nv_iters/nv_tol A/B（48CG B8）
+================================================================================
+探针: data/tmp/probe_qsw_mg_l24_batch.py 增加缺缓存时自动构建 null+stencil
+  并保存 npz；支持 MG_NV_ITERS/MG_NV_TOL/MG_NV_MAX_ITER（默认3/1e-2/400）。
+结果（48CG grid(6,1,1,8)，E4/block4/post20/tol1e-8，缓存 fresh 标签）:
+- Job11949616 nv_iters=1: null=1.56s/rank，outer 80 it 用尽未达tol
+  (conv全0，true_rel 7e-9..4.64e-8)，solve32.66s/per_src4.083s -> 质量不足。
+- Job11949720 nv_iters=2 tol=1e-2: null=7.73s, stencil=0.763s；
+  outer 70-71 全收敛 true_rel1.4e-9..5.0e-9，solve28.756s/per_src3.594s,
+  total51.598s（含检查）。
+- Job11949889 nv_iters=3 tol=0.1: null=5.644s, stencil=0.762s；
+  outer 70-71，solve28.794s/per_src3.599s，total50.724s。
+结论: nv3/nv_tol=1e-2（CUDA best_mg 配置）保持；松 tol 或减迭代均使
+  outer 62→70-71、per-source 失去门禁。fresh nv3 精确耗时待与新 transfer
+  优化后全协议作业一并测量；当前 probe 用缓存加载0.79s替代null+stencil。

@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 00:01 (v20261226000100)
+阶段: 批量 MG 正确性+f Roche 修复+hybrid 批内核；48CG 4源批量结果与瓶颈定位
+================================================================================
+1) L8 批量验证 Job11940833（probe_l8_mg_mixed_batch.py，2 RHS）:
+   st=0 its=[1,1] conv=[1,1] fres=['3.204e-5','3.175e-5']
+   true_rel=['1.251e-7','1.240e-7'] maxdiff_vs_single=0.000e+00 s=0.162
+   finite=True。批量与单源逐位一致（内层 Givens 早停已修复）。
+2) 修复 batch 驱动关键 bug: 之前先对所有 RHS 做 restrict 写入同一 crhs 缓冲，
+   再循环 coarse/prolong，导致所有 RHS 共用最后源粗 RHS（首测 its=[80,80,80,70]
+   且前3源不收敛）；已合并 restrict→coarse→prolong 到同一 RHS 循环。
+3) 批 phase2 内核增加 hybrid tiling（X*Y=96 时 64 full-row +64 half-row，任务数
+   128，负载1.5行/从核）与 Clover 矩阵/源共享；tz 优先 full-Z hybrid，否则
+   nblk%64==0 平衡 tile。
+4) 48CG 4源批量 MG Job11940836（缓存 _g6118，E4/block4/post20,tol1e-8）:
+   st=0 its=[61,60,60,61] conv=[1,1,1,1]
+   true_rel=['4.723e-9','3.638e-9','4.643e-9','4.576e-9']
+   solve_s=25.249 per_src=6.312 total_s=36.109 finite=True
+   profile(rank0, 合并计时): pre0.618 restrict+coarse+prolong5.490 post16.086
+   mat1.890 ortho0.518。
+   对比单源 7.493s/source：batch4 仅 1.19×（post 264ms/outer vs 4×84=336ms，
+   仅1.27×；coarse等5.49s=4×单源约4.7s 基本无批量收益）。
+5) 汇编检查（swgcc -S src/qsw_hop_span.c，-msimd / 加 -ftree-vectorize）:
+   指令统计全为标量 fmuls/fmuld/fadds/faddd/flds/fldd，无向量指令；说明 hop
+   内核标量计算占主导，批量只省 gauge/Clover 加载但每 RHS hop 计算不变。
+   下一步: (a) 显式 SW SIMD（floatv8 doublev8，32B对齐）改造 hop/Clover 主循环
+   （任务书 B4，当前最大杠杆）；(b) 批量粗层求解/restrict/prolong；(c) 继续压缩
+   setup/null。

@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-25 22:42 (v20261225224200)
+阶段: L24 24CG 混合 fine64/c128 长跑到收敛 + profile；监控器续派
+================================================================================
+Job11935439（24CG grid(6,1,1,4)，E4/block4/nv3，缓存 _g6114，tol=1e-8，post20）:
+  st=0 it=60 conv=1 dirac_rel=4.663e-09 solve_s=11.180s（含首次 mixed 缓存打包）
+  profile rank0: pre=0.307 restrict=0.082 coarse=1.572(480it) prolong=0.206
+                post=7.610 mat=0.569 ortho=0.207
+  单 outer 约 0.186s：post 7.61s 占 68%（21 次 c64 S/outer，每次~6ms），
+  coarse 1.57s 占 14%，c128 outer dense S 9.5ms/outer。
+  setup 可缓存加载：stout2.176+clover1.273+cast0.277+cache_load0.869s。
+  total_s=20.71s（含加载/缓存/usesolve 11.18s）。
+对比: 同配置 6CG solve31.52s/61it，24CG 11.18s/60it（2.82×，4节点），
+  门禁 per-source solve≤3.231s 仍需约3.5×；关键在 E 扫描/更强粗网格降低
+  outer 数、减少 post S 次数/单次 S 时间、优化 coarse 与 null/stencil setup。
+监控器: 原 100s 监控 bnf06pe2s 达 30 分钟上限后已立即重派 b9jffxpmd
+  （100s，独立守护进程 PID35685 存活）。

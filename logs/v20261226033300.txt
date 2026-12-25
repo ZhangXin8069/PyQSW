@@ -1,0 +1,32 @@
+================================================================================
+时间: 2026-12-26 03:33 (v20261226033300)
+阶段: v8 批量 null builder（8-lane lockstep BiCGStab）fresh 全协议对照
+================================================================================
+实现:
+- QswV8ConvArgs 新增 mode2/3（c64 [E][n] <-> qsw_v8 [n]），沿用从核转换内核。
+- null_schur_solve_round_v8_c64（E<=8 且 Gy=Gz=1 时启用；PYQSW_NULL_NO_V8=1
+  回退 scalar）：9 个 v8 临时向量（x,r,rhat,p,v,sv,tv,tmp0,tmp1，L24单rank
+  ~64MB），每轮 E 列同 lane 并行：
+  * p=r(iter0)/p=r+beta*(p-omega*v)（v8_vec_op mode4/5）；
+  * v=S p, den=<rhat,v>, alpha=rho/den, sv=r-alpha*v(mode2)；
+  * tv=S sv, ts/tt=v8_dot2_op(tv,sv), omega，x+=alpha*p+omega*sv(mode3)，
+    r=sv-omega*tv(mode2)，rnorm=<r,r>；
+  * 每 lane 独立 active/sv_done；收敛 lane 置零更新系数并 zero r lane；所有
+    收敛判据来自全局 allreduce dot，故各 rank active 掩码一致、collective 锁步；
+  * 输入输出经 spawn_v8_conv mode2/3（1次spawn）。
+验证与性能（48CG B8，fresh cache 同参数 nv3/seed42/tol1e-2）:
+- 标量参照 Job11952314（PYQSW_NULL_NO_V8=1）:
+  null=16.168s, stencil=0.761s, its=[62,60,60,62,62,62,60,62] 全收敛,
+  true_rel 2.839e-9..5.048e-9, solve=19.260s/per_src2.407s,
+  total=49.500s（含8源检查6.48s 与 npz缓存保存~0.75s；不含检查≈43.0s）。
+- v8 null Job11952454:
+  null=**11.955s**(-26.1%), stencil=0.762s, 迭代完全同标量[62,60,60,62,62,62,60,62],
+  true_rel 2.850e-9..5.057e-9（与标量差~1e-12，质量一致）,
+  solve=19.387s/per_src2.423s, total=46.021s（含检查与保存；不含检查≈39.5s）。
+- L8 单rank Job11952229: C64_SETUP st0 s=0.709, BATCH_MG its[1,1] conv[1,1]
+  true_rel1.316e-7/1.312e-7 maxdiff8.606e-8，通过（v8 null 被启用）。
+结论: v8 null 保持与CUDA对齐质量（同迭代/残差），省4.21s；但受每iter
+  2×S(各含2 dslash spawn+2 clover spawn)+5 dot spawn+4 vec spawn 与锁步限制，
+  仅1.35×加速。后续可: 代数消除 rnorm dot（由sn/ts/tt/omega 计算 ||r||²）、
+  进一步融合 dot/S；12源/全协议 total 仍受 null~12s 与双批(8+4)成本约束。
+监控 b50xiau22(100s)+独立守护PID35685。

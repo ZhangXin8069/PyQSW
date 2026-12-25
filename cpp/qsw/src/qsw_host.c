@@ -94,6 +94,7 @@ extern SLAVE_FUN(qsw_vec_slave)(void *);
 extern SLAVE_FUN(qsw_dot_slave)(void *);
 extern SLAVE_FUN(qsw_vec2_dot_slave)(void *);
 extern SLAVE_FUN(qsw_dot2_slave)(void *);
+extern SLAVE_FUN(qsw_mr_update_slave)(void *);
 extern SLAVE_FUN(qsw_vec_batch_slave)(void *);
 extern SLAVE_FUN(qsw_dot_batch_slave)(void *);
 extern SLAVE_FUN(qsw_vec2_dot_batch_slave)(void *);
@@ -106,6 +107,9 @@ extern SLAVE_FUN(qsw_v8_vec_slave)(void *);
 extern SLAVE_FUN(qsw_v8_dot_slave)(void *);
 extern SLAVE_FUN(qsw_v8_vec2_dot_slave)(void *);
 extern SLAVE_FUN(qsw_v8_dot2_slave)(void *);
+extern SLAVE_FUN(qsw_v8_mr_update_slave)(void *);
+extern SLAVE_FUN(qsw_mg_transfer_v8_slave)(void *);
+extern SLAVE_FUN(qsw_v8_conv_slave)(void *);
 extern SLAVE_FUN(qsw_laplacian_slave)(void *);
 extern SLAVE_FUN(qsw_stout_slave)(void *);
 extern SLAVE_FUN(qsw_clover_make_slave)(void *);
@@ -166,6 +170,10 @@ typedef struct {
 
 static QswSetState g_sets[QSW_MAX_SET_SLOTS];
 static int g_iterations[QSW_MAX_SET_SLOTS];
+/* CUDA null-vector builder ignores inner solver residual misses and uses the
+ * iterate after max_iter; relax the standalone solver fail-closed residual gate
+ * only inside applyMultigridBuildNullVectorsQsw. */
+static int g_mg_null_relax = 0;
 
 #ifdef QSW_WITH_MPI
 static int g_mpi_ready = 0;
@@ -785,6 +793,10 @@ static double host_prof_now(void);
 static int host_clover_prof_on(void);
 static double g_msym_p1_s = 0.0, g_msym_mpi_s = 0.0, g_msym_p2_s = 0.0;
 static long long g_msym_dslash_spawns = 0;
+static double g_v8p1_s = 0.0, g_v8mpi_s = 0.0, g_v8p2_s = 0.0;
+static double g_v8clov_s = 0.0;
+static double g_v8dot_s = 0.0, g_v8mr_s = 0.0, g_v8vec_s = 0.0;
+static long long g_v8dslash_spawns = 0, g_v8clov_spawns = 0;
 static int32_t g_fuse_mode = 0;
 static const void *g_fuse_clover = 0;
 static const void *g_fuse_src = 0;
@@ -951,26 +963,37 @@ static int spawn_dslash(const QswBase *b, int32_t parity, int32_t dagger,
 
 static int dslash_fuse_ok(const QswBase *b, int fuse_mode)
 {
-    int Ht, Z, tz, span_cap;
-    size_t b12, b9, inv_b, svec_b;
-    if (b == 0 || (fuse_mode != 1 && fuse_mode != 2)) return 0;
+    int Ht, Z, max_tz, tz;
+    size_t span_cap, b12, b9, inv_b, svec_b;
+    if (b == 0 || (fuse_mode != 1 && fuse_mode != 2 && fuse_mode != 3))
+        return 0;
     if (b->dtype != QSW_LAT_C64 || !b->mpi_mode) return 0;
     if (b->grid[1] != 1 || b->grid[2] != 1) return 0;
     if (!(b->grid[0] > 1 || b->grid[3] > 1)) return 0;
     Ht = b->dims[3] / 2;
     Z = b->dims[2];
     if (Ht <= 0 || Z <= 0) return 0;
-    tz = (int)(QSW_LDM_BUF_BYTES / (12 * 8)) / Ht;
-    if (tz > Z) tz = Z;
-    while (tz > 1 && (Z % tz) != 0) --tz;
-    if (tz < 2) return 0;
-    span_cap = tz * Ht;
-    b12 = ((size_t)12 * span_cap * 8u + 63u) & ~(size_t)63u;
-    b9 = ((size_t)9 * span_cap * 8u + 63u) & ~(size_t)63u;
-    inv_b = ((size_t)72 * span_cap * 8u + 63u) & ~(size_t)63u;
-    svec_b = (fuse_mode == 2)
-        ? (((size_t)12 * span_cap * 8u + 63u) & ~(size_t)63u) : 0u;
-    return (3u * b12 + b9 + inv_b + svec_b) <= (size_t)QSW_LDM_POOL_BYTES;
+    max_tz = (int)(QSW_LDM_BUF_BYTES / (12 * 8)) / Ht;
+    if (max_tz > Z) max_tz = Z;
+    /* Try the largest z-tile divisor that fits both the base dslash buffers
+     * and the fused Clover inverse/src buffers.  At 6 core groups L24
+     * (Ht=16, Z=24) the full tz=24 tile overflows LDM once inv_b is added;
+     * tz=12 (span=192) fits and enables the fused fine64 Schur matvec. */
+    for (tz = max_tz; tz >= 2; --tz) {
+        if ((Z % tz) != 0) continue;
+        span_cap = (size_t)tz * (size_t)Ht;
+        if (span_cap > (size_t)(QSW_LDM_BUF_BYTES / (12 * 8))) continue;
+        if (9u * span_cap * 8u > (size_t)QSW_LDM_BUF_BYTES) continue;
+        b12 = ((size_t)12 * span_cap * 8u + 63u) & ~(size_t)63u;
+        b9 = ((size_t)9 * span_cap * 8u + 63u) & ~(size_t)63u;
+        inv_b = ((size_t)72 * span_cap * 8u + 63u) & ~(size_t)63u;
+        svec_b = (fuse_mode == 2 || fuse_mode == 3)
+            ? (((size_t)12 * span_cap * 8u + 63u) & ~(size_t)63u) : 0u;
+        if ((3u * b12 + b9 + inv_b + svec_b) <=
+            (size_t)QSW_LDM_POOL_BYTES)
+            return 1;
+    }
+    return 0;
 }
 
 static int spawn_dslash_clover(const QswBase *b, int32_t parity, int32_t dagger,
@@ -1010,6 +1033,10 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
     fill_dslash_args(&args, b, parity, dagger, out, in);
     args.n_rhs = n_rhs;
     args.rhs_stride = stride;
+    args.clover_fuse = g_fuse_mode;
+    args.clover = g_fuse_clover;
+    args.src_vec = g_fuse_src;
+    args.clover_scale = g_fuse_scale;
     if (!b->mpi_mode) {
         args.halo_phase = 0;
         if (athread_spawn(qsw_dslash_slave, &args) != 0)
@@ -1060,12 +1087,19 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
             }
         }
         args.halo_phase = 1;
-        if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
-            athread_join() != 0 || args.error != 0) {
-            free(mem);
-            return QSW_STATUS_INTERNAL;
+        {
+            int prof = host_clover_prof_on();
+            double tp0 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0) {
+                free(mem);
+                return QSW_STATUS_INTERNAL;
+            }
+            if (prof) g_msym_p1_s += host_prof_now() - tp0;
         }
         {
+            int prof = host_clover_prof_on();
+            double tm0 = prof ? host_prof_now() : 0.0;
             MPI_Request reqs[16];
             int nreq = 0;
             for (d = 0; d < 4; ++d) {
@@ -1111,15 +1145,23 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
             }
             if (nreq > 0 &&
                 q_mpi_waitall(nreq, reqs, MPI_STATUSES_IGNORE) != MPI_SUCCESS) {
+                if (prof) g_msym_mpi_s += host_prof_now() - tm0;
                 free(mem);
                 return QSW_STATUS_INTERNAL;
             }
+            if (prof) g_msym_mpi_s += host_prof_now() - tm0;
         }
         args.halo_phase = 2;
         status = QSW_STATUS_OK;
-        if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
-            athread_join() != 0 || args.error != 0)
-            status = QSW_STATUS_INTERNAL;
+        {
+            int prof = host_clover_prof_on();
+            double tp2 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0)
+                status = QSW_STATUS_INTERNAL;
+            if (prof) { g_msym_p2_s += host_prof_now() - tp2;
+                        g_msym_dslash_spawns++; }
+        }
         free(mem);
         return status;
     }
@@ -1127,6 +1169,28 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
     return QSW_STATUS_UNSUPPORTED;
 #endif
 }
+
+static int spawn_dslash_clover_batch_c64(const QswBase *b, int32_t parity,
+                                         int32_t dagger, void *out,
+                                         const void *in, int n_rhs,
+                                         int64_t stride, int fuse_mode,
+                                         const void *clover,
+                                         const void *src_vec, double scale)
+{
+    int status;
+    g_fuse_mode = (int32_t)fuse_mode;
+    g_fuse_clover = clover;
+    g_fuse_src = src_vec;
+    g_fuse_scale = scale;
+    status = spawn_dslash_batch_c64(b, parity, dagger, out, in, n_rhs,
+                                    stride);
+    g_fuse_mode = 0;
+    g_fuse_clover = 0;
+    g_fuse_src = 0;
+    g_fuse_scale = 0.0;
+    return status;
+}
+
 
 /* Single-RHS c64 spatial-SoA dslash (production Gy=Gz=1 path). */
 static int spawn_dslash_soa_c64(const QswBase *b, int32_t parity,
@@ -1268,6 +1332,13 @@ static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
         return QSW_STATUS_INVALID;
     fill_dslash_args(&args, b, parity, dagger, out, in);
     args.simd_v8 = 1;
+    args.clover_fuse = g_fuse_mode;
+    args.clover = g_fuse_clover;
+    args.src_vec = g_fuse_src;
+    args.clover_scale = g_fuse_scale;
+    if (b->dtype == QSW_LAT_C64 && g_time_gauge_cache != 0 &&
+        b->gauge == g_time_gauge_owner)
+        args.gauge_time_cache = g_time_gauge_cache;
     if (!b->mpi_mode) {
         args.halo_phase = 0;
         if (athread_spawn(qsw_dslash_slave, &args) != 0)
@@ -1292,10 +1363,13 @@ static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
         for (d = 0; d < 4; ++d) {
             if (b->grid[d] > 1) {
                 size_t one;
-                if ((uint64_t)face_sites[d] >
-                    (uint64_t)SIZE_MAX / (uint64_t)(12 * 64))
+                int64_t fs = face_sites[d];
+                /* Time faces carry only the b==1 (fwd) / b==0 (bwd)
+                 * checkerboard sites when Z is even (kernel sub3 path). */
+                if (d == 3 && (b->dims[2] & 1) == 0) fs /= 2;
+                if ((uint64_t)fs > (uint64_t)SIZE_MAX / (uint64_t)(6 * 64))
                     return QSW_STATUS_MEMORY;
-                one = (size_t)face_sites[d] * (size_t)(12 * 64);
+                one = (size_t)fs * (size_t)(6 * 64);
                 bytes[d] = one;
                 if (total > SIZE_MAX - 4 * one) return QSW_STATUS_MEMORY;
                 total += 4 * one;
@@ -1318,12 +1392,19 @@ static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
             }
         }
         args.halo_phase = 1;
-        if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
-            athread_join() != 0 || args.error != 0) {
-            free(mem);
-            return QSW_STATUS_INTERNAL;
+        {
+            int prof = host_clover_prof_on();
+            double tp0 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0) {
+                free(mem);
+                return QSW_STATUS_INTERNAL;
+            }
+            if (prof) g_v8p1_s += host_prof_now() - tp0;
         }
         {
+            int prof = host_clover_prof_on();
+            double tm0 = prof ? host_prof_now() : 0.0;
             MPI_Request reqs[16];
             int nreq = 0;
             for (d = 0; d < 4; ++d) {
@@ -1369,15 +1450,23 @@ static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
             }
             if (nreq > 0 &&
                 q_mpi_waitall(nreq, reqs, MPI_STATUSES_IGNORE) != MPI_SUCCESS) {
+                if (prof) g_v8mpi_s += host_prof_now() - tm0;
                 free(mem);
                 return QSW_STATUS_INTERNAL;
             }
+            if (prof) g_v8mpi_s += host_prof_now() - tm0;
         }
         args.halo_phase = 2;
         status = QSW_STATUS_OK;
-        if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
-            athread_join() != 0 || args.error != 0)
-            status = QSW_STATUS_INTERNAL;
+        {
+            int prof = host_clover_prof_on();
+            double tp2 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0)
+                status = QSW_STATUS_INTERNAL;
+            if (prof) { g_v8p2_s += host_prof_now() - tp2;
+                        g_v8dslash_spawns++; }
+        }
         free(mem);
         return status;
     }
@@ -1385,6 +1474,26 @@ static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
     return QSW_STATUS_UNSUPPORTED;
 #endif
 }
+
+static int spawn_dslash_clover_v8_c64(const QswBase *b, int32_t parity,
+                                      int32_t dagger, void *out,
+                                      const void *in, int fuse_mode,
+                                      const void *clover, const void *src_vec,
+                                      double scale)
+{
+    int status;
+    g_fuse_mode = (int32_t)fuse_mode;
+    g_fuse_clover = clover;
+    g_fuse_src = src_vec;
+    g_fuse_scale = scale;
+    status = spawn_dslash_v8_c64(b, parity, dagger, out, in);
+    g_fuse_mode = 0;
+    g_fuse_clover = 0;
+    g_fuse_src = 0;
+    g_fuse_scale = 0.0;
+    return status;
+}
+
 
 static int spawn_vec(const QswVecArgs *v)
 {
@@ -1693,6 +1802,29 @@ static int soa_dot2_op(int32_t dtype, int64_t len, const void *a, const void *b,
 }
 
 /* ------------------------ multi-RHS QswHostV8 wrappers ----------------------- */
+static int spawn_v8_conv(int mode, int n_rhs, int64_t len,
+                         const void *src[8], void *dst[8])
+{
+    QswV8ConvArgs c;
+    int r;
+    if (len <= 0 || n_rhs <= 0 || n_rhs > 8) return QSW_STATUS_INVALID;
+    memset(&c, 0, sizeof(c));
+    c.mode = mode;
+    c.n_rhs = n_rhs;
+    c.len = len;
+    for (r = 0; r < n_rhs; ++r) {
+        c.src[r] = src ? src[r] : 0;
+        c.dst[r] = dst ? dst[r] : 0;
+    }
+    if (mode == 0 && dst != 0) c.dst[0] = dst[0];
+    if (mode == 1 && src != 0) c.src[0] = src[0];
+    if (c.src[0] == 0 || c.dst[0] == 0) return QSW_STATUS_INVALID;
+    if (athread_spawn(qsw_v8_conv_slave, &c) != 0)
+        return QSW_STATUS_INTERNAL;
+    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    return c.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
+}
+
 static int v8_vec_op(int64_t len, int32_t mode,
                      const void *a, const void *b, const void *c, void *out,
                      const qsw_acc *alpha, const qsw_acc *omega,
@@ -1714,9 +1846,14 @@ static int v8_vec_op(int64_t len, int32_t mode,
         if (omega) { v.omega_re[r] = omega[r].re; v.omega_im[r] = omega[r].im; }
         if (beta) { v.beta_re[r] = beta[r].re; v.beta_im[r] = beta[r].im; }
     }
-    if (athread_spawn(qsw_v8_vec_slave, &v) != 0)
-        return QSW_STATUS_INTERNAL;
-    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    {
+        int prof = host_clover_prof_on();
+        double tp0 = prof ? host_prof_now() : 0.0;
+        if (athread_spawn(qsw_v8_vec_slave, &v) != 0)
+            return QSW_STATUS_INTERNAL;
+        if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+        if (prof) g_v8vec_s += host_prof_now() - tp0;
+    }
     return QSW_STATUS_OK;
 }
 static int v8_dot_op(int64_t len, const void *a, const void *b, qsw_acc *out8)
@@ -1826,6 +1963,32 @@ static int v8_dot2_op(int64_t len, const void *a, const void *b,
         }
     }
 #endif
+    return QSW_STATUS_OK;
+}
+
+static int v8_mr_update_op(int64_t len, void *x, void *r, const void *v,
+                           const qsw_acc *alphas)
+{
+    QswV8MrArgs m;
+    int rr;
+    if (len <= 0 || x == 0 || r == 0 || v == 0 || alphas == 0)
+        return QSW_STATUS_INVALID;
+    memset(&m, 0, sizeof(m));
+    m.len = len;
+    m.x = x; m.r = r; m.v = v;
+    m.x_out = x; m.r_out = r;
+    for (rr = 0; rr < 8; ++rr) {
+        m.alpha_re[rr] = alphas[rr].re;
+        m.alpha_im[rr] = alphas[rr].im;
+    }
+    {
+        int prof = host_clover_prof_on();
+        double tp0 = prof ? host_prof_now() : 0.0;
+        if (athread_spawn(qsw_v8_mr_update_slave, &m) != 0)
+            return QSW_STATUS_INTERNAL;
+        if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+        if (prof) g_v8mr_s += host_prof_now() - tp0;
+    }
     return QSW_STATUS_OK;
 }
 
@@ -3419,10 +3582,81 @@ static int spawn_clover_apply_v8_c64(const QswBase *b, int mode,
     args.error = 0;
     args.compact = 2;
     args.simd_v8 = 1;
-    if (athread_spawn(qsw_clover_apply_slave, &args) != 0)
-        return QSW_STATUS_INTERNAL;
-    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    {
+        int prof = host_clover_prof_on();
+        double t0 = prof ? host_prof_now() : 0.0;
+        if (athread_spawn(qsw_clover_apply_slave, &args) != 0)
+            return QSW_STATUS_INTERNAL;
+        if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+        if (prof) { g_v8clov_s += host_prof_now() - t0;
+                    g_v8clov_spawns++; }
+    }
     return args.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
+}
+
+/* v8 Clover mode1 apply plus fused <out,src> and <out,out> lane dots. */
+static int clover_v8_apply_dot_c64(const QswBase *b, const void *clover,
+                                   const void *src, const void *subtract,
+                                   void *out, double scale,
+                                   qsw_acc *ab8, qsw_acc *aa8)
+{
+    QswCloverApplyArgs args;
+    qsw_acc pab[64 * 8], paa[64 * 8];
+    double loc[32], red[32];
+    int q, tid, status;
+    if (b == 0 || clover == 0 || src == 0 || subtract == 0 || out == 0 ||
+        ab8 == 0 || aa8 == 0)
+        return QSW_STATUS_INVALID;
+    memset(&args, 0, sizeof(args));
+    args.dtype = b->dtype;
+    args.mode = 1;
+    args.half_sites = b->half_sites;
+    args.clover = clover;
+    args.src = src;
+    args.subtract = subtract;
+    args.out = out;
+    args.scale = scale;
+    args.error = 0;
+    args.compact = 2;
+    args.simd_v8 = 1;
+    args.dot_mode = 1;
+    args.dot_ab = pab;
+    args.dot_aa = paa;
+    memset(pab, 0, sizeof(pab));
+    memset(paa, 0, sizeof(paa));
+    {
+        int prof = host_clover_prof_on();
+        double tp0 = prof ? host_prof_now() : 0.0;
+        if (athread_spawn(qsw_clover_apply_slave, &args) != 0)
+            return QSW_STATUS_INTERNAL;
+        if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+        if (prof) g_v8dot_s += host_prof_now() - tp0;
+    }
+    if (args.error != 0) return QSW_STATUS_INTERNAL;
+    for (q = 0; q < 8; ++q) {
+        qsw_acc sab = qc_make(0.0, 0.0), saa = qc_make(0.0, 0.0);
+        for (tid = 0; tid < 64; ++tid) {
+            sab.re += pab[tid * 8 + q].re;
+            sab.im += pab[tid * 8 + q].im;
+            saa.re += paa[tid * 8 + q].re;
+        }
+        loc[4 * q] = sab.re; loc[4 * q + 1] = sab.im;
+        loc[4 * q + 2] = saa.re; loc[4 * q + 3] = 0.0;
+        ab8[q] = sab; aa8[q] = saa;
+    }
+#ifdef QSW_WITH_MPI
+    if (b->mpi_mode && mpi_multi()) {
+        status = q_mpi_allreduce(loc, red, 32, MPI_DOUBLE, MPI_SUM,
+                                 MPI_COMM_WORLD);
+        if (status != MPI_SUCCESS) return QSW_STATUS_INTERNAL;
+        for (q = 0; q < 8; ++q) {
+            ab8[q] = qc_make(red[4 * q], red[4 * q + 1]);
+            aa8[q] = qc_make(red[4 * q + 2], 0.0);
+        }
+    }
+#endif
+    (void)status;
+    return QSW_STATUS_OK;
 }
 
 /* Pack a block-diagonal (2 x 6x6) Clover matrix [144][half_sites] into
@@ -4195,6 +4429,57 @@ static int mixed_pack_inverse_sm(const void *src, void *dst, int64_t hs)
     return 1;
 }
 
+/* Pack one c64 dense-compact [12][12][hs] block-diagonal Clover matrix into
+ * c64 site-major [hs][72] (two 6x6 blocks per site, re/im interleaved as
+ * qsw_c64).  Returns 1 on success, 0 if an off-block entry is nonzero (caller
+ * falls back to the dense path), -1 on allocation failure. */
+static int pack_clover_sm_c64(const void *src, int64_t hs, void **out)
+{
+    const qsw_c64 *s = (const qsw_c64 *)src;
+    qsw_c64 *d;
+    int64_t site;
+    int r, c;
+    *out = 0;
+    if (hs <= 0) return 0;
+    for (r = 0; r < 6; ++r)
+        for (c = 6; c < 12; ++c)
+            for (site = 0; site < hs; ++site) {
+                const qsw_c64 v = s[(int64_t)(r * 12 + c) * hs + site];
+                if (v.re != 0.0f || v.im != 0.0f) return 0;
+            }
+    for (r = 6; r < 12; ++r)
+        for (c = 0; c < 6; ++c)
+            for (site = 0; site < hs; ++site) {
+                const qsw_c64 v = s[(int64_t)(r * 12 + c) * hs + site];
+                if (v.re != 0.0f || v.im != 0.0f) return 0;
+            }
+    d = (qsw_c64 *)malloc((size_t)hs * 72u * sizeof(qsw_c64));
+    if (d == 0) return -1;
+    for (site = 0; site < hs; ++site) {
+        qsw_c64 *dst = d + site * 72;
+        for (r = 0; r < 6; ++r)
+            for (c = 0; c < 6; ++c)
+                dst[r * 6 + c] = s[(int64_t)(r * 12 + c) * hs + site];
+        for (r = 6; r < 12; ++r)
+            for (c = 6; c < 12; ++c)
+                dst[36 + (r - 6) * 6 + (c - 6)] =
+                    s[(int64_t)(r * 12 + c) * hs + site];
+    }
+    *out = d;
+    return 1;
+}
+
+static void cast_c64_to_c128(const void *src, void *dst, int64_t n)
+{
+    const float *s = (const float *)src;
+    double *d = (double *)dst;
+    int64_t i;
+    for (i = 0; i < n; ++i) {
+        d[2 * i] = (double)s[2 * i];
+        d[2 * i + 1] = (double)s[2 * i + 1];
+    }
+}
+
 /* Precompute reconstructed 9-row gauge slices for the phase-1 high-time
  * boundary (both source parities): layout [2][9][Ft] c64 with Ft=X*Y*Z.
  * Replaces 6 strided gathers + gauge_recon per time chunk with one DMA. */
@@ -4251,6 +4536,37 @@ static int mixed_build_time_gauge(const QswBase *b, const char *g64,
     *out = cache;
     *out_bytes = bytes;
     return 1;
+}
+
+typedef struct {
+    int valid;
+    int dtype;
+    const void *gauge;
+    const void *ce;
+    const void *co;
+    const void *cei;
+    const void *coi;
+    int64_t half_sites;
+    int dims[4];
+    void *sm_ee;
+    void *sm_oo;
+    void *sm_eei;
+    void *sm_ooi;
+    void *g64;
+    void *tgc;
+    size_t tgc_bytes;
+} QswWideMgCache;
+static QswWideMgCache g_wide_mg_cache;
+
+static void wide_mg_cache_clear(void)
+{
+    free(g_wide_mg_cache.g64);
+    free(g_wide_mg_cache.sm_ee);
+    free(g_wide_mg_cache.sm_oo);
+    free(g_wide_mg_cache.sm_eei);
+    free(g_wide_mg_cache.sm_ooi);
+    free(g_wide_mg_cache.tgc);
+    memset(&g_wide_mg_cache, 0, sizeof(g_wide_mg_cache));
 }
 
 static int mixed_prepare_cache(const QswBase *b, const void *gauge,
@@ -4768,12 +5084,14 @@ static int clover_bistabcg_mixed_impl(
         double rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
         target_tol = atol;
         if (!isfinite(rnorm) || !isfinite(rel) || rnorm > accept_rel) {
-            fprintf(stderr,
-                    "PYQSW::CLOVER_BISTABCG:\n "
-                    "true residual %.6e exceeds tolerance %.6e "
-                    "(relative %.6e)\n",
-                    rnorm, accept_rel, rel);
-            status = QSW_STATUS_INTERNAL;
+            if (!(g_mg_null_relax && isfinite(rnorm) && isfinite(rel))) {
+                fprintf(stderr,
+                        "PYQSW::CLOVER_BISTABCG:\n "
+                        "true residual %.6e exceeds tolerance %.6e "
+                        "(relative %.6e)\n",
+                        rnorm, accept_rel, rel);
+                status = QSW_STATUS_INTERNAL;
+            }
         }
     }
     if (status == QSW_STATUS_OK) {
@@ -5806,13 +6124,15 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
             accept_tol = atol > floor ? atol : floor;
             limit = accept_tol * (bnorm > 1.0 ? bnorm : 1.0);
             if (!isfinite(rnorm) || !isfinite(limit) || rnorm > limit) {
-                fprintf(stderr,
-                        "PYQSW::CLOVER_BISTABCG:\n "
-                        "true residual %.6e exceeds tolerance %.6e "
-                        "(relative %.6e)\n",
-                        rnorm, limit,
-                        rnorm / (bnorm > 1e-30 ? bnorm : 1e-30));
-                status = QSW_STATUS_INTERNAL;
+                if (!(g_mg_null_relax && isfinite(rnorm))) {
+                    fprintf(stderr,
+                            "PYQSW::CLOVER_BISTABCG:\n "
+                            "true residual %.6e exceeds tolerance %.6e "
+                            "(relative %.6e)\n",
+                            rnorm, limit,
+                            rnorm / (bnorm > 1e-30 ? bnorm : 1e-30));
+                    status = QSW_STATUS_INTERNAL;
+                }
             }
         }
     }
@@ -6087,6 +6407,532 @@ QSW_API int applyMultigridACoarseSolveQsw(
     return it;
 }
 
+/* Replicated-input batch coarse stencil apply (c64, host MPE).
+ * Allgathers the B local coarse vectors once, then each rank evaluates its
+ * local stencil rows (33 shifts, shared coefficients across B RHS) against
+ * the replicated global neighbor fields.  Avoids per-RHS slave spawns and
+ * per-direction halo messages of the scalar distributed coarse dslash. */
+typedef struct {
+    int valid, E, X, Y, Z, T, n_rhs, nranks;
+    int grid[4], coord[4];
+    int64_t *nb_off;
+} QswCoarseNbCache;
+static QswCoarseNbCache g_coarse_nb_cache;
+
+static const int64_t *coarse_nb_table(const QswBase *b, int E, int X,
+                                      int Y, int Z, int T, int n_rhs,
+                                      int nranks)
+{
+    QswCoarseNbCache *c = &g_coarse_nb_cache;
+    int gd[4], G[4], cidx;
+    int64_t rank_elems = (int64_t)n_rhs * E * ((int64_t)X * Y * Z * T);
+    int64_t vol = (int64_t)X * Y * Z * T;
+    static const int pairs[6][2] = {
+        {0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}
+    };
+    if (c->valid && c->E == E && c->X == X && c->Y == Y && c->Z == Z &&
+        c->T == T && c->n_rhs == n_rhs && c->nranks == nranks &&
+        memcmp(c->grid, b->grid, sizeof(gd)) == 0 &&
+        memcmp(c->coord, b->coord, sizeof(gd)) == 0)
+        return c->nb_off;
+    free(c->nb_off);
+    c->nb_off = (int64_t *)malloc((size_t)vol * 33u * sizeof(int64_t));
+    if (c->nb_off == 0) { memset(c, 0, sizeof(*c)); return 0; }
+    for (cidx = 0; cidx < 4; ++cidx) {
+        gd[cidx] = b->grid[cidx];
+        G[cidx] = gd[cidx] * ((cidx == 0) ? X : (cidx == 1) ? Y :
+                              (cidx == 2) ? Z : T);
+    }
+    for (cidx = 0; cidx < (int)vol; ++cidx) {
+        int t = cidx % T, rem = cidx / T;
+        int z = rem % Z; rem /= Z;
+        int y = rem % Y, x = rem / Y;
+        int g0[4];
+        int slot;
+        g0[0] = b->coord[0] * X + x;
+        g0[1] = b->coord[1] * Y + y;
+        g0[2] = b->coord[2] * Z + z;
+        g0[3] = b->coord[3] * T + t;
+        for (slot = 0; slot < 33; ++slot) {
+            int ds[4] = {0, 0, 0, 0};
+            int ng[4], cx[4], lx[4], li, rk, j;
+            int64_t off;
+            if (slot >= 1 && slot <= 8) {
+                int idx = slot - 1;
+                int pm = idx / 4, d = idx % 4;
+                ds[d] = (pm == 0) ? 1 : -1;
+            } else if (slot >= 9) {
+                int dslot = slot - 9;
+                int pi = dslot / 4, rem2 = dslot % 4;
+                int s1i = rem2 / 2, s2i = rem2 % 2;
+                ds[pairs[pi][0]] += (s1i == 0) ? 1 : -1;
+                ds[pairs[pi][1]] += (s2i == 0) ? 1 : -1;
+            }
+            for (j = 0; j < 4; ++j) {
+                int v = g0[j] + ds[j];
+                int ld = (j == 0) ? X : (j == 1) ? Y : (j == 2) ? Z : T;
+                ng[j] = ((v % G[j]) + G[j]) % G[j];
+                cx[j] = ng[j] / ld;
+                lx[j] = ng[j] - cx[j] * ld;
+            }
+            rk = (int)((((int64_t)cx[0] * gd[1] + cx[1]) * gd[2] +
+                        cx[2]) * gd[3] + cx[3]);
+            li = (int)((((int64_t)lx[0] * Y + lx[1]) * Z + lx[2]) *
+                       T + lx[3]);
+            off = (int64_t)rk * rank_elems + li;
+            c->nb_off[(int64_t)cidx * 33 + slot] = off;
+        }
+    }
+    c->valid = 1;
+    c->E = E; c->X = X; c->Y = Y; c->Z = Z; c->T = T;
+    c->n_rhs = n_rhs; c->nranks = nranks;
+    memcpy(c->grid, b->grid, sizeof(gd));
+    memcpy(c->coord, b->coord, sizeof(gd));
+    return c->nb_off;
+}
+
+static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
+                                 int Z, int T,
+                                 const void *sitting, const void *hop_nn,
+                                 const void *hop_diag,
+                                 int n_rhs, int nranks, const void *gather,
+                                 void *out_local)
+{
+    const qsw_c64 *sit = (const qsw_c64 *)sitting;
+    const qsw_c64 *nn = (const qsw_c64 *)hop_nn;
+    const qsw_c64 *dg = (const qsw_c64 *)hop_diag;
+    const qsw_c64 *gin = (const qsw_c64 *)gather;
+    qsw_c64 *out = (qsw_c64 *)out_local;
+    int64_t vol = (int64_t)X * Y * Z * T;
+    const int64_t *nb_off;
+    int c, slot;
+    if (n_rhs <= 0 || n_rhs > 16 || E <= 0 || E > 64) return QSW_STATUS_INVALID;
+    nb_off = coarse_nb_table(b, E, X, Y, Z, T, n_rhs, nranks);
+    if (nb_off == 0) return QSW_STATUS_MEMORY;
+    memset(out, 0, (size_t)n_rhs * (size_t)E * (size_t)vol *
+                    sizeof(qsw_c64));
+    /* Coefficient-streaming order: for each slot and (j,e) matrix element,
+     * stream the vol coefficients contiguously while accumulating all c
+     * sites / RHS in the compact local output buffer (fits cache for the
+     * production vol=36 coarse block).  Previous site/slot order strided
+     * through the 150 KB stencil for every c and copied iv tiles twice. */
+    for (slot = 0; slot < 33; ++slot) {
+        const qsw_c64 *cbase;
+        int j, e, rr;
+        if (slot == 0) {
+            cbase = sit;
+        } else if (slot <= 8) {
+            int idx = slot - 1;
+            int pm = idx / 4;
+            int d = idx % 4;
+            cbase = nn + ((int64_t)(pm * 4 + d) * E * E) * vol;
+        } else {
+            int dslot = slot - 9;
+            int pi = dslot / 4;
+            int rem2 = dslot % 4;
+            int s1i = rem2 / 2;
+            int s2i = rem2 % 2;
+            cbase = dg + ((int64_t)((s1i * 2 + s2i) * 6 + pi) *
+                          E * E) * vol;
+        }
+        for (j = 0; j < E; ++j) {
+            for (e = 0; e < E; ++e) {
+                const qsw_c64 *coefb = cbase +
+                    (int64_t)(j * E + e) * vol;
+                int64_t eoff = (int64_t)e * vol;
+                for (c = 0; c < (int)vol; ++c) {
+                    qsw_c64 coef = coefb[c];
+                    int64_t base = nb_off[(int64_t)c * 33 + slot] + eoff;
+                    for (rr = 0; rr < n_rhs; ++rr) {
+                        const qsw_c64 *xp =
+                            gin + base + (int64_t)rr * E * vol;
+                        qsw_c64 *op = out +
+                            (int64_t)(rr * E + j) * vol + c;
+                        float xr = xp->re, xi = xp->im;
+                        op->re += coef.re * xr - coef.im * xi;
+                        op->im += coef.re * xi + coef.im * xr;
+                    }
+                }
+            }
+        }
+    }
+    return QSW_STATUS_OK;
+}
+
+#ifdef QSW_WITH_MPI
+/* Sparse neighbor exchange for the replicated coarse-matvec input.  When the
+ * local coarse block is X=1,T=1 and the process grid only splits x/t
+ * (Gy=Gz=1), the 33-point stencil needs only this rank plus its eight
+ * (dx,dt) neighbors, so the full 9 KB*nranks allgather is replaced by eight
+ * small point-to-point exchanges placed at the same gather[rank] offsets. */
+static int coarse_nb_exchange(const QswBase *b, const void *local,
+                              void *gather, size_t bytes_local,
+                              int myrank, int nranks)
+{
+    static const int dirs[8][2] = {
+        {-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
+        {0, 1}, {1, -1}, {1, 0}, {1, 1}
+    };
+    int peers[8], npeers = 0, i, j;
+    int count = (int)bytes_local;
+    MPI_Request reqs[16];
+    int nreq = 0;
+    if (bytes_local > (size_t)INT_MAX) return QSW_STATUS_MEMORY;
+    memcpy((char *)gather + (size_t)myrank * bytes_local, local,
+           bytes_local);
+    for (i = 0; i < 8; ++i) {
+        int c[4], peer;
+        int ex = dirs[i][0], et = dirs[i][1];
+        c[0] = b->coord[0] + ex; c[1] = b->coord[1];
+        c[2] = b->coord[2]; c[3] = b->coord[3] + et;
+        c[0] = ((c[0] % b->grid[0]) + b->grid[0]) % b->grid[0];
+        c[3] = ((c[3] % b->grid[3]) + b->grid[3]) % b->grid[3];
+        peer = linear_rank(c, b->grid);
+        if (peer == myrank || peer < 0 || peer >= nranks) continue;
+        for (j = 0; j < npeers; ++j)
+            if (peers[j] == peer) break;
+        if (j == npeers) peers[npeers++] = peer;
+    }
+    for (i = 0; i < npeers; ++i) {
+        int peer = peers[i];
+        int pr = 0;
+        MPI_Comm comm = MPI_COMM_WORLD;
+        int send_tag = 4300 + myrank * nranks + peer;
+        int recv_tag = 4300 + peer * nranks + myrank;
+        qsw_comm_for_rank(peer, &pr, &comm);
+        if (q_mpi_irecv((void *)((char *)gather +
+                                 (size_t)peer * bytes_local),
+                        count, MPI_BYTE, pr, recv_tag, comm,
+                        &reqs[nreq++]) != MPI_SUCCESS ||
+            q_mpi_isend((void *)local, count, MPI_BYTE, pr, send_tag,
+                        comm, &reqs[nreq++]) != MPI_SUCCESS)
+            return QSW_STATUS_INTERNAL;
+    }
+    if (nreq > 0 &&
+        q_mpi_waitall(nreq, reqs, MPI_STATUSES_IGNORE) != MPI_SUCCESS)
+        return QSW_STATUS_INTERNAL;
+    return QSW_STATUS_OK;
+}
+#endif
+
+/* Lockstep batch version of applyMultigridACoarseSolveQsw for c64 coarse
+ * fields: B RHS BiCGStab recurrences sharing replicated-input matvec and
+ * batched MPI collective dots.  Runs exactly max_iter steps (CUDA coarse
+ * min_iters=8 contract with tiny coarse tol); returns iterations in *out_it. */
+static int applyMultigridACoarseSolveBatchQsw(
+    long long x_out_batch, long long b_in_batch, long long sitting,
+    long long hop_nn, long long hop_diag, long long set_ptrs,
+    long long params, int max_iter, double tol, int n_rhs, int *out_it)
+{
+    const int32_t *p = (const int32_t *)(intptr_t)params;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswBase b;
+    int status, E, X, Y, Z, T, dtype, it = 0, rr;
+    int n_local, rank_elems, nranks = 1, vol;
+    int use_nb = 0, myrank = 0;
+    size_t bytes_local;
+    void *mem = 0, *gather = 0;
+    char *base;
+    qsw_c64 *x, *r, *rhat, *pvec, *v, *ss, *t, *w;
+    qsw_acc rho[16], rho_old[16], alpha[16], omega[16], beta[16];
+    qsw_acc rho_new[16], den[16], ts[16], tt[16];
+    qsw_acc rs[16], rt[16], rho_cache[16];
+    int rho_valid = 0;
+    double loc[256], red[256];
+    if (out_it) *out_it = 0;
+    if (x_out_batch == 0 || b_in_batch == 0 || sitting == 0 ||
+        hop_nn == 0 || params == 0 || max_iter < 0 || n_rhs <= 0 ||
+        n_rhs > 16 || !isfinite(tol) || tol <= 0.0)
+        return QSW_STATUS_INVALID;
+    status = resolve_mg_state(p, s, &b);
+    if (status != QSW_STATUS_OK) return status;
+    dtype = b.dtype;
+    if (dtype != QSW_LAT_C64) return QSW_STATUS_UNSUPPORTED;
+    E = p[QSW_MG_LEVEL1_E]; X = p[QSW_MG_LEVEL1_X];
+    Y = p[QSW_MG_LEVEL1_Y]; Z = p[QSW_MG_LEVEL1_Z];
+    T = p[QSW_MG_LEVEL1_T];
+    if (E <= 0 || E > 64 || X <= 0 || Y <= 0 || Z <= 0 || T <= 0)
+        return QSW_STATUS_INVALID;
+    vol = X * Y * Z * T;
+    n_local = E * vol;
+    rank_elems = n_rhs * n_local;
+    bytes_local = (size_t)rank_elems * 8u;
+    if (n_rhs > INT_MAX / (E * vol)) return QSW_STATUS_MEMORY;
+    for (rr = 0; rr < 4; ++rr)
+        nranks *= b.grid[rr];
+    if (nranks <= 0) return QSW_STATUS_INTERNAL;
+#ifdef QSW_WITH_MPI
+    if (b.mpi_mode && mpi_multi() && nranks > 1 &&
+        X == 1 && T == 1 && b.grid[1] == 1 && b.grid[2] == 1) {
+        use_nb = 1;
+        myrank = g_mpi_rank;
+    }
+#endif
+    mem = malloc(bytes_local * 7u);
+    if (mem == 0) return QSW_STATUS_MEMORY;
+    if (nranks > 1) {
+        if ((uint64_t)bytes_local * (uint64_t)nranks > (uint64_t)SIZE_MAX) {
+            free(mem);
+            return QSW_STATUS_MEMORY;
+        }
+        gather = malloc(bytes_local * (size_t)nranks);
+        if (gather == 0) { free(mem); return QSW_STATUS_MEMORY; }
+    }
+    base = (char *)mem;
+    x = (qsw_c64 *)(base + 0 * bytes_local);
+    r = (qsw_c64 *)(base + 1 * bytes_local);
+    rhat = (qsw_c64 *)(base + 2 * bytes_local);
+    pvec = (qsw_c64 *)(base + 3 * bytes_local);
+    v = (qsw_c64 *)(base + 4 * bytes_local);
+    ss = (qsw_c64 *)(base + 5 * bytes_local);
+    t = (qsw_c64 *)(base + 6 * bytes_local);
+    w = ss; /* reuse ss as p-update scratch (single solver had separate w) */
+    memset(x, 0, bytes_local);
+    memset(pvec, 0, bytes_local);
+    memset(v, 0, bytes_local);
+    memcpy(r, (const void *)(intptr_t)b_in_batch, bytes_local);
+    memcpy(rhat, (const void *)(intptr_t)b_in_batch, bytes_local);
+    for (rr = 0; rr < n_rhs; ++rr) {
+        rho[rr] = qc_make(1.0, 0.0);
+        rho_old[rr] = qc_make(1.0, 0.0);
+        alpha[rr] = qc_make(1.0, 0.0);
+        omega[rr] = qc_make(1.0, 0.0);
+        beta[rr] = qc_make(0.0, 0.0);
+    }
+    for (it = 0; it < max_iter; ++it) {
+        int stop = 0;
+        /* rho_new = <rhat, r>; iterations after the first reuse the value
+         * combined into the previous step's ts/tt/rs/rt allreduce. */
+        if (rho_valid) {
+            for (rr = 0; rr < n_rhs; ++rr) rho_new[rr] = rho_cache[rr];
+            rho_valid = 0;
+        } else {
+            for (rr = 0; rr < n_rhs; ++rr) {
+                qsw_acc sum = qc_make(0.0, 0.0);
+                int i;
+                const qsw_c64 *a = rhat + (int64_t)rr * n_local;
+                const qsw_c64 *bb = r + (int64_t)rr * n_local;
+                for (i = 0; i < n_local; ++i) {
+                    qsw_acc av = qc_make(a[i].re, a[i].im);
+                    qsw_acc bv = qc_make(bb[i].re, bb[i].im);
+                    sum = qc_add(sum, qc_mul(qc_make(av.re, -av.im), bv));
+                }
+                loc[2 * rr] = sum.re; loc[2 * rr + 1] = sum.im;
+                rho_new[rr] = sum;
+            }
+#ifdef QSW_WITH_MPI
+            if (b.mpi_mode && mpi_multi()) {
+                if (q_mpi_allreduce(loc, red, 2 * n_rhs, MPI_DOUBLE, MPI_SUM,
+                                    MPI_COMM_WORLD) != MPI_SUCCESS) {
+                    free(gather); free(mem); return QSW_STATUS_INTERNAL;
+                }
+                for (rr = 0; rr < n_rhs; ++rr)
+                    rho_new[rr] = qc_make(red[2 * rr], red[2 * rr + 1]);
+            }
+#endif
+        }
+        for (rr = 0; rr < n_rhs; ++rr) {
+            if (qc_abs2(rho_new[rr]) < 1.0e-300) stop = 1;
+            beta[rr] = qc_mul(qc_div(rho_new[rr], rho[rr]),
+                              qc_div(alpha[rr], omega[rr]));
+        }
+        if (stop) break;
+        /* w = p - omega*v; p = r + beta*w */
+        for (rr = 0; rr < n_rhs; ++rr) {
+            int i;
+            qsw_c64 *pr = pvec + (int64_t)rr * n_local;
+            const qsw_c64 *vr = v + (int64_t)rr * n_local;
+            const qsw_c64 *rrv = r + (int64_t)rr * n_local;
+            qsw_acc om = omega[rr], bt = beta[rr];
+            for (i = 0; i < n_local; ++i) {
+                qsw_acc pv = qc_make(pr[i].re, pr[i].im);
+                qsw_acc vv = qc_make(vr[i].re, vr[i].im);
+                qsw_acc rv = qc_make(rrv[i].re, rrv[i].im);
+                qsw_acc tmp = qc_sub(pv, qc_mul(om, vv));
+                qsw_acc outv = qc_add(rv, qc_mul(bt, tmp));
+                pr[i].re = (float)outv.re; pr[i].im = (float)outv.im;
+            }
+        }
+        /* v = A p */
+        {
+            const void *gp;
+            if (nranks == 1) gp = pvec;
+            else {
+#ifdef QSW_WITH_MPI
+                if (use_nb) {
+                    status = coarse_nb_exchange(&b, pvec, gather,
+                                                bytes_local, myrank, nranks);
+                    if (status != QSW_STATUS_OK) {
+                        free(gather); free(mem); return status;
+                    }
+                } else if (q_mpi_allgather(
+                               pvec, (int)bytes_local, MPI_BYTE,
+                               gather, (int)bytes_local, MPI_BYTE,
+                               MPI_COMM_WORLD) != MPI_SUCCESS) {
+                    free(gather); free(mem); return QSW_STATUS_INTERNAL;
+                }
+                gp = gather;
+#else
+                gp = pvec;
+#endif
+            }
+            status = coarse_rep_matvec_c64(&b, E, X, Y, Z, T,
+                                           (const void *)(intptr_t)sitting,
+                                           (const void *)(intptr_t)hop_nn,
+                                           (const void *)(intptr_t)hop_diag,
+                                           n_rhs, nranks, gp, v);
+            if (status != QSW_STATUS_OK) { free(gather); free(mem); return status; }
+        }
+        /* den = <rhat, v> */
+        for (rr = 0; rr < n_rhs; ++rr) {
+            qsw_acc sum = qc_make(0.0, 0.0);
+            int i;
+            const qsw_c64 *a = rhat + (int64_t)rr * n_local;
+            const qsw_c64 *bb = v + (int64_t)rr * n_local;
+            for (i = 0; i < n_local; ++i) {
+                qsw_acc av = qc_make(a[i].re, a[i].im);
+                qsw_acc bv = qc_make(bb[i].re, bb[i].im);
+                sum = qc_add(sum, qc_mul(qc_make(av.re, -av.im), bv));
+            }
+            loc[2 * rr] = sum.re; loc[2 * rr + 1] = sum.im;
+            den[rr] = sum;
+        }
+#ifdef QSW_WITH_MPI
+        if (b.mpi_mode && mpi_multi()) {
+            if (q_mpi_allreduce(loc, red, 2 * n_rhs, MPI_DOUBLE, MPI_SUM,
+                                MPI_COMM_WORLD) != MPI_SUCCESS) {
+                free(gather); free(mem); return QSW_STATUS_INTERNAL;
+            }
+            for (rr = 0; rr < n_rhs; ++rr)
+                den[rr] = qc_make(red[2 * rr], red[2 * rr + 1]);
+        }
+#endif
+        for (rr = 0; rr < n_rhs; ++rr) {
+            if (qc_abs2(den[rr]) < 1.0e-300) stop = 1;
+            alpha[rr] = qc_div(rho_new[rr], den[rr]);
+        }
+        if (stop) break;
+        /* ss = r - alpha*v */
+        for (rr = 0; rr < n_rhs; ++rr) {
+            int i;
+            qsw_c64 *sr = ss + (int64_t)rr * n_local;
+            const qsw_c64 *rrv = r + (int64_t)rr * n_local;
+            const qsw_c64 *vr = v + (int64_t)rr * n_local;
+            qsw_acc al = alpha[rr];
+            for (i = 0; i < n_local; ++i) {
+                qsw_acc rv = qc_make(rrv[i].re, rrv[i].im);
+                qsw_acc vv = qc_make(vr[i].re, vr[i].im);
+                qsw_acc outv = qc_sub(rv, qc_mul(al, vv));
+                sr[i].re = (float)outv.re; sr[i].im = (float)outv.im;
+            }
+        }
+        /* t = A ss */
+        {
+            const void *gs;
+            if (nranks == 1) gs = ss;
+            else {
+#ifdef QSW_WITH_MPI
+                if (use_nb) {
+                    status = coarse_nb_exchange(&b, ss, gather,
+                                                bytes_local, myrank, nranks);
+                    if (status != QSW_STATUS_OK) {
+                        free(gather); free(mem); return status;
+                    }
+                } else if (q_mpi_allgather(
+                               ss, (int)bytes_local, MPI_BYTE,
+                               gather, (int)bytes_local, MPI_BYTE,
+                               MPI_COMM_WORLD) != MPI_SUCCESS) {
+                    free(gather); free(mem); return QSW_STATUS_INTERNAL;
+                }
+                gs = gather;
+#else
+                gs = ss;
+#endif
+            }
+            status = coarse_rep_matvec_c64(&b, E, X, Y, Z, T,
+                                           (const void *)(intptr_t)sitting,
+                                           (const void *)(intptr_t)hop_nn,
+                                           (const void *)(intptr_t)hop_diag,
+                                           n_rhs, nranks, gs, t);
+            if (status != QSW_STATUS_OK) { free(gather); free(mem); return status; }
+        }
+        /* ts = <t,ss>, tt = <t,t>, plus rs = <rhat,ss> and rt = <rhat,t>
+         * fused into one allreduce so next iteration's rho needs no
+         * collective: <rhat, ss - omega*t> = rs - omega*rt. */
+        for (rr = 0; rr < n_rhs; ++rr) {
+            qsw_acc sts = qc_make(0.0, 0.0), stt = qc_make(0.0, 0.0);
+            qsw_acc srs = qc_make(0.0, 0.0), srt = qc_make(0.0, 0.0);
+            int i;
+            const qsw_c64 *tr = t + (int64_t)rr * n_local;
+            const qsw_c64 *sr = ss + (int64_t)rr * n_local;
+            const qsw_c64 *hr = rhat + (int64_t)rr * n_local;
+            for (i = 0; i < n_local; ++i) {
+                qsw_acc tv = qc_make(tr[i].re, tr[i].im);
+                qsw_acc sv = qc_make(sr[i].re, sr[i].im);
+                qsw_acc hv = qc_make(hr[i].re, hr[i].im);
+                sts = qc_add(sts, qc_mul(qc_make(tv.re, -tv.im), sv));
+                stt = qc_add(stt, qc_mul(qc_make(tv.re, -tv.im), tv));
+                srs = qc_add(srs, qc_mul(qc_make(hv.re, -hv.im), sv));
+                srt = qc_add(srt, qc_mul(qc_make(hv.re, -hv.im), tv));
+            }
+            loc[8 * rr] = sts.re; loc[8 * rr + 1] = sts.im;
+            loc[8 * rr + 2] = stt.re; loc[8 * rr + 3] = stt.im;
+            loc[8 * rr + 4] = srs.re; loc[8 * rr + 5] = srs.im;
+            loc[8 * rr + 6] = srt.re; loc[8 * rr + 7] = srt.im;
+            ts[rr] = sts; tt[rr] = stt; rs[rr] = srs; rt[rr] = srt;
+        }
+#ifdef QSW_WITH_MPI
+        if (b.mpi_mode && mpi_multi()) {
+            if (q_mpi_allreduce(loc, red, 8 * n_rhs, MPI_DOUBLE, MPI_SUM,
+                                MPI_COMM_WORLD) != MPI_SUCCESS) {
+                free(gather); free(mem); return QSW_STATUS_INTERNAL;
+            }
+            for (rr = 0; rr < n_rhs; ++rr) {
+                ts[rr] = qc_make(red[8 * rr], red[8 * rr + 1]);
+                tt[rr] = qc_make(red[8 * rr + 2], red[8 * rr + 3]);
+                rs[rr] = qc_make(red[8 * rr + 4], red[8 * rr + 5]);
+                rt[rr] = qc_make(red[8 * rr + 6], red[8 * rr + 7]);
+            }
+        }
+#endif
+        for (rr = 0; rr < n_rhs; ++rr) {
+            if (qc_abs2(tt[rr]) < 1.0e-300) stop = 1;
+            omega[rr] = qc_div(ts[rr], tt[rr]);
+        }
+        if (stop) break;
+        /* x += alpha*p + omega*ss; r = ss - omega*t */
+        for (rr = 0; rr < n_rhs; ++rr) {
+            int i;
+            qsw_c64 *xr = x + (int64_t)rr * n_local;
+            qsw_c64 *rrv = r + (int64_t)rr * n_local;
+            const qsw_c64 *pr = pvec + (int64_t)rr * n_local;
+            const qsw_c64 *sr = ss + (int64_t)rr * n_local;
+            const qsw_c64 *tr = t + (int64_t)rr * n_local;
+            qsw_acc al = alpha[rr], om = omega[rr];
+            for (i = 0; i < n_local; ++i) {
+                qsw_acc xv = qc_make(xr[i].re, xr[i].im);
+                qsw_acc pv = qc_make(pr[i].re, pr[i].im);
+                qsw_acc sv = qc_make(sr[i].re, sr[i].im);
+                qsw_acc tv = qc_make(tr[i].re, tr[i].im);
+                qsw_acc nv = qc_add(xv, qc_add(qc_mul(al, pv),
+                                               qc_mul(om, sv)));
+                qsw_acc nr = qc_sub(sv, qc_mul(om, tv));
+                xr[i].re = (float)nv.re; xr[i].im = (float)nv.im;
+                rrv[i].re = (float)nr.re; rrv[i].im = (float)nr.im;
+            }
+            rho_old[rr] = rho[rr];
+            rho[rr] = rho_new[rr];
+            rho_cache[rr] = qc_sub(rs[rr], qc_mul(omega[rr], rt[rr]));
+        }
+        rho_valid = 1;
+    }
+    memcpy((void *)(intptr_t)x_out_batch, x, bytes_local);
+    if (out_it) *out_it = it;
+    free(gather);
+    free(mem);
+    return QSW_STATUS_OK;
+}
+
 static int64_t physical_null_index(int E_idx, int e_idx,
                                    int xf, int yf, int zf, int tf,
                                    int e, int Xf, int Yf, int Zf, int Tf,
@@ -6155,6 +7001,53 @@ static qsw_acc nv_gauss(uint64_t *state)
  * vectors.  Every MG component here must be numerically aligned against
  * PyQCU torch/kupl (or CUDA) at L8 before performance conclusions; random-null
  * and early E4/nv1 runs are not equivalent algorithm/config baselines. */
+/* Forward declarations for the CUDA-aligned c64 null-builder inner solver
+ * (defined below after the strict vector helpers). */
+static qsw_acc strict_vdot(const void *a, const void *b, int dtype, int64_t n);
+static void strict_vdot2(const void *a, const void *b, int dtype, int64_t n,
+                         qsw_acc *ab, qsw_acc *aa);
+static void strict_vzero(void *dst, int dtype, int64_t n);
+static void strict_vcopy(void *dst, const void *src, int dtype, int64_t n);
+static void strict_vaxpy(void *y, const void *x, qsw_acc alpha, int dtype,
+                         int64_t n);
+static void strict_vsubmul(void *y, const void *x, qsw_acc scale, int dtype,
+                           int64_t n);
+static void strict_vadd3(void *dst, const void *a, const void *b,
+                         qsw_acc sb, const void *c, qsw_acc sc,
+                         int dtype, int64_t n);
+static void strict_vp_update(void *dst, const void *r, const void *p,
+                             const void *v, qsw_acc omega, qsw_acc beta,
+                             int dtype, int64_t n);
+static int wide_mg_schur_raw(const QswBase *b, void *out, const void *in,
+                             const void *clover_target,
+                             const void *inv_other,
+                             const void *sm_clover_target,
+                             const void *sm_inv_other,
+                             const void *sm_inv_target,
+                             int parity, void *tmp0, void *tmp1,
+                             size_t bytes);
+static int null_schur_solve_round_c64(const QswBase *b, int parity,
+                                      const void *sm_clover_target,
+                                      const void *sm_inv_other,
+                                      const void *sm_inv_target,
+                                      int max_iter, double atol, int E,
+                                      size_t bytes, void *flat, void *tmp0,
+                                      void *tmp1);
+static int null_schur_solve_round_v8_c64(const QswBase *b, int parity,
+                                         const void *sm_clover_target,
+                                         const void *sm_inv_other,
+                                         int max_iter, double atol, int E,
+                                         size_t bytes, void *flat);
+
+/* Function-port note (2026-12-25): CUDA-qcu Legacy-MG uses block-subspace
+ * inverse iteration (nv_iters>=2, nv_tol~1e-2) + local CGS2, NOT random null
+ * vectors.  The c64 fast path below solves the unpreconditioned odd Schur
+ * system S x = v (the same operator as the wide MG fine op) via the fused
+ * mode3 S matvec and strict vector recurrences, matching CUDA's forced
+ * odd-Schur inner solver/rhs.  c128 and pack-failure cases keep the original
+ * full Clover BiCGStab path.
+ * Every MG component here must be numerically aligned against PyQCU
+ * torch/kupl (or CUDA) at L8 before performance conclusions. */
 QSW_API int applyMultigridBuildNullVectorsQsw(
     long long blocked_out, long long gauge, long long clover_even,
     long long clover_odd, long long clover_even_inv, long long clover_odd_inv,
@@ -6165,12 +7058,18 @@ QSW_API int applyMultigridBuildNullVectorsQsw(
     const int32_t *p = (const int32_t *)(intptr_t)params;
     const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
     QswBase b;
-    int status, dtype, col, round, slot;
+    int status = QSW_STATUS_OK, dtype, col, round, slot, parity;
     int64_t sites, nsites, bytes, st;
     size_t csize;
     double saved_atol = 0.0;
     int atol_saved = 0;
     void *flat = 0, *full_rhs = 0, *full_solution = 0;
+    void *sm_ee = 0, *sm_oo = 0, *sm_eei = 0, *sm_ooi = 0;
+    void *tmp0 = 0, *tmp1 = 0, *tgc = 0;
+    const void *saved_tgc = 0, *saved_owner = 0;
+    size_t tgc_bytes = 0;
+    int tgc_set = 0, use_schur = 0;
+    int max_iter = 0;
     (void)s;
     if (blocked_out == 0 || gauge == 0 || clover_even == 0 ||
         clover_odd == 0 || clover_even_inv == 0 || clover_odd_inv == 0 ||
@@ -6185,6 +7084,9 @@ QSW_API int applyMultigridBuildNullVectorsQsw(
     if (status != QSW_STATUS_OK) return status;
     slot = slot_index(p);
     if (slot < 0 || !g_sets[slot].valid) return QSW_STATUS_INVALID;
+    max_iter = p[QSW_MAX_ITER];
+    parity = p[QSW_PARITY];
+    if (parity != 0 && parity != 1) return QSW_STATUS_INVALID;
     if (b.dims[0] != Xf || b.dims[1] != Yf ||
         b.dims[2] != Zf || b.dims[3] != 2 * Tf) {
         return QSW_STATUS_INVALID;
@@ -6210,19 +7112,55 @@ QSW_API int applyMultigridBuildNullVectorsQsw(
         }
     }
     flat = malloc((size_t)E * (size_t)bytes);
-    full_rhs = calloc(1, (size_t)(2 * bytes));
-    full_solution = calloc(1, (size_t)(2 * bytes));
-    if (flat == 0 || full_rhs == 0 || full_solution == 0) {
-        free(flat); free(full_rhs); free(full_solution);
-        return QSW_STATUS_MEMORY;
+    if (flat == 0) return QSW_STATUS_MEMORY;
+    if (nv_iters > 0) {
+        full_rhs = calloc(1, (size_t)(2 * bytes));
+        full_solution = calloc(1, (size_t)(2 * bytes));
+        if (full_rhs == 0 || full_solution == 0) {
+            free(flat); free(full_rhs); free(full_solution);
+            return QSW_STATUS_MEMORY;
+        }
+    }
+    /* c64 fast path: pack the site-major S operator blocks once and solve
+     * each round's columns with the fused mode3 Schur matvec. */
+    if (dtype == QSW_LAT_C64 && nv_iters > 0 && max_iter > 0) {
+        if (pack_clover_sm_c64((const void *)(intptr_t)clover_even,
+                               b.half_sites, &sm_ee) == 1 &&
+            pack_clover_sm_c64((const void *)(intptr_t)clover_odd,
+                               b.half_sites, &sm_oo) == 1 &&
+            pack_clover_sm_c64((const void *)(intptr_t)clover_even_inv,
+                               b.half_sites, &sm_eei) == 1 &&
+            pack_clover_sm_c64((const void *)(intptr_t)clover_odd_inv,
+                               b.half_sites, &sm_ooi) == 1) {
+            tmp0 = malloc((size_t)bytes);
+            tmp1 = malloc((size_t)bytes);
+            if (tmp0 != 0 && tmp1 != 0) {
+                use_schur = 1;
+                b.gauge = (const void *)(intptr_t)gauge;
+                if (b.grid[3] > 1 &&
+                    mixed_build_time_gauge(
+                        &b, (const char *)(intptr_t)gauge, &tgc,
+                        &tgc_bytes)) {
+                    saved_tgc = g_time_gauge_cache;
+                    saved_owner = g_time_gauge_owner;
+                    g_time_gauge_cache = tgc;
+                    g_time_gauge_owner = (const void *)(intptr_t)gauge;
+                    tgc_set = 1;
+                }
+            }
+        }
+        if (!use_schur) {
+            free(sm_ee); free(sm_oo); free(sm_eei); free(sm_ooi);
+            free(tmp0); free(tmp1);
+            sm_ee = sm_oo = sm_eei = sm_ooi = tmp0 = tmp1 = 0;
+        }
     }
     /* Upstream CUDA null builder overrides the stored solver atol with
-     * nv_tol for the inner Schur solves and restores it afterwards.  Do the
-     * same here so callers pass only nv_tol and any production atol in the
-     * active set is left untouched. */
+     * nv_tol for the inner Schur solves and restores it afterwards. */
     saved_atol = g_sets[slot].atol;
     g_sets[slot].atol = nv_tol;
     atol_saved = 1;
+    g_mg_null_relax = 1;
     /* Deterministic complex Gaussian initial columns. */
     for (col = 0; col < E; ++col) {
         uint64_t state = nv_mix64(seed ^ (uint64_t)(0x9e3779b97f4a7c15ULL *
@@ -6235,24 +7173,36 @@ QSW_API int applyMultigridBuildNullVectorsQsw(
         }
     }
     for (round = 0; round < nv_iters; ++round) {
-        for (col = 0; col < E; ++col) {
-            memset(full_rhs, 0, (size_t)(2 * bytes));
-            memset(full_solution, 0, (size_t)(2 * bytes));
-            memcpy((char *)full_rhs + bytes,
-                   (char *)flat + (size_t)col * (size_t)bytes,
-                   (size_t)bytes);
-            st = applyCloverBistabCgQsw(
-                (long long)(intptr_t)full_solution,
-                (long long)(intptr_t)full_rhs,
-                gauge, clover_even, clover_odd, clover_even_inv,
-                clover_odd_inv, set_ptrs, params);
-            if (st != QSW_STATUS_OK) {
-                if (atol_saved) g_sets[slot].atol = saved_atol;
-                free(flat); free(full_rhs); free(full_solution);
-                return st;
+        if (use_schur) {
+            const void *tgt = parity == 0 ? sm_ee : sm_oo;
+            const void *inv_o = parity == 0 ? sm_ooi : sm_eei;
+            const void *inv_t = parity == 0 ? sm_eei : sm_ooi;
+            st = QSW_STATUS_UNSUPPORTED;
+            if (E <= 8 && getenv("PYQSW_NULL_NO_V8") == 0)
+                st = null_schur_solve_round_v8_c64(
+                    &b, parity, tgt, inv_o, max_iter, nv_tol, E,
+                    (size_t)bytes, flat);
+            if (st == QSW_STATUS_UNSUPPORTED)
+                st = null_schur_solve_round_c64(
+                    &b, parity, tgt, inv_o, inv_t, max_iter, nv_tol, E,
+                    (size_t)bytes, flat, tmp0, tmp1);
+            if (st != QSW_STATUS_OK) { status = st; goto done; }
+        } else {
+            for (col = 0; col < E; ++col) {
+                memset(full_rhs, 0, (size_t)(2 * bytes));
+                memset(full_solution, 0, (size_t)(2 * bytes));
+                memcpy((char *)full_rhs + bytes,
+                       (char *)flat + (size_t)col * (size_t)bytes,
+                       (size_t)bytes);
+                st = applyCloverBistabCgQsw(
+                    (long long)(intptr_t)full_solution,
+                    (long long)(intptr_t)full_rhs,
+                    gauge, clover_even, clover_odd, clover_even_inv,
+                    clover_odd_inv, set_ptrs, params);
+                if (st != QSW_STATUS_OK) { status = st; goto done; }
+                memcpy((char *)flat + (size_t)col * (size_t)bytes,
+                       (char *)full_solution + bytes, (size_t)bytes);
             }
-            memcpy((char *)flat + (size_t)col * (size_t)bytes,
-                   (char *)full_solution + bytes, (size_t)bytes);
         }
         {
             void *dest = (round + 1 < nv_iters)
@@ -6260,26 +7210,24 @@ QSW_API int applyMultigridBuildNullVectorsQsw(
             st = applyMultigridLocalOrthogonalizeQsw(
                 (long long)(intptr_t)flat, (long long)(intptr_t)dest,
                 E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, dtype);
-            if (st != QSW_STATUS_OK) {
-                if (atol_saved) g_sets[slot].atol = saved_atol;
-                free(flat); free(full_rhs); free(full_solution);
-                return st;
-            }
+            if (st != QSW_STATUS_OK) { status = st; goto done; }
         }
     }
     if (nv_iters == 0) {
         status = applyMultigridLocalOrthogonalizeQsw(
             (long long)(intptr_t)flat, blocked_out,
             E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, dtype);
-        if (status != QSW_STATUS_OK) {
-            if (atol_saved) g_sets[slot].atol = saved_atol;
-            free(flat); free(full_rhs); free(full_solution);
-            return status;
-        }
     }
-    if (atol_saved) g_sets[slot].atol = saved_atol;
+done:
+    if (tgc_set) {
+        g_time_gauge_cache = saved_tgc;
+        g_time_gauge_owner = saved_owner;
+    }
+    if (atol_saved) { g_sets[slot].atol = saved_atol; g_mg_null_relax = 0; }
+    free(sm_ee); free(sm_oo); free(sm_eei); free(sm_ooi);
+    free(tmp0); free(tmp1); free(tgc);
     free(flat); free(full_rhs); free(full_solution);
-    return QSW_STATUS_OK;
+    return status;
 }
 
 static int spawn_mg_strict_transfer(
@@ -6804,6 +7752,66 @@ static int mg_coarse_wide_mpi_correct(
     (void)ext; (void)ext_vol;
     return QSW_STATUS_UNSUPPORTED;
 #endif
+}
+
+static int mg_transfer_v8_supported(const QswBase *b, int E,
+                                    int Xc, int Yc, int Zc, int Tc)
+{
+    int Xf, Yf, Zf, Tf, bx, by, bz;
+    int64_t nsp;
+    size_t fine_b, null_b, cout_b, out_b, off_out;
+    if (b == 0 || E <= 0 || Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0)
+        return 0;
+    Xf = b->dims[0]; Yf = b->dims[1]; Zf = b->dims[2];
+    if (b->dims[3] <= 0 || (b->dims[3] & 1)) return 0;
+    Tf = b->dims[3] / 2;
+    if (Xf % Xc || Yf % Yc || Zf % Zc || Tf % Tc) return 0;
+    bx = Xf / Xc; by = Yf / Yc; bz = Zf / Zc;
+    if (bx <= 0 || by <= 0 || bz <= 0) return 0;
+    nsp = (int64_t)bx * by * bz;
+    fine_b = (size_t)12 * (size_t)nsp * (size_t)Tf * 64u;
+    null_b = (size_t)E * (size_t)nsp * (size_t)Tf * 8u;
+    cout_b = (size_t)E * (size_t)Tc * 64u;
+    out_b = (size_t)nsp * (size_t)Tf * 64u;
+    off_out = (null_b + 63u) & ~(size_t)63u;
+    if (E * Tc > 16) return 0;
+    if (fine_b + off_out + cout_b > (size_t)QSW_LDM_POOL_BYTES) return 0;
+    if ((size_t)E * (size_t)Tc * 64u + off_out + out_b >
+        (size_t)QSW_LDM_POOL_BYTES) return 0;
+    return 1;
+}
+
+static int spawn_mg_transfer_v8(const QswBase *b, int mode, int E,
+                                int Xc, int Yc, int Zc, int Tc,
+                                const void *null_vecs, const void *fine,
+                                const void *coarse_in, void *coarse_out,
+                                void *fine_out)
+{
+    QswMgTransferV8Args args;
+    if (b == 0 || mode < 0 || mode > 1 || null_vecs == 0)
+        return QSW_STATUS_INVALID;
+    if (mode == 0 && (fine == 0 || coarse_out == 0))
+        return QSW_STATUS_INVALID;
+    if (mode == 1 && (coarse_in == 0 || fine_out == 0))
+        return QSW_STATUS_INVALID;
+    if (!mg_transfer_v8_supported(b, E, Xc, Yc, Zc, Tc))
+        return QSW_STATUS_UNSUPPORTED;
+    memset(&args, 0, sizeof(args));
+    args.mode = mode;
+    args.E = E;
+    args.Xf = b->dims[0]; args.Yf = b->dims[1];
+    args.Zf = b->dims[2]; args.Tf = b->dims[3] / 2;
+    args.Xc = Xc; args.Yc = Yc; args.Zc = Zc; args.Tc = Tc;
+    args.null_vecs = null_vecs;
+    args.fine = fine;
+    args.coarse_in = coarse_in;
+    args.coarse_out = coarse_out;
+    args.fine_out = fine_out;
+    args.error = 0;
+    if (athread_spawn(qsw_mg_transfer_v8_slave, &args) != 0)
+        return QSW_STATUS_INTERNAL;
+    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    return args.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
 }
 
 static int spawn_mg_transfer(const QswBase *b, int mode, int E,
@@ -7954,10 +8962,14 @@ QSW_API int applyMultigridStrictFineMatPCQsw(
 
 static qsw_acc strict_vdot(const void *a, const void *b, int dtype,
                            int64_t n);
+static void strict_vdot2(const void *a, const void *b, int dtype, int64_t n,
+                         qsw_acc *ab, qsw_acc *aa);
 static void strict_vaxpy(void *y, const void *x, qsw_acc alpha, int dtype,
                          int64_t n);
 static void strict_vsubmul(void *y, const void *x, qsw_acc scale, int dtype,
                            int64_t n);
+static void strict_mr_update(void *x, void *r, const void *v, qsw_acc alpha,
+                             int dtype, int64_t n);
 
 static int strict_fine_matpc_raw(const QswBase *b, void *out, const void *in,
                                  const void *inv_ee, const void *inv_oo,
@@ -8052,14 +9064,12 @@ static int strict_fine_smooth_raw(const QswBase *b, void *x, void *r,
         status = strict_fine_matpc_raw(b, v, r, inv_ee, inv_oo, parity,
                                        tmp0, tmp1, bytes);
         if (status != QSW_STATUS_OK) return status;
-        num = strict_vdot(v, r, b->dtype, n);
-        vv = strict_vdot(v, v, b->dtype, n);
+        strict_vdot2(v, r, b->dtype, n, &num, &vv);
         if (!(vv.re > floor) || !isfinite((double)num.re) ||
             !isfinite((double)num.im) || !isfinite((double)vv.re))
             return QSW_STATUS_OK;
         alpha = qc_div(num, qc_make(vv.re, 0.0));
-        strict_vaxpy(x, r, alpha, b->dtype, n);
-        strict_vsubmul(r, v, alpha, b->dtype, n);
+        strict_mr_update(x, r, v, alpha, b->dtype, n);
     }
     return QSW_STATUS_OK;
 }
@@ -8072,12 +9082,53 @@ static int strict_fine_smooth_raw(const QswBase *b, void *x, void *r,
  * smoothing must apply the same S. */
 static int wide_mg_schur_raw(const QswBase *b, void *out, const void *in,
                              const void *clover_target,
-                             const void *inv_other, int parity,
-                             void *tmp0, void *tmp1, size_t bytes)
+                             const void *inv_other,
+                             const void *sm_clover_target,
+                             const void *sm_inv_other,
+                             const void *sm_inv_target,
+                             int parity, void *tmp0, void *tmp1,
+                             size_t bytes)
 {
     int other = 1 - parity;
     int status;
     (void)bytes;
+    if (sm_clover_target != 0 && sm_inv_other != 0 && sm_inv_target != 0) {
+        if (dslash_fuse_ok(b, 1) && dslash_fuse_ok(b, 3)) {
+            /* Fused mode3 computes C_target*in - kappa^2*H(tmp0) in the
+             * second dslash pass, eliminating the previous mode2
+             * C_inv_target multiply and the separate C_target spawn
+             * (C_target*C_inv_target=I mathematically). */
+            status = spawn_dslash_clover(b, other, 0, tmp0, in, 1,
+                                         sm_inv_other, 0, 0.0);
+            if (status == QSW_STATUS_OK)
+                status = spawn_dslash_clover(b, parity, 0, out, tmp0, 3,
+                                             sm_clover_target, in,
+                                             b->kappa * b->kappa);
+            return status;
+        }
+        if (dslash_fuse_ok(b, 1) && dslash_fuse_ok(b, 2)) {
+            status = spawn_dslash_clover(b, other, 0, tmp0, in, 1,
+                                         sm_inv_other, 0, 0.0);
+            if (status == QSW_STATUS_OK)
+                status = spawn_dslash_clover(b, parity, 0, tmp1, tmp0, 2,
+                                             sm_inv_target, in,
+                                             b->kappa * b->kappa);
+            if (status == QSW_STATUS_OK)
+                status = spawn_clover_apply_ex(b, 0, sm_clover_target, tmp1,
+                                               0, out, 0.0, 2);
+            return status;
+        }
+        status = spawn_dslash(b, other, 0, tmp0, in);
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply_ex(b, 0, sm_inv_other, tmp0, 0, tmp0,
+                                           0.0, 2);
+        if (status == QSW_STATUS_OK)
+            status = spawn_dslash(b, parity, 0, tmp1, tmp0);
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply_ex(b, 1, sm_clover_target, in, tmp1,
+                                           out, b->kappa * b->kappa, 2);
+        return status;
+    }
     status = spawn_dslash(b, other, 0, tmp0, in);
     if (status == QSW_STATUS_OK)
         status = spawn_clover_apply(b, 0, inv_other, tmp0, 0, tmp0, 0.0);
@@ -8087,6 +9138,182 @@ static int wide_mg_schur_raw(const QswBase *b, void *out, const void *in,
         status = spawn_clover_apply(b, 1, clover_target, in, tmp1, out,
                                     b->kappa * b->kappa);
     return status;
+}
+
+/* Multi-RHS counterpart of wide_mg_schur_raw: applies the odd-Schur S to B
+ * compact c64 vectors using the shared-gauge/fused-Clover batch dslash. */
+static int wide_mg_schur_batch_raw(const QswBase *b, void *out,
+                                   const void *in,
+                                   const void *sm_clover_target,
+                                   const void *sm_inv_other,
+                                   const void *sm_inv_target,
+                                   int parity, int n_rhs, int64_t stride,
+                                   void *tmp0, void *tmp1, size_t bytes)
+{
+    int other = 1 - parity, r, status;
+    int64_t len = stride;
+    if (n_rhs <= 0 || n_rhs > 16) return QSW_STATUS_INVALID;
+    if (n_rhs == 1)
+        return wide_mg_schur_raw(b, out, in, 0, 0, sm_clover_target,
+                                 sm_inv_other, sm_inv_target, parity,
+                                 tmp0, tmp1, bytes);
+    if (sm_clover_target != 0 && sm_inv_other != 0 && sm_inv_target != 0 &&
+        dslash_fuse_ok(b, 1) && dslash_fuse_ok(b, 3)) {
+        status = spawn_dslash_clover_batch_c64(
+            b, other, 0, tmp0, in, n_rhs, len, 1, sm_inv_other, 0, 0.0);
+        if (status == QSW_STATUS_OK)
+            status = spawn_dslash_clover_batch_c64(
+                b, parity, 0, out, tmp0, n_rhs, len, 3, sm_clover_target,
+                in, b->kappa * b->kappa);
+        return status;
+    }
+    for (r = 0; r < n_rhs; ++r) {
+        status = wide_mg_schur_raw(
+            b, (char *)out + (size_t)r * bytes,
+            (const char *)in + (size_t)r * bytes, 0, 0,
+            sm_clover_target, sm_inv_other, sm_inv_target, parity,
+            (char *)tmp0 + (size_t)r * bytes,
+            (char *)tmp1 + (size_t)r * bytes, bytes);
+        if (status != QSW_STATUS_OK) return status;
+    }
+    return QSW_STATUS_OK;
+}
+
+static int wide_mg_smooth_batch_raw(const QswBase *b, void *x, void *r,
+                                    const void *sm_clover_target,
+                                    const void *sm_inv_other,
+                                    const void *sm_inv_target,
+                                    int parity, int n_rhs, int64_t stride,
+                                    int steps, void *tmp0, void *tmp1,
+                                    void *v, int64_t len, size_t bytes)
+{
+    int step, rr;
+    double floor = 1e-20;
+    qsw_acc nums[16], vvs[16], alphas[16], negs[16];
+    for (step = 0; step < steps; ++step) {
+        int status = wide_mg_schur_batch_raw(
+            b, v, r, sm_clover_target, sm_inv_other, sm_inv_target,
+            parity, n_rhs, stride, tmp0, tmp1, bytes);
+        if (status != QSW_STATUS_OK) return status;
+        status = dot2_batch_op(QSW_LAT_C64, n_rhs, len, stride, stride,
+                               v, r, nums, vvs);
+        if (status != QSW_STATUS_OK) return status;
+        for (rr = 0; rr < n_rhs; ++rr) {
+            if (!(vvs[rr].re > floor) || !isfinite((double)nums[rr].re) ||
+                !isfinite((double)nums[rr].im) ||
+                !isfinite((double)vvs[rr].re)) {
+                alphas[rr] = qc_make(0.0, 0.0);
+            } else {
+                alphas[rr] = qc_div(nums[rr], qc_make(vvs[rr].re, 0.0));
+            }
+            negs[rr] = qc_neg(alphas[rr]);
+        }
+        /* x += alpha*r */
+        status = vec_batch_op(QSW_LAT_C64, n_rhs, len, stride, 2,
+                              x, r, 0, x, alphas, 0, 0);
+        if (status != QSW_STATUS_OK) return status;
+        /* r -= alpha*v  (out = r + (-alpha)*v) */
+        status = vec_batch_op(QSW_LAT_C64, n_rhs, len, stride, 2,
+                              r, v, 0, r, negs, 0, 0);
+        if (status != QSW_STATUS_OK) return status;
+    }
+    return QSW_STATUS_OK;
+}
+
+/* 8-RHS floatv8 (qsw_v8 lanes) unfused odd-Schur S and MR smoother.
+ * Uses the existing SW SIMD phase1/phase2 dslash and site-major Clover
+ * kernels (mode0 out=C*src, mode1 out=C*src - scale*subtract). */
+static int wide_mg_schur_v8_raw(const QswBase *b, void *out, const void *in,
+                                const void *sm_clover_target,
+                                const void *sm_inv_other, int parity,
+                                void *tmp0, void *tmp1)
+{
+    int other = 1 - parity, status;
+    const char *fuse_env = getenv("PYQSW_V8_FUSE");
+    if (fuse_env != 0 && fuse_env[0] != '\0' && fuse_env[0] != '0') {
+        status = spawn_dslash_clover_v8_c64(
+            b, other, 0, tmp0, in, 1, sm_inv_other, 0, 0.0);
+        if (status == QSW_STATUS_OK)
+            status = spawn_dslash_clover_v8_c64(
+                b, parity, 0, out, tmp0, 3, sm_clover_target, in,
+                b->kappa * b->kappa);
+        return status;
+    }
+    status = spawn_dslash_v8_c64(b, other, 0, tmp0, in);
+    if (status == QSW_STATUS_OK)
+        status = spawn_clover_apply_v8_c64(b, 0, sm_inv_other, tmp0, 0,
+                                           tmp0, 0.0);
+    if (status == QSW_STATUS_OK)
+        status = spawn_dslash_v8_c64(b, parity, 0, tmp1, tmp0);
+    if (status == QSW_STATUS_OK)
+        status = spawn_clover_apply_v8_c64(b, 1, sm_clover_target, in,
+                                           tmp1, out,
+                                           b->kappa * b->kappa);
+    return status;
+}
+
+static int wide_mg_schur_v8_dot_raw(const QswBase *b, void *out,
+                                    const void *in,
+                                    const void *sm_clover_target,
+                                    const void *sm_inv_other, int parity,
+                                    void *tmp0, void *tmp1,
+                                    int64_t len, qsw_acc *nums,
+                                    qsw_acc *vvs)
+{
+    int other = 1 - parity, status;
+    (void)len;
+    status = spawn_dslash_v8_c64(b, other, 0, tmp0, in);
+    if (status == QSW_STATUS_OK)
+        status = spawn_clover_apply_v8_c64(b, 0, sm_inv_other, tmp0, 0,
+                                           tmp0, 0.0);
+    if (status == QSW_STATUS_OK)
+        status = spawn_dslash_v8_c64(b, parity, 0, tmp1, tmp0);
+    if (status == QSW_STATUS_OK)
+        status = clover_v8_apply_dot_c64(b, sm_clover_target, in, tmp1, out,
+                                         b->kappa * b->kappa, nums, vvs);
+    return status;
+}
+
+static int wide_mg_smooth_v8_raw(const QswBase *b, void *x, void *r,
+                                 const void *sm_clover_target,
+                                 const void *sm_inv_other, int parity,
+                                 int steps, void *tmp0, void *tmp1, void *v,
+                                 int64_t len)
+{
+    int step;
+    double floor = 1e-20;
+    qsw_acc nums[8], vvs[8], alphas[8];
+    const char *fuse_env = getenv("PYQSW_V8_FUSE");
+    int use_fuse = (fuse_env != 0 && fuse_env[0] != '\0' &&
+                    fuse_env[0] != '0');
+    const char *dot_env = getenv("PYQSW_V8_DOT");
+    int use_dot_fuse = !(dot_env != 0 && dot_env[0] == '0');
+    for (step = 0; step < steps; ++step) {
+        int rr, status;
+        if (use_fuse || !use_dot_fuse) {
+            status = wide_mg_schur_v8_raw(
+                b, v, r, sm_clover_target, sm_inv_other, parity, tmp0, tmp1);
+            if (status != QSW_STATUS_OK) return status;
+            status = v8_dot2_op(len, v, r, nums, vvs);
+        } else {
+            status = wide_mg_schur_v8_dot_raw(
+                b, v, r, sm_clover_target, sm_inv_other, parity, tmp0, tmp1,
+                len, nums, vvs);
+        }
+        if (status != QSW_STATUS_OK) return status;
+        for (rr = 0; rr < 8; ++rr) {
+            if (!(vvs[rr].re > floor) || !isfinite((double)nums[rr].re) ||
+                !isfinite((double)nums[rr].im) ||
+                !isfinite((double)vvs[rr].re)) {
+                alphas[rr] = qc_make(0.0, 0.0);
+            } else {
+                alphas[rr] = qc_div(nums[rr], qc_make(vvs[rr].re, 0.0));
+            }
+        }
+        status = v8_mr_update_op(len, x, r, v, alphas);
+        if (status != QSW_STATUS_OK) return status;
+    }
+    return QSW_STATUS_OK;
 }
 
 static int wide_mg_prepare_raw(const QswBase *b, void *compact_rhs,
@@ -8112,7 +9339,11 @@ static int wide_mg_prepare_raw(const QswBase *b, void *compact_rhs,
 
 static int wide_mg_smooth_raw(const QswBase *b, void *x, void *r,
                               const void *clover_target,
-                              const void *inv_other, int parity, int steps,
+                              const void *inv_other,
+                              const void *sm_clover_target,
+                              const void *sm_inv_other,
+                              const void *sm_inv_target,
+                              int parity, int steps,
                               void *tmp0, void *tmp1, void *v, int64_t n,
                               size_t bytes)
 {
@@ -8121,7 +9352,9 @@ static int wide_mg_smooth_raw(const QswBase *b, void *x, void *r,
     for (step = 0; step < steps; ++step) {
         qsw_acc num, vv, alpha;
         int status = wide_mg_schur_raw(b, v, r, clover_target, inv_other,
-                                       parity, tmp0, tmp1, bytes);
+                                       sm_clover_target, sm_inv_other,
+                                       sm_inv_target, parity, tmp0, tmp1,
+                                       bytes);
         if (status != QSW_STATUS_OK) return status;
         num = strict_vdot(v, r, b->dtype, n);
         vv = strict_vdot(v, v, b->dtype, n);
@@ -10200,6 +11433,52 @@ static void strict_vsubmul(void *y, const void *x, qsw_acc scale,
     }
 }
 
+static int mr_update_op(int32_t dtype, int64_t len, const void *x,
+                        const void *r, const void *v, void *x_out,
+                        void *r_out, qsw_acc alpha)
+{
+    QswMrUpdateArgs m;
+    if (dtype != QSW_LAT_C64 && dtype != QSW_LAT_C128) return QSW_STATUS_INVALID;
+    if (len <= 0 || x == 0 || r == 0 || v == 0 || x_out == 0 || r_out == 0)
+        return QSW_STATUS_INVALID;
+    memset(&m, 0, sizeof(m));
+    m.dtype = dtype;
+    m.len = len;
+    m.x = x;
+    m.r = r;
+    m.v = v;
+    m.x_out = x_out;
+    m.r_out = r_out;
+    m.alpha_re = alpha.re;
+    m.alpha_im = alpha.im;
+    if (athread_spawn(qsw_mr_update_slave, &m) != 0)
+        return QSW_STATUS_INTERNAL;
+    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    return QSW_STATUS_OK;
+}
+
+static void strict_vdot2(const void *a, const void *b, int dtype, int64_t n,
+                         qsw_acc *ab, qsw_acc *aa)
+{
+    if (n >= QSW_STRICT_OFFLOAD_MIN &&
+        (dtype == QSW_LAT_C64 || dtype == QSW_LAT_C128) &&
+        dot2_op(dtype, n, a, b, ab, aa) == QSW_STATUS_OK)
+        return;
+    *ab = strict_vdot(a, b, dtype, n);
+    *aa = strict_vdot(a, a, dtype, n);
+}
+
+static void strict_mr_update(void *x, void *r, const void *v, qsw_acc alpha,
+                             int dtype, int64_t n)
+{
+    if (n >= QSW_STRICT_OFFLOAD_MIN &&
+        (dtype == QSW_LAT_C64 || dtype == QSW_LAT_C128) &&
+        mr_update_op(dtype, n, x, r, v, x, r, alpha) == QSW_STATUS_OK)
+        return;
+    strict_vaxpy(x, r, alpha, dtype, n);
+    strict_vsubmul(r, v, alpha, dtype, n);
+}
+
 static void strict_vadd3(void *dst, const void *a, const void *b,
                          qsw_acc sb, const void *c, qsw_acc sc,
                          int dtype, int64_t n)
@@ -10242,6 +11521,316 @@ static double strict_norm2(const void *v, int dtype, int64_t n)
 {
     qsw_acc d = strict_vdot(v, v, dtype, n);
     return d.re > 0.0 ? d.re : 0.0;
+}
+
+/* Solve all E inverse-iteration columns on the unpreconditioned odd Schur
+ * operator S x = v (c64) using the fused mode3 wide_mg_schur_raw matvec.
+ * This matches CUDA's forced odd-Schur inner solver and rhs contract; a
+ * fixed number of BiCGStab iterations per column is bounded by max_iter and
+ * the inner stopping tolerance is relative to ||v||. */
+static int null_schur_solve_round_c64(const QswBase *b, int parity,
+                                      const void *sm_clover_target,
+                                      const void *sm_inv_other,
+                                      const void *sm_inv_target,
+                                      int max_iter, double atol, int E,
+                                      size_t bytes, void *flat, void *tmp0,
+                                      void *tmp1)
+{
+    int64_t n = (int64_t)(bytes / 8u);
+    void *mem, *x, *r, *rhat, *p, *v, *sv, *tv;
+    char *base;
+    int col, iter, status = QSW_STATUS_OK;
+    double floor = 1e-300;
+    if (n <= 0 || max_iter <= 0 || !(atol > 0.0)) return QSW_STATUS_INVALID;
+    mem = malloc(bytes * 7u);
+    if (mem == 0) return QSW_STATUS_MEMORY;
+    base = (char *)mem;
+    x = base + 0 * bytes;
+    r = base + 1 * bytes;
+    rhat = base + 2 * bytes;
+    p = base + 3 * bytes;
+    v = base + 4 * bytes;
+    sv = base + 5 * bytes;
+    tv = base + 6 * bytes;
+    for (col = 0; col < E && status == QSW_STATUS_OK; ++col) {
+        const void *src = (const char *)flat + (size_t)col * bytes;
+        qsw_acc rho, rho_old, alpha, omega, beta, den, ts, tt;
+        qsw_acc bnorm = strict_vdot(src, src, QSW_LAT_C64, n);
+        double target2 = atol * atol * (bnorm.re > 0.0 ? bnorm.re : 0.0);
+        strict_vzero(x, QSW_LAT_C64, n);
+        strict_vcopy(r, src, QSW_LAT_C64, n);
+        strict_vcopy(rhat, src, QSW_LAT_C64, n);
+        strict_vzero(p, QSW_LAT_C64, n);
+        strict_vzero(v, QSW_LAT_C64, n);
+        rho_old = qc_make(1.0, 0.0);
+        alpha = qc_make(1.0, 0.0);
+        omega = qc_make(1.0, 0.0);
+        for (iter = 0; iter < max_iter; ++iter) {
+            rho = strict_vdot(rhat, r, QSW_LAT_C64, n);
+            if (qc_abs2(rho) <= floor) break;
+            if (iter == 0) {
+                strict_vcopy(p, r, QSW_LAT_C64, n);
+            } else {
+                beta = qc_mul(qc_div(rho, rho_old),
+                              qc_div(alpha, omega));
+                strict_vp_update(p, r, p, v, omega, beta, QSW_LAT_C64, n);
+            }
+            status = wide_mg_schur_raw(
+                b, v, p, 0, 0, sm_clover_target, sm_inv_other,
+                sm_inv_target, parity, tmp0, tmp1, bytes);
+            if (status != QSW_STATUS_OK) break;
+            den = strict_vdot(rhat, v, QSW_LAT_C64, n);
+            if (qc_abs2(den) <= floor) break;
+            alpha = qc_div(rho, den);
+            strict_vcopy(sv, r, QSW_LAT_C64, n);
+            strict_vsubmul(sv, v, alpha, QSW_LAT_C64, n);
+            {
+                qsw_acc sn = strict_vdot(sv, sv, QSW_LAT_C64, n);
+                if (sn.re <= target2) {
+                    strict_vaxpy(x, p, alpha, QSW_LAT_C64, n);
+                    break;
+                }
+            }
+            status = wide_mg_schur_raw(
+                b, tv, sv, 0, 0, sm_clover_target, sm_inv_other,
+                sm_inv_target, parity, tmp0, tmp1, bytes);
+            if (status != QSW_STATUS_OK) break;
+            strict_vdot2(tv, sv, QSW_LAT_C64, n, &ts, &tt);
+            if (qc_abs2(tt) <= floor) break;
+            omega = qc_div(ts, tt);
+            if (qc_abs2(omega) <= floor) break;
+            strict_vadd3(x, x, p, alpha, sv, omega, QSW_LAT_C64, n);
+            strict_vcopy(r, sv, QSW_LAT_C64, n);
+            strict_vsubmul(r, tv, omega, QSW_LAT_C64, n);
+            {
+                qsw_acc rn = strict_vdot(r, r, QSW_LAT_C64, n);
+                if (rn.re <= target2) break;
+            }
+            rho_old = rho;
+        }
+        if (status == QSW_STATUS_OK)
+            memcpy((char *)flat + (size_t)col * bytes, x, bytes);
+    }
+    free(mem);
+    return status;
+}
+
+static void qsw_host_v8_zero_lane(void *vec, int64_t n, int rr)
+{
+    QswHostV8 *v = (QswHostV8 *)vec;
+    int64_t i;
+    for (i = 0; i < n; ++i) {
+        v[i].re[rr] = 0.0f;
+        v[i].im[rr] = 0.0f;
+    }
+}
+
+/* Multi-RHS qsw_v8 null-vector builder inner solver: solves the c64 odd-Schur
+ * system S x = flat for up to 8 columns in parallel lanes, sharing all
+ * gauge/Clover DMA and all dot MPI reductions.  Lockstep per-lane active masks
+ * are derived only from globally reduced dots, keeping all ranks collective-
+ * synchronous; converged lanes are frozen (updates zeroed, r zeroed). */
+static int null_schur_solve_round_v8_c64(const QswBase *b, int parity,
+                                         const void *sm_clover_target,
+                                         const void *sm_inv_other,
+                                         int max_iter, double atol, int E,
+                                         size_t bytes, void *flat)
+{
+    int64_t n = (int64_t)(bytes / 8u);
+    int64_t v8b;
+    void *raw, *vx, *vr, *vrhat, *vp, *vv, *vsv, *vtv, *vtmp0, *vtmp1;
+    qsw_acc rho[8], rho_old[8], alpha[8], omega[8], beta[8];
+    qsw_acc den[8], ts[8], tt[8], srcn[8], rnorm[8], snacc[8];
+    qsw_acc a_scale[8], a_neg[8], zero8[8];
+    double target2[8];
+    int active[8], sv_done[8];
+    const void *srcp[8];
+    void *dstp[8];
+    int col, iter, rr, any, status = QSW_STATUS_OK;
+    char *aligned;
+    if (b == 0 || b->dtype != QSW_LAT_C64 || b->grid[1] != 1 ||
+        b->grid[2] != 1 || n <= 0 || E <= 0 || E > 8 || max_iter <= 0 ||
+        !(atol > 0.0) || flat == 0)
+        return QSW_STATUS_UNSUPPORTED;
+    if ((uint64_t)n > (uint64_t)SIZE_MAX / (64u * 9u))
+        return QSW_STATUS_MEMORY;
+    v8b = n * 64;
+    raw = malloc((size_t)v8b * 9u + 64u);
+    if (raw == 0) return QSW_STATUS_MEMORY;
+    aligned = (char *)(((uintptr_t)raw + 63u) & ~(uintptr_t)63u);
+    vx = aligned + 0 * v8b;
+    vr = aligned + 1 * v8b;
+    vrhat = aligned + 2 * v8b;
+    vp = aligned + 3 * v8b;
+    vv = aligned + 4 * v8b;
+    vsv = aligned + 5 * v8b;
+    vtv = aligned + 6 * v8b;
+    vtmp0 = aligned + 7 * v8b;
+    vtmp1 = aligned + 8 * v8b;
+    for (rr = 0; rr < 8; ++rr) {
+        rho[rr] = qc_make(0.0, 0.0);
+        rho_old[rr] = qc_make(1.0, 0.0);
+        alpha[rr] = qc_make(1.0, 0.0);
+        omega[rr] = qc_make(1.0, 0.0);
+        beta[rr] = qc_make(0.0, 0.0);
+        zero8[rr] = qc_make(0.0, 0.0);
+        a_scale[rr] = qc_make(0.0, 0.0);
+        a_neg[rr] = qc_make(0.0, 0.0);
+        active[rr] = rr < E ? 1 : 0;
+        sv_done[rr] = 0;
+    }
+    for (rr = 0; rr < 8; ++rr) { srcp[rr] = 0; dstp[rr] = 0; }
+    for (col = 0; col < E; ++col)
+        srcp[col] = (const char *)flat + (size_t)col * bytes;
+    dstp[0] = vr;
+    status = spawn_v8_conv(2, E, n, srcp, dstp);
+    if (status == QSW_STATUS_OK)
+        status = v8_vec_op(n, 1, vr, 0, 0, vrhat, 0, 0, 0);
+    if (status == QSW_STATUS_OK)
+        status = v8_vec_op(n, 0, 0, 0, 0, vx, 0, 0, 0);
+    if (status == QSW_STATUS_OK)
+        status = v8_vec_op(n, 0, 0, 0, 0, vp, 0, 0, 0);
+    if (status == QSW_STATUS_OK)
+        status = v8_vec_op(n, 0, 0, 0, 0, vv, 0, 0, 0);
+    if (status != QSW_STATUS_OK) goto done;
+    status = v8_dot_op(n, vr, vr, srcn);
+    if (status != QSW_STATUS_OK) goto done;
+    for (rr = 0; rr < 8; ++rr)
+        target2[rr] = atol * atol * (srcn[rr].re > 0.0 ? srcn[rr].re : 0.0);
+    for (iter = 0; iter < max_iter; ++iter) {
+        status = v8_dot_op(n, vrhat, vr, rho);
+        if (status != QSW_STATUS_OK) break;
+        for (rr = 0; rr < 8; ++rr) {
+            if (!active[rr]) {
+                beta[rr] = zero8[rr];
+                continue;
+            }
+            if (qc_abs2(rho[rr]) <= 1e-300) {
+                active[rr] = 0;
+                beta[rr] = zero8[rr];
+                qsw_host_v8_zero_lane(vr, n, rr);
+                continue;
+            }
+            if (iter == 0) {
+                beta[rr] = zero8[rr];
+            } else if (qc_abs2(rho_old[rr]) <= 1e-300 ||
+                       qc_abs2(omega[rr]) <= 1e-300) {
+                active[rr] = 0;
+                beta[rr] = zero8[rr];
+                qsw_host_v8_zero_lane(vr, n, rr);
+            } else {
+                beta[rr] = qc_mul(qc_div(rho[rr], rho_old[rr]),
+                                  qc_div(alpha[rr], omega[rr]));
+            }
+        }
+        if (iter == 0) {
+            for (rr = 0; rr < 8; ++rr)
+                a_scale[rr] = active[rr] ? qc_make(1.0, 0.0) : zero8[rr];
+            status = v8_vec_op(n, 5, vr, 0, 0, vp, a_scale, 0, 0);
+        } else {
+            status = v8_vec_op(n, 4, vr, vp, vv, vp, 0, omega, beta);
+        }
+        if (status != QSW_STATUS_OK) break;
+        status = wide_mg_schur_v8_raw(b, vv, vp, sm_clover_target,
+                                      sm_inv_other, parity, vtmp0, vtmp1);
+        if (status != QSW_STATUS_OK) break;
+        status = v8_dot_op(n, vrhat, vv, den);
+        if (status != QSW_STATUS_OK) break;
+        for (rr = 0; rr < 8; ++rr) {
+            if (!active[rr] || qc_abs2(den[rr]) <= 1e-300) {
+                alpha[rr] = zero8[rr];
+                if (active[rr]) {
+                    active[rr] = 0;
+                    qsw_host_v8_zero_lane(vr, n, rr);
+                }
+            } else {
+                alpha[rr] = qc_div(rho[rr], den[rr]);
+            }
+            a_neg[rr] = qc_make(-alpha[rr].re, -alpha[rr].im);
+            sv_done[rr] = 0;
+        }
+        status = v8_vec_op(n, 2, vr, vv, 0, vsv, a_neg, 0, 0);
+        if (status != QSW_STATUS_OK) break;
+        status = v8_dot_op(n, vsv, vsv, snacc);
+        if (status != QSW_STATUS_OK) break;
+        for (rr = 0; rr < 8; ++rr)
+            if (active[rr] && snacc[rr].re <= target2[rr]) sv_done[rr] = 1;
+        status = wide_mg_schur_v8_raw(b, vtv, vsv, sm_clover_target,
+                                      sm_inv_other, parity, vtmp0, vtmp1);
+        if (status != QSW_STATUS_OK) break;
+        status = v8_dot2_op(n, vtv, vsv, ts, tt);
+        if (status != QSW_STATUS_OK) break;
+        for (rr = 0; rr < 8; ++rr) {
+            if (!active[rr]) {
+                omega[rr] = zero8[rr];
+                alpha[rr] = zero8[rr];
+                continue;
+            }
+            if (sv_done[rr]) {
+                omega[rr] = zero8[rr];
+                continue;
+            }
+            if (qc_abs2(tt[rr]) <= 1e-300 || qc_abs2(ts[rr]) <= 1e-300) {
+                omega[rr] = zero8[rr];
+                alpha[rr] = zero8[rr];
+                active[rr] = 0;
+                qsw_host_v8_zero_lane(vr, n, rr);
+                continue;
+            }
+            omega[rr] = qc_div(ts[rr], tt[rr]);
+            if (qc_abs2(omega[rr]) <= 1e-300) {
+                omega[rr] = zero8[rr];
+                alpha[rr] = zero8[rr];
+                active[rr] = 0;
+                qsw_host_v8_zero_lane(vr, n, rr);
+            }
+        }
+        status = v8_vec_op(n, 3, vx, vp, vsv, vx, alpha, omega, 0);
+        if (status != QSW_STATUS_OK) break;
+        for (rr = 0; rr < 8; ++rr)
+            a_neg[rr] = qc_make(-omega[rr].re, -omega[rr].im);
+        status = v8_vec_op(n, 2, vsv, vtv, 0, vr, a_neg, 0, 0);
+        if (status != QSW_STATUS_OK) break;
+        /* ||r||^2 with r = sv - omega*tv from already-reduced dots:
+         * <r,r> = <sv,sv> - w*<sv,tv> - conj(w)*<tv,sv> + |w|^2*<tv,tv>. */
+        for (rr = 0; rr < 8; ++rr) {
+            if (!active[rr]) {
+                rnorm[rr] = zero8[rr];
+                continue;
+            }
+            {
+                qsw_acc t1 = qc_mul(omega[rr], qc_conj(ts[rr]));
+                qsw_acc t2 = qc_mul(qc_conj(omega[rr]), ts[rr]);
+                double om2 = omega[rr].re * omega[rr].re +
+                             omega[rr].im * omega[rr].im;
+                qsw_acc rn = qc_sub(qc_sub(snacc[rr], t1), t2);
+                rn = qc_add(rn, qc_make(om2 * tt[rr].re, 0.0));
+                rnorm[rr] = rn;
+            }
+        }
+        for (rr = 0; rr < 8; ++rr) {
+            if (!active[rr]) continue;
+            rho_old[rr] = rho[rr];
+            if (sv_done[rr] || rnorm[rr].re <= target2[rr]) {
+                active[rr] = 0;
+                qsw_host_v8_zero_lane(vr, n, rr);
+            }
+        }
+        any = 0;
+        for (rr = 0; rr < E; ++rr)
+            if (active[rr]) any = 1;
+        if (!any) break;
+    }
+    if (status == QSW_STATUS_OK) {
+        for (rr = 0; rr < 8; ++rr) { srcp[rr] = 0; dstp[rr] = 0; }
+        srcp[0] = vx;
+        for (col = 0; col < E; ++col)
+            dstp[col] = (char *)flat + (size_t)col * bytes;
+        status = spawn_v8_conv(3, E, n, srcp, dstp);
+    }
+done:
+    free(raw);
+    return status;
 }
 
 typedef struct {
@@ -11086,6 +12675,23 @@ QSW_API int applyCloverWideMgFgmresQsw(
     QswBase b;
     const void *mg_clover_target = 0;
     const void *mg_inv_other = 0;
+    void *sm_clover_target = 0;
+    void *sm_inv_other = 0;
+    void *sm_inv_target = 0;
+    void *sm_ee = 0, *sm_oo = 0, *sm_eei = 0, *sm_ooi = 0;
+    const void *sm64_clover = 0, *sm64_inv_other = 0, *sm64_inv_target = 0;
+    QswBase b64;
+    void *g64 = 0;
+    int mix64 = 0;
+    int32_t p64[QSW_PARAMS_SIZE];
+    void *in64 = 0, *z64 = 0, *w64 = 0, *tmp64a = 0, *tmp64b = 0;
+    void *v64 = 0, *crhs64 = 0, *cout64 = 0;
+    size_t c64_fine_bytes = 0, c64_coarse_bytes = 0;
+    void *tgc = 0;
+    size_t tgc_bytes = 0;
+    const void *saved_tgc = 0;
+    const void *saved_tgc_owner = 0;
+    int tgc_set = 0;
     int dtype, status = QSW_STATUS_OK, parity, d, num_iter = 0;
     int conv = 0, inner = 0, col, row, cycle;
     int64_t fine_n, coarse_n, i;
@@ -11104,6 +12710,11 @@ QSW_API int applyCloverWideMgFgmresQsw(
     long long coarse_its_sum = 0;
     int prof_on = getenv("PYQSW_MG_FGMRES_PROF") != 0;
     int cits = 0;
+    if (prof_on) {
+        g_msym_dslash_s = g_msym_clover_s = 0.0;
+        g_msym_p1_s = g_msym_mpi_s = g_msym_p2_s = 0.0;
+        g_msym_dslash_spawns = 0;
+    }
     if (iterations != 0) *iterations = 0;
     if (converged != 0) *converged = 0;
     if (final_true_residual != 0) *final_true_residual = INFINITY;
@@ -11136,6 +12747,118 @@ QSW_API int applyCloverWideMgFgmresQsw(
     status = resolve_clover_state(p, s, &b, 0);
     if (status != QSW_STATUS_OK) return status;
     b.gauge = (const void *)(intptr_t)gauge;
+    {
+        const char *fine64_env = getenv("PYQSW_MG_FINE64");
+        if (dtype == QSW_LAT_C128 && fine64_env != 0 &&
+            fine64_env[0] != '\0' && fine64_env[0] != '0')
+            mix64 = 1;
+    }
+    if ((dtype == QSW_LAT_C64 || mix64) && b.half_sites > 0) {
+        const void *ce_p = (const void *)(intptr_t)clover_ee;
+        const void *co_p = (const void *)(intptr_t)clover_oo;
+        const void *cei_p = (const void *)(intptr_t)clover_ee_inv;
+        const void *coi_p = (const void *)(intptr_t)clover_oo_inv;
+        const void *g_p = (const void *)(intptr_t)gauge;
+        int want_dtype = mix64 ? QSW_LAT_C128 : QSW_LAT_C64;
+        if (g_wide_mg_cache.valid &&
+            g_wide_mg_cache.dtype == want_dtype &&
+            g_wide_mg_cache.gauge == g_p &&
+            g_wide_mg_cache.ce == ce_p && g_wide_mg_cache.co == co_p &&
+            g_wide_mg_cache.cei == cei_p && g_wide_mg_cache.coi == coi_p &&
+            g_wide_mg_cache.half_sites == b.half_sites &&
+            memcmp(g_wide_mg_cache.dims, b.dims, sizeof(b.dims)) == 0) {
+            sm_ee = g_wide_mg_cache.sm_ee;
+            sm_oo = g_wide_mg_cache.sm_oo;
+            sm_eei = g_wide_mg_cache.sm_eei;
+            sm_ooi = g_wide_mg_cache.sm_ooi;
+            g64 = g_wide_mg_cache.g64;
+            tgc = g_wide_mg_cache.tgc;
+            tgc_bytes = g_wide_mg_cache.tgc_bytes;
+        } else {
+            int pack_ok = 0;
+            wide_mg_cache_clear();
+            if (!mix64) {
+                if (pack_clover_sm_c64(ce_p, b.half_sites, &sm_ee) == 1 &&
+                    pack_clover_sm_c64(co_p, b.half_sites, &sm_oo) == 1 &&
+                    pack_clover_sm_c64(cei_p, b.half_sites, &sm_eei) == 1 &&
+                    pack_clover_sm_c64(coi_p, b.half_sites, &sm_ooi) == 1)
+                    pack_ok = 1;
+            } else {
+                size_t sm_bytes = (size_t)b.half_sites * 72u * 8u;
+                size_t g_bytes = (size_t)72u * (size_t)b.half_sites * 8u;
+                sm_ee = malloc(sm_bytes); sm_oo = malloc(sm_bytes);
+                sm_eei = malloc(sm_bytes); sm_ooi = malloc(sm_bytes);
+                g64 = malloc(g_bytes);
+                if (sm_ee != 0 && sm_oo != 0 && sm_eei != 0 && sm_ooi != 0 &&
+                    g64 != 0 &&
+                    mixed_pack_inverse_sm(ce_p, sm_ee, b.half_sites) &&
+                    mixed_pack_inverse_sm(co_p, sm_oo, b.half_sites) &&
+                    mixed_pack_inverse_sm(cei_p, sm_eei, b.half_sites) &&
+                    mixed_pack_inverse_sm(coi_p, sm_ooi, b.half_sites)) {
+                    mixed_cast_c128_to_c64(g_p, g64,
+                                           (size_t)72u * (size_t)b.half_sites);
+                    pack_ok = 1;
+                }
+            }
+            if (!pack_ok) {
+                free(sm_ee); free(sm_oo); free(sm_eei); free(sm_ooi);
+                sm_ee = sm_oo = sm_eei = sm_ooi = 0;
+                free(g64); g64 = 0;
+            } else {
+                if (b.grid[3] > 1 && b.dims[2] > 0) {
+                    const char *gc = mix64 ? (const char *)g64
+                                            : (const char *)g_p;
+                    if (!mixed_build_time_gauge(&b, gc, &tgc, &tgc_bytes)) {
+                        free(tgc);
+                        tgc = 0;
+                        tgc_bytes = 0;
+                    }
+                }
+                g_wide_mg_cache.valid = 1;
+                g_wide_mg_cache.dtype = want_dtype;
+                g_wide_mg_cache.gauge = g_p;
+                g_wide_mg_cache.ce = ce_p;
+                g_wide_mg_cache.co = co_p;
+                g_wide_mg_cache.cei = cei_p;
+                g_wide_mg_cache.coi = coi_p;
+                g_wide_mg_cache.half_sites = b.half_sites;
+                memcpy(g_wide_mg_cache.dims, b.dims, sizeof(b.dims));
+                g_wide_mg_cache.sm_ee = sm_ee;
+                g_wide_mg_cache.sm_oo = sm_oo;
+                g_wide_mg_cache.sm_eei = sm_eei;
+                g_wide_mg_cache.sm_ooi = sm_ooi;
+                g_wide_mg_cache.g64 = g64;
+                g_wide_mg_cache.tgc = tgc;
+                g_wide_mg_cache.tgc_bytes = tgc_bytes;
+            }
+        }
+    }
+    if (mix64) {
+        if (sm_ee == 0 || g64 == 0) return QSW_STATUS_UNSUPPORTED;
+        b64 = b;
+        b64.dtype = QSW_LAT_C64;
+        b64.gauge = g64;
+        sm64_clover = parity == 0 ? sm_ee : sm_oo;
+        sm64_inv_target = parity == 0 ? sm_eei : sm_ooi;
+        sm64_inv_other = parity == 0 ? sm_ooi : sm_eei;
+        memcpy(p64, p, sizeof(p64));
+        p64[QSW_DATA_TYPE] = QSW_LAT_C64;
+        p64[QSW_SET_PLAN] = 1;
+        p64[QSW_USE_INITIAL_GUESS] = 0;
+    }
+    if (!mix64 && sm_ee != 0) {
+        sm_clover_target = parity == 0 ? sm_ee : sm_oo;
+        sm_inv_target = parity == 0 ? sm_eei : sm_ooi;
+        sm_inv_other = parity == 0 ? sm_ooi : sm_eei;
+    }
+    if (tgc != 0 && (dtype == QSW_LAT_C64 || mix64) && b.grid[3] > 1) {
+        saved_tgc = g_time_gauge_cache;
+        saved_tgc_owner = g_time_gauge_owner;
+        g_time_gauge_cache = (const void *)tgc;
+        g_time_gauge_owner = mix64 ? (const void *)g64
+                                   : (const void *)(intptr_t)gauge;
+        tgc_set = 1;
+    }
     if (b.dims[0] != Xf || b.dims[1] != Yf ||
         b.dims[2] != Zf || b.dims[3] != 2 * Tf) {
         return QSW_STATUS_INVALID;
@@ -11168,6 +12891,23 @@ QSW_API int applyCloverWideMgFgmresQsw(
     if (tmp0 == 0 || tmp1 == 0) {
         status = QSW_STATUS_MEMORY;
         goto cleanup;
+    }
+    if (mix64) {
+        c64_fine_bytes = (size_t)fine_n * 8u;
+        c64_coarse_bytes = (size_t)coarse_n * 8u;
+        in64 = malloc(c64_fine_bytes);
+        z64 = malloc(c64_fine_bytes);
+        w64 = malloc(c64_fine_bytes);
+        tmp64a = malloc(c64_fine_bytes);
+        tmp64b = malloc(c64_fine_bytes);
+        v64 = malloc(c64_fine_bytes);
+        crhs64 = malloc(c64_coarse_bytes);
+        cout64 = malloc(c64_coarse_bytes);
+        if (in64 == 0 || z64 == 0 || w64 == 0 || tmp64a == 0 ||
+            tmp64b == 0 || v64 == 0 || crhs64 == 0 || cout64 == 0) {
+            status = QSW_STATUS_MEMORY;
+            goto cleanup;
+        }
     }
     H = (qsw_acc *)calloc((size_t)(restart + 1) * (size_t)restart,
                           sizeof(qsw_acc));
@@ -11204,7 +12944,8 @@ QSW_API int applyCloverWideMgFgmresQsw(
         strict_vzero(xvec, dtype, fine_n);
     }
     status = wide_mg_schur_raw(
-        &b, wvec, xvec, mg_clover_target, mg_inv_other, parity,
+        &b, wvec, xvec, mg_clover_target, mg_inv_other,
+        sm_clover_target, sm_inv_other, sm_inv_target, parity,
         tmp0, tmp1, fine_bytes);
     if (status != QSW_STATUS_OK) goto cleanup;
     strict_vsubmul(rvec, wvec, qc_make(1.0, 0.0), dtype, fine_n);
@@ -11255,51 +12996,107 @@ QSW_API int applyCloverWideMgFgmresQsw(
             void *Vnext = vbase + (size_t)(col + 1) * fine_bytes;
             qsw_acc diagonal, next_h, old_g;
             if (prof_on) t_prof = mgt_now();
-            strict_vzero(Zcol, dtype, fine_n);
-            strict_vcopy(rvec, Vcol, dtype, fine_n);
-            status = wide_mg_smooth_raw(
-                &b, Zcol, rvec, mg_clover_target, mg_inv_other, parity,
-                nu_pre, tmp0, tmp1, svec, fine_n, fine_bytes);
-            if (status != QSW_STATUS_OK) goto cleanup;
-            if (prof_on) { prof_pre += mgt_now() - t_prof; t_prof = mgt_now(); }
-            status = applyMultigridRestrictQsw(
-                (long long)(intptr_t)crhs, (long long)(intptr_t)rvec,
-                fine_null_vectors, set_ptrs, params);
-            if (status != QSW_STATUS_OK) goto cleanup;
-            if (prof_on) {
-                prof_restrict += mgt_now() - t_prof; t_prof = mgt_now();
-            }
-            wide_zero(cout, dtype, coarse_n);
-            cits = applyMultigridACoarseSolveQsw(
-                (long long)(intptr_t)cout, (long long)(intptr_t)crhs,
-                sitting, hop_nn, hop_diag, set_ptrs, params,
-                coarse_max_iter, coarse_tol);
-            coarse_its_sum += cits;
-            if (prof_on) { prof_coarse += mgt_now() - t_prof; t_prof = mgt_now(); }
-            status = applyMultigridProLongQsw(
-                (long long)(intptr_t)svec, (long long)(intptr_t)cout,
-                fine_null_vectors, set_ptrs, params);
-            if (status != QSW_STATUS_OK) goto cleanup;
-            strict_vaxpy(Zcol, svec, qc_make(1.0, 0.0), dtype, fine_n);
-            if (prof_on) { prof_prolong += mgt_now() - t_prof; t_prof = mgt_now(); }
-            /* With nu_post==0 the prolonged Zcol is complete: skip the
-             * intermediate residual matvec and only form A*Zcol once for
-             * the Arnoldi orthogonalisation below. */
-            if (nu_post > 0) {
-                status = wide_mg_schur_raw(
-                    &b, wvec, Zcol, mg_clover_target, mg_inv_other, parity,
-                    tmp0, tmp1, fine_bytes);
-                if (status != QSW_STATUS_OK) goto cleanup;
-                strict_vadd_scaled(rvec, Vcol, wvec, qc_make(-1.0, 0.0),
-                                   dtype, fine_n);
+            if (mix64) {
+                mixed_cast_c128_to_c64(Vcol, in64, (size_t)fine_n);
+                memset(z64, 0, c64_fine_bytes);
+                memcpy(w64, in64, c64_fine_bytes);
                 status = wide_mg_smooth_raw(
-                    &b, Zcol, rvec, mg_clover_target, mg_inv_other, parity,
-                    nu_post, tmp0, tmp1, svec, fine_n, fine_bytes);
+                    &b64, z64, w64, 0, 0, sm64_clover, sm64_inv_other,
+                    sm64_inv_target, parity, nu_pre, tmp64a, tmp64b, v64,
+                    fine_n, c64_fine_bytes);
                 if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) { prof_pre += mgt_now() - t_prof; t_prof = mgt_now(); }
+                status = spawn_mg_transfer(
+                    &b64, 0, E, Xc, Yc, Zc, Tc,
+                    (const void *)(intptr_t)fine_null_vectors,
+                    w64, 0, crhs64, 0);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) {
+                    prof_restrict += mgt_now() - t_prof; t_prof = mgt_now();
+                }
+                memset(cout64, 0, c64_coarse_bytes);
+                cits = applyMultigridACoarseSolveQsw(
+                    (long long)(intptr_t)cout64, (long long)(intptr_t)crhs64,
+                    sitting, hop_nn, hop_diag, set_ptrs,
+                    (long long)(intptr_t)p64, coarse_max_iter, coarse_tol);
+                coarse_its_sum += cits;
+                if (prof_on) { prof_coarse += mgt_now() - t_prof; t_prof = mgt_now(); }
+                status = spawn_mg_transfer(
+                    &b64, 1, E, Xc, Yc, Zc, Tc,
+                    (const void *)(intptr_t)fine_null_vectors,
+                    0, cout64, 0, w64);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                status = vec_add_scaled(QSW_LAT_C64, fine_n, z64, z64, w64,
+                                        qc_make(1.0, 0.0));
+                if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) { prof_prolong += mgt_now() - t_prof; t_prof = mgt_now(); }
+                if (nu_post > 0) {
+                    status = wide_mg_schur_raw(
+                        &b64, w64, z64, 0, 0, sm64_clover, sm64_inv_other,
+                        sm64_inv_target, parity, tmp64a, tmp64b,
+                        c64_fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = vec_add_scaled(QSW_LAT_C64, fine_n, in64, in64,
+                                            w64, qc_make(-1.0, 0.0));
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = wide_mg_smooth_raw(
+                        &b64, z64, in64, 0, 0, sm64_clover, sm64_inv_other,
+                        sm64_inv_target, parity, nu_post, tmp64a, tmp64b, v64,
+                        fine_n, c64_fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                }
+                cast_c64_to_c128(z64, Zcol, fine_n);
+            } else {
+                strict_vzero(Zcol, dtype, fine_n);
+                strict_vcopy(rvec, Vcol, dtype, fine_n);
+                status = wide_mg_smooth_raw(
+                    &b, Zcol, rvec, mg_clover_target, mg_inv_other,
+                    sm_clover_target, sm_inv_other, sm_inv_target, parity,
+                    nu_pre, tmp0, tmp1, svec, fine_n, fine_bytes);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) { prof_pre += mgt_now() - t_prof; t_prof = mgt_now(); }
+                status = applyMultigridRestrictQsw(
+                    (long long)(intptr_t)crhs, (long long)(intptr_t)rvec,
+                    fine_null_vectors, set_ptrs, params);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) {
+                    prof_restrict += mgt_now() - t_prof; t_prof = mgt_now();
+                }
+                wide_zero(cout, dtype, coarse_n);
+                cits = applyMultigridACoarseSolveQsw(
+                    (long long)(intptr_t)cout, (long long)(intptr_t)crhs,
+                    sitting, hop_nn, hop_diag, set_ptrs, params,
+                    coarse_max_iter, coarse_tol);
+                coarse_its_sum += cits;
+                if (prof_on) { prof_coarse += mgt_now() - t_prof; t_prof = mgt_now(); }
+                status = applyMultigridProLongQsw(
+                    (long long)(intptr_t)svec, (long long)(intptr_t)cout,
+                    fine_null_vectors, set_ptrs, params);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                strict_vaxpy(Zcol, svec, qc_make(1.0, 0.0), dtype, fine_n);
+                if (prof_on) { prof_prolong += mgt_now() - t_prof; t_prof = mgt_now(); }
+                /* With nu_post==0 the prolonged Zcol is complete: skip the
+                 * intermediate residual matvec and only form A*Zcol once for
+                 * the Arnoldi orthogonalisation below. */
+                if (nu_post > 0) {
+                    status = wide_mg_schur_raw(
+                        &b, wvec, Zcol, mg_clover_target, mg_inv_other,
+                        sm_clover_target, sm_inv_other, sm_inv_target, parity,
+                        tmp0, tmp1, fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    strict_vadd_scaled(rvec, Vcol, wvec, qc_make(-1.0, 0.0),
+                                       dtype, fine_n);
+                    status = wide_mg_smooth_raw(
+                        &b, Zcol, rvec, mg_clover_target, mg_inv_other,
+                        sm_clover_target, sm_inv_other, sm_inv_target, parity,
+                        nu_post, tmp0, tmp1, svec, fine_n, fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                }
             }
             if (prof_on) { prof_post += mgt_now() - t_prof; t_prof = mgt_now(); }
             status = wide_mg_schur_raw(
-                &b, wvec, Zcol, mg_clover_target, mg_inv_other, parity,
+                &b, wvec, Zcol, mg_clover_target, mg_inv_other,
+                sm_clover_target, sm_inv_other, sm_inv_target, parity,
                 tmp0, tmp1, fine_bytes);
             if (status != QSW_STATUS_OK) goto cleanup;
             if (prof_on) { prof_mat += mgt_now() - t_prof; t_prof = mgt_now(); }
@@ -11372,7 +13169,8 @@ QSW_API int applyCloverWideMgFgmresQsw(
             strict_vaxpy(xvec, Zcol, y[col], dtype, fine_n);
         }
         status = wide_mg_schur_raw(
-            &b, wvec, xvec, mg_clover_target, mg_inv_other, parity,
+            &b, wvec, xvec, mg_clover_target, mg_inv_other,
+            sm_clover_target, sm_inv_other, sm_inv_target, parity,
             tmp0, tmp1, fine_bytes);
         if (status != QSW_STATUS_OK) goto cleanup;
         status = wide_mg_prepare_raw(
@@ -11390,11 +13188,14 @@ QSW_API int applyCloverWideMgFgmresQsw(
         fprintf(stderr,
                 "PYQSW::MG_FGMRES_PROF rank=%d its=%d coarse_its=%lld "
                 "pre=%.3f restrict=%.3f coarse=%.3f prolong=%.3f "
-                "post=%.3f mat=%.3f ortho=%.3f\n",
+                "post=%.3f mat=%.3f ortho=%.3f ds=%.3f p1=%.3f mpi=%.3f "
+                "p2=%.3f spawns=%lld\n",
                 b.coord[0] + b.grid[0] * (b.coord[1] + b.grid[1] *
                 (b.coord[2] + b.grid[2] * b.coord[3])),
                 num_iter, coarse_its_sum, prof_pre, prof_restrict,
-                prof_coarse, prof_prolong, prof_post, prof_mat, prof_ortho);
+                prof_coarse, prof_prolong, prof_post, prof_mat, prof_ortho,
+                g_msym_dslash_s, g_msym_p1_s, g_msym_mpi_s, g_msym_p2_s,
+                g_msym_dslash_spawns);
     }
     status = strict_fine_reconstruct_raw(
         &b, (void *)(intptr_t)full_out,
@@ -11404,6 +13205,12 @@ QSW_API int applyCloverWideMgFgmresQsw(
         fine_bytes);
 
 cleanup:
+    if (tgc_set) {
+        g_time_gauge_cache = saved_tgc;
+        g_time_gauge_owner = saved_tgc_owner;
+    }
+    free(in64); free(z64); free(w64); free(tmp64a); free(tmp64b);
+    free(v64); free(crhs64); free(cout64);
     free(H);
     free(cs);
     free(sn);
@@ -11411,6 +13218,748 @@ cleanup:
     free(y);
     free(tmp0);
     free(tmp1);
+    free(mem);
+    return status;
+}
+
+/* Multi-RHS wide Legacy-MG FGMRES (c128 outer + c64 fine mirror).
+ * full_out_batch/full_rhs_batch layout [n_rhs][2][e*half_sites] complex128.
+ * Each RHS keeps its own FGMRES Krylov recurrence, while the fine64 MR
+ * smoothing/restrict-prolong cycle batches the fused Schur S matvec, dots and
+ * vector updates across all n_rhs vectors so gauge/Clover loads and MPI halo
+ * exchanges are amortized.  iterations/converged/final_true_residual are
+ * per-RHS arrays of length n_rhs. */
+QSW_API int applyCloverWideMgFgmresBatchQsw(
+    long long full_out_batch, long long full_rhs_batch, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int n_rhs,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes)
+{
+    const int32_t *p = (const int32_t *)(intptr_t)params;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswBase b, b64;
+    const void *mg_clover_target = 0, *mg_inv_other = 0;
+    const void *sm64_clover = 0, *sm64_inv_other = 0, *sm64_inv_target = 0;
+    void *sm_ee = 0, *sm_oo = 0, *sm_eei = 0, *sm_ooi = 0;
+    void *g64 = 0, *tgc = 0;
+    size_t tgc_bytes = 0;
+    const void *saved_tgc = 0, *saved_tgc_owner = 0;
+    int tgc_set = 0;
+    int32_t p64[QSW_PARAMS_SIZE];
+    int dtype, status = QSW_STATUS_OK, parity, r, col, row, cycle;
+    int num_iter = 0, all_conv = 0, cits = 0, inner_cycle = 0;
+    int est_done[16];
+    int64_t fine_n, coarse_n, i;
+    size_t csize, fine_bytes, coarse_bytes, c64_fine_bytes, c64_coarse_bytes;
+    uint64_t felems, elems;
+    unsigned long long required;
+    void *mem = 0, *tmp0 = 0, *tmp1 = 0;
+    void *crhs = 0, *cout = 0;
+    void *crhs_b = 0, *cout_b = 0;
+    void *in64 = 0, *z64 = 0, *w64 = 0, *tmp64a = 0, *tmp64b = 0,
+         *v64 = 0;
+    void *v8raw = 0, *v8in = 0, *v8z = 0, *v8w = 0, *v8tmp0 = 0,
+         *v8tmp1 = 0, *v8v = 0;
+    void *v8craw = 0, *v8coarse = 0;
+    size_t v8_bytes = 0, coarse_v8_bytes = 0;
+    int use_v8 = 0, use_v8_tx = 0;
+    qsw_acc one8[8], neg_one8[8];
+    char *cur, *Vbase, *Zbase, *rvec_b, *wvec_b, *xvec_b;
+    qsw_acc *H = 0, *cs = 0, *sn = 0, *g = 0, *y = 0;
+    double bnorm[16], residual[16], target[16], eps = 1e-30;
+    int conv[16], iters[16];
+    qsw_acc ones[16], neg_ones[16];
+    int prof_on = getenv("PYQSW_MG_FGMRES_PROF") != 0;
+    long long coarse_its_sum = 0;
+    if (prof_on) {
+        g_msym_dslash_s = g_msym_clover_s = 0.0;
+        g_msym_p1_s = g_msym_mpi_s = g_msym_p2_s = 0.0;
+        g_msym_dslash_spawns = 0;
+        g_v8p1_s = g_v8mpi_s = g_v8p2_s = g_v8clov_s = 0.0;
+        g_v8dot_s = g_v8mr_s = g_v8vec_s = 0.0;
+        g_v8dslash_spawns = g_v8clov_spawns = 0;
+    }
+    double prof_pre = 0, prof_restrict = 0, prof_coarse = 0,
+           prof_prolong = 0, prof_post = 0, prof_mat = 0, prof_ortho = 0;
+    double prof_txr = 0, prof_txc = 0, prof_txp = 0;
+    double t_prof = 0;
+    if (iterations == 0 || converged == 0 || final_true_residual == 0 ||
+        allocated_bytes == 0 || n_rhs <= 0 || n_rhs > 16 ||
+        p == 0 || s == 0 || full_out_batch == 0 || full_rhs_batch == 0 ||
+        gauge == 0 || clover_ee == 0 || clover_oo == 0 ||
+        clover_ee_inv == 0 || clover_oo_inv == 0 ||
+        fine_null_vectors == 0 || sitting == 0 || hop_nn == 0 ||
+        E <= 0 || e != 12 || Xf <= 0 || Yf <= 0 || Zf <= 0 || Tf <= 0 ||
+        Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0 ||
+        Xf % Xc || Yf % Yc || Zf % Zc || Tf % Tc ||
+        restart <= 0 || max_iter <= 0 || !(tolerance > 0.0) ||
+        tolerance >= 1.0 || nu_pre < 0 || nu_post < 0 ||
+        coarse_max_iter < 0 || !(coarse_tol > 0.0)) {
+        return QSW_STATUS_INVALID;
+    }
+    *allocated_bytes = 0;
+    dtype = p[QSW_DATA_TYPE];
+    if (dtype != QSW_LAT_C128) return QSW_STATUS_UNSUPPORTED;
+    {
+        const char *e64 = getenv("PYQSW_MG_FINE64");
+        if (e64 == 0 || e64[0] == '\0' || e64[0] == '0')
+            return QSW_STATUS_UNSUPPORTED;
+    }
+    if (p[QSW_USE_INITIAL_GUESS] != 0) return QSW_STATUS_UNSUPPORTED;
+    parity = p[QSW_PARITY];
+    if (parity != 0 && parity != 1) return QSW_STATUS_INVALID;
+    status = resolve_clover_state(p, s, &b, 0);
+    if (status != QSW_STATUS_OK) return status;
+    b.gauge = (const void *)(intptr_t)gauge;
+    if (b.dims[0] != Xf || b.dims[1] != Yf ||
+        b.dims[2] != Zf || b.dims[3] != 2 * Tf) {
+        return QSW_STATUS_INVALID;
+    }
+    if (p[QSW_MG_LEVEL1_E] != E ||
+        p[QSW_MG_LEVEL1_X] != Xc || p[QSW_MG_LEVEL1_Y] != Yc ||
+        p[QSW_MG_LEVEL1_Z] != Zc || p[QSW_MG_LEVEL1_T] != Tc) {
+        return QSW_STATUS_INVALID;
+    }
+    mg_clover_target = parity == 0 ? (const void *)(intptr_t)clover_ee
+                                   : (const void *)(intptr_t)clover_oo;
+    mg_inv_other = parity == 0 ? (const void *)(intptr_t)clover_oo_inv
+                               : (const void *)(intptr_t)clover_ee_inv;
+    /* Fine64 c64 mirror assets via the shared wide-MG cache. */
+    if (b.half_sites > 0) {
+        const void *ce_p = (const void *)(intptr_t)clover_ee;
+        const void *co_p = (const void *)(intptr_t)clover_oo;
+        const void *cei_p = (const void *)(intptr_t)clover_ee_inv;
+        const void *coi_p = (const void *)(intptr_t)clover_oo_inv;
+        const void *g_p = (const void *)(intptr_t)gauge;
+        if (g_wide_mg_cache.valid &&
+            g_wide_mg_cache.dtype == QSW_LAT_C128 &&
+            g_wide_mg_cache.gauge == g_p &&
+            g_wide_mg_cache.ce == ce_p && g_wide_mg_cache.co == co_p &&
+            g_wide_mg_cache.cei == cei_p && g_wide_mg_cache.coi == coi_p &&
+            g_wide_mg_cache.half_sites == b.half_sites &&
+            memcmp(g_wide_mg_cache.dims, b.dims, sizeof(b.dims)) == 0) {
+            sm_ee = g_wide_mg_cache.sm_ee;
+            sm_oo = g_wide_mg_cache.sm_oo;
+            sm_eei = g_wide_mg_cache.sm_eei;
+            sm_ooi = g_wide_mg_cache.sm_ooi;
+            g64 = g_wide_mg_cache.g64;
+            tgc = g_wide_mg_cache.tgc;
+            tgc_bytes = g_wide_mg_cache.tgc_bytes;
+        } else {
+            size_t sm_bytes = (size_t)b.half_sites * 72u * 8u;
+            size_t g_bytes = (size_t)72u * (size_t)b.half_sites * 8u;
+            int pack_ok = 0;
+            wide_mg_cache_clear();
+            sm_ee = malloc(sm_bytes); sm_oo = malloc(sm_bytes);
+            sm_eei = malloc(sm_bytes); sm_ooi = malloc(sm_bytes);
+            g64 = malloc(g_bytes);
+            if (sm_ee && sm_oo && sm_eei && sm_ooi && g64 &&
+                mixed_pack_inverse_sm(ce_p, sm_ee, b.half_sites) &&
+                mixed_pack_inverse_sm(co_p, sm_oo, b.half_sites) &&
+                mixed_pack_inverse_sm(cei_p, sm_eei, b.half_sites) &&
+                mixed_pack_inverse_sm(coi_p, sm_ooi, b.half_sites)) {
+                mixed_cast_c128_to_c64(g_p, g64,
+                                       (size_t)72u * (size_t)b.half_sites);
+                tgc = 0; tgc_bytes = 0;
+                if (b.grid[3] > 1 && b.dims[2] > 0) {
+                    if (!mixed_build_time_gauge(&b, (const char *)g64,
+                                                &tgc, &tgc_bytes)) {
+                        free(tgc); tgc = 0; tgc_bytes = 0;
+                    }
+                }
+                pack_ok = 1;
+            }
+            if (!pack_ok) {
+                free(sm_ee); free(sm_oo); free(sm_eei); free(sm_ooi);
+                free(g64); free(tgc);
+                sm_ee = sm_oo = sm_eei = sm_ooi = g64 = tgc = 0;
+                return QSW_STATUS_MEMORY;
+            }
+            g_wide_mg_cache.valid = 1;
+            g_wide_mg_cache.dtype = QSW_LAT_C128;
+            g_wide_mg_cache.gauge = g_p;
+            g_wide_mg_cache.ce = ce_p;
+            g_wide_mg_cache.co = co_p;
+            g_wide_mg_cache.cei = cei_p;
+            g_wide_mg_cache.coi = coi_p;
+            g_wide_mg_cache.half_sites = b.half_sites;
+            memcpy(g_wide_mg_cache.dims, b.dims, sizeof(b.dims));
+            g_wide_mg_cache.sm_ee = sm_ee;
+            g_wide_mg_cache.sm_oo = sm_oo;
+            g_wide_mg_cache.sm_eei = sm_eei;
+            g_wide_mg_cache.sm_ooi = sm_ooi;
+            g_wide_mg_cache.g64 = g64;
+            g_wide_mg_cache.tgc = tgc;
+            g_wide_mg_cache.tgc_bytes = tgc_bytes;
+        }
+    }
+    if (sm_ee == 0 || g64 == 0) return QSW_STATUS_UNSUPPORTED;
+    b64 = b;
+    b64.dtype = QSW_LAT_C64;
+    b64.gauge = g64;
+    sm64_clover = parity == 0 ? sm_ee : sm_oo;
+    sm64_inv_target = parity == 0 ? sm_eei : sm_ooi;
+    sm64_inv_other = parity == 0 ? sm_ooi : sm_eei;
+    memcpy(p64, p, sizeof(p64));
+    p64[QSW_DATA_TYPE] = QSW_LAT_C64;
+    p64[QSW_SET_PLAN] = 1;
+    p64[QSW_USE_INITIAL_GUESS] = 0;
+    if (tgc != 0 && b.grid[3] > 1) {
+        saved_tgc = g_time_gauge_cache;
+        saved_tgc_owner = g_time_gauge_owner;
+        g_time_gauge_cache = (const void *)tgc;
+        g_time_gauge_owner = (const void *)g64;
+        tgc_set = 1;
+    }
+    fine_n = (int64_t)e * (int64_t)b.half_sites;
+    coarse_n = (int64_t)E * Xc * Yc * Zc * Tc;
+    if (fine_n <= 0 || coarse_n <= 0) return QSW_STATUS_INVALID;
+    use_v8 = (n_rhs <= 8 && getenv("PYQSW_MG_NO_V8") == 0) ? 1 : 0;
+    csize = sizeof(qsw_c128);
+    fine_bytes = (size_t)fine_n * csize;
+    coarse_bytes = (size_t)coarse_n * csize;
+    c64_fine_bytes = (size_t)fine_n * 8u;
+    c64_coarse_bytes = (size_t)coarse_n * 8u;
+    felems = (uint64_t)n_rhs *
+             ((uint64_t)(2 * restart + 5) * (uint64_t)fine_n +
+              2ULL * (uint64_t)coarse_n);
+    if ((uint64_t)n_rhs > UINT64_MAX / 16ULL) return QSW_STATUS_MEMORY;
+    elems = felems;
+    if (elems > (uint64_t)SIZE_MAX / csize) return QSW_STATUS_MEMORY;
+    required = (unsigned long long)(elems * (uint64_t)csize);
+    *allocated_bytes = required;
+    mem = malloc((size_t)required);
+    tmp0 = malloc(fine_bytes);
+    tmp1 = malloc(fine_bytes);
+    crhs = malloc(coarse_bytes);
+    cout = malloc(coarse_bytes);
+    crhs_b = malloc(c64_coarse_bytes * (size_t)n_rhs);
+    cout_b = malloc(c64_coarse_bytes * (size_t)n_rhs);
+    in64 = malloc(c64_fine_bytes * (size_t)n_rhs);
+    z64 = malloc(c64_fine_bytes * (size_t)n_rhs);
+    w64 = malloc(c64_fine_bytes * (size_t)n_rhs);
+    tmp64a = malloc(c64_fine_bytes * (size_t)n_rhs);
+    tmp64b = malloc(c64_fine_bytes * (size_t)n_rhs);
+    v64 = malloc(c64_fine_bytes * (size_t)n_rhs);
+    H = (qsw_acc *)calloc((size_t)n_rhs * (size_t)(restart + 1) *
+                          (size_t)restart, sizeof(qsw_acc));
+    cs = (qsw_acc *)malloc((size_t)n_rhs * (size_t)restart *
+                           sizeof(qsw_acc));
+    sn = (qsw_acc *)malloc((size_t)n_rhs * (size_t)restart *
+                           sizeof(qsw_acc));
+    g = (qsw_acc *)malloc((size_t)n_rhs * (size_t)(restart + 1) *
+                          sizeof(qsw_acc));
+    y = (qsw_acc *)malloc((size_t)n_rhs * (size_t)(restart + 1) *
+                          sizeof(qsw_acc));
+    if (mem == 0 || tmp0 == 0 || tmp1 == 0 || crhs == 0 || cout == 0 ||
+        crhs_b == 0 || cout_b == 0 ||
+        in64 == 0 || z64 == 0 || w64 == 0 || tmp64a == 0 ||
+        tmp64b == 0 || v64 == 0 || H == 0 || cs == 0 || sn == 0 ||
+        g == 0 || y == 0) {
+        status = QSW_STATUS_MEMORY;
+        goto cleanup;
+    }
+    if (use_v8) {
+        char *aligned;
+        v8_bytes = (size_t)fine_n * 64u;
+        v8raw = malloc(v8_bytes * 6u + 64u);
+        if (v8raw == 0) { status = QSW_STATUS_MEMORY; goto cleanup; }
+        aligned = (char *)(((uintptr_t)v8raw + 63u) & ~(uintptr_t)63u);
+        v8in = aligned;
+        v8z = aligned + v8_bytes;
+        v8w = aligned + 2u * v8_bytes;
+        v8tmp0 = aligned + 3u * v8_bytes;
+        v8tmp1 = aligned + 4u * v8_bytes;
+        v8v = aligned + 5u * v8_bytes;
+        coarse_v8_bytes = (size_t)coarse_n * 64u;
+        v8craw = malloc(coarse_v8_bytes + 64u);
+        if (v8craw == 0) { status = QSW_STATUS_MEMORY; goto cleanup; }
+        v8coarse = (void *)(((uintptr_t)v8craw + 63u) & ~(uintptr_t)63u);
+        use_v8_tx = mg_transfer_v8_supported(&b64, E, Xc, Yc, Zc, Tc);
+        for (r = 0; r < 8; ++r) {
+            one8[r] = qc_make(1.0, 0.0);
+            neg_one8[r] = qc_make(-1.0, 0.0);
+        }
+    }
+    cur = (char *)mem;
+    Vbase = cur;
+    cur += (size_t)n_rhs * (size_t)(restart + 1) * fine_bytes;
+    Zbase = cur;
+    cur += (size_t)n_rhs * (size_t)restart * fine_bytes;
+    rvec_b = cur; cur += (size_t)n_rhs * fine_bytes;
+    wvec_b = cur; cur += (size_t)n_rhs * fine_bytes;
+    xvec_b = cur; cur += (size_t)n_rhs * fine_bytes;
+    for (r = 0; r < n_rhs; ++r) {
+        void *rr = rvec_b + (size_t)r * fine_bytes;
+        const void *brhs = (const char *)(intptr_t)full_rhs_batch +
+                           (size_t)r * 2u * fine_bytes;
+        status = wide_mg_prepare_raw(&b, rr, brhs, mg_inv_other, parity,
+                                     tmp0, tmp1, fine_bytes);
+        if (status != QSW_STATUS_OK) goto cleanup;
+        bnorm[r] = sqrt(strict_norm2(rr, dtype, fine_n));
+        target[r] = tolerance * bnorm[r];
+        residual[r] = bnorm[r];
+        conv[r] = residual[r] <= target[r];
+        iters[r] = 0;
+        strict_vzero(xvec_b + (size_t)r * fine_bytes, dtype, fine_n);
+        iterations[r] = 0;
+        converged[r] = conv[r] ? 1 : 0;
+        final_true_residual[r] = residual[r];
+    }
+    all_conv = 1;
+    for (r = 0; r < n_rhs; ++r) if (!conv[r]) all_conv = 0;
+    while (!all_conv && num_iter < max_iter) {
+        cycle = restart;
+        if (cycle > max_iter - num_iter) cycle = max_iter - num_iter;
+        for (r = 0; r < n_rhs; ++r) {
+            char *Vr = Vbase + (size_t)r * (size_t)(restart + 1) * fine_bytes;
+            char *rr = rvec_b + (size_t)r * fine_bytes;
+            qsw_acc *Hr = H + (size_t)r * (restart + 1) * restart;
+            qsw_acc *csr = cs + (size_t)r * restart;
+            qsw_acc *snr = sn + (size_t)r * restart;
+            qsw_acc *gr = g + (size_t)r * (restart + 1);
+            if (conv[r] || !(residual[r] > 0.0) ||
+                !isfinite(residual[r])) {
+                strict_vzero(Vr, dtype, fine_n);
+                memset(Hr, 0, (size_t)(restart + 1) * restart *
+                              sizeof(qsw_acc));
+                int j;
+                for (j = 0; j < restart; ++j) {
+                    csr[j] = qc_make(1.0, 0.0);
+                    snr[j] = qc_make(0.0, 0.0);
+                }
+                for (j = 0; j <= restart; ++j)
+                    gr[j] = qc_make(0.0, 0.0);
+            } else {
+                strict_vscale_copy(Vr, rr, qc_make(1.0 / residual[r], 0.0),
+                                   dtype, fine_n);
+                memset(Hr, 0, (size_t)(restart + 1) * restart *
+                              sizeof(qsw_acc));
+                int j;
+                for (j = 0; j < restart; ++j) {
+                    csr[j] = qc_make(1.0, 0.0);
+                    snr[j] = qc_make(0.0, 0.0);
+                    y[(size_t)r * (restart + 1) + j] = qc_make(0.0, 0.0);
+                }
+                for (j = 0; j <= restart; ++j)
+                    gr[j] = qc_make(0.0, 0.0);
+                gr[0] = qc_make(residual[r], 0.0);
+            }
+            y[(size_t)r * (restart + 1) + restart] = qc_make(0.0, 0.0);
+        }
+        inner_cycle = cycle;
+        for (r = 0; r < n_rhs; ++r)
+            est_done[r] = (conv[r] || !(residual[r] > 0.0) ||
+                           !isfinite(residual[r])) ? 1 : 0;
+        for (col = 0; col < cycle; ++col) {
+            if (prof_on) t_prof = mgt_now();
+            if (use_v8) {
+                const void *srcp[8];
+                void *dstp[8];
+                for (r = 0; r < 8; ++r) { srcp[r] = 0; dstp[r] = 0; }
+                for (r = 0; r < n_rhs; ++r)
+                    srcp[r] = Vbase +
+                        (size_t)r * (size_t)(restart + 1) * fine_bytes +
+                        (size_t)col * fine_bytes;
+                dstp[0] = v8in;
+                status = spawn_v8_conv(0, n_rhs, fine_n, srcp, dstp);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                memset(v8z, 0, v8_bytes);
+                memcpy(v8w, v8in, v8_bytes);
+            } else {
+                for (r = 0; r < n_rhs; ++r) {
+                    void *Vcol = Vbase +
+                        (size_t)r * (size_t)(restart + 1) * fine_bytes +
+                        (size_t)col * fine_bytes;
+                    char *inr = (char *)in64 + (size_t)r * c64_fine_bytes;
+                    char *zr = (char *)z64 + (size_t)r * c64_fine_bytes;
+                    char *wr = (char *)w64 + (size_t)r * c64_fine_bytes;
+                    mixed_cast_c128_to_c64(Vcol, inr, (size_t)fine_n);
+                    memset(zr, 0, c64_fine_bytes);
+                    memcpy(wr, inr, c64_fine_bytes);
+                }
+            }
+            if (nu_pre > 0) {
+                if (use_v8) {
+                    status = wide_mg_smooth_v8_raw(
+                        &b64, v8z, v8w, sm64_clover, sm64_inv_other,
+                        parity, nu_pre, v8tmp0, v8tmp1, v8v, fine_n);
+                } else {
+                    status = wide_mg_smooth_batch_raw(
+                        &b64, z64, w64, sm64_clover, sm64_inv_other,
+                        sm64_inv_target, parity, n_rhs, fine_n, nu_pre,
+                        tmp64a, tmp64b, v64, fine_n, c64_fine_bytes);
+                }
+                if (status != QSW_STATUS_OK) goto cleanup;
+            }
+            if (prof_on) { prof_pre += mgt_now() - t_prof; t_prof = mgt_now(); }
+            {
+                double t_tx0 = prof_on ? mgt_now() : 0.0;
+                if (use_v8_tx) {
+                    status = spawn_mg_transfer_v8(
+                        &b64, 0, E, Xc, Yc, Zc, Tc,
+                        (const void *)(intptr_t)fine_null_vectors,
+                        v8w, 0, v8coarse, 0);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    {
+                        const QswHostV8 *cv8 =
+                            (const QswHostV8 *)v8coarse;
+                        int64_t cidx;
+                        for (r = 0; r < n_rhs; ++r) {
+                            qsw_c64 *cr = (qsw_c64 *)((char *)crhs_b +
+                                       (size_t)r * c64_coarse_bytes);
+                            for (cidx = 0; cidx < coarse_n; ++cidx) {
+                                cr[cidx].re = cv8[cidx].re[r];
+                                cr[cidx].im = cv8[cidx].im[r];
+                            }
+                        }
+                    }
+                } else {
+                    if (use_v8) {
+                        const QswHostV8 *src8 = (const QswHostV8 *)v8w;
+                        int64_t ii;
+                        for (r = 0; r < n_rhs; ++r) {
+                            qsw_c64 *dst = (qsw_c64 *)(
+                                (char *)w64 + (size_t)r * c64_fine_bytes);
+                            for (ii = 0; ii < fine_n; ++ii) {
+                                dst[ii].re = src8[ii].re[r];
+                                dst[ii].im = src8[ii].im[r];
+                            }
+                        }
+                    }
+                    for (r = 0; r < n_rhs; ++r) {
+                        char *wr = (char *)w64 + (size_t)r * c64_fine_bytes;
+                        char *cr = (char *)crhs_b +
+                                   (size_t)r * c64_coarse_bytes;
+                        status = spawn_mg_transfer(
+                            &b64, 0, E, Xc, Yc, Zc, Tc,
+                            (const void *)(intptr_t)fine_null_vectors,
+                            wr, 0, cr, 0);
+                        if (status != QSW_STATUS_OK) goto cleanup;
+                    }
+                }
+                if (prof_on) prof_txr += mgt_now() - t_tx0;
+            }
+            if (prof_on) {
+                prof_restrict += mgt_now() - t_prof; t_prof = mgt_now();
+            }
+            {
+                int cit = 0;
+                double t_tx0 = prof_on ? mgt_now() : 0.0;
+                status = applyMultigridACoarseSolveBatchQsw(
+                    (long long)(intptr_t)cout_b,
+                    (long long)(intptr_t)crhs_b,
+                    sitting, hop_nn, hop_diag, set_ptrs,
+                    (long long)(intptr_t)p64, coarse_max_iter, coarse_tol,
+                    n_rhs, &cit);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                coarse_its_sum += cit;
+                if (prof_on) prof_txc += mgt_now() - t_tx0;
+            }
+            if (prof_on) {
+                prof_coarse += mgt_now() - t_prof; t_prof = mgt_now();
+            }
+            {
+                if (use_v8_tx) {
+                    QswHostV8 *cv8 = (QswHostV8 *)v8coarse;
+                    int64_t cidx;
+                    memset(v8coarse, 0, coarse_v8_bytes);
+                    for (r = 0; r < n_rhs; ++r) {
+                        const qsw_c64 *co = (const qsw_c64 *)(
+                            (const char *)cout_b +
+                            (size_t)r * c64_coarse_bytes);
+                        for (cidx = 0; cidx < coarse_n; ++cidx) {
+                            cv8[cidx].re[r] = co[cidx].re;
+                            cv8[cidx].im[r] = co[cidx].im;
+                        }
+                    }
+                    status = spawn_mg_transfer_v8(
+                        &b64, 1, E, Xc, Yc, Zc, Tc,
+                        (const void *)(intptr_t)fine_null_vectors,
+                        0, v8coarse, 0, v8w);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                } else {
+                    for (r = 0; r < n_rhs; ++r) {
+                        char *wr = (char *)w64 +
+                                   (size_t)r * c64_fine_bytes;
+                        char *co = (char *)cout_b +
+                                   (size_t)r * c64_coarse_bytes;
+                        status = spawn_mg_transfer(
+                            &b64, 1, E, Xc, Yc, Zc, Tc,
+                            (const void *)(intptr_t)fine_null_vectors,
+                            0, co, 0, wr);
+                        if (status != QSW_STATUS_OK) goto cleanup;
+                    }
+                }
+            }
+            {
+                double t_tx0 = prof_on ? mgt_now() : 0.0;
+                if (use_v8) {
+                    if (!use_v8_tx) {
+                        QswHostV8 *dst8 = (QswHostV8 *)v8w;
+                        const qsw_c64 *srcp[16];
+                        int64_t ii;
+                        if (n_rhs < 8) memset(v8w, 0, v8_bytes);
+                        for (r = 0; r < n_rhs; ++r)
+                            srcp[r] = (const qsw_c64 *)(
+                                (const char *)w64 +
+                                (size_t)r * c64_fine_bytes);
+                        for (ii = 0; ii < fine_n; ++ii) {
+                            for (r = 0; r < n_rhs; ++r) {
+                                dst8[ii].re[r] = srcp[r][ii].re;
+                                dst8[ii].im[r] = srcp[r][ii].im;
+                            }
+                        }
+                    }
+                    status = v8_vec_op(fine_n, 2, v8z, v8w, 0, v8z,
+                                       one8, 0, 0);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                } else {
+                    qsw_acc one = qc_make(1.0, 0.0);
+                    for (r = 0; r < 16; ++r) {
+                        ones[r] = one;
+                        neg_ones[r] = qc_make(-1.0, 0.0);
+                    }
+                    status = vec_batch_op(QSW_LAT_C64, n_rhs, fine_n,
+                                          fine_n, 2, z64, w64, 0, z64,
+                                          ones, 0, 0);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                }
+                if (prof_on) prof_txp += mgt_now() - t_tx0;
+            }
+            if (prof_on) {
+                prof_prolong += mgt_now() - t_prof; t_prof = mgt_now();
+            }
+            if (nu_post > 0) {
+                if (use_v8) {
+                    status = wide_mg_schur_v8_raw(
+                        &b64, v8w, v8z, sm64_clover, sm64_inv_other,
+                        parity, v8tmp0, v8tmp1);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = v8_vec_op(fine_n, 2, v8in, v8w, 0, v8w,
+                                       neg_one8, 0, 0);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = wide_mg_smooth_v8_raw(
+                        &b64, v8z, v8w, sm64_clover, sm64_inv_other,
+                        parity, nu_post, v8tmp0, v8tmp1, v8v, fine_n);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                } else {
+                    status = wide_mg_schur_batch_raw(
+                        &b64, w64, z64, sm64_clover, sm64_inv_other,
+                        sm64_inv_target, parity, n_rhs, fine_n,
+                        tmp64a, tmp64b, c64_fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = vec_batch_op(QSW_LAT_C64, n_rhs, fine_n,
+                                          fine_n, 2, in64, w64, 0, w64,
+                                          neg_ones, 0, 0);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                    status = wide_mg_smooth_batch_raw(
+                        &b64, z64, w64, sm64_clover, sm64_inv_other,
+                        sm64_inv_target, parity, n_rhs, fine_n, nu_post,
+                        tmp64a, tmp64b, v64, fine_n, c64_fine_bytes);
+                    if (status != QSW_STATUS_OK) goto cleanup;
+                }
+            }
+            if (prof_on) { prof_post += mgt_now() - t_prof; t_prof = mgt_now(); }
+            if (use_v8) {
+                const void *srcp[8];
+                void *dstp[8];
+                for (r = 0; r < 8; ++r) { srcp[r] = 0; dstp[r] = 0; }
+                for (r = 0; r < n_rhs; ++r)
+                    dstp[r] = Zbase +
+                        (size_t)r * (size_t)restart * fine_bytes +
+                        (size_t)col * fine_bytes;
+                srcp[0] = v8z;
+                status = spawn_v8_conv(1, n_rhs, fine_n, srcp, dstp);
+                if (status != QSW_STATUS_OK) goto cleanup;
+            } else {
+                for (r = 0; r < n_rhs; ++r) {
+                    char *zr = (char *)z64 + (size_t)r * c64_fine_bytes;
+                    void *Zcol = Zbase +
+                        (size_t)r * (size_t)restart * fine_bytes +
+                        (size_t)col * fine_bytes;
+                    cast_c64_to_c128(zr, Zcol, fine_n);
+                }
+            }
+            for (r = 0; r < n_rhs; ++r) {
+                void *Zcol = Zbase +
+                    (size_t)r * (size_t)restart * fine_bytes +
+                    (size_t)col * fine_bytes;
+                char *Vr = Vbase +
+                    (size_t)r * (size_t)(restart + 1) * fine_bytes;
+                char *wv = wvec_b + (size_t)r * fine_bytes;
+                qsw_acc *Hr = H + (size_t)r * (restart + 1) * restart;
+                qsw_acc *csr = cs + (size_t)r * restart;
+                qsw_acc *snr = sn + (size_t)r * restart;
+                qsw_acc *gr = g + (size_t)r * (restart + 1);
+                qsw_acc diagonal, next_h, old_g;
+                double next_norm, denom_d;
+                status = wide_mg_schur_raw(
+                    &b, wv, Zcol, mg_clover_target, mg_inv_other,
+                    0, 0, 0, parity, tmp0, tmp1, fine_bytes);
+                if (status != QSW_STATUS_OK) goto cleanup;
+                if (prof_on) { prof_mat += mgt_now() - t_prof; t_prof = mgt_now(); }
+                for (row = 0; row <= col; ++row) {
+                    void *Vrow = (char *)Vr + (size_t)row * fine_bytes;
+                    qsw_acc coeff = strict_vdot(Vrow, wv, dtype, fine_n);
+                    Hr[(size_t)row * restart + col] = coeff;
+                    strict_vsubmul(wv, Vrow, coeff, dtype, fine_n);
+                }
+                next_norm = sqrt(strict_norm2(wv, dtype, fine_n));
+                Hr[(size_t)(col + 1) * restart + col] =
+                    qc_make(next_norm, 0.0);
+                {
+                    void *Vnext = (char *)Vr +
+                                  (size_t)(col + 1) * fine_bytes;
+                    if (next_norm > eps)
+                        strict_vscale_copy(Vnext, wv,
+                                           qc_make(1.0 / next_norm, 0.0),
+                                           dtype, fine_n);
+                    else
+                        strict_vzero(Vnext, dtype, fine_n);
+                }
+                for (row = 0; row < col; ++row) {
+                    qsw_acc upper = Hr[(size_t)row * restart + col];
+                    qsw_acc lower = Hr[(size_t)(row + 1) * restart + col];
+                    Hr[(size_t)row * restart + col] =
+                        qc_add(qc_mul(qc_conj(csr[row]), upper),
+                               qc_mul(qc_conj(snr[row]), lower));
+                    Hr[(size_t)(row + 1) * restart + col] =
+                        qc_add(qc_mul(qc_neg(snr[row]), upper),
+                               qc_mul(csr[row], lower));
+                }
+                diagonal = Hr[(size_t)col * restart + col];
+                next_h = Hr[(size_t)(col + 1) * restart + col];
+                denom_d = sqrt(qc_abs2(diagonal) + qc_abs2(next_h));
+                if (denom_d > 0.0) {
+                    qsw_acc invd = qc_make(1.0 / denom_d, 0.0);
+                    snr[col] = qc_mul(next_h, invd);
+                    csr[col] = qc_mul(diagonal, invd);
+                    Hr[(size_t)col * restart + col] =
+                        qc_add(qc_mul(qc_conj(csr[col]), diagonal),
+                               qc_mul(qc_conj(snr[col]), next_h));
+                    Hr[(size_t)(col + 1) * restart + col] =
+                        qc_make(0.0, 0.0);
+                }
+                old_g = gr[col];
+                gr[col + 1] = qc_mul(qc_neg(snr[col]), old_g);
+                gr[col] = qc_mul(qc_conj(csr[col]), old_g);
+                if (next_norm <= eps ||
+                    sqrt(qc_abs2(gr[col + 1])) <= target[r])
+                    est_done[r] = 1;
+                if (prof_on) { prof_ortho += mgt_now() - t_prof; t_prof = mgt_now(); }
+            }
+            ++num_iter;
+            {
+                int all_est = 1;
+                for (r = 0; r < n_rhs; ++r)
+                    if (!est_done[r]) all_est = 0;
+                if (all_est) {
+                    inner_cycle = col + 1;
+                    break;
+                }
+            }
+        }
+        /* Back substitution and true-residual restart per RHS. */
+        for (r = 0; r < n_rhs; ++r) {
+            qsw_acc *Hr = H + (size_t)r * (restart + 1) * restart;
+            qsw_acc *gr = g + (size_t)r * (restart + 1);
+            qsw_acc *yr = y + (size_t)r * (restart + 1);
+            char *xr = xvec_b + (size_t)r * fine_bytes;
+            char *wv = wvec_b + (size_t)r * fine_bytes;
+            char *rr = rvec_b + (size_t)r * fine_bytes;
+            const void *brhs = (const char *)(intptr_t)full_rhs_batch +
+                               (size_t)r * 2u * fine_bytes;
+            for (row = inner_cycle - 1; row >= 0; --row) {
+                qsw_acc value = gr[row];
+                qsw_acc diagonal;
+                for (col = row + 1; col < inner_cycle; ++col)
+                    value = qc_sub(value, qc_mul(
+                        Hr[(size_t)row * restart + col], yr[col]));
+                diagonal = Hr[(size_t)row * restart + row];
+                yr[row] = qc_abs2(diagonal) == 0.0
+                    ? qc_make(0.0, 0.0) : qc_div(value, diagonal);
+            }
+            for (col = 0; col < inner_cycle; ++col) {
+                void *Zcol = Zbase +
+                    (size_t)r * (size_t)restart * fine_bytes +
+                    (size_t)col * fine_bytes;
+                strict_vaxpy(xr, Zcol, yr[col], dtype, fine_n);
+            }
+            status = wide_mg_schur_raw(
+                &b, wv, xr, mg_clover_target, mg_inv_other,
+                0, 0, 0, parity, tmp0, tmp1, fine_bytes);
+            if (status != QSW_STATUS_OK) goto cleanup;
+            status = wide_mg_prepare_raw(&b, rr, brhs, mg_inv_other,
+                                         parity, tmp0, tmp1, fine_bytes);
+            if (status != QSW_STATUS_OK) goto cleanup;
+            strict_vsubmul(rr, wv, qc_make(1.0, 0.0), dtype, fine_n);
+            residual[r] = sqrt(strict_norm2(rr, dtype, fine_n));
+            if (!conv[r] && residual[r] <= target[r]) {
+                conv[r] = 1;
+                iters[r] = num_iter;
+            }
+            if (conv[r]) converged[r] = 1;
+            iterations[r] = conv[r] ? iters[r] : num_iter;
+            final_true_residual[r] = residual[r];
+        }
+        all_conv = 1;
+        for (r = 0; r < n_rhs; ++r) if (!conv[r]) all_conv = 0;
+    }
+    for (r = 0; r < n_rhs; ++r) {
+        if (!conv[r]) iterations[r] = num_iter;
+        final_true_residual[r] = residual[r];
+        {
+            const void *brhs = (const char *)(intptr_t)full_rhs_batch +
+                               (size_t)r * 2u * fine_bytes;
+            void *bout = (char *)(intptr_t)full_out_batch +
+                         (size_t)r * 2u * fine_bytes;
+            char *xr = xvec_b + (size_t)r * fine_bytes;
+            status = strict_fine_reconstruct_raw(
+                &b, bout, brhs, xr,
+                (const void *)(intptr_t)clover_ee_inv,
+                (const void *)(intptr_t)clover_oo_inv, parity, tmp0, tmp1,
+                fine_bytes);
+            if (status != QSW_STATUS_OK) goto cleanup;
+        }
+    }
+    if (prof_on) {
+        fprintf(stderr,
+                "PYQSW::MG_BATCH_PROF rank=%d n_rhs=%d its=%d "
+                "coarse_its=%lld pre=%.3f restrict=%.3f coarse=%.3f "
+                "prolong=%.3f post=%.3f mat=%.3f ortho=%.3f ds=%.3f "
+                "p1=%.3f mpi=%.3f p2=%.3f spawns=%lld "
+                "v8p1=%.3f v8mpi=%.3f v8p2=%.3f v8clov=%.3f "
+                "v8ds=%lld v8cv=%lld txr=%.3f txc=%.3f txp=%.3f "
+                "v8dot=%.3f v8mr=%.3f v8vec=%.3f\n",
+                b.coord[0] + b.grid[0] * (b.coord[1] + b.grid[1] *
+                (b.coord[2] + b.grid[2] * b.coord[3])),
+                n_rhs, num_iter, coarse_its_sum, prof_pre, prof_restrict,
+                prof_coarse, prof_prolong, prof_post, prof_mat, prof_ortho,
+                g_msym_dslash_s, g_msym_p1_s, g_msym_mpi_s, g_msym_p2_s,
+                g_msym_dslash_spawns, g_v8p1_s, g_v8mpi_s, g_v8p2_s,
+                g_v8clov_s, g_v8dslash_spawns, g_v8clov_spawns,
+                prof_txr, prof_txc, prof_txp,
+                g_v8dot_s, g_v8mr_s, g_v8vec_s);
+    }
+cleanup:
+    if (tgc_set) {
+        g_time_gauge_cache = saved_tgc;
+        g_time_gauge_owner = saved_tgc_owner;
+    }
+    free(tmp0); free(tmp1); free(crhs); free(cout);
+    free(crhs_b); free(cout_b);
+    free(in64); free(z64); free(w64); free(tmp64a); free(tmp64b);
+    free(v64); free(v8raw); free(v8craw);
+    free(H); free(cs); free(sn); free(g); free(y);
     free(mem);
     return status;
 }

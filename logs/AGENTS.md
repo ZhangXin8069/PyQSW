@@ -1060,3 +1060,45 @@
 - `v20261225204000.txt` — PyQCD/PyQSW einsum 本地 278/278 逐 API 数值一致（specialize_enabled 缺省差异已记）；SW 两 screen SSH 20:12 被重置、旧凭据重连 Permission denied，远端验证受阻待用户恢复。
 - `v20261225204500.txt` — 本地 C harness 验证流式 ortho（c128 Gram 1.332e-15，in-place maxdiff0）；37 本地测试/形式/Sphinx 检查通过；SW 远端复测待 screen 恢复。
 - `v20261225205500.txt` — 离线准备 Wilson/Laplacian/Stout/Clover L8 对拍脚本与 torch-qcu 参考摘要，待 SW screen 恢复后运行。
+- `v20261225211000.txt` — SW screen 恢复（top 退出），L8 E20/block4 S-basis 全链路 PASS：GAL 4.783e-8，FGMRES CUDA配置1it true_rel1.66e-7；Job11926114。
+- `v20261225212000.txt` — L8 Wilson/Laplacian/Stout/Clover 核心算子 vs torch-qcu PASS（c128 打印精度一致，c64 ~1e-8）；null builder 内层残差门与 CUDA 差异修复(g_mg_null_relax)。
+- `v20261225213000.txt` — L24 S-basis E4/block4/nv3 Job11931007：null74.37s/stencil4.05s，FGMRES20it true_rel5.953e-5 solve11.69s（post9.63/coarse0.955），total108.2s；粗层成本大降，待tune/mixed MG。
+- `v20261225213500.txt` — L24 MG sweep Job11931336：BiCG 200it/rel1.016e-4/7.37s；MG mu0_20 10it/rel6.005e-4/5.93s，mu4_20 4.41e-4/6.79s；开发 compact2/fused S matvec 优化并重编。
+- `v20261225215000.txt` — L24 compact2 S-matvec：数值与原路径一致，post/S 22.9→17.3ms(-24%)，但每调用重打包4.3s致变慢；新增 QswWideMgCache+TGC 缓存并重编。
+- `v20261225220500.txt` — L24 compact2/TGC 缓存复测：S matvec -21.5% (mu0_20 4.65s/mu4_20 5.33s)，首次打包4.1s已缓存；混合 fine64/c128 MG 实现并重编中。
+- 追加: mixed MG L8 首测 st=3 定位为外层 c128 误用 c64 sm 指针；已修复（仅 !mix64 设置外层 sm），重编验证中。
+- `v20261225222000.txt` — L8 mixed fine64/c128 MG PASS (Job11934314 its1 true_rel1.244e-7 s0.119)。
+- `v20261225223000.txt` — L8 E扫描全达c64底噪；L24 24CG Job11934624：null22.67s/stencil1.30s，c64 MG 10it solve2.7s(6CG 4.65s的1.72×)；cache_g6114保存。
+- `v20261225223200.txt` — L24 6CG mu_post 扫描 Job11934849：post2/4/6/10/15/20 10it solve(含首打包)/rel 对应 5.65(纯1.6)/1.88/2.23/2.91/3.98/4.63s 与 1.31e-2/6.12e-3/4.00e-3/2.06e-3/1.04e-3/6.01e-4；post4 效率高，待长跑验证尾部。
+- `v20261225223800.txt` — L24 6CG 混合长跑 Job11935228：post4/6/20 在 max80 分别为 rel2.591e-5(20.51s)/3.870e-6(21.99s)/4.358e-9(61it,31.52s conv1)；post20 达标。
+- `v20261225224200.txt` — L24 24CG 混合长跑 Job11935439：60it conv1 rel4.663e-9 solve11.180s（post7.610/coarse1.572/mat0.569/pre0.307/ortho0.207/prolong0.206）；监控器续派 b9jffxpmd。
+- `v20261225230500.txt` — 模式3融合S+L8批量null验证；24CG E4全量 Job11937324 solve10.888s/post7.200/null24.42；48CG Job11937536 solve7.493s/total31.814s，profile post5.103/coarse1.175；MR融合实现已入代码。
+- `v20261225232000.txt` — MR步融合无显著收益（48CG solve7.591s post5.296 vs 5.103）；发现CUDA空向量求解器为未预处理S并实现null_schur_solve_round_c64；监控续派b1fn0fuah。
+- `v20261225232500.txt` — CUDA对齐奇偶Schur融合null验证：L8通过；24CG E4 null24.559s(stencil1.328) solve10.869/59it rel5.523e-9 total47.44；outer仅-1，null慢8%。
+- `v20261225233400.txt` — 48CG post10/12/20长扫(post20 61it7.493s最优)；4源mixed BiCGStab Job11939066 per_src6.014s(无明显batch收益)；实现batch S fusion+wide batch FGMRES驱动待构建验证。
+- `v20261226000100.txt` — L8批量MG与单源逐位一致(maxdiff0,its1/1)；修复batch粗RHS覆盖bug；48CG 4源batch Job11940836 per_src6.312s(单源1.19×)，profile post16.086/coarse等5.49/mat1.89；汇编确认hop全标量无SIMD。
+- `v20261226001000.txt` — 48CG S阶段剖析 Job11941374: post0.868中p2=0.545(63%)/p1=0.123/mpi=0.105；接入floatv8 8-RHS v8 S+MR路径待构建验证。
+- `v20261226001600.txt` — v8 SIMD 8-RHS批量MG构建+L8验证 Job11942022(its1/1,true_rel1.316e-7,maxdiff8.04e-8)；48CG B=8 Job11942025已提交；监控续派bvezz7svs。
+- `v20261226002200.txt` — 48CG v8 B8 Job11942025: per_src4.750s(单源1.58×)，profile pre1.667/restrict+coarse12.265/post16.548/mat3.909；实现批量粗层replicated allgather+lockstep BiCGStab待验证。
+- `v20261226003000.txt` — L8批量粗层通过(maxdiff8.12e-8)；48CG B8+批量粗层 Job11942562 per_src3.831s(solve30.65s,total43.75s)，coarse等12.27→4.97s；转换循环局部性优化待构建。
+- `v20261226003500.txt` — 转换循环ii外层反退化(solve30.65→31.20s,per_src3.901)；实现v8 phase2融合Clover(mode1/3,LDM210176B@48CG span96)，构建待测。
+- `v20261226004200.txt` — v8融合Clover S退化(post16.53→18.65,solve31.20→33.57)因tile不均衡；实现v8 phase2 hybrid均衡+PYQSW_V8_FUSE开关+回退部分转换循环，构建中。
+- `v20261226004600.txt` — v8 hybrid未融合 48CG B8 Job11943579 per_src3.714s(solve29.709s,total43.131,单源2.02×)，profile post16.076/coarse5.007/pre1.574/mat3.899；L8通过；融合+hybrid测试中。
+- `v20261226004800.txt` — v8 fused+hybrid仍慢(post18.156 vs16.076,per_src3.955)；当前最佳48CG B8未融合+hybrid+批量粗层 Job11943579 solve29.709/per_src3.714；监控续派b9br74ryu。
+- `v20261226005600.txt` — 48CG B8 v8剖析 Job11944342(10outer): post2.621s分解 v8mpi0.712(27%)/v8p2 0.937(35%)/v8clov0.285/p1 0.270/dotvec0.417；实现v8 MR更新融合内核构建中。
+- `v20261226010600.txt` — v8 MR融合 Job11944765 solve29.676s/per_src3.709s post15.880(-0.2s)；62outer剖析 v8p2=5.738/v8mpi=4.364/v8clov=1.723/v8p1=1.716/dotvec2.339；本轮收尾。
+- `v20261226011800.txt` — v8全z自身源复用成功 Job11945263 solve29.106s/per_src3.638s/total41.785s（v8p2 5.738→5.139,post15.887→15.287）；L8通过maxdiff8.12e-8；监控续派b3jmba578。
+- `v20261226012700.txt` — 粗层邻居索引表缓存 Job11945802 solve28.576s/per_src3.572s/total42.282s(restrict4.418,-0.57s)；L8通过maxdiff8.12e-8。
+- `v20261226013400.txt` — v8 phase1 TGC尝试 Job11946302失败已回退重建；恢复最优版本(solve28.576s/per_src3.572s)。
+- `v20261226014800.txt` — 粗层matvec原生float Job11946997 solve28.443s/per_src3.555s/total42.242s；L8 maxdiff8.61e-8；监控续派b1gd28uag。
+- `v20261226022500.txt` — v8 Clover融合dot2验证：L8通过maxdiff8.61e-8；48CG Job11947522/11947867 solve28.89-29.02s（逐位一致）；同二进制A/B PYQSW_V8_DOT=0 Job11948409 solve29.429s，融合dot净收益-0.54s；restrict 4.40→5.40为重编布局效应待查；耗时细分（LIME2.96/Stout1.12/Clover1.25/cache0.79/检查6.48s）；监控续派b133spkiu。
+- `v20261226023500.txt` — v8 halo半旋量压缩成功：4-rank replica Job11948998 reldiff3.16e-10、L8通过、48CG Job11949209 solve25.564s/per_src3.195s（首次达3.231s门禁）/total38.607s；v8mpi4.372→2.211/v8p11.674→1.311/v8p25.208→4.888/post14.877→11.908；12源total仍需12-lane与null/setup压缩。
+- `v20261226024800.txt` — fresh null/stencil A/B：nv1 null1.56s但outer80未达tol；nv2 null7.73s/stencil0.76 outer70-71 solve28.76s；nv3 tol0.1 null5.64s同样70-71；保持nv3/1e-2。
+- `v20261226025800.txt` — v8批量restrict/prolong（8RHS共享null、去unpack/pack与16scalar spawn）：L8通过maxdiff8.61e-8、4-rank MPI reldiff3.455e-10、48CG Job11950515 solve22.137s/per_src2.767s/total34.912s；txr0.285/coarse1.859/txp0.040；post12.128/mat3.874。
+- `v20261226032500.txt` — host分块转换+coarse rho融合+从核v8转换内核：L8 Job11951881通过maxdiff8.60e-8；48CG Job11951941 solve19.365s/per_src2.421s/total33.338s；pre0.232/mat2.769/post11.900；v8dot1.016/v8mr1.322/v8vec0.080；coarse1.85非allreduce主导。
+- `v20261226033300.txt` — v8批量null builder：L8 Job11952229通过maxdiff8.61e-8；fresh 48CG scalar Job11952314 null16.168s/solve19.260s/per2.407s/total49.500s vs v8 null Job11952454 null11.955s(-26%)/solve19.387s/per2.423s/total46.021s（同迭代同质量残差）；不含检查约39.5s。
+- `v20261226034500.txt` — coarse邻居点对点交换 Job11952959 solve19.022s/per2.378s/total33.287s，iter/residual逐位一致；coarse1.846→1.342s(-27%)；null代数rnorm/half-z源复用/coarse系数流式循环构建中。
+- `v20261226035500.txt` — half-z源复用(v8p2 4.893→4.815,逐位一致)/coarse系数流式matvec(1.336→1.222)/nu_pre=1最佳Job11953643 solve18.382s/per_src2.298s/total31.588s(its全59)；nu_pre=2 Job11953723 solve18.469s(略差)；12源8+4全协议仍约52.9s>47.492。
+- `v20261226040500.txt` — 最终验证：4-rank Job11953806 reldiff3.455e-10、L8 Job11953841通过maxdiff8.606e-8；fresh全协议8源 Job11953875（nu_pre=1+null代数rnorm）null11.712s/stencil0.770s/solve18.743s/per2.343s/total46.184s（含检查6.48与save1.17；生产式≈38.535s）；12源8+4估算≈53.0s>47.492缺口5.5s。
+- `v20261226041000.txt` — nu_pre=1下nu_post扫描：post20 18.382s/59it、post24 18.112s/50-51it、post28 Job11954272 **17.572s/per_src2.197s/total30.185s/45it(新最佳缓存)**、post32 18.267s/40-43it（变慢）；12源估算≈50.9s。
+- `v20261226043500.txt` — time-face棋盘子集打包(Gt=2 4-rank Job11955123 reldiff3.455e-10；batch8 solve18.656/batch4 16.324)；**L24 12源 fresh全协议门禁 Job11955629：null4.337/stencil0.778/solve_total34.667s/per_src2.889s≤3.231/prod_total_s46.433s≤47.492（raw含校验10.145s=56.577s），12源全收敛true_rel1.493e-9..4.960e-9 达标**；E8/post扫描/tol0.1 A/B记录。

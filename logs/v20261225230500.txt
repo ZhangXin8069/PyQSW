@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-25 23:05 (v20261225230500)
+阶段: 模式3融合S + 批量满向量构建器 + 48CG L24 混合 MG 首测
+================================================================================
+1) 构建/数值:
+   - 6CG 缓存 setup 同配置（post20,10 outer）残差 dirac_rel=6.005e-4 与旧版
+     完全一致，验证融合 mode3（out=C_target*in-kappa²*H tmp0，省去
+     C_inv_target 乘法及独立 C_target spawn）与 6CG tz=12 融合分块数值正确；
+     6CG profile post=3.545s（旧17.9ms/S→16.9ms/S，仅~6%，因 tz=12 分块数翻倍）。
+   - L8 单 rank 混合 MG Job11937153（批量 multi-RHS null builder）：st=0,
+     its=1 conv=1 fres=3.1835e-5 true_rel=1.2433e-7 s=0.115 finite=True；
+     C64_SETUP st=0 s=0.616。功能数值正确。
+2) 24CG E4 全量（无缓存）Job11937324:
+   - stout2.226 clover1.093 cast0.274 null24.421 stencil1.304
+   - 批量 null 24.42s 反而比旧标量22.67s 慢7.7%（batch dslash 96 tile/64
+     slave 两波不均衡且无融合）；后续 E4 应保留标量或优化 batch tile 均衡。
+   - mixed long: it=60 conv=1 dirac_rel=4.544e-9 solve10.888s（旧11.180s,
+     -2.6%）；profile post7.200（旧7.610,-5.4%）/coarse1.613/mat0.570/ortho0.200/
+     pre0.311/restrict0.082/prolong0.207；total45.966s（无缓存含全部setup）。
+3) 48CG E4 全量（无缓存）Job11937536 grid(6,1,1,8):
+   - stout1.058 clover1.107 cast0.118 null16.340 stencil0.778
+   - mixed long: it=61 conv=1 dirac_rel=4.723e-9 solve7.493s total31.814s；
+     profile pre0.155 restrict0.070 coarse1.175 prolong0.132 post5.103 mat0.349
+     ortho0.141。相对24CG solve 1.45×（节点2×），cost breakdown：post68%、
+     coarse16%、mat5%、pre2%、prolong2%、ortho2%；仍距门禁3.231s约2.3×。
+   - 结论: 通信/同步与固定 21 次 c64 S/outer 开销支配；已实现 MR 步融合
+     dot2 + 单次 spawn 更新 x/r（见下轮构建），并计划优化 coarse/null/setup。

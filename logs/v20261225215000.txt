@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-25 21:50 (v20261225215000)
+阶段: L24 compact2 S-matvec 首次测试 + 资产缓存/TGC 修改
+================================================================================
+Job11932059（6CG，E4/block4/nv3，复用 setup 缓存路径首次创建）:
+- 数值: mu0_20 10it dirac_rel=6.005e-04、mu4_20 10it dirac_rel=4.410e-04，
+  与原 dense S-matvec 路径逐位一致（compact2 打包正确）。
+- S matvec 性能: post=3.624s/210 S matvec ≈17.3ms/S（原约 22.9ms/S，-24%），
+  mat=0.153s/10 S=15.3ms/S，说明 compact2 site-major Clover 有效。
+- 但每次 applyCloverWideMgFgmresQsw 调用都重新打包 4 个 144xHS 矩阵：
+  4 个配置/调用共增加 ~4.0-4.3s 打包时间，导致 solve_s=8.80s（原 5.92s）反而
+  变慢；第一次 mu0_20 与第二次 mu4_20 都付出同样打包开销。
+- 修复: 增加 `QswWideMgCache` 按 gauge/clover 指针+几何+dims 缓存 compact2
+  raw/inv 四个矩阵及 TGC time-gauge cache，并在 FGMRES 期间临时设置全局
+  g_time_gauge_cache/g_time_gauge_owner（结束后恢复）；cross-call 复用消除打包。
+  已上传并后台重编（21:49 开始）。setup 缓存文件已在 probe/mg_cache 生成，
+  后续 bench 可直接 load（~0s setup）。

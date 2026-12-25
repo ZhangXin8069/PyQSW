@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 00:35 (v20261226003500)
+阶段: host v8 转换循环局部性优化实测（负/中性结果）与 v8 S 融合构建
+================================================================================
+Job11942929（48CG B=8，批量粗层+v8，转换循环 ii外层）:
+  solve31.204s per_src3.901（优化前30.650/3.831，略退化~1.8%）
+  true_rel相同2.783e-9..5.321e-9 conv全1。
+  profile: pre1.908（旧1.633，+0.28） restrict5.013（旧4.971）
+  prolong(pack+add)0.961（旧1.429，-0.47） post16.533（旧16.505）
+  mat4.591（旧3.901，+0.69，含z_v8→Zcol转换退化）。
+  结论: ii外层多流访存对 input cast/z unpack 反而降低性能；后续回退这两处
+  r外层流式循环，保留 pack 改善或整体回退基线。
+- 已实现 v8 dslash phase2 融合 Clover（qsw_simd_v8_ldm.h）:
+  `clover_fuse=1`: out=C*dslash；`clover_fuse=3`: out=C*src - κ²*dslash；
+  每 tile 一次装载 site-major Clover 矩阵(72*span*8B)并在 LDM 中原地乘；
+  LDM 需求 (1608+576)*span+512 ≤225024 →48CG span96=210176B fits。
+  host spawn_dslash_v8_c64 传递 g_fuse_*；新增 spawn_dslash_clover_v8_c64；
+  wide_mg_schur_v8_raw 改为两次融合 dslash（消除2次独立 Clover spawn 与中间
+  全局读写），构建中（00:35:40）。待 L8 验证 + 48CG B=8 测速。

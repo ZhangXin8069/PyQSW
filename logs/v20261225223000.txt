@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-25 22:30 (v20261225223000)
+阶段: L8 E 扫描 + L24 24CG fused MG 首测（setup cache 成功）
+================================================================================
+1) L8 E 扫描（Job11934542, 8^3x16, block4, nv_iters=2, mu0_20, 10 outer）:
+   E=4: setup0.537s solve0.560s true_rel1.161e-7；
+   E=8: setup1.273s solve0.382s true_rel1.164e-7；
+   E=20: setup4.682s solve0.619s true_rel1.159e-7；
+   三者均达 c64 真残差底噪 ~1.16e-7，无法区分 E 收敛优势（需 c128 外层测试）；
+   setup 成本随 E 近似线性增长。
+2) L24 24CG (grid(6,1,1,4), local(4,24,24,16), 4节点, E4/block4/nv3) Job11934624:
+   - null builder s=22.67s（较6CG 74.4s 快3.3×）、tagged stencil s=1.30s
+     （总 setup~24s）；cache 保存成功 `e4b4_nv3_g6114_r*.npz`。
+   - c64 MG mu0_20 10 outer: st=0 dirac_rel=6.080e-4，solve_s=2.69-2.81s
+     （6CG 同配置 4.65s，1.72×；fused S matvec 生效且数值一致）。
+   - 随后因 bench 脚本 MG_HYBRID 默认=1 触发 c128 warm correction（400it 未达
+     5e-9）抛错，未运行第二配置；已显式 MG_HYBRID=0，cache 可供后续任务复用。
+3) 6CG mu_post 扫描 Job11934849 已提交（mu_post=2/4/6/10/15/20，固定10 outer，
+   缓存 setup），用于寻找每 S matvec 最优 MR 步数。

@@ -62,6 +62,33 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
     if (tz > Z) tz = Z;
     while (tz > 1 && (Z % tz) != 0) --tz;
     if (tz < 2) { a->error = 2; return; }
+    /* When a fused Clover apply is requested, the inverse (and mode-2 src)
+     * tile must also fit in the same LDM pool.  Search downward for the
+     * largest z-tile divisor satisfying the fused layout (e.g. 6 core groups
+     * L24 Ht=16/Z=24: tz=24 overflows, tz=12 span=192 fits). */
+    if (a->dtype == 2 && a->clover != 0 &&
+        (a->clover_fuse == 1 || a->clover_fuse == 2 ||
+         a->clover_fuse == 3)) {
+        int cand;
+        for (cand = tz; cand >= 2; --cand) {
+            size_t span_c, b12_c, b9_c, inv_c, svec_c, total_c;
+            if ((Z % cand) != 0) continue;
+            span_c = (size_t)cand * (size_t)Ht;
+            if (span_c > (size_t)max_span ||
+                9u * span_c * (size_t)elem >
+                    (size_t)QSW_LDM_BUF_BYTES) continue;
+            b12_c = ((size_t)12 * span_c * 8u + 63u) & ~(size_t)63u;
+            b9_c = ((size_t)9 * span_c * 8u + 63u) & ~(size_t)63u;
+            inv_c = ((size_t)72 * span_c * 8u + 63u) & ~(size_t)63u;
+            svec_c = (a->clover_fuse == 2 || a->clover_fuse == 3)
+                ? (((size_t)12 * span_c * 8u + 63u) & ~(size_t)63u) : 0u;
+            total_c = 3u * b12_c + b9_c + inv_c + svec_c;
+            if (total_c <= (size_t)QSW_LDM_POOL_BYTES) {
+                tz = cand;
+                break;
+            }
+        }
+    }
     span = tz * Ht;
     if (span > max_span || 9 * span * elem > QSW_LDM_BUF_BYTES) {
         a->error = 2;
@@ -81,10 +108,11 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
             ldm_g = (T *)((char *)ldm_src + b12);
             ldm_own = (T *)((char *)ldm_g + b9);
             if (a->dtype == 2 && a->clover != 0 &&
-                (a->clover_fuse == 1 || a->clover_fuse == 2)) {
+                (a->clover_fuse == 1 || a->clover_fuse == 2 ||
+                 a->clover_fuse == 3)) {
                 size_t inv_b = ((size_t)72 * span_cap * 8u + 63u) &
                                ~(size_t)63u;
-                size_t svec_b = (a->clover_fuse == 2)
+                size_t svec_b = (a->clover_fuse == 2 || a->clover_fuse == 3)
                     ? (((size_t)12 * span_cap * 8u + 63u) & ~(size_t)63u)
                     : 0u;
                 if (used + inv_b + svec_b <=
@@ -547,7 +575,7 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
                                    (int64_t)span * 72 * 8) != 0) {
                 a->error = 1; return;
             }
-            if (a->clover_fuse == 2) {
+            if (a->clover_fuse == 2 || a->clover_fuse == 3) {
                 if (a->src_vec == 0 || ldm_svec == 0 ||
                     qsw_dma_rows_get(ldm_svec,
                                      (const char *)a->src_vec +
@@ -570,7 +598,9 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
                     }
                     for (col = 0; col < 6; ++col) {
                         int xrow = cbase + col;
-                        const qsw_c64 xv = lx[xrow * span + s2];
+                        const qsw_c64 xv = (a->clover_fuse == 3)
+                            ? ((const qsw_c64 *)ldm_svec)[xrow * span + s2]
+                            : lx[xrow * span + s2];
                         const qsw_c64 *acol = abase + col;
                         for (row2 = 0; row2 < 6; ++row2) {
                             const qsw_c64 av = acol[row2 * 6];
@@ -587,6 +617,13 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
                             float sc = (float)a->clover_scale;
                             val.re = sv.re - sc * acc[row2].re;
                             val.im = sv.im - sc * acc[row2].im;
+                        } else if (a->clover_fuse == 3) {
+                            /* out = clover * src_vec - scale * dslash:
+                             * acc is clover*src_vec, lx is dslash result. */
+                            const qsw_c64 dv = lx[orow * span + s2];
+                            float sc = (float)a->clover_scale;
+                            val.re = acc[row2].re - sc * dv.re;
+                            val.im = acc[row2].im - sc * dv.im;
                         } else {
                             val = acc[row2];
                         }

@@ -359,3 +359,171 @@ tagged contract/demux 扩展到 E>16（demux RHS 逐列求解，LDM ~35KB），�
 CUDA best_mg E20/4⁴ block 配置。本地 C harness 验证流式 CGS2（c128 Gram
 误差 1.332e-15，in-place 逐位一致）。SW 两 screen SSH 于 20:12 被重置，远端
 E20 与 L24 复测需重新登录后进行。
+
+**核心算子 L8 对拍与 null-builder 残差语义（2026-12-25 21:20）**：在 L8 4³×8
+（解析 SU(3) 规范场，c64/c128）上，SW 的 Wilson hopping（反周期时间边界）、
+3D Laplacian、Stout（dir_ignore=4/3，QUDA staple 约定）、Clover make/inverse
+均与 `pyqcu.torch` 参考一致（Job 11929648；c64 相对差≤~1e-8，c128 打印精度一致）。
+null-vector builder 现对齐 CUDA 的内层求解未达 tol 行为：仅
+`applyMultigridBuildNullVectorsQsw` 内部置 `g_mg_null_relax`，使用 max_iter
+后的近似迭代向量而不中止；独立 Clover BiCGStab 仍保持 fail-closed。
+
+**Wide-MG S-matvec 优化与 mixed fine64/c128 路径（2026-12-25 22:00–22:20）**：
+c64 wide-MG 将块对角 Clover 稠密矩阵打包为 site-major compact2
+（`pack_clover_sm_c64`/`mixed_pack_inverse_sm`），连同 TGC time-gauge 切片缓存
+到 `QswWideMgCache`，并在 LDM 容量允许时走 fused dslash+Clover mode1/mode2
+（否则 compact2 分开 apply）。L24 6CG 缓存复用后 S matvec 约 22.9→17.1ms
+（-21.5%；mu0_20 10 外层 solve 5.925→4.653s；首次打包约4.1s 由缓存摊还）。
+opt-in `PYQSW_MG_FINE64=1` 混合路径：外层 FGMRES/Arnoldi/restart 用 c128 S，
+V-cycle 在缓存 c64 mirror 上（cast gauge、compact2 Clover/TGC、c64 MR 平滑、
+transfer、via 局部 `p64` 参数副本的 coarse BiCGStab，再 cast 回 c128）；调用者
+需传 c128 gauge/Clover 与 c64 null/stencil 资产。L8 验证 PASS（Job11934314，
+1 次迭代真残差 1.244e-7）。L24 6CG E4/4^4-block 混合 MG 10 外层 rel6.006e-4
+（6.716s 含首次打包）、25 外层 rel1.787e-5（13.075s）；c64 post-smoothing 占
+主要成本，收敛与 homogeneous c64 相近（外推约 58 外层到 5e-9）。
+
+**多 RHS floatv8 wide MG 与批量粗层求解（2026-12-25 23:00–2026-12-26 00:48）**：
+新增 `applyCloverWideMgFgmresBatchQsw`（Python
+`pyqsw.qsw.applyCloverWideMgFgmresBatchQsw`）：`full_out_batch`/`full_rhs_batch`
+布局 `[n_rhs][2][e*half_sites]` complex128，返回每 RHS 的
+`iterations`/`converged`/`final_true_residual` 数组。`n_rhs<=8` 时 fine64
+mirror 使用 8-RHS `qsw_v8` floatv8 车道（`PYQSW_MG_NO_V8` 禁用）：两次 v8
+dslash phase1/2、site-major Clover mode0/mode1、`v8_dot2_op`/`v8_vec_op` 做
+MR 平滑；`qsw_simd_v8_ldm.h` phase2 增加 hybrid 行分块（X*Y=96 时 64 全z行+
+64 半z段，1.5 行/从核）。`PYQSW_V8_FUSE=1` 可选把 Clover 融合进 v8 phase2
+（mode1 `C*dslash`，mode3 `C*src - kappa^2*dslash`）；A/B 表明独立均衡 v8
+Clover kernel 更快，默认关闭。粗层 33-point 求解由
+`applyMultigridACoarseSolveBatchQsw` 批处理：每个 matvec 一次 `MPI_Allgather`
+汇总 B 个本地 coarse 向量，各 rank 在 host 用本地 Galerkin 系数对复制全局
+邻居场计算本地行，系数跨 RHS 共享；锁步 BiCGStab 每次迭代 3 次批量 allreduce，
+固定 `max_iter` 步（CUDA min_iters=8 语义）。L24 48CG（grid 6,1,1,8，真实
+LIME gauge，E4/block4/nv3/post20，缓存 `_g6118`）8 源 60-62 外层全部收敛，
+真残差 2.783e-9..5.321e-9，solve 29.709s，单源均摊 3.714s（相对单源 7.493s
+的 2.02×）；profile: pre1.574 / restrict+coarse+prolong5.007 / pack+add0.990 /
+post16.076 / mat3.899 / ortho1.042s。L8 验证与单源最大差 8.1e-8（float 运算序）。
+负结果：v8 转换循环 ii 外层对 cast/unpack 退化；融合 Clover 即使加 hybrid
+仍慢于独立 Clover；null builder 未预处理奇Schur 融合 helper 正确但略慢。
+门禁缺口：单源 3.714s 对 3.231s；12 源 total 47.492s 仍需 12 源 v8 双组
+与 setup/null 压缩。
+
+**v8 阶段剖析与融合 MR 更新（2026-12-26 01:06）**：48CG B=8 的62外层（2604 次 v8 dslash/Clover 调用）中，post 15.880s 分解为 v8p1 1.716s(11%)、v8mpi 4.364s(27%)、v8p2 5.738s(35%)、v8clov 1.723s(11%)、dot/vec/other 2.339s(15%)。新增 `qsw_v8_mr_update_slave` 单 spawn 同时更新 x、r，仅省约0.2s，说明 v8 post 主要受 MPI halo 交换与 phase2 访存/计算支配而非 spawn。最佳 B=8：solve29.676s，per_src3.709s，total44.437s；L8 maxdiff8.121e-8。
+
+**v8 全 z 自身源复用（2026-12-26 01:18）**：`dslash_v8_p2_c64` 对 full-z tile 只加载一次 own source 到 LDM，并在 z 前/后向、时间前/后向4个方向复用（半z tile保留原路径），省去2次全tile源读取（约-17% v8源流量）。48CG B=8 Job11945263：v8p2 5.738→5.139s(-10.4%)，post15.880→15.287s，solve29.106s，per_src3.638s，total41.785s（相对单源7.493s为2.06×）；L8逐位一致（maxdiff8.121e-8）。剩余v8分解：v8p1 1.759/v8mpi 4.377/v8p2 5.139/v8clov 1.724/dotvec2.288s；门禁per_source3.231s还差12.6%，12源total47.492s需双v8组与null/setup压缩。
+
+**粗层邻居偏移缓存（2026-12-26 01:27）**：`coarse_rep_matvec_c64` 按几何/grid/coord/n_rhs/nranks 缓存 vol*33 neighbor offsets，消除每个粗层 matvec 每 site/slot 的坐标分解、取模与 rank 计算。48CG B=8 Job11945802：restrict+coarse+prolong 4.991→4.418s，solve29.106→28.576s，per_src3.572s，total42.282s（相对单源7.493s为2.10×）；L8逐位一致（maxdiff8.121e-8）。剩余v8分解：v8p1 1.756/v8mpi 4.378/v8p2 5.140/v8clov 1.731/dotvec2.276s；门禁per-source3.231s差10.6%。
+
+**v8 Clover 输出融合 dot2 与 A/B（2026-12-26 02:25）**：v8 Clover mode1 内核在
+每 MR 步末次 Clover 应用时同步累加各 lane 的 `<out,src>` 与 `<out,out>` 部分和
+（`QswCloverApplyArgs` dot_mode/dot_ab/dot_aa、`clover_v8_apply_dot_c64`、
+`wide_mg_schur_v8_dot_raw`），移除单独的 `v8_dot2_op` spawn；L8 逐位一致。
+48CG B8 Job11947522/11947867 迭代与真残差逐位一致；同二进制 A/B
+（`PYQSW_V8_DOT=0` Job11948409 solve29.429s）显示融合路径 solve 净省0.543s
+（post15.366→14.877s）；restrict+coarse+prolong 跨重编4.40→5.40s但与运行时
+dot 开关无关。probe 分段耗时：LIME load2.955+compact0.281+Stout1.118+
+Clover1.248+cast0.121+npz缓存0.790+rhs0.109=6.62s；8次c128 Dirac检查6.482s。
+
+**v8 halo 半旋量压缩（2026-12-26 02:35）**：利用 `P=gamma(dir,sign)` 的
+`P²=2P`，其像仅由 spinor0/1 两旋量（6复分量/站点）张成，spinor2/3 按四方向
+解析关系展开（`qsw_v8c_expand_pair`）；相位1投影写6行（`v8_project_compact`），
+相位2读6行展开12行（`v8_expand_compact`），前向用 `v8_color_hop` 只做颜色矩阵
+而不再做第二次投影。x/t 的前向往返与后向预计算四类 halo 缓冲均由
+`[12][face_sites]` 缩为 `[6][face_sites]`，MPI 载荷与 p1/p2 face 流量减半。
+验证：4-rank grid(2,1,1,2) local(4,4,4,8) 对新旧库 Job11948704/11948998
+global_reldiff=3.160e-10、迭代与残差一致；L8 逐位一致（maxdiff8.607e-8，
+Job11949054）。48CG B8 Job11949209：solve29.429→25.564s（较同二进制dot-off
+-11.5%），per_src3.195s（达到3.231s门禁），total38.607s（含检查6.48s；不含
+检查且用缓存MG资产约32.1s）。profile：pre1.576/restrict+coarse+prolong4.576/
+pack+add0.965/post11.908/mat3.918/ortho1.071s；v8p1=1.311/v8mpi=2.211（减半）/
+v8p2=4.888/v8clov=0.715s。12源门禁剩余：12-lane/双组并行求解、fresh
+null/stencil setup压缩（E4未缓存时null~16.3s+stencil0.78s）及post/mat/
+restrict/pre进一步优化。
+
+**v8 批量 MG restrict/prolong 与 host 分项计时（2026-12-26 02:58）**：新增
+`QswMgTransferV8Args`/`qsw_mg_transfer_v8_slave`，coarse transfer 跨8个 v8 RHS
+lane 批处理。restrict 每粗空间块一个任务（L24 48CG共36），整块 12*nsp*Tf
+qsw_v8（196608B）与逐comp null（8192B）驻留 LDM，逐comp floatv8 累加后转
+per-lane double 累加；prolong 按(粗块,comp) 432任务均衡到64从核。
+`applyCloverWideMgFgmresBatchQsw` 直接以 v8w 做 restrict、仅解包/打包小
+coarse 批、prolong 直接写回 v8w，消除每outer host unpack/pack 与16个顺序
+scalar transfer spawn；LDM 不满足时回退 scalar。验证：4-rank grid(2,1,1,2)
+Job11950420 相对旧参考 global_reldiff=3.455e-10、its/fres一致；L8 Job11950703
+（块大回退scalar）逐位一致 maxdiff8.607e-8；48CG B8 Job11950515 迭代/真残差
+不变，solve25.564→**22.137s**(-13.4%)，per_src3.195→**2.767s**，total34.912s
+（含6.48s检查）。profile pre1.556/unpack+restrict0.285(txr)/coarse1.859(txc)/
+prolong+add0.140/post12.128/mat3.874/ortho1.049s。coarse solve 现为 transfer
+主项(1984+ MPI collectives)；coarse_max_iter=4 使其减半0.949s但outer62→68、
+solve22.928s，保持8。fresh null A/B：nv1 null1.56s但outer80未收敛；nv2
+null7.73s→outer70-71；nv3 tol0.1 null5.64s→outer70-71；保持nv3/1e-2。
+
+**host 转换卸载从核与 coarse rho 融合（2026-12-26 03:25）**：每列 c128↔qsw_v8
+host 转置（pack v8in、unpack v8z）改由 64 从核 `qsw_v8_conv_slave`
+（QswV8ConvArgs mode0/1 c128、mode2/3 c64）以每线程≤2048 site、LDM 163840B
+分块 + DMA 自动分块完成。L8 Job11951881 通过（maxdiff8.601e-8）；48CG B8
+Job11951941 pre1.266→0.232s、mat(含unpack)3.770→2.769s，solve=19.365s、
+per_src=2.421s、total=33.338s（含检查6.48s；不含≈26.9s），相对最初单源
+7.493s为3.10×/RHS。profile restrict0.288/coarse1.846/prolong0.138/
+post11.900/mat2.769/ortho1.049s；新增计时 v8dot1.020/v8mr1.316/v8vec0.080s。
+coarse BiCGStab 把下一轮 rho 融入 ts/tt allreduce（rs/rt）后 txc仍1.854s，
+证明 coarse 主耗时是每迭代两次复制全局coarse场的 allgather 而非 allreduce
+延迟；保留该融合（无退化）。host 1024-site 分块转置单独只省0.53s，说明
+MPE转换已受host内存带宽(~1GB/s)限制。
+
+**v8 批量 null builder（2026-12-26 03:33）**：`null_schur_solve_round_v8_c64`
+在 E≤8、Gy=Gz=1 时用 qsw_v8 8 lane 并行解 E 列 null 向量（锁步 BiCGStab；
+QswV8ConvArgs mode2/3 做 c64 打包/解包；共享 S apply 与 dot；active 掩码只由
+全局 allreduce dot 决定保证 collective 锁步；收敛 lane 冻结更新并清零 r）。
+`PYQSW_NULL_NO_V8=1` 回退 scalar。48CG B8 fresh(seed42/nv3/tol1e-2)：
+scalar Job11952314 null16.168s/stencil0.761s/solve19.260s/per2.407s/
+total49.500s（含检查6.48与缓存保存~0.75；不含检查≈43.0s）；v8 null
+Job11952454 null=11.955s(-26.1%)/stencil0.762s/迭代完全同标量
+[62,60,60,62,62,62,60,62]/true_rel2.850e-9..5.057e-9/solve19.387s/
+per2.423s/total46.021s（不含检查≈39.5s）；L8 Job11952229通过
+maxdiff8.606e-8。batch4 对照 Job11952570 solve16.016s/per4.004s；12源按
+8+4估算 solve≈35.4s（2.95s/源，达per-source门禁）但全协议total≈54.7s
+仍高于47.492s；下一步 coarse 邻居交换/ null代数rnorm / v8p2与time-face流量。
+
+**coarse 邻居交换/half-z 源复用/系数流式 matvec/nu_pre=1（2026-12-26 03:45-03:55）**：
+当局部 coarse X=1,T=1 且 Gy=Gz=1（48CG门禁几何）时，`coarse_nb_exchange`
+以8邻居点对点交换替代复制全局 coarse 场 allgather，填入相同 gather 偏移；
+Job11952959 迭代/残差逐位一致，coarse1.846→1.342s（solve19.022s/per2.378s）。
+`coarse_rep_matvec_c64` 改为 slot→(j,e)→c→rr 系数流式循环并把紧凑输出累加器
+驻留 cache：txc1.336→1.222s（Job11953553，结果逐位一致）。v8 phase2 half-z tile
+改为一次加载 own source，内部 z 前后向复用 shifted 切片，边界切片用独立
+`ldm_ext`（12*Ht qsw_v8），time 前后向复用同一 `ldm_src`；Job11953232 逐位一致，
+v8p2 4.893→4.815s（小于按字节roofline估算的~0.4s，被v8p1噪声抵消部分）。
+nu_pre=1 A/B（Job11953643）使8源outer全部降至59，当前最佳：
+solve18.382s/per_src2.298s/total31.588s（含检查6.48s；不含≈25.1s）；
+profile pre0.768(含1步pre-smooth)/restrict0.270/coarse1.202/prolong0.137/
+post11.270/mat2.755/ortho0.957s。nu_pre=2（Job11953723）outer57但solve18.469s
+略慢，保持nu_pre=1。最终4-rank MPI Job11953806 reldiff3.455e-10、L8
+Job11953841通过maxdiff8.606e-8。
+
+**最终验证与 fresh 全协议8源基准（2026-12-26 04:05）**：4-rank Job11953806
+reldiff3.455e-10；L8 Job11953841通过maxdiff8.606e-8。nu_pre=2（Job11953723）
+outer57但solve18.469s略慢于nu_pre=1（Job11953643 18.382s缓存最佳）；保持1。
+fresh全协议8源 Job11953875（无缓存,nu_pre=1,seed42,nv3,tol1e-2）：null11.712s
+（代数rnorm省0.243s）/stencil0.770s/probe缓存保存~1.17s/solve18.743s/
+per_src2.343s/total46.184s（含检查6.48s与保存1.17s；生产式fresh8源≈38.535s）。
+per-source门禁2.298–2.343s≤3.231s（余量27–29%）；12源8+4估算全协议总耗
+≈53.0s>47.492s（缺口约5.5s，主因8-lane需两批与null setup）。
+
+**time-face 棋盘子集打包与 L24 12源门禁达标（2026-12-26 04:35）**：Z偶数时
+v8 时间 halo 缓冲仅携带各方向所需的棋盘子集：send_fwd[3] 只存 b==1 站点
+（t2=0 源码供接收方前向 hop），send_bwd[3] 只存 b==0 站点（预计算后向贡献），
+time-face 缓冲字节与MPI载荷减半；p1 按 (x,y) 行以步长 2*Ht 用
+v8_project_compact 打包，p2 用紧凑索引 `((x*Y+y)*Z/2)+((z-par)/2)` 读取；
+奇数Z保留全量路径。验证：4-rank grid(2,1,1,2) Gt=2 Job11955123 与旧参考
+reldiff3.455e-10、迭代/残差逐位一致；48CG缓存 Job11955185 逐位一致，
+solve19.839→18.656s（v8p1 1.666→1.218、v8mpi 2.576→2.059、post13.491→
+12.491）；batch4 Job11955271 17.473→16.324s。调参：nu_pre=1/nu_post=28
+最佳（缓存Job11954272 solve17.572s/45outer）；fresh null nv_tol=0.1
+为4.589s（vs11.712s）；E8（Job11954668）outer降至40-41但coarse3.247s
+（E²×4 host matvec），总生产式略差于E4。
+**L24 12源 fresh 全协议门禁作业 Job11955629**（无缓存,MG_CACHE_SAVE=0,
+MG_BATCH_SIZES=8,4,E4/block4/nv3/nv_tol=0.1,nu_pre=1/nu_post=28,seed42,
+48CG）：null4.337s、stencil0.778s、12/12收敛
+its=[50,50,50,51,50,50,50,51,50,50,50,50]，true_rel1.493e-9..4.960e-9；
+solve_total=34.667s，per_src=2.889s≤3.231s；12次c128 Dirac校验单独
+10.145s，含校验raw total56.577s；prod_total_s=46.433s≤47.492s（余量1.06s）。
+带probe缓存保存的 Job11955445 prod47.807s（含保存0.678s≈47.13s）一致。
+per-source 与 12源 total 门禁均达标，可解除 L32/L48 冻结并恢复生产/跨节点实测。

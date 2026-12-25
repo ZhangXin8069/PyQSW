@@ -1,0 +1,36 @@
+================================================================================
+时间: 2026-12-26 02:25 (v20261226022500)
+阶段: v8 Clover 输出融合 dot2 验证 + 同二进制 A/B + 耗时细分
+================================================================================
+实现: v8 phase2/S 的 final Clover mode1 内核内融合累加 <out,src>、
+  <out,out> 并行部分和（QswCloverApplyArgs dot_mode/dot_ab/dot_aa；
+  clover_v8_apply_dot_c64 -> wide_mg_schur_v8_dot_raw），移除每 MR 步单独
+  v8_dot2_op spawn；PYQSW_V8_FUSE=1 仍走融合 Clover 旧路径；
+  新增 PYQSW_V8_DOT=0 运行期回退旧 wide_mg_schur_v8_raw + v8_dot2_op。
+L8 Job11947514: st0 its=[1,1] conv[1,1] fres=3.364e-5/3.362e-5
+  true_rel=1.314e-7/1.312e-7 maxdiff_vs_single=8.607e-8，通过。
+48CG B8 Job11947522/Job11947867 (v8dot on): 数值逐位一致
+  its=[62,60,60,62,60,62,60,62], true_rel 2.783e-9..5.321e-9,
+  solve=29.019/28.886s, per_src=3.627/3.611s, total=42.149/41.875s;
+  profile(r2): pre1.576 restrict+coarse+prolong5.397 pack+add0.960
+  post14.877 mat3.932 ortho1.029; v8p1=1.674 v8mpi=4.372 v8p2=5.208
+  v8clov=0.716(mode0 spawn only; dot融合Clover计入post其余);
+  v8ds=2604 v8cv=1364。post 15.344→14.877(-0.47s);
+  但restrict+coarse+prolong 4.40→5.40(+1.0s，与同次重编相关，待查)。
+同二进制 A/B 48CG Job11948409 (PYQSW_V8_DOT=0, 库 02:13:27):
+  its/true_rel逐位一致，solve=29.429s, per_src=3.679s, total=43.020s;
+  profile: pre1.579 restrict5.400 pack+add0.969 post15.366 mat3.930
+  ortho1.036; v8p1=1.682 v8mpi=4.358 v8p2=5.206 v8clov=1.719 v8cv=2604。
+  结论: 同二进制下融合dot真实收益 solve -0.543s / post -0.489s；
+  restrict 5.40 与 dot 开关无关（同库两条路径均5.40），属重编后host
+  batch outer/coarse路径代码布局/对齐效应（前一版 01:45 库为4.40），
+  待后续与MPI重叠/halo压缩一并复测定位。默认保持融合dot开启。
+耗时细分（probe插入计时，rank0）:
+  LIME load 2.955s, compact 0.281s, Stout 1.118s, Clover 1.248s,
+  c64 cast 0.121s, npz cache load 0.790s, rhs build 0.109s,
+  8×c128 Dirac 真残差检查 6.482s。
+  不含检查的setup总量≈6.6s；probe total_s包含检查。
+下一步: v8 halo 半旋量压缩（每面 12→6 分量，减半MPI字节与phase1/2
+  face流量），已实现并正在构建；4-rank grid(2,1,1,2) old-lib参考 Job11948704
+  (st0 its[4,4] fres4.342e-2/4.257e-2 solve0.040s) 已保存用于新库数值比对。
+监控: 会话 b1gd28uag 到期重派 b133spkiu（100s, 独立守护 PID35685）。

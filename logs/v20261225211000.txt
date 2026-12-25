@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-25 21:10 (v20261225211000)
+阶段: SW screen 恢复；L8 E20/block4 S-basis + ortho 流式 + E20 tagged 结果读取
+================================================================================
+连接恢复:
+- 21:08 检查两 screen 发现 SSH 已恢复但前台为远端 top；发送 q 后两屏均回到
+  `[switp@sw_hpc_186 ~]$`，keepalive 恢复。监控器已重派 Task ID `bo5ta576n`
+  （100s）；独立守护 PID35685 存活。
+- 远端无残留 MG/PYQSW/PYQCU/KUPL 实验环境变量；lib 为 20:11 重编版本
+  （1,427,094 B，含 S-basis wide MG + ortho 单列流式 + E20 tagged 扩展）。
+
+Job 11926114 结果（L8 c64 8^3x16, E=20, block4(Xc=Yc=Zc=Tc=2), nv_iters=3）:
+- 首次运行（旧库/修复前）失败的日志与本次成功日志均在 l8_mg_sbasis2.log：
+  新运行 SETUP null_s=2.284 stencil_s=3.130 rc=0；NULL GRAM maxerr=2.325e-06；
+  精确 Galerkin 对比（R S P vs wide stencil）rel=4.783224e-08 (c64 PASS)。
+- 普通 Clover BiCGStab: it=8 true_rel=1.552563e-07 s=0.034。
+- FGMRES CUDA 配置 (mu_pre=0, mu_post=20, restart10, tol1e-5, coarse max8/tol1e-16):
+  st=0 its=1 conv=1 fres=3.497710e-05 true_rel=1.660009e-07 s=0.081
+  diff_vs_BiCG=1.648e-07 (求解器容差内一致)。
+- FGMRES p2q2: st=0 its=3 conv=1 true_rel=6.974466e-06 s=0.141。
+结论: E20/4^4 block + 单列 LDM 流式 ortho + E20 tagged contract/demux +
+      CUDA S-basis wide FGMRES 全链路 PASS；S 算子与精确 Galerkin 4.8e-8 一致。
+下一步: 干净环境 L24 6核组 E4/block4/nv3 + CUDA 配置实测（带 profiler），
+      再按结果决定 E20/4^4 或 coarse/mu 调参；并运行已准备的 core L8 对拍。
