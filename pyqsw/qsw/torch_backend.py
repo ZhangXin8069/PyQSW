@@ -3217,3 +3217,95 @@ def give_null_vecs_torch(null_vecs: torch.Tensor, matvec,
         print(f"PYQSW::TORCH_BACKEND::MATRIX:\n Orthogonality: "
               f"max|<v_i,v_j>| (i!=j) = {off_diag:.3e}")
     return null_vecs
+
+
+def _gell_mann_torch(dtype, device):
+    import math
+    gm = torch.zeros(8, 3, 3, dtype=torch.complex128)
+    gm[0] = torch.tensor([[0, 1, 0], [1, 0, 0], [0, 0, 0]],
+                         dtype=torch.complex128)
+    gm[1] = torch.tensor([[0, -1, 0], [1, 0, 0], [0, 0, 0]],
+                         dtype=torch.complex128) * 1j
+    gm[2] = torch.tensor([[1, 0, 0], [0, -1, 0], [0, 0, 0]],
+                         dtype=torch.complex128)
+    gm[3] = torch.tensor([[0, 0, 1], [0, 0, 0], [1, 0, 0]],
+                         dtype=torch.complex128)
+    gm[4] = torch.tensor([[0, 0, -1], [0, 0, 0], [1, 0, 0]],
+                         dtype=torch.complex128) * 1j
+    gm[5] = torch.tensor([[0, 0, 0], [0, 0, 1], [0, 1, 0]],
+                         dtype=torch.complex128)
+    gm[6] = torch.tensor([[0, 0, 0], [0, 0, -1], [0, 1, 0]],
+                         dtype=torch.complex128) * 1j
+    gm[7] = torch.tensor(
+        [[1 / math.sqrt(3), 0, 0],
+         [0, 1 / math.sqrt(3), 0],
+         [0, 0, -2 / math.sqrt(3)]], dtype=torch.complex128)
+    return gm.to(dtype=dtype, device=device)
+
+
+def generate_gauge_field_torch(U: torch.Tensor, sigma: float = 0.1,
+                               seed=None, verbose: bool = False):
+    """Torch reference for upstream ``pyqcu.lattice.generate_gauge_field``:
+    SU(3) links from random Gell-Mann Hermitian coefficients via
+    ``U = exp(i*sigma*H)``, written in place into ``U [3,3,4,Lx,Ly,Lz,Lt]``.
+    Uses a private CPU/device generator seeded with ``seed`` for reproducible
+    ``torch.normal`` draws."""
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Generating gauge field with "
+              f"sigma={sigma}")
+    generator = None
+    if seed is not None:
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Setting random seed: {seed}")
+        torch.manual_seed(int(seed))
+        generator = torch.Generator(device=U.device).manual_seed(int(seed))
+    real_dtype = (torch.float32 if U.dtype == torch.complex64 else
+                  torch.float64 if U.dtype == torch.complex128 else U.dtype)
+    a = torch.normal(
+        0.0, 1.0,
+        size=(4, U.shape[-4], U.shape[-3], U.shape[-2], U.shape[-1], 8),
+        dtype=real_dtype, device=U.device, generator=generator)
+    gell_mann = _gell_mann_torch(U.dtype, U.device)
+    gell_mann = gell_mann.view(1, 1, 1, 1, 1, 8, 3, 3)
+    H = torch.einsum("...i,...ijk->...jk", a.to(U.dtype), gell_mann)
+    U_all = torch.matrix_exp(1j * float(sigma) * H)
+    U[:] = U_all.permute(5, 6, 0, 1, 2, 3, 4).contiguous()
+    if verbose:
+        print("PYQSW::TORCH_BACKEND::LATTICE:\n Gauge field generation complete")
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Gauge field norm: "
+              f"{float(torch.linalg.vector_norm(U).item())}")
+    return U
+
+
+def check_su3_torch(U: torch.Tensor, tol: float = 1e-3,
+                    verbose: bool = True) -> bool:
+    """Torch reference for upstream ``pyqcu.lattice.check_su3``: verifies
+    unitarity, det=1 and cofactor identities of links ``[3,3,...]``."""
+    U_mat = U.permute(*range(2, U.ndim), 0, 1).reshape(-1, 3, 3)
+    N = U_mat.shape[0]
+    eye = torch.eye(3, dtype=U_mat.dtype, device=U_mat.device).expand(N, -1, -1)
+    UH_U = torch.matmul(U_mat.conj().transpose(-1, -2), U_mat)
+    unitary_ok = bool(torch.allclose(UH_U, eye, rtol=tol, atol=tol))
+    det_U = torch.linalg.det(U_mat)
+    det_ok = bool(torch.allclose(det_U, torch.ones_like(det_U),
+                                 rtol=tol, atol=tol))
+    Uf = U_mat.reshape(N, 9)
+    c6 = (Uf[:, 1] * Uf[:, 5] - Uf[:, 2] * Uf[:, 4]).conj()
+    c7 = (Uf[:, 2] * Uf[:, 3] - Uf[:, 0] * Uf[:, 5]).conj()
+    c8 = (Uf[:, 0] * Uf[:, 4] - Uf[:, 1] * Uf[:, 3]).conj()
+    minors_ok = (bool(torch.allclose(Uf[:, 6], c6, rtol=tol, atol=tol)) and
+                 bool(torch.allclose(Uf[:, 7], c7, rtol=tol, atol=tol)) and
+                 bool(torch.allclose(Uf[:, 8], c8, rtol=tol, atol=tol)))
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n [check_su3] Total matrices "
+              f"checked: {N}")
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Unitary check   : {unitary_ok}")
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Determinant=1   : {det_ok}")
+        print(f"PYQSW::TORCH_BACKEND::LATTICE:\n Minor identities: {minors_ok}")
+        if not unitary_ok:
+            print("PYQSW::TORCH_BACKEND::LATTICE:\n Max unitary deviation: "
+                  f"{(UH_U - eye).abs().max().item():e}")
+        if not det_ok:
+            print("PYQSW::TORCH_BACKEND::LATTICE:\n Max det deviation: "
+                  f"{(det_U - 1).abs().max().item():e}")
+    return unitary_ok and det_ok and minors_ok

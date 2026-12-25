@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3219 lines; basic operators plus Wuppertal smear/Eexyzt contraction, local linalg/stencil apply, 33-tensor Galerkin stencil builder and near-null-vector builder, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3311 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge-field generator/checker, local linalg/stencil apply, 33-tensor Galerkin stencil builder and near-null-vector builder, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -388,3 +388,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > diagonal 1.0 and off-diagonal <=5.6e-9; custom BiCGStab callback invoked once
 > per column with tol forwarding; `test_give_null_vecs_torch_reference`
 > added (52 tests).
+
+
+> 2026-12-26 06:20 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `_gell_mann_torch`, `generate_gauge_field_torch` (private-generator
+> reproducible SU(3) links via exp(i*sigma*H)) and `check_su3_torch`
+> (unitarity/det/cofactor checks), matching upstream `pyqcu.lattice` helpers.
+> Local torch smoke: Gell-Mann matrices Hermitian/traceless to 1e-12; c64 and
+> c128 seeds pass check_su3_torch (tol 1e-4 / 1e-10); same-seed bitwise
+> reproducible, different seed differs by 0.59; perturbed link rejected;
+> `test_gauge_field_generator_torch_reference` added (53 tests).

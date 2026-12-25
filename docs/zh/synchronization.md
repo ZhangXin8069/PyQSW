@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3219行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、本地 linalg/stencil 应用、33点Galerkin stencil构建器与近零空间向量构建器、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3311行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、本地 linalg/stencil 应用、33点Galerkin stencil构建器与近零空间向量构建器、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -342,3 +342,12 @@
 > 2列c64场输出有限且归一位，Gram对角1.0、非对角≤5.6e-9；自定义BiCGStab
 > 回调每列调用一次且tol透传；新增 `test_give_null_vecs_torch_reference`
 > （52 tests）。
+
+
+> 2026-12-26 06:20 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `_gell_mann_torch`、`generate_gauge_field_torch`（私有generator可复现
+> SU(3) 链接 exp(i*sigma*H)）与 `check_su3_torch`（幺正/行列式/余子式检查），
+> 对齐上游 `pyqcu.lattice` 辅助。本地torch冒烟：Gell-Mann 厄米/无迹误差≤1e-12；
+> c64/c128 种子均通过 check_su3_torch（tol 1e-4/1e-10）；同种子逐位可复现，
+> 不同种子差0.59；扰动链接被拒绝；新增
+> `test_gauge_field_generator_torch_reference`（53 tests）。

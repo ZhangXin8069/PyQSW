@@ -1176,3 +1176,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：dof2 c64场有限、Gram对角1.0/非对角5.6e-9、ortho_null_vecs生效；custom回调调用2次且tol=1e-3透传；verbose路径有限；新增test_give_null_vecs_torch_reference（52 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（MG工具行含give_null_vecs；剩余Legacy/Strict层级、colored/strict Galerkin与MG驱动等）。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:20 — torch-qsw 参考补齐 SU(3) 规范场生成与检查
+- torch_backend.py（→3311行）新增 _gell_mann_torch、generate_gauge_field_torch（私有generator可复现Gell-Mann厄米系数+matrix_exp生成SU3链接，in-place写入U[3,3,4,Lx..]）与 check_su3_torch（守正/det=1/余子式恒等式+verbose）。
+- 本地torch冒烟：Gell-Mann厄米误差0/迹0；c64 tol1e-4与c128 tol1e-10均通过check_su3；同seed=7逐位可复现，seed8差0.590；扰动链接拒绝；新增test_gauge_field_generator_torch_reference（53 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

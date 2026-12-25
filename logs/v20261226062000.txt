@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 06:20 (v20261226062000)
+阶段: torch-qsw 同步矩阵增量：SU(3) 规范场生成与检查参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3219→3311行）:
+- _gell_mann_torch(dtype,device): 8个Gell-Mann矩阵（含i因子矩阵、λ8归一化）；
+- generate_gauge_field_torch(U, sigma=0.1, seed=None, verbose=False):
+  对齐上游pyqcu.lattice.generate_gauge_field：torch.normal生成
+  [4,Lx,Ly,Lz,Lt,8]系数（私有无device CPU/device generator指定seed可复现），
+  H=a·λ，U=matrix_exp(i*sigma*H)并permute回[3,3,4,Lx,Ly,Lz,Lt]原地写入；
+- check_su3_torch(U, tol=1e-3, verbose=True): 对齐上游check_su3，
+  U†U≈I、det≈1、9元素余子式恒等式，verbose打印。
+验证:
+- 本地torch: Gell-Mann厄米0/迹0；2^4格点c64 tol1e-4通过，c128 tol1e-10
+  通过；同seed7两次torch.equal=True；seed8与seed7 maxdiff0.590；
+  扰动链接被拒绝；
+- 新增 pyqsw/testing/test_qsw.py::test_gauge_field_generator_torch_reference；
+  本地unittest 53 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

@@ -2468,6 +2468,31 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertAlmostEqual(calls[0][1], 1e-3)
         self.assertTrue(bool(torch.isfinite(out2).all()))
 
+    def test_gauge_field_generator_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        gm = tb._gell_mann_torch(torch.complex128, "cpu")
+        self.assertTrue(bool(torch.allclose(
+            gm, gm.conj().transpose(-1, -2))))
+        traces = gm.diagonal(dim1=-2, dim2=-1).sum(dim=-1)
+        self.assertLess(float(traces.abs().max()), 1e-12)
+        shape = (3, 3, 4, 2, 2, 2, 2)
+        u = torch.empty(shape, dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=7, verbose=False)
+        self.assertTrue(tb.check_su3_torch(u, tol=1e-4, verbose=False))
+        u2 = torch.empty_like(u)
+        tb.generate_gauge_field_torch(u2, sigma=0.1, seed=7, verbose=False)
+        self.assertTrue(bool(torch.equal(u, u2)))
+        u3 = torch.empty_like(u)
+        tb.generate_gauge_field_torch(u3, sigma=0.1, seed=8, verbose=False)
+        self.assertFalse(bool(torch.equal(u, u3)))
+        u128 = torch.empty(shape, dtype=torch.complex128)
+        tb.generate_gauge_field_torch(u128, sigma=0.1, seed=7, verbose=False)
+        self.assertTrue(tb.check_su3_torch(u128, tol=1e-10, verbose=False))
+        bad = u.clone()
+        bad[0, 0, 0, 0, 0, 0, 0] = bad[0, 0, 0, 0, 0, 0, 0] + 0.1
+        self.assertFalse(tb.check_su3_torch(bad, tol=1e-3, verbose=False))
+
 
 if __name__ == "__main__":
     unittest.main()
