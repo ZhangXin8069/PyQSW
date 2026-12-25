@@ -1210,3 +1210,16 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
   gell_mann再转dtype的float32舍入值存在~1e-8差异；改为在complex64构造全部
   矩阵（含λ8 float32）后再to(dtype/device)，与上游c64/c128逐位口径一致。
 - 复查：Hermitian误差0、迹0；所有54 tests通过（1 skipped）。docs同步记录。
+
+
+### 2026-12-26 06:40 — torch_backend 模块 docstring 同步与 B6 L48 验证作业提交
+- 更新 pyqsw/qsw/torch_backend.py 顶部同步状态说明（列出已实现参考：MR/FGMRES/CACG/
+  multishift/通用块及批量mixed BiCGStab/two-stage/TR-Lanczos/CA-GCR/Laplacian本征对/
+  linalg与块归约/MG传递与stencil构建/give_null_vecs/混合MG类；仍缺分布式上下文、
+  Legacy/Strict MG层级与驱动、tilelang matul/tuning/session）。
+- 创建并上传 data/tmp/probe_l48_b6_clover.py（本地未跟踪；setup-only：LIME读取+
+  Stout+双parity Clover make/inverse抽样逆校验），通过screen提交 SW单节点6CG
+  Job11959654（bsub -n 6 -cgsp 64 -share_size 14000，grid(3,1,1,2)，
+  local(16,48,48,48)，Hte25/Htl24，c128 direct_out预计188544B≤225024B）；
+  结果待作业完成后记录。
+- 本地54 tests通过（1 skipped）；监控 bmbj9h8ry(100s)+独立守护PID35685。

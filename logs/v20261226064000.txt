@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 06:40 (v20261226064000)
+阶段: torch_backend docstring 同步；提交 L48 B6 单节点 Clover 验证作业
+================================================================================
+修改:
+- pyqsw/qsw/torch_backend.py 顶部同步状态说明更新为2026-12-26覆盖范围，列出已实现
+  torch参考与剩余缺口（分布式上下文、Legacy/Strict MG层级与驱动、tilelang matul/
+  tuning/session）。
+- 本地 data/tmp/probe_l48_b6_clover.py（未跟踪）：L48单节点grid(3,1,1,2)
+  local(16,48,48,48)，读取真实LIME gauge、Stout(rho0.125,nstep1,dir_ignore4,quda)、
+  双parity applyCloversQsw，抽样128站点验证A*A^-1≈I与有限性，不运行solve。
+- 上传远端 pyqsw_sw/probe/probe_l48_b6_clover.py，提交 Job11959654
+  （bsub -o pyqsw_sw/probe/l48_b6_clover.log -q q_sw_expr -shared -akernel
+  -n 6 -cgsp 64 -share_size 14000 python3 ...）；提交前清空相关环境变量。
+验证/状态:
+- 本地54 tests OK (skipped=1)；作业运行中，完成后补充结果。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

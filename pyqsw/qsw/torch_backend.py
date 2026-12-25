@@ -1,12 +1,18 @@
 """Torch reference backend for parity-compressed Wilson hopping.
 
-Synchronization status (2026-12-25, see logs/v20261225.txt): this module
-currently implements only a basic torch-qcu subset (Wilson dslash/Schur/
-BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout).  Upstream
-torch-qcu distributed rollout/context, multigrid/Strict-Galerkin, mixed and
-block Krylov solvers, GMRES/CA-GCR/CACG/two-stage/Lanczos, Wuppertal smear
-and matul/einsum tooling are not yet synchronized; a per-API synchronization
-matrix and reference coverage tests are tracked in the taskbook.
+Synchronization status (updated 2026-12-26, see logs/v20261225.txt and
+docs/{en,zh}/synchronization.md): this module provides both basic operators
+(Wilson dslash/Schur/BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout,
+Wuppertal smear, SU(3) gauge generation/checking, lattice sources) and the
+single-rank torch references ported from upstream torch-qcu: MR, FGMRES,
+CACG, multi-shift CG, generic/block/batched mixed-precision BiCGStab,
+two-stage refinement, TR-Lanczos, CA-GCR, Laplacian eigenpairs, local linalg
+helpers, block_vdot/batch_vdot/batch_norm2, local_orthogonalize/restrict/
+prolong (single+batch), apply_stencil/build_stencil, give_null_vecs and the
+mixed MG V-cycle/cycle preconditioner classes.  Still missing: distributed
+multi-rank torch rollout/MPI context, Legacy/Strict MG hierarchies and
+drivers, ca_gcr-like mixed solver drivers, and tilelang-dependent matul /
+tuning / session utilities.
 
 Used as the ``torch-qsw`` baseline in the same SWPyTorch environment.  The
 operator is mathematically identical to ``cpp/qsw``; only the execution engine

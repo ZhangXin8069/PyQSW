@@ -1124,3 +1124,4 @@
 - `v20261226062500.txt` — torch-qsw同步增量：新增point/wall/volume/z2/momentum/fermion_source_torch（范数/相位/Z2可复现/dispatch一致；新增test_lattice_sources_torch_reference，本地54 tests通过）。
 - `v20261226063000.txt` — B6容量复核：225024B LDM池下L48单节点grid(3,1,1,2) Clover make direct_out需188544B(c128)/94272B(c64)≤225024B，可避开clover_ext OOM；待SW单节点6CG job验证；B7非均匀local dims仍待代码。
 - `v20261226063500.txt` — torch-qsw更正：_gell_mann_torch改为complex64常量构造再转dtype（对齐上游c64/c128），Hermitian/迹误差0，54 tests通过。
+- `v20261226064000.txt` — torch_backend顶部docstring同步；上传L48 B6 setup-only probe并提交SW单节点6CG Job11959654(grid(3,1,1,2),Hte25,direct_out)LIME+Stout+Clover逆校验，结果待记录；本地54 tests通过。
