@@ -965,3 +965,143 @@ def multishift_cg_true_residuals_torch(b: torch.Tensor, shifted_matvec,
         r = b - shifted_matvec(shift, x)
         res.append(float(torch.linalg.vector_norm(r).item()))
     return res
+
+
+def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
+                   max_iter: int = 1000, x0: torch.Tensor | None = None,
+                   if_rtol: bool = False, verbose: bool = False,
+                   history: list | None = None) -> torch.Tensor:
+    """Torch reference for ``pyqcu.torch.solver.bistabcg`` generic non-Hermitian
+    BiCGStab.  Like upstream, ``x0=None`` starts from ``torch.randn_like(b)``
+    (pass explicit zeros for a deterministic cold start)."""
+    x = x0.clone() if x0 is not None else torch.randn_like(b)
+    r = b - matvec(x)
+    r_norm = float(torch.linalg.vector_norm(r).item())
+    b_norm = float(torch.linalg.vector_norm(b).item())
+    if history is not None:
+        history.append(r_norm)
+    _tol = b_norm * tol if if_rtol else tol
+    if r_norm < _tol:
+        return x
+    r_tilde = r.clone()
+    p = torch.zeros_like(b)
+    v = torch.zeros_like(b)
+    s = torch.zeros_like(b)
+    t = torch.zeros_like(b)
+    rho_prev = 1.0 + 0.0j
+    alpha = 1.0 + 0.0j
+    omega = 1.0 + 0.0j
+    for i in range(int(max_iter)):
+        rho = complex(torch.vdot(r_tilde.reshape(-1), r.reshape(-1)).item())
+        if abs(rho) < 1e-30:
+            raise RuntimeError(
+                f"BiCGStab breakdown at iter {i}: rho ~ 0.")
+        beta = (rho / rho_prev) * (alpha / omega)
+        rho_prev = rho
+        p = r + beta * (p - omega * v)
+        v = matvec(p)
+        rtv = complex(torch.vdot(r_tilde.reshape(-1), v.reshape(-1)).item())
+        if abs(rtv) < 1e-30:
+            raise RuntimeError(
+                f"BiCGStab breakdown at iter {i}: <r_tilde,v> ~ 0.")
+        alpha = rho / rtv
+        s = r - alpha * v
+        t = matvec(s)
+        tts = complex(torch.vdot(t.reshape(-1), t.reshape(-1)).item())
+        ts = complex(torch.vdot(t.reshape(-1), s.reshape(-1)).item())
+        if abs(tts) < 1e-30:
+            s_norm = float(torch.linalg.vector_norm(s).item())
+            if s_norm < _tol:
+                x = x + alpha * p
+                r = s
+                r_norm = s_norm
+                if history is not None:
+                    history.append(r_norm)
+                break
+            raise RuntimeError(
+                f"BiCGStab breakdown at iter {i}: <t,t> ~ 0.")
+        omega = ts / tts
+        x = x + alpha * p + omega * s
+        r = s - omega * t
+        r_norm = float(torch.linalg.vector_norm(r).item())
+        if history is not None:
+            history.append(r_norm)
+        if r_norm < _tol:
+            break
+    return x
+
+
+def bistabcg_history_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
+                           max_iter: int = 2000, if_rtol: bool = False):
+    """Per-iteration BiCGStab residual history from a deterministic zero x0."""
+    hist = []
+    try:
+        bistabcg_torch(b, matvec, tol=tol, max_iter=max_iter,
+                       x0=torch.zeros_like(b), if_rtol=if_rtol,
+                       verbose=False, history=hist)
+    except RuntimeError:
+        pass
+    return hist
+
+
+def solve_two_stage_torch(build_operator, b: torch.Tensor, *,
+                          stage_dtype=None, final_dtype=None,
+                          stage_atol: float = 1e-6,
+                          atol: float = 5e-10, if_rtol: bool = False,
+                          max_iter: int = 4000, stage_max_iter: int = 4000,
+                          stage_solve=None, verbose: bool = False):
+    """Torch reference for upstream ``pyqcu.torch.solver.solve_two_stage``:
+    c64 pre-solve/BiCGStab followed by a warm-started c128 correction; returns
+    ``(x, report)`` with the same per-stage accounting fields."""
+    import time
+    if stage_dtype is None:
+        stage_dtype = torch.complex64
+    if final_dtype is None:
+        final_dtype = torch.complex128
+    if stage_dtype == final_dtype:
+        raise ValueError("two-stage refinement needs two different dtypes")
+    b = b.to(final_dtype)
+    if if_rtol:
+        b_norm = float(torch.linalg.vector_norm(b.reshape(-1)).item())
+        stage_tol = float(stage_atol) * b_norm
+        final_tol = float(atol) * b_norm
+    else:
+        stage_tol = float(stage_atol)
+        final_tol = float(atol)
+    op_stage = build_operator(stage_dtype)
+    stage_history = []
+    stage_started = time.perf_counter()
+    if stage_solve is not None:
+        x_stage = stage_solve(b.to(stage_dtype), op_stage)
+    else:
+        x_stage = bistabcg_torch(b.to(stage_dtype), op_stage.matvec,
+                                 tol=stage_tol, max_iter=stage_max_iter,
+                                 x0=torch.zeros_like(b.to(stage_dtype)),
+                                 verbose=verbose, history=stage_history)
+    stage_seconds = time.perf_counter() - stage_started
+    x0 = x_stage.to(final_dtype)
+    op_final = build_operator(final_dtype)
+    start_residual = float(torch.linalg.vector_norm(
+        (op_final.matvec(x0) - b).reshape(-1)).item())
+    final_history = []
+    correction_started = time.perf_counter()
+    x = bistabcg_torch(b, op_final.matvec, tol=final_tol, max_iter=max_iter,
+                       x0=x0, verbose=verbose, history=final_history)
+    correction_seconds = time.perf_counter() - correction_started
+    final_residual = float(torch.linalg.vector_norm(
+        (op_final.matvec(x) - b).reshape(-1)).item())
+    report = {
+        "stage_dtype": str(stage_dtype),
+        "final_dtype": str(final_dtype),
+        "stage_atol": float(stage_atol),
+        "atol": float(atol),
+        "if_rtol": bool(if_rtol),
+        "stage_solver": ("custom" if stage_solve is not None else "bicgstab"),
+        "stage_iterations": len(stage_history),
+        "stage_seconds": stage_seconds,
+        "correction_seconds": correction_seconds,
+        "stage_residual_in_final_precision": start_residual,
+        "correction_iterations": len(final_history),
+        "final_true_residual": final_residual,
+    }
+    return x, report

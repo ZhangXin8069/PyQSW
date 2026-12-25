@@ -1095,3 +1095,6 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 
 ### 2026-12-26 05:15 — torch-qsw 参考补齐 CACG/multishift
 - torch_backend.py（→967行）新增 cacg_torch/multishift_cg_torch/multishift_cg_true_residuals_torch（对齐upstream cacg/multishift_cg）；本地torch 32维HPD CACG rel3.13e-15，multishift shifts[0,0.1,0.5]真残差相对2.45e-11/6.99e-11/7.86e-11；新增test_cacg_and_multishift_torch_reference（本地40 tests通过）。docs同步。
+
+### 2026-12-26 05:20 — torch-qsw 参考补齐通用BiCGStab/two-stage
+- torch_backend.py新增 bistabcg_torch/bistabcg_history_torch/solve_two_stage_torch（对齐upstream）；本地torch冒烟BiCGStab rel2.29e-12、history len13 rel8.05e-10、two-stage final rel8.78e-11；新增test_bistabcg_and_two_stage_torch_reference（本地41 tests通过）。docs同步。

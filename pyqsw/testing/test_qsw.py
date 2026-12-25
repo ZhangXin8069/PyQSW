@@ -1869,6 +1869,36 @@ class TestQswTorchBackend(unittest.TestCase):
         for r in res:
             self.assertLess(r / float(torch.linalg.vector_norm(b)), 1e-8)
 
+    def test_bistabcg_and_two_stage_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(8)
+        n = 16
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.2 * (torch.randn(n, n, dtype=torch.complex128) +
+                    1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+        x = tb.bistabcg_torch(b, lambda v: a @ v, tol=1e-10, max_iter=300,
+                              x0=torch.zeros_like(b), if_rtol=True)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-9)
+        hist = tb.bistabcg_history_torch(b, lambda v: a @ v, tol=1e-8,
+                                         max_iter=100, if_rtol=True)
+        self.assertGreater(len(hist), 0)
+        class Op:
+            def __init__(self, dtype):
+                self.mat = a.to(dtype)
+            def matvec(self, v):
+                return self.mat @ v.to(self.mat.dtype)
+        x2, report = tb.solve_two_stage_torch(
+            lambda dtype: Op(dtype), b, stage_atol=1e-4, atol=1e-10,
+            if_rtol=True)
+        rel2 = float(torch.linalg.vector_norm(b - a @ x2) /
+                     torch.linalg.vector_norm(b))
+        self.assertLess(rel2, 1e-9)
+        self.assertIn("final_true_residual", report)
+
 
 if __name__ == "__main__":
     unittest.main()

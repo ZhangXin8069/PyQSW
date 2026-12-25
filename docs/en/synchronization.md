@@ -251,3 +251,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > CACG rel 3.13e-15 on a 32-dim HPD complex operator; multishift true residuals
 > 2.45e-11/6.99e-11/7.86e-11 for shifts [0,0.1,0.5];
 > test_cacg_and_multishift_torch_reference added (40 tests).
+
+> 2026-12-26 05:20 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `bistabcg_torch`, `bistabcg_history_torch` and `solve_two_stage_torch`
+> matching upstream `pyqcu.torch.solver.{bistabcg,bistabcg_history,
+> solve_two_stage}` (generic non-Hermitian BiCGStab with random default x0
+> like upstream, deterministic history helper, two-stage c64-presolve +
+> warm-started c128 correction with build_operator factory/report fields).
+> Local torch smoke: BiCGStab rel 2.29e-12, history len 13 rel 8.05e-10,
+> two-stage final rel 8.78e-11; test_bistabcg_and_two_stage_torch_reference
+> added (41 tests).

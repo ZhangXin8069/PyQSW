@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 05:20 (v20261226052000)
+阶段: torch-qsw 同步矩阵增量：通用 BiCGStab 与 two-stage 混合精度参考
+================================================================================
+实现:
+- pyqsw/qsw/torch_backend.py（967→1150+行）新增:
+  * `bistabcg_torch`: 对齐上游 pyqcu.torch.solver.bistabcg 通用非Hermitian
+    BiCGStab（random默认x0如upstream，显式x0可复现；breakdown处理/lucky
+    breakdown；history）；
+  * `bistabcg_history_torch`: 零初值残差历史；
+  * `solve_two_stage_torch`: 对齐 upstream solve_two_stage（build_operator
+    factory、c64预解+升温c128修正、stage_solve可插拔、report字段一致）。
+- 本地torch smoke：bistabcg真残差相对2.29e-12；history len13 rel8.05e-10；
+  two-stage final rel8.78e-11。新增 test_bistabcg_and_two_stage_torch_reference。
+- docs/en|zh/synchronization.md 同步增量；剩余缺口（分布式、MG/Strict、
+  block Krylov、CA-GCR、Lanczos/eigen、matul/einsum/tuning）不变。
+监控 bu422eeo9(100s)+独立守护PID35685。

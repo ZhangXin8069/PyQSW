@@ -230,3 +230,11 @@
 > 多shift CG），对齐上游 pyqcu.torch.solver.{cacg,multishift_cg}。本地torch
 > 32维HPD算子CACG rel3.13e-15；multishift真残差相对2.45e-11/6.99e-11/7.86e-11；
 > 新增 test_cacg_and_multishift_torch_reference（40 tests）。
+
+> 2026-12-26 05:20 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `bistabcg_torch`/`bistabcg_history_torch`/`solve_two_stage_torch`，对齐
+> 上游 pyqcu.torch.solver.{bistabcg,bistabcg_history,solve_two_stage}（通用
+> 非Hermitian BiCGStab、零初值残差历史、c64预解+升温c128修正two-stage与
+> build_operator工厂/report字段）。本地torch冒烟：BiCGStab rel2.29e-12、
+> history len13 rel8.05e-10、two-stage final rel8.78e-11；新增
+> test_bistabcg_and_two_stage_torch_reference（41 tests）。

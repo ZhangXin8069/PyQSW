@@ -1108,3 +1108,4 @@
 - `v20261226050500.txt` — torch-qsw同步增量：torch_backend新增mr_torch（对齐pyqcu.torch.solver.mr；本地torch良态复算子真残差相对8.79e-13）；docs同步矩阵更新。
 - `v20261226051000.txt` — torch-qsw同步增量：torch_backend新增fgmres_torch（对齐pyqcu.torch.solver.fgmres；本地torch复算子真残差7.42e-12/预条件5.92e-12；新增test_fgmres_torch_reference，本地39 tests通过）；docs同步矩阵更新。
 - `v20261226051500.txt` — torch-qsw同步增量：torch_backend新增cacg_torch/multishift_cg_torch/multishift_cg_true_residuals_torch；本地torch CACG rel3.13e-15、multishift真残差2.45e-11/6.99e-11/7.86e-11；新增test_cacg_and_multishift_torch_reference，本地40 tests通过。
+- `v20261226052000.txt` — torch-qsw同步增量：新增bistabcg_torch/bistabcg_history_torch/solve_two_stage_torch；本地torch冒烟BiCGStab rel2.29e-12、history len13、two-stage final rel8.78e-11；新增test_bistabcg_and_two_stage_torch_reference，本地41 tests通过。
