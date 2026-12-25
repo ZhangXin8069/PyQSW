@@ -2965,6 +2965,51 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.TorchLinearOperator(out, mode="full")
 
+    def test_hierarchical_cache_and_h5_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        import os
+        import tempfile
+        try:
+            import h5py  # noqa: F401
+        except ImportError:
+            self.skipTest("h5py unavailable")
+        torch.manual_seed(35)
+        with tempfile.TemporaryDirectory() as tmp:
+            t = (torch.randn(2, 3, dtype=torch.complex64) +
+                 1j * torch.randn(2, 3, dtype=torch.complex64))
+            path = os.path.join(tmp, "t.h5")
+            tb.save_tensor_h5_torch(t, path)
+            self.assertTrue(bool(torch.equal(
+                tb.load_tensor_h5_torch(path), t)))
+            ht = tb.HierarchicalTensorTorch(t, "a", tmp)
+            self.assertEqual(ht.memory_tier(), "VRAM")
+            self.assertTrue(ht.offload_to_ram())
+            self.assertEqual(ht.memory_tier(), "RAM")
+            self.assertTrue(bool(torch.equal(
+                ht.to_device(torch.device("cpu")), t)))
+            self.assertEqual(ht.memory_tier(), "VRAM")
+            self.assertTrue(ht.offload_to_disk())
+            self.assertEqual(ht.memory_tier(), "DISK")
+            self.assertTrue(bool(torch.equal(
+                ht.to_device(torch.device("cpu")), t)))
+            cache = tb.HierarchicalCacheTorch(tmp)
+            h1 = cache.register("x", t)
+            cache.register("y", 2.0 * t)
+            self.assertEqual(cache.status(),
+                             {"x": "VRAM", "y": "VRAM"})
+            self.assertTrue(h1.offload_to_disk())
+            self.assertTrue(bool(torch.equal(
+                cache.get("x", torch.device("cpu")), t)))
+            self.assertEqual(cache.status()["x"], "VRAM")
+            tb.offload_to_disk_torch(t, path)
+            self.assertTrue(bool(torch.equal(
+                tb.reload_to_vram_torch(path, "data", torch.device("cpu")),
+                t)))
+            cpu = tb.offload_to_ram_torch(t)
+            self.assertEqual(cpu.device.type, "cpu")
+            self.assertTrue(bool(torch.equal(cpu, t)))
+
 
 if __name__ == "__main__":
     unittest.main()

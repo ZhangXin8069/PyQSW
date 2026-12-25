@@ -42,7 +42,7 @@
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
 | multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、colored/strict Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
-| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器；依赖tilelang的matul、Hierarchical、tuning/session仍缺 |
+| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
 
 ## 关闭要求
 
@@ -474,7 +474,7 @@
 > 与源/规范场工具；以及dslash Wilson/Clover辅助与 HoppingTorch/SittingTorch/
 > OperatorTorch 单rank类。剩余缺口：分布式MPI
 > roll上下文、Legacy/Strict MG层级+求解驱动+colored/local strict Galerkin
-> 构建器、tilelang matul与Hierarchical/tuning/session工具。
+> 构建器、tilelang matul与tuning/session工具。
 
 
 > 2026-12-26 09:30 torch-qsw 同步矩阵增量：新增本地镜像模型
@@ -483,3 +483,11 @@
 > apply_adjoint、diagonal、apply_normal、capability_report；apply_matpc拒绝）。
 > 本地冒烟验证full apply、gamma5伴随定义、对角恒等/Clover形状、Schur紧凑与
 > 规范布局apply、几何/scope与能力字段；64 tests。
+
+
+> 2026-12-26 09:45 torch-qsw 同步矩阵增量：新增HDF5辅助
+> `save_tensor_h5_torch`/`load_tensor_h5_torch`、
+> `HierarchicalTensorTorch`/`HierarchicalCacheTorch` 及
+> `offload_to_ram_torch`/`offload_to_disk_torch`/`reload_to_vram_torch`
+> （三层VRAM/RAM/磁盘缓存，CPU安全VRAM检查）。本地冒烟验证HDF5往返、
+> VRAM→RAM/DISK→VRAM层级切换、缓存状态与重载一致；65 tests。

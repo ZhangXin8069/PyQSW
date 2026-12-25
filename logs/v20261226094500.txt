@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 09:45 (v20261226094500)
+阶段: torch-qsw 同步矩阵增量：HDF5 存取与分层缓存工具
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4415→4647行）:
+- save_tensor_h5_torch/load_tensor_h5_torch: h5py单dataset存取，
+  tensor<->numpy<->torch device；
+- _norm_device_torch/_ram_available_bytes_torch/_vram_available_bytes_torch:
+  CPU设备返回大可用量跳过CUDA VRAM检查，CUDA路径保留mem_get_info；
+- HierarchicalTensorTorch(tensor,name,cache_dir,keep_ram): vram/ram/disk三层，
+  offload_to_ram（RAM不足转disk）、offload_to_disk、to_device（RAM/DISK重载）、
+  is_on_vram、memory_tier；
+- HierarchicalCacheTorch(cache_dir): register/get/offload_lru/status；
+- offload_to_ram_torch/offload_to_disk_torch/reload_to_vram_torch。
+验证:
+- 本地torch临时目录：save/load逐位一致；tier VRAM→RAM→VRAM→DISK→VRAM；
+  cache status与get重载一致；全局offload/reload往返一致；新增
+  test_hierarchical_cache_and_h5_torch_reference；本地unittest 65 tests OK
+  (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

@@ -4413,3 +4413,235 @@ class TorchLinearOperator:
             backend="torch", parity=bool(self.capabilities["parity"]),
             adjoint=True, python_krylov=True,
             supported_precisions=("c64", "c128"))
+
+
+def save_tensor_h5_torch(tensor: torch.Tensor, file_name: str,
+                         dataset: str = "data", verbose: bool = False):
+    """Save one tensor to HDF5 (upstream ``pyqcu.tools.save_tensor_h5``)."""
+    import h5py
+    arr = tensor.detach().cpu().contiguous().numpy()
+    with h5py.File(file_name, "w") as f:
+        f.create_dataset(dataset, data=arr)
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::IO:\n Tensor {tuple(tensor.shape)} saved "
+              f"to {file_name} (dataset='{dataset}')")
+
+
+def load_tensor_h5_torch(file_name: str, dataset: str = "data",
+                         device=torch.device("cpu"),
+                         verbose: bool = False) -> torch.Tensor:
+    """Load one tensor from HDF5 (upstream ``pyqcu.tools.load_tensor_h5``)."""
+    import h5py
+    with h5py.File(file_name, "r") as f:
+        arr = f[dataset][...]
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::IO:\n Tensor {arr.shape} loaded from "
+              f"{file_name} (dataset='{dataset}')")
+    return torch.from_numpy(arr).to(device=device)
+
+
+def _norm_device_torch(device) -> torch.device:
+    d = torch.device(device)
+    if d.type == "cuda" and d.index is None:
+        d = torch.device("cuda", torch.cuda.current_device())
+    return d
+
+
+def _ram_available_bytes_torch() -> int:
+    try:
+        import psutil
+        return int(psutil.virtual_memory().available)
+    except Exception:
+        pass
+    try:
+        for line in open("/proc/meminfo", encoding="ascii").read().splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except Exception:
+        pass
+    return 4 * 1024 ** 3
+
+
+def _vram_available_bytes_torch(device) -> int:
+    d = _norm_device_torch(device)
+    if d.type != "cuda":
+        return 1 << 62
+    try:
+        if torch.cuda.is_available():
+            free, _total = torch.cuda.mem_get_info(d)
+            return int(free)
+    except Exception:
+        pass
+    try:
+        props = torch.cuda.get_device_properties(d)
+        return max(0, int(props.total_memory) -
+                   int(torch.cuda.memory_allocated(d)))
+    except Exception:
+        return 0
+
+
+class HierarchicalTensorTorch:
+    """Three-tier VRAM/RAM/disk storage for one tensor (single-host torch
+    reference of upstream ``HierarchicalTensor``)."""
+
+    def __init__(self, tensor: torch.Tensor, name: str, cache_dir,
+                 keep_ram: bool = True):
+        from pathlib import Path
+        import threading
+        import time
+        self.name = name
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.disk_path = self.cache_dir / f"hier_{name}.h5"
+        self.shape = tuple(tensor.shape)
+        self.dtype = tensor.dtype
+        self.keep_ram = keep_ram
+        self.vram = tensor
+        self.ram = None
+        self.on_disk = False
+        self.lock = threading.RLock()
+        self.last_access = time.time()
+
+    def offload_to_ram(self) -> bool:
+        with self.lock:
+            if self.vram is None:
+                return False
+            try:
+                needed = self.vram.numel() * self.vram.element_size()
+                if _ram_available_bytes_torch() < needed * 1.2:
+                    return self.offload_to_disk()
+                self.ram = self.vram.detach().cpu()
+                del self.vram
+                self.vram = None
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                self.last_access = __import__("time").time()
+                return True
+            except Exception:
+                return self.offload_to_disk()
+
+    def offload_to_disk(self) -> bool:
+        with self.lock:
+            src = self.vram if self.vram is not None else self.ram
+            if src is None and not self.on_disk:
+                return False
+            try:
+                if src is not None:
+                    save_tensor_h5_torch(src, str(self.disk_path))
+                    self.on_disk = True
+                    if self.vram is not None:
+                        self.vram = None
+                    if self.ram is not None:
+                        self.ram = None
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
+                self.last_access = __import__("time").time()
+                return True
+            except Exception as exc:
+                print(f"[Hierarchical] offload_to_disk {self.name} failed {exc}")
+                return False
+
+    def to_device(self, device) -> torch.Tensor:
+        import time
+        with self.lock:
+            device = _norm_device_torch(device)
+            if self.vram is not None and self.vram.device == device:
+                self.last_access = time.time()
+                return self.vram
+            if self.on_disk:
+                t = load_tensor_h5_torch(str(self.disk_path), device=device)
+                self.vram = t
+                self.last_access = time.time()
+                return self.vram
+            if self.ram is not None:
+                needed = self.ram.numel() * self.ram.element_size()
+                if _vram_available_bytes_torch(device) < needed * 1.2:
+                    raise RuntimeError(
+                        f"VRAM insufficient for {self.name} "
+                        f"{needed / 1e9:.2f}GB")
+                self.vram = self.ram.to(device, non_blocking=True)
+                if not self.keep_ram:
+                    self.ram = None
+                self.last_access = time.time()
+                return self.vram
+            raise RuntimeError(
+                f"[Hierarchical] {self.name} has no data in any tier")
+
+    def is_on_vram(self) -> bool:
+        return self.vram is not None
+
+    def memory_tier(self) -> str:
+        if self.vram is not None:
+            return "VRAM"
+        if self.ram is not None:
+            return "RAM"
+        if self.on_disk:
+            return "DISK"
+        return "NONE"
+
+
+class HierarchicalCacheTorch:
+    """Multi-tensor LRU hierarchical cache (reference of upstream
+    ``HierarchicalCache``)."""
+
+    def __init__(self, cache_dir):
+        from pathlib import Path
+        import threading
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.tensors = {}
+        self.lock = threading.Lock()
+
+    def register(self, name: str, tensor: torch.Tensor,
+                 keep_ram: bool = True):
+        with self.lock:
+            ht = HierarchicalTensorTorch(
+                tensor, name, cache_dir=self.cache_dir, keep_ram=keep_ram)
+            self.tensors[name] = ht
+            return ht
+
+    def get(self, name: str, device):
+        ht = self.tensors.get(name)
+        if ht is None:
+            raise KeyError(f"[HierarchicalCache] {name} not found")
+        return ht.to_device(device)
+
+    def offload_lru(self, device, needed_bytes: int):
+        with self.lock:
+            device = _norm_device_torch(device)
+            candidates = sorted(self.tensors.values(),
+                                key=lambda x: x.last_access)
+            for ht in candidates:
+                if _vram_available_bytes_torch(device) >= needed_bytes * 1.2:
+                    break
+                if ht.is_on_vram() and ht.vram.device == device:
+                    if ht.name == getattr(ht, "_exclude", None):
+                        continue
+                    if (_ram_available_bytes_torch() >
+                            ht.vram.numel() * ht.vram.element_size() * 1.2):
+                        ht.offload_to_ram()
+                    else:
+                        ht.offload_to_disk()
+
+    def status(self):
+        return {k: v.memory_tier() for k, v in self.tensors.items()}
+
+
+def offload_to_ram_torch(tensor: torch.Tensor) -> torch.Tensor:
+    cpu = tensor.detach().cpu()
+    del tensor
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return cpu
+
+
+def offload_to_disk_torch(tensor: torch.Tensor, path: str,
+                          dataset: str = "data") -> None:
+    save_tensor_h5_torch(tensor, path, dataset=dataset)
+    del tensor
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def reload_to_vram_torch(path: str, dataset: str, device) -> torch.Tensor:
+    return load_tensor_h5_torch(path, dataset=dataset, device=device)

@@ -44,7 +44,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
 | Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, colored/strict Galerkin builders and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
-| matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators added; tilelang-dependent matul/Hierarchical/tuning/session utilities still missing |
+| matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators, HDF5 tensor save/load and hierarchical RAM/disk cache added; tilelang-dependent matul and tuning/session utilities still missing |
 
 ## Closure requirements
 
@@ -542,7 +542,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > HoppingTorch/SittingTorch/OperatorTorch single-rank classes.  Remaining:
 > distributed MPI roll contexts, Legacy/Strict
 > MG hierarchies + Krylov drivers + colored/local strict Galerkin builders,
-> tilelang matul and Hierarchical/tuning/session utilities.
+> tilelang matul and tuning/session utilities.
 
 
 > 2026-12-26 09:30 torch-qsw parity increment: local mirror models
@@ -552,3 +552,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Local smoke verifies full apply, gamma5 adjoint definition, diagonal
 > identity/Clover shape, Schur compact/canonical apply, geometry/scope and
 > capability fields; 64 tests.
+
+
+> 2026-12-26 09:45 torch-qsw parity increment: adds HDF5 helpers
+> `save_tensor_h5_torch`/`load_tensor_h5_torch`,
+> `HierarchicalTensorTorch`/`HierarchicalCacheTorch` and
+> `offload_to_ram_torch`/`offload_to_disk_torch`/`reload_to_vram_torch`
+> (three-tier VRAM/RAM/disk cache with CPU-safe VRAM checks).  Local smoke
+> verifies HDF5 roundtrip, tier transitions VRAM->RAM/DISK->VRAM, cache status
+> and reload equality; 65 tests.

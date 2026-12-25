@@ -1338,3 +1338,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4415行）新增 ResidualScope/LatticeGeometry/BackendCapabilities 镜像dataclass/Enum 与 TorchLinearOperator（full/schur/parity、apply、apply_adjoint经gamma5、diagonal、apply_normal、capability_report、apply_matpc NotImplementedError）。
 - 本地冒烟：full apply一致；adjoint对gamma5 D gamma5逐位0；Clover diag形状(12,12,X,Y,Z,T)、纯Wilson对角恒等；Schur compact/canonical apply一致；几何/local_sites/scope/capability字段正确；错误模式/parity/matpc报错；新增test_linear_operator_adapter_torch_reference（64 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（剩余缺口移除适配器项）。
+
+
+### 2026-12-26 09:45 — torch-qsw 补齐 HDF5 存取与分层缓存工具
+- torch_backend.py（→4647行）新增 save_tensor_h5_torch/load_tensor_h5_torch、HierarchicalTensorTorch/HierarchicalCacheTorch、offload_to_ram_torch/offload_to_disk_torch/reload_to_vram_torch（VRAM/RAM/磁盘三层；CPU设备跳过VRAM限制检查）。
+- 本地冒烟：HDF5往返逐位一致；tier VRAM→RAM→VRAM→DISK→VRAM；cache status与get重载一致；全局offload/reload一致；新增test_hierarchical_cache_and_h5_torch_reference（65 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（剩余tilelang matul与tuning/session）。

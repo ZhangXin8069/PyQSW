@@ -1140,3 +1140,4 @@
 - `v20261226090000.txt` — torch-qsw覆盖快照与sync表更新（63 tests；列明已覆盖solver/tools/dslash单rank类与剩余分布式/Legacy-Strict/接口适配缺口）。
 - `v20261226091500.txt` — 监控器bhynw300m到期重派bcdf4m29y(100s)；screens Attached/PID35685存活/队列空/63 tests。
 - `v20261226093000.txt` — torch-qsw同步增量：新增ResidualScope/LatticeGeometry/BackendCapabilities镜像与TorchLinearOperator适配器（full/schur/apply/adjoint/diagonal/capability；64 tests通过）。
+- `v20261226094500.txt` — torch-qsw同步增量：新增HDF5存取与HierarchicalTensor/Cache/offload/reload（往返与层级切换验证；新增test_hierarchical_cache_and_h5_torch_reference，本地65 tests通过）。
