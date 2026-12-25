@@ -392,3 +392,9 @@
 > `stout_smear_full_torch`（上游全规范场 Stout 位置参数签名，单rank接受
 > `support_parallel` 以保持 API 兼容）。本地冒烟覆盖默认值、逆往返、宇称收缩
 > 与全 Stout 等价（55 tests）。
+
+
+> 2026-12-26 07:00 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `build_stencil_mt_torch`，作为上游 `build_stencil_mt` 的单rank顺序参考
+> （接受算子列表或callable，委托切片probe构建器；`nthreads/fast/batch` 兼容
+> 接受）。本地冒烟验证与 `build_stencil_torch` 逐位一致（55 tests）。

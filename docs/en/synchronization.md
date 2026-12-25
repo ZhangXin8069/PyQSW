@@ -445,3 +445,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Stout positional signature with `support_parallel` accepted for single-rank
 > API parity).  Local smoke tests cover defaults, roundtrip inverse, parity
 > contractions and full Stout equivalence (55 tests).
+
+
+> 2026-12-26 07:00 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `build_stencil_mt_torch` as a single-rank sequential reference for
+> upstream `build_stencil_mt` (operator-list or callable input; delegates to
+> the slice-probe builder; `nthreads/fast/batch` accepted for API parity).
+> Local smoke verifies exact equality with `build_stencil_torch` (55 tests).

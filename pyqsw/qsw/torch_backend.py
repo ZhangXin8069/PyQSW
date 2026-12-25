@@ -3195,6 +3195,22 @@ def build_stencil_torch(matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd,
     return hop_nn, hop_diag, sit
 
 
+def build_stencil_mt_torch(matvec_ops, lonv, E, e, lat_fine_odd,
+                           lat_coarse_odd, dt, device, nthreads: int = 4,
+                           verbose: bool = True, fast: bool = True,
+                           batch: bool = False):
+    """Single-rank sequential reference for upstream ``build_stencil_mt``:
+    accepts an operator list or callable and delegates to the slice-probe
+    builder (``nthreads``/``fast``/``batch`` accepted for API parity)."""
+    if isinstance(matvec_ops, (list, tuple)):
+        matvec = matvec_ops[0] if matvec_ops else None
+    else:
+        matvec = matvec_ops
+    return build_stencil_torch(
+        matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd, dt, device,
+        verbose=verbose)
+
+
 def give_null_vecs_torch(null_vecs: torch.Tensor, matvec,
                          bistabcg=None, normalize: bool = True,
                          ortho_r: bool = False,

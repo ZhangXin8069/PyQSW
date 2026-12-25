@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 07:00 (v20261226070000)
+阶段: torch-qsw 同步矩阵增量：build_stencil_mt 单rank参考入口
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3449→3465行）:
+- build_stencil_mt_torch(matvec_ops, lonv, E, e, lat_fine_odd, lat_coarse_odd,
+  dt, device, nthreads=4, verbose=True, fast=True, batch=False):
+  上游build_stencil_mt单rank顺序参考；matvec_ops支持list/tuple或callable；
+  nthreads/fast/batch为API兼容参数；委托build_stencil_torch。
+验证:
+- 本地torch E2/粗2^4/细4^4：build_stencil_mt_torch([mv],...)与
+  build_stencil_torch对hop_nn/hop_diag/sit均torch.equal=True；
+  测试扩展test_build_stencil_torch_reference；本地55 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

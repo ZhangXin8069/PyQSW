@@ -1254,3 +1254,11 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
   stout_smear_full逐位一致；新增test_clover_stout_api_parity_torch_reference
   （55 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:00 — torch-qsw 补齐 build_stencil_mt 单rank参考入口
+- torch_backend.py（→3465行）新增 build_stencil_mt_torch（接受matvec_ops列表/callable、
+  nthreads/fast/batch参数兼容，顺序委托build_stencil_torch）。
+- 测试扩展test_build_stencil_torch_reference：build_stencil_mt_torch与build_stencil_torch
+  三个返回张量逐位torch.equal一致；55 tests通过（1 skipped）。
+- docs/en|zh/synchronization.md 更新。

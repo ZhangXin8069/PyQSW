@@ -2416,6 +2416,11 @@ class TestQswTorchBackend(unittest.TestCase):
         hop_nn, hop_diag, sit = tb.build_stencil_torch(
             matvec, lonv, E, e, fine_shape[1:], coarse,
             lonv.dtype, lonv.device, verbose=False)
+        mt = tb.build_stencil_mt_torch(
+            [matvec], lonv, E, e, fine_shape[1:], coarse,
+            lonv.dtype, lonv.device, nthreads=2, verbose=False)
+        for lhs_t, rhs_t in zip((hop_nn, hop_diag, sit), mt):
+            self.assertTrue(bool(torch.equal(lhs_t, rhs_t)))
         self.assertEqual(tuple(hop_nn.shape), (2, 4, E, E) + coarse)
         self.assertEqual(tuple(hop_diag.shape), (2, 2, 6, E, E) + coarse)
         self.assertEqual(tuple(sit.shape), (E, E) + coarse)
