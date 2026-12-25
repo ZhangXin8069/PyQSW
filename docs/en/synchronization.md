@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2603 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR, mixed-precision BiCGStab single/batch, batched reduction helpers and local-orthogonalize/restrict/prolong plus mixed MG V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2917 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch, batched reduction helpers and local-orthogonalize/restrict/prolong plus mixed MG V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -332,3 +332,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > with identity-operator exactness 0; LegacyCyclePreconditioner parameter and
 > state-reset contract verified;
 > `test_mg_tools_and_mixed_vcycle_torch_reference` added (47 tests).
+
+
+> 2026-12-26 05:55 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `laplacian_eigenpairs_torch` plus plain-Lanczos helper matching upstream
+> `pyqcu.torch.solver.laplacian_eigenpairs` on the single-rank reference
+> backend (lowest/highest/aliases, boundary phases, default `atol=1e-8`,
+> power-iteration deflation sigma, explicit multiplicity deflation,
+> Gram-Schmidt orthonormalization, true-residual/orthonormality info and
+> CamelCase aliases; LI/SI degenerate selectors rejected).  Local torch smoke:
+> periodic 4^3 color Laplacian lowest four `[0,0,0,2]` (zero-mode multiplicity
+> 3) converged with true residuals <=5.6e-15 and orthonormality error 3.8e-15;
+> highest 12.0; plain Lanczos 0.0; antiperiodic-x lowest
+> 0.5857864376269 exact; `test_laplacian_eigenpairs_torch_reference` added
+> (48 tests).

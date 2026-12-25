@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2603行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2917行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -296,3 +296,14 @@
 > 批量与单源完全一致；混合V-cycle返回c128修正且恒等算子误差0；
 > LegacyCyclePreconditioner参数与状态重置契约验证通过；新增
 > `test_mg_tools_and_mixed_vcycle_torch_reference`（47 tests）。
+
+
+> 2026-12-26 05:55 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `laplacian_eigenpairs_torch` 及 plain-Lanczos 辅助，对齐上游
+> `pyqcu.torch.solver.laplacian_eigenpairs` 的单rank reference 后端（lowest/
+> highest及别名、边界相位、默认 `atol=1e-8`、幂迭代deflation sigma、显式
+> 多重度deflation、Gram-Schmidt再正交、真残差/正交误差info与CamelCase别名；
+> LI/SI退化选择器拒绝）。本地torch冒烟：周期4³色Laplacian最低4对
+> `[0,0,0,2]`（零模多重度3）收敛，真残差≤5.6e-15、正交误差3.8e-15；最高
+> 12.0；plain Lanczos 0.0；x反周期最低0.5857864376269精确；
+> `test_laplacian_eigenpairs_torch_reference`（48 tests）。

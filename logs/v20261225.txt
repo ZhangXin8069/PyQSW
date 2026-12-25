@@ -1141,3 +1141,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：块正交误差2.2e-16；c64 restrict/prolong 对直接einsum误差≤9.3e-8/4.8e-8；batch与单源逐位一致；混合V-cycle返回c128且恒等算子误差0；Legacy mock参数(0.6,4)/history清空/_warm_x0=None验证；新增test_mg_tools_and_mixed_vcycle_torch_reference（47 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（torch MG工具与混合V-cycle类为PARTIAL；剩余Legacy/Strict MG层级、Galerkin构建器、Laplacian本征包装、Krylov驱动、分布式上下文）。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 05:55 — torch-qsw 参考补齐 Laplacian 本征对
+- torch_backend.py（→2917行）新增 _normalize_spectrum_torch/_resolve_lanczos_field_torch/_plain_lanczos_lowest_torch 与 laplacian_eigenpairs_torch（对齐upstream pyqcu.torch.solver.laplacian_eigenpairs 单rank reference：lowest/highest及别名、boundary_phase、默认atol1e-8与None warning、幂迭代deflation sigma、显式多重度deflation、Gram-Schmidt再正交、真残差/正交误差、info snake_case+CamelCase、LI/SI退化拒绝）。
+- 本地torch冒烟（4³周期色Laplacian）：最低4对[0,0,0,2]（零模因色维3重），真残差3.6e-15..5.6e-15，正交误差3.8e-15；highest=12.0；plain=0.0；x反周期0.5857864376269与解析2(1-sqrt(1/2))一致；默认atol=1e-8；非法spectrum/method拒绝；新增test_laplacian_eigenpairs_torch_reference（48 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（torch-qsw已补Laplacian本征对；剩余Krylov驱动、Legacy/Strict MG层级、分布式上下文等）。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

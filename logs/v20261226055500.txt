@@ -1,0 +1,35 @@
+================================================================================
+时间: 2026-12-26 05:55 (v20261226055500)
+阶段: torch-qsw 同步矩阵增量：Laplacian 本征对参考实现
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，2603→2917行）:
+- _normalize_spectrum_torch: lowest/highest及SR/LR/SM/LM/QUDA别名；LI/SI在
+  实谱退化显式拒绝；未知抛ValueError。
+- _resolve_lanczos_field_torch: lattice int/[Lx,Ly,Lz]/[3,Lx,Ly,Lz] ->
+  complex128默认随机场（seed generator，CPU生成后迁移device）；
+- _plain_lanczos_lowest_torch: 三项递推Lanczos、每10步估计残差、真残差
+  100*tol复核、atol混合门限；
+- laplacian_eigenpairs_torch(*, n_conv=1, ncv=32, tol=1e-8, atol=1e-8,
+  spectrum="lowest", boundary_phase=None, backend="reference", gauge=None,
+  device=None, dtype=None, lattice=None, v0=None, seed=None, max_iter=400,
+  deflation_shift=None, mpi_mode="auto", verbose=True, method="tr_lanczos"):
+  对齐upstream laplacian_eigenpairs单rank reference：
+  * n_conv多重度：默认sigma=4*|lambda|max+1（24幂迭代），deflated A+sigma|u><u|；
+  * 每个eigenpair用tr_lanczos(k=1,ncv)/plain；Gram-Schmidt两遍正交+归一；
+  * 输出按spectrum排序；真残差用原始Laplacian+lam；正交误差全对检查；
+  * info含converged/iterations/true_residuals/status/orthonormality_error/
+    spectrum/backend/n_conv/ncv/tol/atol/deflation_shift/matvecs_lanczos/
+    max_iter/mpi_mode/mpi_size/mpi_local_reductions及Converged/Iterations/
+    TrueResiduals别名；atol=None发RuntimeWarning；method/backend/mpi_mode校验。
+验证:
+- 本地torch 4³周期色Laplacian（3色）seed3 n_conv4 ncv16 tol/atol1e-8:
+  evals=[1.1e-16,3.1e-16,9.6e-16,2.000000000000003]，true_residual
+  [3.6e-15,5.6e-15,3.8e-15,4.1e-15]，ortho_err3.8e-15，deflation_shift
+  48.99；highest=11.999999999999996；plain=~-1.3e-15；x反周期
+  0.5857864376269=2(1-1/sqrt2)；默认atol=1e-8；非法参数拒绝。
+- 新增 pyqsw/testing/test_qsw.py::test_laplacian_eigenpairs_torch_reference；
+  本地unittest 48 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw参考表（Laplacian本征对已补；
+  剩余Krylov驱动、Legacy/Strict MG层级、分布式torch上下文等）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

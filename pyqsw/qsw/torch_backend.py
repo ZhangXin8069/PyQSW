@@ -2601,3 +2601,317 @@ class LegacyCyclePreconditioner_torch:
         self.applications += 1
         self.seconds += perf_counter() - started
         return correction.reshape(residual.shape).to(dtype=outer_dtype)
+
+
+_LAPLACIAN_LOWEST_ALIASES = (
+    "lowest", "smallest", "sr", "smallest_real", "quda_spectrum_sr_eig",
+    "sm", "smallest_magnitude", "quda_spectrum_sm_eig")
+_LAPLACIAN_HIGHEST_ALIASES = (
+    "highest", "largest", "lr", "largest_real", "quda_spectrum_lr_eig",
+    "lm", "largest_magnitude", "quda_spectrum_lm_eig")
+_LAPLACIAN_IMAGINARY_ALIASES = (
+    "li", "si", "largest_imaginary", "smallest_imaginary",
+    "quda_spectrum_li_eig", "quda_spectrum_si_eig")
+
+
+def _normalize_spectrum_torch(spectrum: str) -> str:
+    token = str(spectrum).strip().lower().replace("-", "_").replace(" ", "_")
+    if token in _LAPLACIAN_LOWEST_ALIASES:
+        return "lowest"
+    if token in _LAPLACIAN_HIGHEST_ALIASES:
+        return "highest"
+    if token in _LAPLACIAN_IMAGINARY_ALIASES:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n spectrum="
+            f"{spectrum!r} (LI/SI) is degenerate for the real Hermitian "
+            "gauge-Laplacian spectrum; use 'lowest'/'highest'")
+    raise ValueError(
+        "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n spectrum="
+        f"{spectrum!r} unsupported; use 'lowest'/'highest' (SR/LR/SM/LM)")
+
+
+def _resolve_lanczos_field_torch(lattice, dtype, device, seed):
+    if lattice is None:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n lattice or v0 required")
+    if isinstance(lattice, int):
+        extents = (3, int(lattice), int(lattice), int(lattice))
+    else:
+        extents = tuple(int(item) for item in lattice)
+        if len(extents) == 3:
+            extents = (3,) + extents
+        elif len(extents) != 4:
+            raise ValueError(
+                "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n lattice must be "
+                "int / [Lx,Ly,Lz] / [3,Lx,Ly,Lz]")
+    if extents[0] != 3:
+        raise ValueError(
+            f"PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n color extent must be 3, "
+            f"got {extents[0]}")
+    out_dtype = torch.complex128 if dtype is None else dtype
+    generator = None
+    if seed is not None:
+        generator = torch.Generator(device="cpu").manual_seed(int(seed))
+    field = torch.randn(tuple(extents), dtype=out_dtype, generator=generator)
+    if device is not None:
+        field = field.to(device)
+    return field
+
+
+def _plain_lanczos_lowest_torch(matvec, v0, *, max_iter: int, tol: float,
+                                atol=None, verbose: bool = False):
+    """Single-vector three-term-recurrence Lanczos (lowest pair only), with
+    final independent true-residual verification (upstream helper)."""
+    if v0 is None:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::PLAINLANCZOS:\n v0 is required")
+    v = v0 / torch.linalg.vector_norm(v0.reshape(-1))
+    basis = [v]
+    alphas = []
+    betas = []
+    n_mv = 1
+
+    def _ritz():
+        m = len(alphas)
+        matrix = torch.zeros((m, m), dtype=torch.float64)
+        for i in range(m):
+            matrix[i, i] = float(alphas[i])
+            if i + 1 < m:
+                matrix[i, i + 1] = float(betas[i])
+                matrix[i + 1, i] = float(betas[i])
+        theta, vectors = torch.linalg.eigh(matrix)
+        return float(theta[0]), vectors[:, :1].cpu().numpy()
+
+    def _combine(vectors):
+        coeff = vectors[:, 0]
+        out = basis[0] * float(coeff[0])
+        for i in range(1, len(alphas)):
+            out = out + float(coeff[i]) * basis[i]
+        return out
+
+    def _threshold(lam: float, factor: float) -> float:
+        rel = factor * tol * max(abs(lam), 1e-30)
+        return rel if atol is None else max(rel, float(atol))
+
+    for j in range(int(max_iter)):
+        w = matvec(basis[-1])
+        n_mv += 1
+        alpha = float(torch.vdot(basis[-1].reshape(-1),
+                                 w.reshape(-1)).real.item())
+        alphas.append(alpha)
+        w = w - alpha * basis[-1]
+        if j > 0:
+            w = w - betas[-1] * basis[-2]
+        beta = float(torch.linalg.vector_norm(w.reshape(-1)).item())
+        betas.append(beta)
+        if beta < 1e-14:
+            break
+        basis.append(w / beta)
+        if (j + 1) % 10 == 0 and len(alphas) >= 5:
+            lam, vectors = _ritz()
+            estimate = abs(beta * float(vectors[-1, 0]))
+            if verbose and ((j + 1) % 50 == 0 or
+                            estimate <= _threshold(lam, 1.0)):
+                print(f"PYQSW::TORCH_BACKEND::PLAINLANCZOS:\n mv={n_mv} "
+                      f"lambda={lam:.12e} est_res={estimate:.3e}")
+            if estimate <= _threshold(lam, 1.0):
+                vec = _combine(vectors)
+                true_res = float(torch.linalg.vector_norm(
+                    (matvec(vec) - lam * vec).reshape(-1)).item())
+                n_mv += 1
+                if true_res <= _threshold(lam, 100.0):
+                    return ([lam], [vec],
+                            {"matvecs": n_mv, "iterations": j + 2})
+    if not alphas:
+        raise RuntimeError(
+            "PYQSW::TORCH_BACKEND::PLAINLANCZOS:\n no Lanczos steps ran")
+    lam, vectors = _ritz()
+    vec = _combine(vectors)
+    return ([lam], [vec],
+            {"matvecs": n_mv + 1, "iterations": len(alphas)})
+
+
+def laplacian_eigenpairs_torch(*, n_conv: int = 1, ncv: int = 32,
+                               tol: float = 1e-8, atol: float | None = 1e-8,
+                               spectrum: str = "lowest",
+                               boundary_phase=None, backend: str = "reference",
+                               gauge=None, device=None, dtype=None,
+                               lattice=None, v0=None, seed=None,
+                               max_iter: int = 400, deflation_shift=None,
+                               mpi_mode: str = "auto", verbose: bool = True,
+                               method: str = "tr_lanczos"):
+    """Torch reference for upstream ``pyqcu.torch.solver.laplacian_eigenpairs``
+    on the single-rank reference backend: lowest/highest eigenpairs of the
+    periodic/antiperiodic 3D color Laplacian via thick-restart Lanczos or the
+    three-term plain Lanczos (``n_conv == 1``), with explicit deflation for
+    multiplicity and Gram-Schmidt reorthonormalization.  Returns
+    ``(evals, evecs, info)`` with the same snake_case/CamelCase info keys."""
+    import warnings
+    if int(n_conv) < 1:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n n_conv must be >= 1")
+    n_conv = int(n_conv)
+    if int(ncv) < 4:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n ncv must be >= 4")
+    if v0 is None and lattice is None:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n lattice or v0 required")
+    if atol is None:
+        warnings.warn(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN: atol=None restores the pure "
+            "relative criterion; the periodic Laplacian zero mode may stall or "
+            "carry O(eps) sign noise unless atol is passed.",
+            RuntimeWarning, stacklevel=2)
+    method_token = str(method).strip().lower()
+    if method_token not in ("tr_lanczos", "plain"):
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n method must be "
+            "'tr_lanczos' or 'plain'")
+    if method_token == "plain" and int(n_conv) != 1:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n method='plain' supports "
+            "only n_conv == 1")
+    if str(backend) != "reference":
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n single-rank torch "
+            "reference supports backend='reference' only")
+    mpi_mode_token = str(mpi_mode).strip().lower()
+    if mpi_mode_token not in ("auto", "replicated", "strict"):
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n mpi_mode must be "
+            "auto/replicated/strict")
+    if mpi_mode_token == "auto":
+        mpi_mode_token = "strict"
+    spectrum_token = _normalize_spectrum_torch(spectrum)
+    sign = 1.0 if spectrum_token == "lowest" else -1.0
+    start = v0 if v0 is not None else _resolve_lanczos_field_torch(
+        lattice, dtype, device, seed)
+    if dtype is not None and start.dtype != dtype:
+        start = start.to(dtype)
+    if device is not None and getattr(start, "device", None) != device:
+        start = start.to(device)
+
+    def _raw_matvec(x):
+        return laplacian_torch(x, boundary_phase=(
+            (1, 1, 1, 1) if boundary_phase is None else tuple(boundary_phase)))
+
+    counters = {"matvecs": 0, "lanczos": 0}
+
+    def base_matvec(x):
+        counters["matvecs"] += 1
+        out = _raw_matvec(x)
+        return out if sign > 0.0 else -out
+
+    if n_conv > 1:
+        if deflation_shift is not None:
+            sigma = float(deflation_shift)
+        else:
+            v = start / torch.linalg.vector_norm(start.reshape(-1))
+            estimate = 0.0
+            for _ in range(24):
+                w = base_matvec(v)
+                norm_w = float(torch.linalg.vector_norm(w.reshape(-1)).item())
+                if norm_w == 0.0:
+                    break
+                v = w / norm_w
+                estimate = norm_w
+            sigma = 4.0 * abs(estimate) + 1.0
+    else:
+        sigma = 0.0
+    kept = []
+    evals = []
+
+    def deflated_matvec(x):
+        out = base_matvec(x)
+        if kept:
+            for u in kept:
+                out = out + sigma * torch.vdot(
+                    u.reshape(-1), x.reshape(-1)) * u
+        return out
+
+    def orthonormalize(x):
+        y = x
+        for _ in range(2):
+            for u in kept:
+                y = y - torch.vdot(u.reshape(-1), y.reshape(-1)) * u
+        return y / torch.linalg.vector_norm(y.reshape(-1))
+
+    generator = None
+    if seed is not None:
+        generator = torch.Generator(device="cpu").manual_seed(int(seed) + 977)
+    for index in range(n_conv):
+        if index == 0:
+            start_i = start
+        else:
+            start_i = torch.randn(tuple(start.shape), dtype=start.dtype,
+                                  generator=generator)
+            if start.device.type != "cpu":
+                start_i = start_i.to(start.device)
+            start_i = orthonormalize(start_i)
+        counters["lanczos"] += 1
+        if method_token == "plain":
+            theta, ritz, _plain_info = _plain_lanczos_lowest_torch(
+                deflated_matvec, start_i, max_iter=int(max_iter),
+                tol=float(tol), atol=atol, verbose=verbose)
+        else:
+            theta, ritz = tr_lanczos_torch(
+                matvec=deflated_matvec, v0=start_i, ncv=int(ncv), k=1,
+                tol=float(tol), max_iter=int(max_iter),
+                verbose=verbose, atol=atol)
+        lam = float(theta[0])
+        vec = orthonormalize(ritz[0])
+        kept.append(vec)
+        evals.append(-lam if sign < 0.0 else lam)
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::LAPLACIENEIGEN:\n pair "
+                  f"{index + 1}/{n_conv} lambda={evals[-1]:.12e} "
+                  f"matvecs={counters['matvecs']}")
+    order = sorted(range(len(evals)), key=lambda i: evals[i],
+                   reverse=(spectrum_token == "highest"))
+    evals = [evals[i] for i in order]
+    evecs = [kept[i] for i in order]
+    true_residuals = []
+    for lam, vec in zip(evals, evecs):
+        residual = _raw_matvec(vec) - lam * vec
+        counters["matvecs"] += 1
+        true_residuals.append(float(
+            torch.linalg.vector_norm(residual.reshape(-1)).item()))
+    ortho_error = 0.0
+    for i in range(len(evecs)):
+        for j in range(len(evecs)):
+            overlap = abs(complex(torch.vdot(
+                evecs[i].reshape(-1), evecs[j].reshape(-1)).item()))
+            target = 1.0 if i == j else 0.0
+            ortho_error = max(ortho_error, abs(overlap - target))
+
+    def gate(lam):
+        relative = float(tol) * max(abs(lam), 1e-30)
+        return relative if atol is None else max(relative, float(atol))
+
+    converged = all(res <= gate(lam)
+                    for res, lam in zip(true_residuals, evals))
+    reduction_mpi_mode = ("strict" if mpi_mode_token == "strict" else "single")
+    info = {
+        "converged": bool(converged),
+        "iterations": int(counters["matvecs"]),
+        "true_residuals": true_residuals,
+        "status": "converged" if converged else "not_converged",
+        "orthonormality_error": float(ortho_error),
+        "spectrum": spectrum_token,
+        "backend": str(backend),
+        "n_conv": n_conv,
+        "ncv": int(ncv),
+        "tol": float(tol),
+        "atol": None if atol is None else float(atol),
+        "deflation_shift": float(sigma),
+        "matvecs_lanczos": int(counters["matvecs"]),
+        "max_iter": int(max_iter),
+        "mpi_mode": reduction_mpi_mode,
+        "mpi_size": 1,
+        "mpi_local_reductions": False,
+    }
+    info["Converged"] = info["converged"]
+    info["Iterations"] = info["iterations"]
+    info["TrueResiduals"] = list(info["true_residuals"])
+    return evals, evecs, info

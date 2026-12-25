@@ -2234,6 +2234,45 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertIsNone(mock._warm_x0)
         self.assertEqual(precond.applications, 1)
 
+    def test_laplacian_eigenpairs_torch_reference(self):
+        tb = self.tb
+        import math
+        # Periodic 4^3 color Laplacian: zero mode multiplicity equals color
+        # dimension 3; the 4th lowest pair is lambda=2.
+        evals, evecs, info = tb.laplacian_eigenpairs_torch(
+            n_conv=4, ncv=16, tol=1e-8, atol=1e-8, lattice=4, seed=3,
+            verbose=False)
+        self.assertTrue(info["converged"])
+        self.assertTrue(info["Converged"])
+        for lam in evals[:3]:
+            self.assertLess(abs(lam), 1e-8)
+        self.assertLess(abs(evals[3] - 2.0), 1e-6)
+        self.assertLess(info["orthonormality_error"], 1e-8)
+        self.assertEqual(len(info["TrueResiduals"]), 4)
+        self.assertEqual(info["mpi_size"], 1)
+        ev_h, _, info_h = tb.laplacian_eigenpairs_torch(
+            n_conv=1, ncv=16, tol=1e-8, atol=1e-8, lattice=4, seed=4,
+            spectrum="highest", verbose=False)
+        self.assertTrue(info_h["converged"])
+        self.assertLess(abs(ev_h[0] - 12.0), 1e-6)
+        ev_p, _, info_p = tb.laplacian_eigenpairs_torch(
+            n_conv=1, ncv=16, tol=1e-8, atol=1e-8, lattice=4, seed=5,
+            method="plain", verbose=False)
+        self.assertTrue(info_p["converged"])
+        self.assertLess(abs(ev_p[0]), 1e-8)
+        ev_a, _, info_a = tb.laplacian_eigenpairs_torch(
+            n_conv=1, ncv=16, tol=1e-8, atol=1e-8, lattice=4, seed=6,
+            boundary_phase=(-1, 1, 1, 1), verbose=False)
+        self.assertTrue(info_a["converged"])
+        self.assertLess(abs(ev_a[0] - 2.0 * (1.0 - math.sqrt(0.5))), 1e-6)
+        for bad in ("li", "bogus"):
+            with self.assertRaises(ValueError):
+                tb.laplacian_eigenpairs_torch(
+                    n_conv=1, lattice=4, spectrum=bad, verbose=False)
+        with self.assertRaises(ValueError):
+            tb.laplacian_eigenpairs_torch(
+                n_conv=2, lattice=4, method="plain", verbose=False)
+
 
 if __name__ == "__main__":
     unittest.main()
