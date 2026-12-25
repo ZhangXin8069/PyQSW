@@ -1062,3 +1062,6 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - **门禁达标证据 Job11955629**（无缓存,MG_CACHE_SAVE=0,MG_BATCH_SIZES=8,4,tol0.1,pre1/post28,E4/block4,nv3,seed42,48CG）：
   null4.337s/stencil0.778s；12源全收敛 its=[50,50,50,51,50,50,50,51,50,50,50,50]，true_rel1.493e-9..4.960e-9；solve_total=34.667s，per_src=2.889s≤3.231s；check_s=10.145s，raw_total_s=56.577s；**prod_total_s=46.433s≤47.492s**（余量1.06s）。带probe保存的Job11955445 prod47.807含save0.678→47.13一致。
 - 达标后可解除L32/L48冻结并恢复生产/跨节点验证；远程库04:22:17/1502872B；队列空/env清空；监控b9xb0moos+PID35685。
+
+### 2026-12-26 04:38 — 阶段交付 push~tag（stab2）
+- 提交 7369265（61 files,+6296/-268）；创建附注标签 stab2；已推送 origin(gitee) 与 gitlab 的 main 及 stab2；未发布 PyPI/RTD；refer 子库修改未暂存。本地校验通过（大文件61/限制10MB、data边界、37 unittest、Sphinx -W、form audit）。

@@ -53,3 +53,9 @@
 远程库: 04:22:17/1502872B（含time-face、coarse交换/流式、half-z、null v8+
 代数rnorm、conv、dot融合、half-spinor halo）；队列清空；env清空；
 监控 b9xb0moos(100s)+独立守护PID35685；屏幕1997/75946保活。
+
+阶段交付 (push~tag):
+- 已提交 7369265 "perf(qsw): reach L24 12-source MG gate with v8 batch MG SW optimizations"
+  （61 files, +6296/-268；大文件检查61文件通过、data边界通过、37测试/Sphinx -W/form审计通过）。
+- 已创建附注标签 stab2 并推送 origin (gitee) 与 gitlab (gitlab.itp.ac.cn) 的 main 分支及 stab2 标签。
+- 未发布 PyPI / Read the Docs（需单独明确授权）；refer 子库未暂存、未提交。
