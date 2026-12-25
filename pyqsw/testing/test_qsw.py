@@ -2432,6 +2432,42 @@ class TestQswTorchBackend(unittest.TestCase):
                 matvec, lonv, E, e, fine_shape[1:], (1, 2, 2, 2),
                 lonv.dtype, lonv.device, verbose=False)
 
+    def test_give_null_vecs_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(18)
+        dof, e, lx, ly, lz, lt = 2, 12, 2, 2, 2, 2
+        template = torch.empty((dof, e, lx, ly, lz, lt),
+                               dtype=torch.complex64)
+        scale = torch.ones((e, lx, ly, lz, lt), dtype=torch.complex64) * 2.5
+
+        def matvec(v):
+            return scale * v
+
+        out = tb.give_null_vecs_torch(
+            template, matvec, tol=1e-2, ortho_null_vecs=True, verbose=False)
+        self.assertEqual(tuple(out.shape), tuple(template.shape))
+        self.assertEqual(out.dtype, template.dtype)
+        self.assertTrue(bool(torch.isfinite(out).all()))
+        flat = out.reshape(dof, -1)
+        gram = flat @ flat.conj().T
+        self.assertAlmostEqual(float(gram[0, 0].real), 1.0, places=5)
+        self.assertAlmostEqual(float(gram[1, 1].real), 1.0, places=5)
+        off = gram.clone()
+        off.fill_diagonal_(0)
+        self.assertLess(float(off.abs().max()), 1e-5)
+        calls = []
+
+        def custom(b, tol, verbose):
+            calls.append((tuple(b.shape), tol, verbose))
+            return 0.5 * b
+
+        out2 = tb.give_null_vecs_torch(
+            template, matvec, bistabcg=custom, tol=1e-3, verbose=True)
+        self.assertEqual(len(calls), dof)
+        self.assertAlmostEqual(calls[0][1], 1e-3)
+        self.assertTrue(bool(torch.isfinite(out2).all()))
+
 
 if __name__ == "__main__":
     unittest.main()

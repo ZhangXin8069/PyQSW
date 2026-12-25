@@ -3163,3 +3163,57 @@ def build_stencil_torch(matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd,
         print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n stencil build (1 thread): "
               f"{time.perf_counter()-t0:.1f}s for {E*Nc} probes")
     return hop_nn, hop_diag, sit
+
+
+def give_null_vecs_torch(null_vecs: torch.Tensor, matvec,
+                         bistabcg=None, normalize: bool = True,
+                         ortho_r: bool = False,
+                         ortho_null_vecs: bool = False,
+                         verbose: bool = True, tol: float = 5e-5):
+    """Torch reference for upstream ``pyqcu.torch.tools.give_null_vecs``:
+    column-by-column near-null-space construction via truncated relative
+    BiCGStab solves ``v <- v - A^{-1} A v``, with optional per-column
+    Gram-Schmidt against previous columns, normalization, and verbose
+    near-null diagnostics.  The input tensor supplies only shape/dtype/device;
+    fresh random columns are generated as upstream does."""
+    dof = null_vecs.shape[0]
+    null_vecs = torch.randn_like(null_vecs)
+    for i in range(dof):
+        if ortho_r:
+            for j in range(0, i):
+                proj = vdot_torch(null_vecs[j], null_vecs[i])
+                norm_sq = (1.0 if normalize
+                           else vdot_torch(null_vecs[j], null_vecs[j]))
+                null_vecs[i] = null_vecs[i] - (proj / norm_sq) * null_vecs[j]
+        if bistabcg is not None:
+            print("using custom bistabcg to give null vec......")
+            null_vecs[i] = null_vecs[i] - bistabcg(
+                b=matvec(null_vecs[i]), tol=tol, verbose=verbose)
+        else:
+            null_vecs[i] = null_vecs[i] - bistabcg_torch(
+                b=matvec(null_vecs[i]), matvec=matvec, tol=tol,
+                if_rtol=True, verbose=verbose)
+        if ortho_null_vecs:
+            for j in range(0, i):
+                proj = vdot_torch(null_vecs[j], null_vecs[i])
+                norm_sq = (1.0 if normalize
+                           else vdot_torch(null_vecs[j], null_vecs[j]))
+                null_vecs[i] = null_vecs[i] - (proj / norm_sq) * null_vecs[j]
+        if normalize:
+            null_vecs[i] = null_vecs[i] / norm_torch(null_vecs[i])
+    if verbose:
+        print("PYQSW::TORCH_BACKEND::MATRIX:\n Near-null space check:")
+        flat = null_vecs.reshape(dof, -1)
+        gram = (flat @ flat.conj().T).abs()
+        off = gram.clone()
+        off.fill_diagonal_(0)
+        off_diag = off.max().item()
+        for i in range(dof):
+            Av = matvec(null_vecs[i])
+            print(f"PYQSW::TORCH_BACKEND::MATRIX:\n Vector {i}: "
+                  f"||A*v/v|| = {norm_torch(Av / null_vecs[i]):.6e}")
+            print(f"PYQSW::TORCH_BACKEND::MATRIX:\n "
+                  f"norm(null_vecs[{i}]): {norm_torch(null_vecs[i]):.6e}")
+        print(f"PYQSW::TORCH_BACKEND::MATRIX:\n Orthogonality: "
+              f"max|<v_i,v_j>| (i!=j) = {off_diag:.3e}")
+    return null_vecs

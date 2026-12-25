@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3165行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、本地 linalg/stencil 应用与33点Galerkin stencil构建器、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3219行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、本地 linalg/stencil 应用、33点Galerkin stencil构建器与近零空间向量构建器、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -40,7 +40,7 @@
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、parity split |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、null-vector构建器与MG驱动仍缺 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、colored/strict Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助；依赖 tilelang 的 matul 与 tuning/session 仍缺 |
 
@@ -333,3 +333,12 @@
 > 半分裂约定要求粗网格各维≥2）。本地torch冒烟（2色、粗2⁴、细4⁴）：
 > stencil算子作用与 `restrict(matvec(prolong(x)))` 相对误差4.9e-16；
 > extent=1拒绝验证通过；新增 `test_build_stencil_torch_reference`（51 tests）。
+
+
+> 2026-12-26 06:15 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `give_null_vecs_torch`，对齐上游逐列近零空间构造（相对BiCGStab截断
+> 求解 `v <- v - A^{-1} A v`、可选 ortho_r/ortho_null_vecs 逐列Gram-Schmidt、
+> 归一化与verbose Gram/||Av/v||诊断；模板只提供shape/dtype）。本地torch冒烟：
+> 2列c64场输出有限且归一位，Gram对角1.0、非对角≤5.6e-9；自定义BiCGStab
+> 回调每列调用一次且tol透传；新增 `test_give_null_vecs_torch_reference`
+> （52 tests）。

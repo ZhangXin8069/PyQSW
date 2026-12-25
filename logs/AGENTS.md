@@ -1119,3 +1119,4 @@
 - `v20261226060000.txt` — torch-qsw同步增量：新增Eexyzt_exyzt2Exyzt_torch与单rank wuppertal_smear_torch（U=I常量场保持7.8e-15、随机相位与显式参考一致、dtype错误拒绝；新增test_wuppertal_and_onsite_einsum_torch_reference，本地49 tests通过）。
 - `v20261226060500.txt` — torch-qsw同步增量：新增vdot_torch/vdot_many_torch/norm_torch/norm_many_torch/PAIRS/SIGN/apply_stencil_torch（33点粗算子单源误差0/批量差2.9e-6；新增test_linalg_and_stencil_torch_reference，本地50 tests通过）。
 - `v20261226061000.txt` — torch-qsw同步增量：新增build_stencil_torch（33点Galerkin stencil构建器/快速probe；2色粗2⁴细4⁴对restrict(matvec(prolong))相对误差4.9e-16、extent1拒绝；新增test_build_stencil_torch_reference，本地51 tests通过）。
+- `v20261226061500.txt` — torch-qsw同步增量：新增give_null_vecs_torch（逐列v-A^-1Av/可选正交/normalize/custom回调/verbose诊断；dof2 c64 Gram对角1/非对角5.6e-9；新增test_give_null_vecs_torch_reference，本地52 tests通过）。

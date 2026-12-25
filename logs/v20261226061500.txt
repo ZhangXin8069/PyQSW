@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 06:15 (v20261226061500)
+阶段: torch-qsw 同步矩阵增量：近零空间向量构建器参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3165→3219行）:
+- give_null_vecs_torch(null_vecs, matvec, bistabcg=None, normalize=True,
+  ortho_r=False, ortho_null_vecs=False, verbose=True, tol=5e-5):
+  对齐上游 give_null_vecs
+  * 模板tensor仅提供shape/dtype/device，实际列重新torch.randn_like；
+  * 逐列：可选对前i列Gram-Schmidt (ortho_r)；bistabcg_torch相对tol求解
+    A^{-1}(A v)（或custom bistabcg(b=,tol=,verbose=)）；v <- v - x；
+    可选对已归一前i列再正交(ortho_null_vecs)；normalize除以norm；
+  * verbose打印Near-null空间Gram非对角最大与每列||Av/v||/norm。
+验证:
+- 本地torch dof2, e12, 2x2x2x2 c64，标量2.5算子 tol1e-2
+  ortho_null_vecs=True: 输出有限、Gram diag=[1.0,0.9999999]、
+  非对角5.6e-9；
+- custom回调每次列调用一次（2次），tol=1e-3透传，返回0.5*b时输出有限；
+- 新增 pyqsw/testing/test_qsw.py::test_give_null_vecs_torch_reference；
+  本地unittest 52 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新（MG工具行含give_null_vecs；剩余
+  Legacy/Strict层级、colored/strict Galerkin构建器、MG驱动等）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

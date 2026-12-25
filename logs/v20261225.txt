@@ -1169,3 +1169,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟（E2,e2,粗2^4,细4^4,含随机局域2x2矩阵+四方向±shift matvec）：构建stencil应用对restrict(matvec(prolong(x)))相对误差4.9e-16；粗extent=1抛ValueError；新增test_build_stencil_torch_reference（51 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（torch MG工具行含build_stencil；剩余Legacy/Strict层级、null-vector构建器与MG驱动等）。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:15 — torch-qsw 参考补齐近零空间向量构建器
+- torch_backend.py（→3219行）新增 give_null_vecs_torch（对齐upstream give_null_vecs：模板仅shape/dtype，新随机列；逐列 v <- v - A^{-1} A v，内部bistabcg_torch相对tol求解；可选ortho_r/ortho_null_vecs逐列Gram-Schmidt、normalize、custom bistabcg回调与verbose Gram/||Av/v||诊断）。
+- 本地torch冒烟：dof2 c64场有限、Gram对角1.0/非对角5.6e-9、ortho_null_vecs生效；custom回调调用2次且tol=1e-3透传；verbose路径有限；新增test_give_null_vecs_torch_reference（52 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（MG工具行含give_null_vecs；剩余Legacy/Strict层级、colored/strict Galerkin与MG驱动等）。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。
