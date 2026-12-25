@@ -536,3 +536,17 @@ mat2.296→2.148s）；batch4 Job11956237 16.324→15.598s。12源8+4 solve估�
 推荐SW参数：MG_RESTART=20, nu_pre=1, nu_post=28, nv_tol=0.1, E4/block4,
 48CG 8+4两阶段。stab2后无源码改动；下一阶段恢复L32满核组/L48单节点与
 跨节点验证（需先准备L32/大block v8 transfer与coarse适配及探针）。
+
+**门禁后 L32 64核组验证（2026-12-26 04:50）**：首次L32生产规模两阶段批量MG
+Job11956595（真实L32x64 LIME，grid(8,1,1,8)=64 ranks/16节点×4 rank每节点，
+local(4,32,32,8)，E4/block4/nv3/tol0.1，pre1/post28/restart20，8+4，无缓存保存）：
+setup load5.168/compact0.493/Stout1.821/Clover1.214/null7.808/stencil1.216/rhs0.252s；
+12/12源收敛（batch8 its=66，batch4 its=69，true_rel1.359e-9..5.241e-9）；
+batch8 profile pre1.362/restrict0.467/coarse2.541/prolong0.264/post26.377/
+mat5.008/ortho2.739，v8p1 2.463/v8mpi3.553/v8p2 11.784/v8clov2.115/v8dot2.824/
+v8mr3.909s；solve_total76.860s，per_source6.405s，check12.144s，
+prod_total96.594s（含校验raw108.734s）。对照AC9R L32 QCU mixed batch4
+（4r grid(1,1,1,4)：solve77.501s/per6.458s/total88.033s），本结果solve/per-source
+数值略优但使用64核组/16节点（每节点4/6核组），prod total高8.56s（MG setup
+null7.8+stencil1.2及outer66>CUDA45-49）；L32单节点6核组非均匀网格(B7)与
+L48大Ht Clover make/direct_out(B6)仍待办。

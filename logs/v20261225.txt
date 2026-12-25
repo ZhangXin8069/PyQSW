@@ -1070,3 +1070,13 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 缓存_t1p28（tol0.1, pre1/post28）：restart20 batch8 Job11956154 its全48 solve18.099s/per2.262s/total32.232（vs restart10 18.656s；ortho0.972→1.309但post12.741→11.734/mat2.296→2.148）；batch4 Job11956237 solve15.598s（vs16.324s）。
 - 12源8+4 solve估算33.697s/per_src2.808s；fresh总耗≈46.433-(34.667-33.697)=45.46s≤47.492（余量~2.0s）。推荐SW参数：restart20, pre1, post28, nv_tol0.1, E4/block4。
 - 源码无变化（远程库04:22:17/1502872B）；门禁达标后下一阶段：恢复L32满核组/L48单节点与跨节点实测（需先准备L32/large-block v8 transfer/coarse适配与探针）。
+
+### 2026-12-26 04:50 — 门禁后 L32 64核组(16节点×4 rank) 首次生产实测
+- Job11956595（L32x64真实LIME, grid=(8,1,1,8) 64 ranks, 16节点×4 rank(每节点4/6CG), local(4,32,32,8) Ht4, E4/block4/nv3/tol0.1, pre1/post28/restart20, 两阶段8+4, 无缓存保存）：
+  setup: load5.168/compact0.493/stout1.821/clover1.214/null7.808/stencil1.216/rhs0.252；
+  12/12源收敛（its batch8=66, batch4=69，true_rel1.359e-9..5.241e-9）；
+  batch8 profile pre1.362/restrict0.467/coarse2.541/prolong0.264/post26.377/mat5.008/ortho2.739；v8p1 2.463/v8mpi3.553/v8p2 11.784/v8clov2.115/v8dot2.824/v8mr3.909；
+  **solve_total=76.860s, per_src=6.405s**, check12.144s, prod_total=96.594s, raw108.734s。
+- 对照AC9R L32 QCU mixed batch4 (4r grid(1,1,1,4)): solve77.501/per6.458/total88.033；本配置solve/per-source数值略优，但使用16节点64CG，prod total高8.56s（MG setup null7.8+stencil1.2，outer66>CUDA45-49），且每节点仅4/6CG，不能宣称L32门禁达标。
+- 验证了当前v8 batch MG全部优化在L32 64rank规模可正确运行（fail-closed全通过）。后续：L32 outer/post调优、B7 L32单节点6核组非均匀网格、B6 L48大Ht Clover make/direct_out；L48生产待续。
+- 新增通用探针 data/tmp/probe_qsw_mg_batch.py（支持L24/L32/L48，缓存名含lat/E/block；未入库）。远程队列空/env清空；监控bu422eeo9+PID35685。

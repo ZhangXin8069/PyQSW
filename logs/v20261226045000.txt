@@ -1,0 +1,37 @@
+================================================================================
+时间: 2026-12-26 04:50 (v20261226045000)
+阶段: 门禁后 L32 64核组(16节点×4 rank) 首次两阶段批量 MG 生产实测
+================================================================================
+配置：L32 真实 LIME（L32x64 cfg11000），grid=(8,1,1,8) 共64 ranks
+（bsub -N 16 -np 4 -cgsp 64 -share_size 8192；每节点4/6核组；64核组总计），
+local dims=(4,32,32,8) Ht=4，E4/block4/nv3/nv_tol=0.1，nu_pre=1/nu_post=28，
+MG_RESTART=20，MG_BATCH_SIZES=8,4，MG_CACHE_SAVE=0，seed42。无源码变更，
+复用当前库04:22:17；使用新通用探针 probe_qsw_mg_batch.py（支持L24/L32/L48，
+缓存名含 lat/E/block）。
+Job11956595 结果（64 ranks整数一致）:
+- 12/12 源收敛：batch8 its=66，batch4 its=69，
+  true_rel=1.359e-9..5.241e-9，finite=True。
+- setup: LIME load5.168s, compact0.493s, Stout1.821s, Clover1.214s,
+  null7.808s, stencil1.216s, rhs0.252s。
+- batch8 solve: pre1.362 restrict0.467 coarse2.541 prolong0.264
+  post26.377 mat5.008 ortho2.739；v8p1=2.463 v8mpi=3.553 v8p2=11.784
+  v8clov=2.115 v8dot=2.824 v8mr=3.909 v8vec=0.162（sum≈38.9s）。
+- batch4 solve: pre1.399 restrict0.487 coarse1.712 prolong0.276
+  post27.563 mat2.635 ortho1.442；v8p1=2.596 v8mpi=3.707 v8p2=12.336。
+- **solve_total=76.860s，per_src=6.405s**；
+  12次c128 Dirac真残差检查 check_s=12.144s；
+  raw_total_s=108.734s；**prod_total_s(不含校验)=96.594s**。
+对照存根（非同等资源，仅记录）: AC9R L32 QCU mixed batch4 (4r grid(1,1,1,4),
+12源) setup0.837/solve77.501/total88.033/per_src6.458/iter618-976。
+本L32 64CG solve76.86s与per_src6.405s已略优于该solve/per_source数值，但
+使用16节点64核组（节点数远多于L24的8节点），且prod total96.6s高于88.033s，
+差距主要来自MG setup null7.8s+stencil1.2s与outer66高于CUDA45-49；同时本配置
+每节点仅用4/6核组，单节点6核组非均匀网格B7尚未实现，因此不能宣称L32门禁达标。
+结论与下一步:
+- 验证了 v8 batch MG 当前所有优化（half-spinor halo、v8 transfer、coarse
+  邻居交换/流式matvec、v8 null/rnorm、conv、time-face子集）在更大局部体积
+  (half_sites32768) 与64 rank MPI 下正确运行（12源fail-closed通过）。
+- L32后续：调post/outer降低66迭代；恢复L32 6 rank满核组需B7非均匀网格；
+  L48需B6 Clover make大Ht/direct_out分块并验证单节点grid(3,1,1,2)/跨节点。
+远程队列清空/env清空；监控 bu422eeo9(100s)+独立守护PID35685。
+================================================================================

@@ -190,3 +190,14 @@
   solve18.099s/per2.262s；batch4 Job11956237 solve15.598s；12源估算solve33.697s/
   per2.808s、fresh全协议≈45.46s（余量~2.0s）。stab2后无源码改动；下一步准备
   L32/L48生产与跨节点验证。
+
+## 2026-12-26 04:50 — L32 64核组门禁后实测（Job11956595）
+
+- grid(8,1,1,8) 64 ranks/16节点×4 rank，local(4,32,32,8)；E4/block4/nv3/
+  tol0.1, pre1/post28/restart20, 两阶段8+4, 无缓存保存。12/12收敛
+  （its66/69，true_rel1.359e-9..5.241e-9）；solve_total76.860s，per_source
+  6.405s，check12.144s，prod_total96.594s，raw108.734s。setup load5.168/
+  Stout1.821/Clover1.214/null7.808/stencil1.216s。对照AC9R L32 mixed
+  batch4（solve77.501s/per6.458s/total88.033s）：solve/per-source略优但
+  使用64核组/16节点且MG setup使prod total高8.56s；B7单节点6核组与B6 L48
+  大Ht Clover make仍待办。

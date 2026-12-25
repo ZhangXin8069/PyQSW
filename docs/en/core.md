@@ -718,3 +718,21 @@ nu_post=28, nv_tol=0.1, E4/block4, 48CG 8+4 two-stage.  No source changes
 since stab2; next phase is resuming L32 full-core-group / L48 single-node and
 cross-node validation after preparing L32/large-block v8 transfer and coarse
 adaptation plus probes.
+
+**Post-gate L32 64-core-group validation (2026-12-26 04:50):** First L32
+production-scale two-stage batch-MG run Job 11956595 (real L32x64 LIME,
+grid `(8,1,1,8)` = 64 ranks on 16 nodes x 4 ranks/node, local
+`(4,32,32,8)`, E4/block4/nv3/tol0.1, nu_pre=1/post28/restart20, sizes 8+4,
+no cache save): setup load 5.168, compact 0.493, Stout 1.821, Clover 1.214,
+null 7.808, stencil 1.216, rhs 0.252 s; all 12 sources converged (batch8
+its=66, batch4 its=69, true_rel 1.359e-9..5.241e-9); batch8 profile pre 1.362,
+restrict 0.467, coarse 2.541, prolong 0.264, post 26.377, mat 5.008, ortho
+2.739, v8p1 2.463, v8mpi 3.553, v8p2 11.784, v8clov 2.115, v8dot 2.824,
+v8mr 3.909 s; solve_total 76.860 s, per-source 6.405 s, checks 12.144 s,
+prod_total 96.594 s (raw with checks 108.734 s).  Versus AC9R L32 QCU mixed
+batch4 (4r grid(1,1,1,4): solve 77.501 s, per-source 6.458 s, total
+88.033 s), solve/per-source values are slightly better but this run uses 64
+core groups on 16 nodes (4/6 per node) and its prod total is 8.56 s higher
+due to MG setup (null 7.8 s + stencil 1.2 s) and outer 66 vs CUDA 45-49;
+L32 full-core-group single-node (B7 nonuniform grid) and L48 (B6 large-Ht
+Clover make/direct_out) remain pending.

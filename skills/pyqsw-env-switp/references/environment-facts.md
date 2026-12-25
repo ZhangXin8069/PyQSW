@@ -2074,3 +2074,10 @@
   solve18.099s/per2.262s/total32.232；batch4 Job11956237 solve15.598s/
   total27.244；12源8+4估算solve33.697s/per2.808s，fresh总耗≈45.46s
   （门禁47.492余量~2.0s）。
+- **2026-12-26 04:50 L32 64CG**：Job11956595 grid(8,1,1,8),16节点×4 rank,
+  local(4,32,32,8), restart20/pre1/post28/tol0.1,8+4,no-save：load5.168/
+  compact0.493/stout1.821/clover1.214/null7.808/stencil1.216/rhs0.252；
+  12/12收敛 its66/69 true_rel1.359e-9..5.241e-9；solve_total76.860s/
+  per_src6.405s/check12.144s/prod_total96.594s（raw108.734s）。AC9R L32
+  mixed batch4对照solve77.501/per6.458/total88.033（资源4r不同，非同等）；
+  B7单节点6核组与B6 L48大Ht待办。

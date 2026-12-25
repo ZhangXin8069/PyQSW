@@ -693,3 +693,11 @@ metadata:
   下 outer 51→48，batch8 solve18.099s（ortho+0.34但post/mat/coarse降更多），
   batch4 solve15.598s；12源solve≈33.7s/per2.81s/fresh总耗≈45.5s（余量2s）。
   推荐参数：restart20, nu_pre1, nu_post28, nv_tol0.1, E4/block4。
+- **2026-12-26 04:50 L32 64CG实测**：通用探针 probe_qsw_mg_batch.py（L24/L32/L48，
+  缓存名含lat/E/block）。L32 grid(8,1,1,8)=64 ranks 需 bsub -N 16 -np 4 -cgsp 64
+  -share_size 8192（16节点×4 rank；每节点非满6核组；节点内存足够，batch8
+  restart20约1.1GB/rank）。Job11956595: null7.808/stencil1.216/load5.168；
+  12源收敛 its66(batch8)/69(batch4), true_rel1.359e-9..5.241e-9；solve_total
+  76.860s/per_src6.405s/prod_total96.594s（check12.144另计）。表明L32大体积
+  64rank全优化路径正确；outer66与setup null/stencil是主要差距；单节点6CG需B7
+  非均匀网格，L48需B6大Ht Clover make/direct_out。

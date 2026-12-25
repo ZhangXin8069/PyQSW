@@ -203,3 +203,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
   15.598 s; estimated 12-source solve 33.697 s / 2.808 s per source and fresh
   protocol ≈45.46 s (margin ~2.0 s).  No source changes after stab2; next is
   L32/L48 production and cross-node validation preparation.
+
+## 2026-12-26 04:50 — L32 64-core-group post-gate run (Job 11956595)
+
+- grid (8,1,1,8), 64 ranks on 16 nodes x 4 ranks/node, local (4,32,32,8);
+  E4/block4/nv3/tol0.1, nu_pre=1/post28/restart20, two-stage 8+4, no cache
+  save.  12/12 converged (its 66/69, true_rel 1.359e-9..5.241e-9);
+  solve_total 76.860 s, per-source 6.405 s, checks 12.144 s, prod_total
+  96.594 s, raw 108.734 s.  Setup: load 5.168, Stout 1.821, Clover 1.214,
+  null 7.808, stencil 1.216 s.  Compared with AC9R L32 mixed batch4
+  (solve 77.501 s, per-source 6.458 s, total 88.033 s): solve/per-source
+  slightly better but 64 core groups/16 nodes used and MG setup makes prod
+  total 8.56 s higher; B7 single-node 6-core-group nonuniform grid and B6
+  L48 large-Ht Clover make remain pending.

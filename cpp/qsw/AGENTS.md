@@ -944,3 +944,12 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
 - MG_RESTART=20 + 缓存_t1p28(tol0.1,pre1/post28)：batch8 Job11956154 its全48
   solve18.099/per2.262（restart10 18.656）；batch4 Job11956237 solve15.598
   （16.324）；12源8+4 solve≈33.697/per2.808，fresh总耗≈45.46s（余量2.0s）。
+
+## 2026-12-26 04:50 — 门禁后 L32 64核组验证
+- Job11956595（L32 grid(8,1,1,8) 64 ranks/16节点×4，local(4,32,32,8)，
+  E4/block4/nv3/tol0.1,pre1/post28/restart20,8+4,no-save）：
+  null7.808/stencil1.216/load5.168/stout1.821/clover1.214；
+  12/12收敛 its66/69 true_rel1.359e-9..5.241e-9；solve_total76.860s/
+  per_src6.405s/check12.144s/prod_total96.594s（raw108.734s）；
+  batch8 post26.377/v8p2 11.784/v8mpi3.553/v8mr3.909。
+  验证v8全部优化在L32 64rank规模可用；B7/B6/L48待续。
