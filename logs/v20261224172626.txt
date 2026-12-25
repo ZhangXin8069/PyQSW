@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 17:26:26 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-levelcap
+主任务: 补齐 verifyCloverMultigridQsw 的 _MG_NUM_LEVEL_ 上界（>5 返回2）并扩展探针缺失资产/非法 level 断言
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对齐上游 LegacyCloverMultigrid 构造期 level 2..5 限制
+摘要: verifyCloverMultigridQsw 增加 `_MG_NUM_LEVEL_>5 -> 2`；test_qsw lifecycle 新增 bad-levels(6) 返回2断言；probe_qsw_clover_mg 增加 levels=6 ->2 与 missing coarse asset ->1 断言；本地 34 tests OK；SW 重建后 Job `11831344` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — level 上界检查与测试
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verifyCloverMultigridQsw` 在 `<2 -> 2` 后新增 `>5 -> 2`（上游 LegacyCloverMultigrid 构造限制 1..5，超过经 catch 返回2；保留原有的 set_ptrs 容量上界 >18 检查）。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle` 新增 `p_bad_levels=6` 断言 verify 返回2。
+  - 临时探针 `probe_qsw_clover_mg.py` 新增 levels=6 返回2、`sp[30:34]=0` 返回1 两项断言。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建无警告；全量 `Ran 34 tests OK`（qsw 26）；probe 本地通过。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_clover_verify_lvl_patch.tgz`（`qsw_host.c`）与更新后的 `probe_qsw_clover_mg.py`；远端重建 `libpyqsw_qsw.so`（17:24，892444 bytes）；提交 Job `11831344`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `CLOVER_MG_SOLVE c128 maxdiff=0.000e+00 verify=0 verify1=2 ms=17.807 finite=True`
+  - `CLOVER_MG_LIFE c128 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=ok ms=17.598`
+  - `CLOVER_MG_SOLVE c64 maxdiff=0.000e+00 verify=0 verify1=2 ms=14.902 finite=True`
+  - `CLOVER_MG_LIFE c64 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=status3 ms=14.669`
+  - `CLOVER_MG_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11831344` DONE；新增 levels>5 与 missing-asset 断言在 SW 通过（probe 内含 assert）；输出与本地一致。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bl6f05tfh` 运行中。
+- 退出码: 0
+- 证据与判断: 文档/实测一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- verify 仍是 fallback 校验（未实现上游 transfer/Galerkin 误差）；Clover MG 仍无粗层加速；Strict 层级单 rank。
+- 下一步：transfer/Galerkin verify、粗层加速或其它上游对齐/多 rank 扩展。

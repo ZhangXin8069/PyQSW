@@ -1,0 +1,11 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 16:05:00 +0800
+批次: 2026-12-25-pyqsw-tol-swap-neg
+主任务: mixed容差互换实验 first=5e-5/corr=1e-4（负结果）
+触发原因: 尝试把第一轮收紧/修正轮放宽（乘积5e-9）以降低总迭代
+摘要: Job11909380 48CG grid(6,1,1,8)融合+TGC，FIRST_ATOL=5e-5 CORR_ATOL=1e-4：solve6.719s、iter724、rel2.749e-9、total12.185s；相比first=1e-4/corr=5e-5（solve6.095s/it693/rel3.589e-9）总迭代多31、solve慢10%。说明第一轮放宽(corr放宽)更优，收紧first反而增加总迭代；保持first1e-4/corr5e-5。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11909380 `PROD_RESULT solve_s=6.719 total_s=12.185 rel=2.749e-09 iter=724 finite=True`。

@@ -1,0 +1,36 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:32:42 +0800
+批次: 2026-12-24-pyqsw-qsw-legacy-mg-contract
+主任务: 按 upstream legacy MG 测试契约（identity state、levels=1/2、verify=2/0、source 不变、warm start）复验 Clover MG 入口，本地与 SW 节点一致通过
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对照公开参考测试完善 Clover MG 契约
+摘要: 新建 `probe_upstream_legacy_mg_contract.py` 复现 upstream `test_legacy_mg.py` identity state：dims=(4,2,2,4)、单位 gauge/Clover 逆矩阵、mass=1e12、atol=1e-6(c64)/1e-11(c128)、num_levels=1/2；验证 verify 返回 2/0、verify 不修改 source、`applyCloverMultigridQsw` 与 `applyCloverBistabCgQsw` 相对误差<2e-4、warm start 不破坏结果。本地与 SW Job `11820039` 均 c128/c64 levels1/2 全部 err=0.000e+00、warm=0.000e+00、verify=2/0、finite=True、DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 本地契约验证
+- 操作: 新建 `data/tmp/probe_upstream_legacy_mg_contract.py`；在本地 stub 库上运行 c64/c128 × levels=1,2。
+- 结果: `UPSTREAM_LEGACY_MG c64 levels=1 verify=2 err=0.000e+00 warm=0.000e+00 it=0/0/0 finite=True`；c64 levels=2 verify=0 err=0；c128 同样通过；`UPSTREAM_LEGACY_MG_DONE`。
+- 退出码: 0
+- 证据与判断: 验证了 verify 单层返回2/两层返回0、source 未被 verify 修改、warm start 与普通调用结果一致、multigrid 入口与参考 Clover 求解误差为0。
+
+### S2 — SW 计算节点验证
+- 操作: 上传探针至远端，提交 Job `11820039`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `UPSTREAM_LEGACY_MG_START`
+  - `UPSTREAM_LEGACY_MG c64 levels=1 verify=2(err exp 2) err=0.000e+00 warm=0.000e+00 it=0/0/0 finite=True`
+  - `UPSTREAM_LEGACY_MG c64 levels=2 verify=0(err exp 0) err=0.000e+00 warm=0.000e+00 it=0/0/0 finite=True`
+  - `UPSTREAM_LEGACY_MG c128 levels=1 verify=2(err exp 2) err=0.000e+00 warm=0.000e+00 it=0/0/0 finite=True`
+  - `UPSTREAM_LEGACY_MG c128 levels=2 verify=0(err exp 0) err=0.000e+00 warm=0.000e+00 it=0/0/0 finite=True`
+  - `UPSTREAM_LEGACY_MG_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点上全部契约检查通过，说明当前 fine-grid fallback 能通过 upstream legacy MG 基础正确性测试。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；原 100s Monitor 到期续期新 task `b9dj3yv99`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- 当前 Clover MG 仍使用 fine-grid Clover BiCGStab；identity state 的 mass=1e12 使迭代数为0，不能替代真正粗层加速性能测试；coarse MG 加速与 Galerkin 校验仍待实现。
+- 下一步继续 Clover MG 粗层加速、Stencil builder、Strict VCycle，或 L32 Clover/更大生产。

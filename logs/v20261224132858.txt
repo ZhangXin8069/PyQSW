@@ -1,0 +1,38 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:28:58 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-finematpc
+主任务: 移植 PyQCU applyMultigridStrictFineMatPCQcu 到 pyqsw.qsw，复用现有 LDM dslash/Clover apply 内核并补绑定、测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 独立监控：继续补齐 Strict multigrid ABI 链
+摘要: 新增 `applyMultigridStrictFineMatPCQsw`（别名 `...Qcu`），签名 `(fermion_out, fermion_in, gauge, clover_ee, clover_oo, clover_ee_inv, clover_oo_inv, set_ptrs, params, parity)`。按 upstream fine MATPC：parity=0 依次 `H_{1,0}`（source0→target1）、`A_odd^{-1}`、`H_{0,1}`、`A_even^{-1}`；parity=1 对称序列；最后 `out = in - κ² vec1`。实现复用 `spawn_dslash`（LDM/DMA dslash）与 `spawn_clover_apply`（LDM Clover matvec），校验正偶数几何/有效 set/平凡边界相位；本地新增 `test_native_mg_strict_fine_matpc`（单位 gauge+2I/3I 逆矩阵区分奇偶指针+NumPy reference dslash），全量 30 tests OK（qsw 22）；SW Job `11816561` c128 err=1.776e-15/c64=1.198e-6 finite=True，8³×16 c128 3.512ms/c64 2.719ms，同作业前序 strict transfer/coarse/prep 复测一致。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Strict fine MATPC 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `applyMultigridStrictFineMatPCQsw`：调用 `resolve_clover_state` 取得 mass/kappa、几何与边界相位，拒绝非平凡相位；设置 `b.gauge`；分配两个 compact parity 临时缓冲；按 parity 顺序调用 `spawn_dslash` 与 `spawn_clover_apply(mode=0, clover_*_inv)` 原地作用逆矩阵；`memcpy` identity 后用 `vec_add_scaled(..., alpha=-kappa²)` 得 `out = in - κ² vec1`；失败路径释放缓冲。
+  - `cpp/qsw/include/qsw_abi.h` 声明入口；Python `qsw.py` 添加签名 `(_LL,)*9 + (_I,)`、`_STATUS_FUNCTIONS`、包装与 `...Qcu` 别名；`__init__.py` 导出。
+  - `pyqsw/testing/test_qsw.py` 新增 `test_native_mg_strict_fine_matpc`（c128/c64、parity 0/1、单位 gauge、Clover 逆 2I/3I 区分奇偶、NumPy reference dslash 对照）；`data/tmp/probe_qsw_mg_strict.py` 追加 FineMatPC 正确性与 8³×16 性能段。
+- 退出码: 0
+- 证据与判断: 本地全量 30 tests OK（qsw 22）；复用已验证的 LDM dslash/Clover apply 内核，语义与 upstream 奇偶 hop/inverse 顺序一致。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_mgstrict4_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传更新后的 `probe_qsw_mg_strict.py`；提交 Job `11816561`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_STRICT_FINEMATPC c128 err=1.776e-15 finite=True`
+  - `MG_STRICT_FINEMATPC_BENCH c128 8^3x16 ms=3.512`
+  - `MG_STRICT_FINEMATPC c64 err=1.198e-06 finite=True`
+  - `MG_STRICT_FINEMATPC_BENCH c64 8^3x16 ms=2.719`
+  - `MG_STRICT_DONE`
+  - 同作业 transfer/coarse/prepare/reconstruct 输出与 Job `11815963` 一致。
+- 退出码: 0
+- 证据与判断: SW 计算节点 c128/c64 FineMatPC 精度、有限性及毫秒级性能达标，复用 LDM 内核路径正常。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 输出清屏后保活恢复，100s Monitor `b42w7l5m6` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- StrictFineMatPC 复用现有单 rank/多 rank dslash LDM 路径，但当前仅对平凡四方向边界相位开放；StrictVCycle/FGMRES、Clover multigrid 与 stencil builder 仍待移植。
+- 下一步：继续补齐 Strict VCycle/FGMRES 或 Clover multigrid/stencil builder，推进完整 MG 层级与 L24 多节点生产。

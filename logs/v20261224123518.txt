@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 12:35:18 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-build-null
+主任务: 移植 PyQCU applyMultigridBuildNullVectorsQcu（MG 近零空间向量构建）到 pyqsw.qsw，复用现有 Clover 求解器与 local CGS2，补绑定/测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：继续补齐完整 multigrid ABI 链
+摘要: 新增 `applyMultigridBuildNullVectorsQsw`（别名 `...Qcu`），参数 `(blocked_out, gauge, clover_even, clover_odd, clover_even_inv, clover_odd_inv, set_ptrs, params, E, e, Xf,Yf,Zf,Tf, Xc,Yc,Zc,Tc, nv_iters=1, seed=42, nv_tol=1e-2)`；host 生成确定性复数高斯 E 列，每轮每列构造 full compact RHS（odd 半区=列，even=0）调用 `applyCloverBistabCgQsw` 求解并写回 odd，每轮末尾调用 `applyMultigridLocalOrthogonalizeQsw`（中间轮原地，最终轮写 blocked_out）；nv_iters=0 直接随机正交。本地新增 `test_native_mg_build_null_vectors`（单位 gauge/A=I，E=2,e=12，Gram 检查），全量 26 tests OK（qsw 18）；SW 节点 Job `11813343`：c128 Gram=6.661e-16、c64 Gram=6.148e-9、finite=True。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — BuildNullVectors 实现
+- 操作:
+  - `qsw_abi.h` 新增声明；`qsw_host.c` 增加 host PRNG `nv_mix64/nv_next/nv_gauss` 与 `applyMultigridBuildNullVectorsQsw`：参数/维度校验（e==12、整除、params dims match Xf/Yf/Zf/2Tf、非 mpi，LDM cap 检查）；malloc flat(E*bytes)、full_rhs(2*bytes)、full_solution(2*bytes)；按 seed/column 派生 xorshift64 状态生成高斯列；每轮每列 `memset`/`memcpy` odd 半区→调用 `applyCloverBistabCgQsw`→写回 flat；每轮末调用 `applyMultigridLocalOrthogonalizeQsw`（中间轮 flat→flat 原地安全，最后一轮→blocked_out）；nv_iters=0 直接正交；失败路径 free 并返回状态。
+  - Python `qsw.py` 添加签名 `(_LL,)*8+(_I,)*11+(c_ulonglong,c_double)`、`_STATUS_FUNCTIONS`、包装 `applyMultigridBuildNullVectorsQsw` 与 `...Qcu` 别名；`__init__.py` 导出。
+  - 本地测试 `test_native_mg_build_null_vectors`：physical dims (2,2,2,4)，parity shape (2,2,2,2)，coarse (1,1,1,1)，E=2,e=12，单位 gauge 与 A=I clover/inv，nv_iters=1,seed=42,nv_tol=1e-2；检查 blocked finite 与单 coarse block Gram=I（tol c128 1e-10/c64 1e-5）。全量 26 tests OK（qsw 18）。
+- 退出码: 0
+- 证据与判断: builder 组合现有已验证的 Clover 求解器与 local CGS2，实现与原 ABI 参数/布局一致（随机流未逐位复刻 CUDA give_random_vals；依赖有效 clover_even/odd inverse 输入；单 rank）。
+
+### S2 — SW 节点验证
+- 操作: 打包 `qsw_mgnull_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建（built）；上传 `probe_qsw_mg_null.py` 提交 Job `11813343`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_NULL_START` / `before solve c128`
+  - `MG_NULL c128 gram=6.661e-16 finite=True`
+  - `before solve c64` / `MG_NULL c64 gram=6.148e-09 finite=True`
+  - `MG_NULL_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点上值域求解、local CGS2 与跨调用状态协同正常，近零空间块局部 Gram 精度达标。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor 到期后立即续期为 `bbowem7t4`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- BuildNullVectors 目前 host main core 顺序执行 E×nv_iters 次 Clover 求解 + local ortho，大 L24 生产会较慢；尚未多 rank/SW-MPI 或从核并行；随机流与上游不同（不保证 basis 逐位一致）；依赖真实偶数/奇数 clover inverse。
+- 其余完整 multigrid API（BuildTransitionStencil、BuildStencilLocal、Strict 系列、Clover multigrid 系列）仍待移植；BlendingSystem 本地参考/保密边界保持。
+- 改动保留在工作树，未执行 git add/commit/push/tag/发布。

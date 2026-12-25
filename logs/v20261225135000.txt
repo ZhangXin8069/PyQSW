@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:50:00 +0800
+批次: 2026-12-25-pyqsw-hop-unroll2
+主任务: qsw_hop_ldm_span.h hop循环 GCC unroll 2 A/B（48核组+corr5）
+触发原因: p2占round2约46%，hop内层标量计算可能受指令级并行限制；尝试2倍循环展开
+摘要: 在DEFINE_HOP_SPAN_FN的k循环前加 `_Pragma("GCC unroll 2")`，SW编译成功（LDM static 251656B不变）。Job11901510 48CG+CORR_ATOL=5e-5：round2 total3.589s vs Job11900710 3.600s，dslash2.608 vs2.617，p2=1.660 vs1.662，clover0.467 vs0.468，other0.513 vs0.515；solve6.430s vs6.486s（均属波动量级），rel3.589e-9/it693逐位一致。判定收益在噪声内（<0.5%），保留pragma（无副作用、数值一致）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11901510: round2 `its=451 total=3.589 msym_dslash=2.608 msym_clover=0.466 other=0.515 dslash_spawns=1806 p1=0.556 mpi=0.394 p2=1.656`；
+  `PROD_RESULT solve_s=6.430 total_s=11.891 load_s=3.535 stout_s=1.073 clover_s=0.552 max_rel_res=3.589e-09 iter=693 finite=True`。

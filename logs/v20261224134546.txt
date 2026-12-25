@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:45:46 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-physical-ldm
+主任务: 将 pyqsw.qsw 物理坐标 A-MG restrict/prolong 从 host scalar 切换为复用 Strict-MG parity LDM/DMA 内核，并在 SW 节点验证正确性与性能
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：算子须充分利用 LDM/DMA 高带宽路径
+摘要: `applyMultigridPhysicalProlongQsw`/`RestrictQsw` 改为调用 `spawn_mg_strict_transfer`：物理 fine layout `[2,e,Xf,Yf,Zf,Tf/2]` 的 slot p 等价于 Strict parity p compact 字段，null blocked 布局展平同为 `[E,e,Xf,Yf,Zf,Tf]`；prolong 逐 parity 写 `fine_out + p*parity_bytes`，restrict 逐 parity 写 coarse_out/tmp 后 `vec_add_scaled(alpha=1)` 合并；保留几何校验并补 size 溢出检查。本地全量 30 tests OK；SW Job `11817465` c128 adj=2.084e-15、c64 adj=6.981e-6、finite=True；8³×8→4³×4 E=8 e=12 c128 prolong 2.050ms/restrict 4.663ms、c64 1.792/4.474ms。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Physical A-MG 复用 Strict LDM kernel
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 中先声明 `spawn_mg_strict_transfer` 原型，重写 `applyMultigridPhysicalProlongQsw`：计算 `sites32`/parity buffer 字节数，逐 parity 调 `spawn_mg_strict_transfer(mode=1, parity=p)` 写入 `fbase + p*parity_bytes`。
+  - 重写 `applyMultigridPhysicalRestrictQsw`：malloc `E*cvol` 临时 coarse 缓冲，逐 parity 调 mode=0 写 `coarse_out`/`tmp`，随后 `vec_add_scaled(dtype, E*cvol, coarse_out, coarse_out, tmp, 1)` 合并；free 临时缓冲并返回状态。
+  - 补 `SIZE_MAX` 尺寸溢出检查；本地 `test_native_mg_physical_transfer`（NumPy reference + 互伴随）验证通过；`probe_qsw_mg_strict.py` 追加 `MG_PHYS_LDM` 正确性与 8³×8→4³×4 基准。
+- 退出码: 0
+- 证据与判断: 物理与 Strict layout 的 parity slot 映射已由索引公式及 NumPy 参考/伴随性双向验证；restrict 双 parity 用 slave 向量更新合并，避免 host逐元素循环。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_mgphysldm_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传更新后的 `probe_qsw_mg_strict.py`；提交 Job `11817465`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_PHYS_LDM c128 adj=2.084e-15 finite=True`
+  - `MG_PHYS_LDM_BENCH c128 E=8 e=12 8^3x8->4^3x4 prolong=2.050ms restrict=4.663ms`
+  - `MG_PHYS_LDM c64 adj=6.981e-06 finite=True`
+  - `MG_PHYS_LDM_BENCH c64 E=8 e=12 8^3x8->4^3x4 prolong=1.792ms restrict=4.474ms`
+  - 同作业所有 strict transfer/coarse/prepare/reconstruct/fine MATPC 检查仍通过。
+- 退出码: 0
+- 证据与判断: SW 计算节点 LDM/DMA 版本的物理 A-MG 传递精度达标、finite=True，性能为毫秒级；旧 host scalar 路径已被替换。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `bssbtyl9f` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Physical transfer 依赖 Strict-MG parity kernel，单 rank 路径；多 rank 局部字段可按相同分块语义调用但尚无跨 rank halo 语义。
+- 下一步继续补齐 Clover MG/Stencil builder、Strict VCycle/FGMRES 或进一步优化 host 扩展 halo 转换。

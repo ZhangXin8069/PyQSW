@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 15:40:00 +0800
+批次: 2026-12-25-pyqsw-v8-vecdot-simd
+主任务: v8 多RHS vec/dot floatv8 SIMD化与验证
+触发原因: 用户指出mrhs慢；v8 profile vecdot占主导且原为标量double（每qsw_v8内循环r0..7）
+摘要: 重写qsw_simd_v8_ldm.h四个vec/dot内核为floatv8（8 RHS lane并行），系数向量化、32元素块floatv8累加后转double防精度损失。小格点SU3 Job11907761 PASS：LEGACY vs V8SIMD 3RHS均9it、rel~4.7e-11/1.2e-10/7e-11、输出rel diff6.664e-12、maxd6.508e-11。L24 24CG 2it profile Job11907907（MRHS_N=8 tile8, max_iter2，fail-closed状态3预期）：MRHS_V8 total0.348s/2it：prep0.071 recon0.061 dslash0.072 clover0.011 vecdot0.133；vecdot仍主导，v8 batch8每RHS仍慢于单源融合路径（vecdot受数据量/实现限制），保持PYQSW_MRHS_V8 opt-in。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11907761: `LEGACY st=None its=[9,9,9] rel=[4.748e-11,1.237e-10,7.127e-11] time=0.019458`；`V8SIMD ... rel=[4.731e-11,1.230e-10,7.024e-11] time=0.018421`；`V8_SMALL_DIFF rel=6.664e-12 maxd=6.508e-11`。
+- Job11907907（24CG,2it,MRHS_V8=1）profile: `MRHS_V8 its=2 total=0.348 prep=0.071 recon=0.061 dslash=0.072 clover=0.011 vecdot=0.133 status=0`；多轮4round后fail-closed状态3（MAX_ITER=2预期）。

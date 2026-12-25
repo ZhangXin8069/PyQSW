@@ -128,3 +128,54 @@ def qcu_wilson_dslash_reference(field_compact: np.ndarray,
     gauge_full = compact_gauge_to_full(gauge_eo)
     hop_full = wilson_hopping_full(src_full, gauge_full, boundary_phase)
     return full_fermion_to_compact(hop_full, target)
+
+def laplacian_reference(field: np.ndarray, gauge: np.ndarray | None = None,
+                        boundary_phase=(1, 1, 1, 1)) -> np.ndarray:
+    """3D colour Laplacian matvec on ``[3,X,Y,Z]`` with gauge ``[3,3,3,X,Y,Z]``.
+
+    The operator is ``6*psi - sum_mu (U_mu(x) psi(x+mu)
+    + U_mu(x-mu)^dag psi(x-mu))``.  ``gauge=None`` uses the unit gauge.
+    ``boundary_phase`` is supported for reference comparisons (the SW native
+    Laplacian is periodic).
+    """
+    arr = np.asarray(field)
+    if arr.ndim != 4 or arr.shape[0] != 3:
+        raise ValueError(f"expected [3,X,Y,Z] field, got {arr.shape}")
+    dtype = np.complex64 if arr.dtype in (np.complex64, np.float32) else np.complex128
+    arr = arr.astype(dtype, copy=False)
+    _, x, y, z = arr.shape
+    phase = tuple(int(v) for v in boundary_phase)
+    if len(phase) != 4 or any(v not in (-1, 1) for v in phase):
+        raise ValueError("boundary_phase must contain four +/-1 entries")
+    eye = np.eye(3, dtype=dtype)
+    out = 6.0 * arr
+    for d in range(3):
+        axis = 1 + d
+        if gauge is None:
+            u_mu = np.broadcast_to(eye.reshape(3, 3, 1, 1, 1), (3, 3, x, y, z))
+        else:
+            g = np.asarray(gauge)
+            if g.shape != (3, 3, 3, x, y, z):
+                raise ValueError(f"expected gauge [3,3,3,{x},{y},{z}], got {g.shape}")
+            g = g.astype(dtype, copy=False)
+            u_mu = g[:, :, d, ...]
+        u_dag = np.conj(np.swapaxes(u_mu, 0, 1))
+        g_axis = axis + 1
+        f_plus = np.roll(arr, -1, axis=axis)
+        if phase[d] < 0:
+            idx = [slice(None)] * 4
+            idx[axis] = -1
+            f_plus = f_plus.copy()
+            f_plus[tuple(idx)] *= -1
+        # forward: out_c -= sum_c' U[c,c'] psi_plus[c']
+        term_f = np.einsum("rc...,c...->r...", u_mu, f_plus, optimize=False)
+        u_dag_minus = np.roll(u_dag, 1, axis=g_axis)
+        f_minus = np.roll(arr, 1, axis=axis)
+        if phase[d] < 0:
+            idx = [slice(None)] * 4
+            idx[axis] = 0
+            f_minus = f_minus.copy()
+            f_minus[tuple(idx)] *= -1
+        term_b = np.einsum("rc...,c...->r...", u_dag_minus, f_minus, optimize=False)
+        out = out - term_f - term_b
+    return out

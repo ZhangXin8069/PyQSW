@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 16:00:00 +0800
+批次: 2026-12-25-pyqsw-l24-48cg-12src-production
+主任务: L24 48核组12源真实生产门禁实测（融合+TGC+corr5）
+触发原因: 门禁口径为12源总耗时；此前仅单源/两源+外推，需实测并验证12源fail-closed
+摘要: Job11909032（8节点×6 MPE grid(6,1,1,8)，PROD_NSRC=12，CORR_ATOL=5e-5，融合dslash+Clover+TGC，默认NCHK1）：solve **78.533s**（per-source **6.544s**）、total **84.990s**（load3.270/stout1.187/clover1.697）、**max_rel_res=4.461e-9**（<5e-9 全部通过）、iters 638–1073、finite=True。相对门禁47.492s为 **1.79×**（12源总耗时）；相对单源运行略高（部分源迭代更多/可能额外修正轮）。实际12源验证了corr5在全部源上fail-closed通过。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11909032 `PROD_NSRC=12 PROD_GRID=6,1,1,8 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`；`bsub -N 8 -np 6`。
+- `PROD_RESULT lat=L24 grid=(6, 1, 1, 8) ranks=48 src=point nsrc=12 load_s=3.270 stout_s=1.187 clover_s=1.697 solve_s=78.533 solve_per_source=6.544 total_s=84.990 max_rel_res=4.461e-09 iter_min=638 iter_max=1073 finite=True`。
+- 对比门禁 total 47.492s：84.990/47.492=1.79×；单源最佳 total12.677s(Job11906806)但12源共享setup后per-source6.544s。

@@ -21,15 +21,22 @@ Read the Docs site, together with three ported components:
 - `pyqsw.einsum` — a single-rank public API compatible with `pyqcd.einsum`,
   backed on SW compute nodes by `cpp/einsum` (slave-core LDM/DMA tiled
   contraction kernels);
-- `pyqsw.qsw` — an initial `pyqcu.qcu`-style port supporting compact-parity
-  Wilson hopping/dslash and parity-Schur Wilson BiCGStab/CG solvers for both
-  single-rank and MPI multi-rank process grids, backed by `cpp/qsw`;
-- the SWPyTorch-based `torch_qsw` reference path for same-environment
-  comparison.
+- `pyqsw.qsw` — a `pyqcu.qcu`-style port supporting compact-parity Wilson
+  hopping/dslash, parity-Schur Wilson BiCGStab/CG, 3D colour Laplacian,
+  deterministic Gaussian SU(3) gauge generation (single- and multi-rank),
+  Stout smearing, single-rank Clover construction/inverse/dslash/Dirac and
+  Clover BiCGStab entries (including planar multi-RHS), and basic MG
+  restrict/prolong/coarse-dslash entries, backed by `cpp/qsw` LDM/DMA kernels
+  (Wilson/Laplacian/Clover/Stout and related operations) and SW-MPI multi-rank
+  communication (node-local vs global rank split);
+- the SWPyTorch-based `torch_qsw` reference path for the same operations and
+  same-environment comparison.
 
-Remaining PyQCU/PyQCD entry points (Clover, stout, Laplacian, multigrid and
-other qcu operations), deeper qsw coverage, and the local reference workflow
-are still under development and are not part of this preview release.
+Subsequent `main`-branch development after the `0.1.0` preview added Laplacian,
+Stout, Gauss, Clover, basic multigrid entries, LDM/DMA high-bandwidth kernels,
+and multi-rank Stout/Clover support. Remaining PyQCU/PyQCD entry points (the
+full multigrid hierarchy and other qcu operations), deeper qsw coverage, and
+the local reference workflow are still under development.
 
 ## Package interface
 
@@ -42,9 +49,15 @@ are still under development and are not part of this preview release.
 - `pyqsw.qsw` — `pyqcu.qcu`-style flat ABI helpers, parity-layout NumPy/torch
   references, and ctypes wrappers for `applyWilsonDslashQsw`,
   `applyWilsonBistabCgQsw`, `applyWilsonCgQsw`, their Schur companion entries,
-  the iteration getter, and `mpi_rank()`/`mpi_size()`/`mpi_barrier()` helpers.
-  Single-rank and four-dimensional MPI process-grid multi-rank runs are
-  supported with rank-local compact fields. On SW compute nodes the bridge loads
+  `applyLaplacianQsw`, `applyStoutSmearQsw`, `applyGaussGaugeQsw`,
+  `applyCloverQsw`/`applyCloversQsw`/`applyCloverDslashQsw`/`applyDslashQsw`/
+  `applyCloverDiracQsw`/`applyCloverBistabCg*Qsw`, the iteration getter, and
+  `mpi_rank()`/`mpi_size()`/`mpi_barrier()` plus
+  `mpi_global_rank()`/`mpi_global_size()`/`mpi_local_rank()`/`mpi_local_size()`
+  helpers. Wilson dslash/solvers,
+  Laplacian, Gauss gauge, Stout and Clover are supported on single-rank and
+  four-dimensional MPI process grids with rank-local compact fields (Stout and
+  Clover use a host-side extended ghost halo around the LDM kernels). On SW compute nodes the bridge loads
   `cpp/qsw/libpyqsw_qsw.so`; multi-rank Python jobs must be launched directly as
   the `bsub` MPE task (for example `bsub ... -n 4 ... python3 script.py`) with
   the SWPyTorch environment exported at submit time. The torch backend under

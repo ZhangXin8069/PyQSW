@@ -1,0 +1,47 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:06:01 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-coarse
+主任务: 移植 PyQCU applyMultigridStrictCoarseQcu（Strict-MG 粗网格 hopping 算子）到 pyqsw.qsw，新增 LDM/DMA 内核、回落路径、测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 独立监控：继续补齐 Strict multigrid ABI 链
+摘要: 新增 `applyMultigridStrictCoarseQsw`（别名 `...Qcu`），参数 `(fermion_out, fermion_in, links, onsite_pair, set_ptrs, params, E, X, Y, Z, T, onsite_index)`；布局 fermion `[E,X,Y,Z,T]`、links `[2,4,E,E,X,Y,Z,T]`、可选 onsite `[onsite_index,E,E,X,Y,Z,T]`。Action 与 upstream `strict_coarse_apply_kernel` 一致：可选 onsite + 4 维 forward link（`q` site）+ backward link（`q-mu` site、转置索引并共轭），周期边界单 rank。新增 `qsw_mg_strict_coarse_ldm.h`（c128/c64）：64 从核按 spatial block 并行，LDM 驻留 center/邻居 spinor 与 link/输出行，cap `(5E+1)*T*elem<=96KiB`，超限回落 scalar `strict_coarse_run`；host 校验指针/几何/onsite_index/dtype 并拒绝 MPI 进度网格（unsupported）。本地 `test_native_mg_strict_coarse` 对照 NumPy，全量 28 tests OK（qsw 20）；SW 节点 Job `11815078`：c128 onsite=-1/1 err=2.512e-14/2.842e-14、c64 5.801e-6/7.689e-6、finite=True；E=8 4³×4 c128 0.811ms/c64 0.739ms；同作业 strict transfer 复测 c128 prolong 2.400ms/restrict 5.085ms（2 parity 合计）、c64 2.186/4.896ms。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Strict coarse 实现
+- 操作:
+  - `cpp/qsw/src/qsw_internal.h` 新增 `QswMgStrictCoarseArgs`（dtype/E,X,Y,Z,T/onsite_index/fermion_in/links/onsite/fermion_out/error）。
+  - 新增 `cpp/qsw/src/qsw_mg_strict_coarse_ldm.h`（c128/c64 模板）：按 spatial `(x,y,z)` 块加载 E×T center spinor；对每个输出分量 eo，可选 onsite 行（复用 hop0 缓冲）累加，dir=0..3 加载 forward link 行与 spatial 邻居（dir<3）或复用 center 时间移位（dir=3）；backward link 从 `q-mu` site 按转置行加载并 `st_conj` 后与 backward 输入相乘；输出行一次 contiguous DMA 写回。
+  - `cpp/qsw/src/qsw_slave.c` 追加 scalar 回落 `strict_coarse_run`、模板 include（`mg_strict_coarse_ldm_c128/c64`）与 `qsw_mg_strict_coarse_slave` 调度；`cpp/qsw/src/qsw_host.c` 追加 extern、`strict_params_mpi_geometry` 与 ABI 入口；`qsw_abi.h` 声明。
+  - Python `qsw.py` 增加签名 `(_LL,)*6 + (_I,)*6`、`_STATUS_FUNCTIONS`、包装与 `...Qcu` 别名；`__init__.py` 导出；`test_qsw.py` 新增 `test_native_mg_strict_coarse`（onsite_index -1/1，NumPy einsum 参考）；`probe_qsw_mg_strict.py` 追加 coarse 正确性/性能段。
+- 退出码: 0
+- 证据与判断: 本地全量 28 tests OK（qsw 20），LDM 路径与 scalar 回落共用相同索引；非 MPI 限制明确 fail-closed。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_mgstrict2_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传更新后的 `probe_qsw_mg_strict.py`；提交 Job `11815078`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_STRICT_START`
+  - `MG_STRICT c128 p0 prolong=3.972e-15 restrict=4.278e-14 adj=3.151e-15 finite=True`
+  - `MG_STRICT c128 p1 prolong=3.972e-15 restrict=4.267e-14 adj=1.331e-14 finite=True`
+  - `MG_STRICT_BENCH c128 ... prolong=2.400ms restrict=5.085ms per-2parity`
+  - `MG_STRICT c64 p0 prolong=2.861e-06 restrict=1.908e-05 adj=3.110e-06 finite=True`
+  - `MG_STRICT c64 p1 prolong=2.132e-06 restrict=1.919e-05 adj=4.031e-06 finite=True`
+  - `MG_STRICT_BENCH c64 ... prolong=2.186ms restrict=4.896ms per-2parity`
+  - `MG_STRICT_COARSE c128 onsite=-1 err=2.512e-14 finite=True`
+  - `MG_STRICT_COARSE c128 onsite=1 err=2.842e-14 finite=True`
+  - `MG_STRICT_COARSE_BENCH c128 E=8 4^3x4 ms=0.811`
+  - `MG_STRICT_COARSE c64 onsite=-1 err=5.801e-06 finite=True`
+  - `MG_STRICT_COARSE c64 onsite=1 err=7.689e-06 finite=True`
+  - `MG_STRICT_COARSE_BENCH c64 E=8 4^3x4 ms=0.739`
+  - `MG_STRICT_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点 c128/c64 coarse 正确性、有限性检查通过，LDM 路径在 4³×4 E=8 达亚毫秒级；strict transfer 复测结果稳定。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；原 30m 独立监控到期后立即续期新 task `b42w7l5m6`（100s，独立进程）。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Strict coarse 目前仅周期边界单 rank，多 rank 网格返回 unsupported；尚未实现 Strict matpc/fine_matpc/prepare/reconstruct/VCycle/FGMRES、Clover multigrid 与 stencil builder。
+- 下一步：继续 Strict 其余入口或 Clover multigrid/stencil builder，推进完整 MG 层级与 L24 多节点生产；保持 1997.sw/75946.sw screen 保活与 100s Monitor。

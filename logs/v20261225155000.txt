@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 15:50:00 +0800
+批次: 2026-12-25-pyqsw-v8-vecdot-lowreg
+主任务: v8 vec_run低寄存器重写（mode外提、减少live向量）与A/B
+触发原因: v8 SIMD vecdot仍慢，怀疑mode4/mode3同时活跃大量floatv8导致寄存器spill
+摘要: qsw_simd_v8_ldm.h qsw_v8_vec_run改为按mode外提循环、mode4预计算gamma=beta*omega降低live regs；小格点SU3 Job11908613 PASS（diff rel6.198e-12/maxd6.0e-11）；L24 24CG 2it Job11908680 vecdot0.133→0.126s (-5%)、total0.348→0.340s，dslash0.072/clover0.011/prep0.071/recon0.061不变。收益小，确认vecdo主要非寄存器spill；保留该低寄存器版本（已验证）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11908613: `LEGACY its=[9,9,9] time0.019690`; `V8SIMD its=[9,9,9] time0.018917`; `V8_SMALL_DIFF rel=6.198e-12 maxd=6.000e-11`。
+- Job11908680: `MRHS_V8 its=2 total=0.340 prep=0.070 recon=0.061 dslash=0.072 clover=0.011 vecdot=0.126 status=0`（前0.348/vecdot0.133）。

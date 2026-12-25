@@ -1,0 +1,17 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:05:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-48cg-scaling
+主任务: L24 48核组（8节点×6 MPE，grid(6,1,1,8)）生产mixed扩展实测（含hybrid+own-source）
+触发原因: 用户要求更多核组；24核组已最优10.263s，评估48核组扩展与瓶颈
+摘要: Job11898802 bsub -N 8 -np 6 -cgsp 64 -share_size 8192，grid(6,1,1,8)，local dims(4,24,24,8)，Ht4。结果 solve **7.484s**、total **14.406s**、load3.540、stout1.993、clover1.087、rel2.855e-9、it766。相对24核组(6,1,1,4) solve10.263s提升1.37×（非2×）：round2 profile 4.538s/524it：dslash3.309(p1=0.900,m​pi=0.468,p2=1.938)，clover0.602，other0.628。p1 per spawn0.429ms与24CG0.45ms几乎不变（x面span固定768 chunk使单slave hop工作不随核组下降），mpi0.223ms(-30%)，p2/spawn0.923ms(-33%)，clover/spawn0.29ms(-48%)。已同步taskbook/docs/skills/logs。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 48核组实测（Job11898802）
+- `PROD_GRID=6,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`，`bsub -N 8 -np 6 -q q_sw_expr -shared -akernel -cgsp 64 -share_size 8192`。
+- `PROD_RESULT lat=L24 grid=(6,1,1,8) ranks=48 src=point nsrc=1 load_s=3.540 stout_s=1.993 clover_s=1.087 solve_s=7.484 solve_per_source=7.484 total_s=14.406 max_rel_res=2.855e-09 iter_min=766 iter_max=766 finite=True`。
+- Round2: `its=524 total=4.538 msym_dslash=3.309 msym_clover=0.602 other=0.627 dslash_spawns=2098 p1=0.900 mpi=0.468 p2=1.938`。
+- 对比24CG Job11898648 round2 `its=515 total=6.354 dslash4.439(p1=0.928,mpi=0.665,p2=2.845) clover1.159 other0.756`。
+### S2 — 瓶颈判断
+- p2、clover随rank数减半明显下降；p1几乎不降（per spawn 0.429 vs 0.45ms），因x面tiling选span=768，单slave承担整块768-site hop，核组加倍只减少chunk数不减少单chunk工作量；mpi每spawn0.223s仍固定t面。下一步测试phase1 x-span适度减小（cap256，单DMA 24.6KB仍≤32KB）以降低单slave hop；并控制8节点算力预算。

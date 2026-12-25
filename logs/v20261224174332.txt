@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 17:43:32 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-galerkin
+主任务: 在 verifyCloverMultigridQsw 中实现真实 coarse 短向量 transfer 投影与 Galerkin 误差校验（对齐 upstream verify()），并完成本地/SW 验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 Clover-MG verify 最核心的 coarse transfer/Galerkin 校验缺口
+摘要: 新增 verify 辅助内核（coarse wide 几何应用、full-site↔canonical 转换、fine Clover full apply、legacy transfer prolong/restrict、Galerkin 检查）：逐 transition 生成确定性 seed，校验 prolong→restrict 投影误差（c64≤2e-3/c128≤1e-8）与 `restrict(A·prolong seed)` vs `A_c·seed` Galerkin 误差（c64≤5e-2/c128≤1e-6），失败返回1；测试/探针改用真实 identity coarse assets 并增加 bad-sitting→1 断言；本地 34 tests OK；SW Job `11832154`/`11832201` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Clover-MG Galerkin/投影校验实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增静态 helper：
+    - `verify_spawn_coarse_wide`（按显式 E/X/Y/Z/T 调用 `qsw_mg_coarse_wide_slave`，含 LDM cap/错误映射）；
+    - `verify_full_to_canonical`/`verify_canonical_to_full`（legacy full-site `[12,X,Y,Z,T]` 与 qsw canonical `[2,12,X,Y,Z,T/2]` 转换）；
+    - `verify_fine_full_apply`（复用 LDM dslash/Clover apply 实现 full Clover M，parent=0 分子算子）；
+    - `verify_prolong_layer`/`verify_restrict_layer`（upstream legacy 布局 `[E,e,Xf,Yf,Zf,Tf]` 与 `[E,Xc,Yc,Zc,Tc]` 的 conj(null)·fine 及 null·coarse 收缩）；
+    - `verify_diff_norm`/`verify_sq_norm` 与 `verify_galerkin_checks`：逐 transition (支持 levels 2..5) 构造 `phase=0.013*((i*17+parent*31)%101)` 的 seed，先 prolong→restrict 计算 projection_error，再 parent apply（parent=0 fine Clover full apply，parent>0 用 parent level 的 coarse wide 资产）→restrict 与 child coarse wide apply seed 比较得到 galerkin_error；c64 阈值 2e-3/5e-2，c128 1e-8/1e-6；失败打印 stderr 并返回1，内存/内部错误返回2。
+  - `verifyCloverMultigridQsw` 在既有 fine preconditioned Clover 一致性检查通过后调用 `verify_galerkin_checks`，返回其状态（补齐项目符号缺失/非法时返回2、Galerkin 失败返回1）；新增 `#include <stdio.h>` 仅用于失败诊断。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle`：改为上游 identity-state 风格（mass=1e12）并构造合法 coarse assets（null 常数块基 `1/sqrt(block_vol)`、sitting=λI、hop_nn/hop_diag=0，λ=1-8κ）；校验 verify=0，并新增 bad_sitting（sp[33] 指向零阵）断言 verify 返回1；原有 levels>5/非法几何/缺失资产断言保留。
+  - 临时探针 `probe_qsw_clover_mg.py`/`probe_upstream_legacy_mg_contract.py` 改为构造真实 identity coarse assets（mass=1e12），并加 bad-sitting→1 断言。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建成功；全量 `Ran 34 tests OK`（qsw 26）；`probe_qsw_clover_mg.py`：c128/c64 `verify=0 verify1=2 maxdiff=0` 且 bad-sitting 触发 verify=1（stderr 显示 proj≈1.6e-15/6.55e-7、gal≈1.92）；`probe_upstream_legacy_mg_contract.py`：c64/c128 levels1 verify=2、levels2 verify=0、err=0、warm=0。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_clover_verify_galerkin_patch.tgz`（`qsw_host.c`）与更新后的两个探针；远端 `pyqsw_sw` 重建 `libpyqsw_qsw.so`（17:40，901152 bytes）；提交 Job `11832154`（probe_qsw_clover_mg.py）与 `11832201`（probe_upstream_legacy_mg_contract.py），均 `-n 1 -cgsp 64 -share_size 2048`。
+- 关键输出:
+  - Job `11832154` DONE：`CLOVER_MG_SOLVE c128 maxdiff=0 verify=0 verify1=2 ms=2.678 finite=True`；life c128 ok；bad-sitting 触发 `PYQSW::CLOVER_MG_VERIFY ... gal=1.920672e+00`；c64 `maxdiff=0 verify=0 verify1=2 ms=2.657`；life c64 `mrhs=status3`；`CLOVER_MG_DONE`。
+  - Job `11832201` DONE：`UPSTREAM_LEGACY_MG c64/c128 levels=1 verify=2(err exp 2) err=0.000e+00 warm=0.000e+00 it=1/1/1 finite=True`；`levels=2 verify=0(err exp 0) err=0 warm=0`；`UPSTREAM_LEGACY_MG_DONE`。
+- 退出码: 0
+- 证据与判断: SW 节点两作业与本地结果一致，真实 coarse assets 通过 Galerkin/投影校验，错误 coarse sitting 被正确判为 verify=1。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor `bnt61bzch` 运行中。
+- 退出码: 0
+- 证据与判断: 文档/实现/实测一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- verify 实现基于 legacy full-site 布局与单 rank LDM 路径（MPI 网格下 verify 未扩展）；Galerkin 检查对大规模 coarse 体积为 host 标量循环，仅用于诊断；
+- Clover-MG 求解本身仍为 fine-grid Clover BiCGStab 回退，无粗层加速（verify 仅验证外部 coarse assets），Strict 层级仍单 rank，stencil builder per-block 仍待优化。

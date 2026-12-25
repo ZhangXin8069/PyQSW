@@ -1,0 +1,20 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:06:45 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-mpi-guard
+主任务: 为 verifyCloverMultigridQsw 的 Galerkin host 检查增加多 rank 保护（mpi_mode 时跳过标量循环保留 fine 一致性），避免 MPI 下局部几何误判
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：保证新增 Galerkin 校验不回退既有 MPI Clover-MG verify 行为
+摘要: `verify_galerkin_checks` 入口增加 `if (b->mpi_mode) return 0;`，MPI 多 rank 只保留原有 fine preconditioned Clover 一致性检查（含全局 dot 归约）；本地 34 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — MPI 守护与本地回归
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verify_galerkin_checks` 开头加入 `if (b->mpi_mode) return 0;`：单 rank 仍完整执行 coarse 几何/指针/投影/Galerkin 校验；MPI 多 rank 下 local dims/局部 coarse 资产的 host 标量循环尚未带 halo/全局归约，暂跳过以避免错误返回1，保留既有 fine consistency + dot_op 全局归约结果。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md` 注明 MPI 下 Galerkin 校验暂跳过。
+- 退出码: 0
+- 证据与判断: 本地 stub 构建无警告；本地全量 `Ran 34 tests OK`（qsw 26）；单 rank verify 探针行为不变。该分支仅在 MPI 编译/多 rank 环境生效，单 rank 作业不会触发，故本轮未重复提交 SW 单 rank 作业；需在后续分布式 verify 实现时补 2-rank 实测。
+
+## 风险、限制与下一步
+- 多 rank Clover-MG verify 仍只有 fine preconditioned 一致性检查；分布式 Galerkin 校验需按 rank 的 halo 交换与全局范数归约实现。
+- Clover-MG 求解仍 fine-grid 回退无粗层加速；Strict 层级单 rank；builder patch/window 优化待续。

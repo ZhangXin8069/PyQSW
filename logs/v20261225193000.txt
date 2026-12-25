@@ -1,0 +1,45 @@
+================================================================================
+时间: 2026-12-25 19:30 (v20261225193000)
+阶段: L8 逐功能数值比对 — null-vector 构建器 + tagged 33-run stencil builder
+================================================================================
+任务: 用确定性 L8 物理输入 (Gauss gauge sigma、Clover 构造) 验证
+applyMultigridBuildNullVectorsQsw (block-subspace inverse iteration + CGS2) 与
+applyMultigridBuildStencilTaggedQsw 是否得到精确 Galerkin 粗算子 P^H S P。
+
+环境整治（重要）:
+- 首次运行发现远程 screen 中残留实验环境变量：
+  PYQSW_MG_NULL_SMOOTH=10, PYQSW_MG_CONTRACT_BATCH=12, PYQSW_MG_TAGGED_PROF=1,
+  PYQSW_MG_FGMRES_PROF=1, MG_E=4, MG_GRID=2,1,1,1, MG_COARSE_MAX_ITER=5,
+  MG_COARSE_TOL=0.1, MG_NV_ITERS=1, MG_NV_MAX_ITER=250, MG_NV_TOL=1e-2,
+  MG_MAX_ITER=20, MG_RESTART=20, MG_TOL=1e-4, MG_NU_PRE=1, MG_NU_POST=0。
+  其中 PYQSW_MG_NULL_SMOOTH=10 会在 tagged builder 内对 null vectors 做 10 步
+  S^{-1} smoothing 并重正交化，改变块内基，导致与未平滑 nv 的精确 Galerkin
+  比较出现 ~12.3% 假差异；同时还打印了多余的 MG_NULL_SMOOTH/TAGGED_PROF。
+- 已 unset 上述全部变量，仅保留生产 probe 用的 PROD_LAT/PROD_GRID/
+  PROD_CHECK_RESIDUAL；后续所有基准/比对必须先检查并清理环境变量。
+
+干净环境重跑 (Job 11920835, 单 rank, L8 8^3x16, E4, e12, 粗 4^4):
+- Gauss gauge sigma=0.7, c64; Clover csw=1.0, mass=0.1, atol=1e-9。
+- GAUGE norm=3.135234e+02, CLOVER0/1 norm=2.22846e+02/2.22848e+02;
+  CLOVERINV0/1 norm=2.25431e+02/2.25437e+02。
+- null builder nv_iters=2, seed=42, nv_tol=1e-2:
+  NULL norm=3.199937e+01; NULL_GRAM maxerr=7.153e-07 (c64 舍入)；
+  ||S v||/||v||: 随机基线 1.034483 → 输出 4 列 0.863114/0.863974/
+  0.864993/0.866049（反向迭代确实压低残差）。
+- tagged stencil rc=0; SIT norm=2.939215e+01 max=9.592116e-01;
+  HNN norm=1.216135e+00 max=3.015149e-02; HDG norm=4.451699e-01
+  max=5.874664e-03; all finite。
+- 精确 Galerkin 对比（随机粗向量 seeds 501..504:
+  A_stencil = applyMultigridCoarseDslashWideQsw(vc, sit, hnn, hdg)；
+  A_exact = restrict(S(prolong(vc)))，S 用 applyCloverBistabCgDslashQsw
+  (parity=1)，transfer 用 applyMultigridRestrictQsw/ProLongQsw）:
+  rel = 3.658e-07, 3.696e-07, 3.933e-07, 3.577e-07；
+  GAL_MAXREL=3.933e-07 (c64 舍入量级)。PASS。
+结论: null-vector inverse iteration + 局部 CGS2 + tagged 33-run 收缩/解复用 +
+33-point 宽算子在 L8 与精确 P^H S P 一致；tagged builder 端口正确。
+
+代码对齐修正（待远端重编验证）:
+- CUDA builder 在内部把 inner solve 的 atol 强制设为 nv_tol，结束后恢复；
+  SW 之前直接使用调用者 set 的 atol。已在 applyMultigridBuildNullVectorsQsw 中
+  save/set g_sets[slot].atol = nv_tol 并在所有退出路径恢复，使 API 语义与
+  CUDA 一致（调用者只需传 nv_tol）。

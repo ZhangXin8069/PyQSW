@@ -1,0 +1,31 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:34:05 +0800
+批次: 2026-12-24-pyqsw-qsw-reserved-slots
+主任务: 对齐上游 failure-mode 槽位规则：普通状态槽 `_SET_INDEX_` 仅允许 0..29，Init/End 拒绝 30+ 保留槽
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对照 upstream test_failure_modes.py 的 reserved slot 拒绝用例补齐 qsw ABI
+摘要: `slot_index` 限制 `params[_SET_INDEX_] < 30`（`QSW_SET_PTRS_COARSE_BASE=30`），`applyInitQsw`/`applyEndQsw` 对 30+ 返回 invalid；测试/探针增加 reserved slot 30 触发 `QswNativeError` 断言；本地 34 tests OK；SW 重建（18:32）后 Job `11835071` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 普通状态槽 0..29 限制
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `#define QSW_SET_PTRS_COARSE_BASE 30`；`slot_index` 要求 `0 <= idx < 30`（否则返回 -1），使所有按槽访问的入口 fail-closed；`applyEndQsw` 在 `slot<0` 时返回 `QSW_STATUS_INVALID`（此前无状态仍返回0）。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle` 新增 `p_reserved[15]=30` 下 `applyInitQsw`/`applyEndQsw` 均抛 `QswNativeError` 断言。
+  - `probe_qsw_clover_mg.py` 同步加入 reserved slot Init/End 异常断言。
+- 退出码: 0
+- 证据与判断: 本地 stub 构建成功；全量 `Ran 34 tests OK`（qsw 26）；probe 本地通过，既有合法 set_index（0..10）不受影响。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_slot_reserved_patch.tgz` 与更新版 `probe_qsw_clover_mg.py`；远端重建 `libpyqsw_qsw.so`（18:32，901269 bytes）成功；提交 Job `11835071`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出: `CLOVER_MG_SOLVE c128/c64 maxdiff=0.000e+00 verify=0 verify1=2 finite=True`，lifecycle 全部通过（c64 mrhs=status3），probe 内 reserved slot 与 invalid mode 断言通过，`CLOVER_MG_DONE`。
+- 退出码: 0
+- 证据与判断: `bjobs 11835071` DONE；SW 结果与本地一致。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor `beentsh6g` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 多 rank verify Galerkin 仍跳过；Clover-MG 无粗层加速；builder patch/window 优化待续。

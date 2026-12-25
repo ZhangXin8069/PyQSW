@@ -1,0 +1,33 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:01:56 +0800
+批次: 2026-12-24-pyqsw-qsw-l32-node2
+主任务: 在真实物理 L32 LIME gauge 上运行 2 节点 × 4 rank（8 rank）Stout 生产实测，验证更大体积跨节点 SW-MPI 与 extended ghost halo
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：扩展真实生产场景到 L32
+摘要: 将 1.2GB L32 LIME 复制到在线 `lime_data/`，新建 `probe_qsw_l32_node2.py`（size=8、grid `(4,1,1,2)`、local `(8,32,32,32)`）。Job `11818255`（`bsub -N 2 -np 4 -cgsp 64 -share_size 8192`）两节点 8 rank：`global=0..7/8`、每节点 `local=0..3/4`；LIME load 16.468–17.127s/rank，load unitarity≤8.88e-16；Stout 冷 4473–5117ms、热 3963–3974ms 每步，输出 unitarity 2.975e-14–6.550e-14，finite=True；全部 DONE。对比 L24 12 rank 热步 1.13–1.24s（体积 ×2.37、rank ×0.67 ⇒ 预期 ~3.5–4.2s），实测一致，验证真实 L32 生产跨节点 SW-MPI 路由与 extended ghost halo。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L32 数据准备与探针
+- 操作: 远端 `nohup cp /home/export/base/shisuan/switp/data/beta6.20_mu-0.2770_ms-0.2400_L32x64_cfg_11000.lime` 到在线 `pyqsw_sw_test_20261223/lime_data/`（1.2GB，复制完成）；检查在线盘 61GB 可用。
+- 新建 `data/tmp/probe_qsw_l32_node2.py`：仅接受 size=8；固定 grid `(4,1,1,2)`、ldims `(8,32,32,32)`；`load_lime_slab` 读取 slab 并转 compact；校验输入/输出 unitarity；两次 Stout（rho=0.12, dir_ignore=4, quda）计冷/热时延，打印 global/local rank；上传到远端 probe 目录。
+- 退出码: 0
+
+### S2 — SW 计算节点结果
+- 操作: 提交 Job `11818255`（`bsub -o pyqsw_sw/probe/qsw_l32_node2_stout.log -q q_sw_expr -shared -akernel -N 2 -np 4 -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_l32_node2.py`，`PYQSW_L24_LIME` 指向在线 L32 文件）。
+- 关键输出:
+  - `L32_NODE2_START global=0..7/8 local=0..3/4`（两节点各 4 rank）
+  - `L32_NODE2_LOAD s=16.468–17.127s/rank`
+  - `L32_NODE2_STOUT ms1=4473–5117 ms2=3963–3974 unit=2.975e-14–6.550e-14 finite=True`
+  - `L32_NODE2_DONE`；`bjobs 11818255` = DONE
+- 退出码: 0
+- 证据与判断: 真实 L32 gauge 8 rank/2 节点运行正常，加载与 Stout 时延符合体积/rank 估算（约 L24 12 rank 的 3.3–3.5×），输出幺正性保持 1e-14 量级，验证更大体积下 extended ghost halo 与跨节点 SW-MPI 路由正确。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；原 100s Monitor 到期续期新 task `b0kbov7ly`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- L32 目前仅跑 Stout；Clover/Dirac 求解与更大 rank/节点数仍可继续；L32 文件已复制到在线 `lime_data/`（1.6GB 占用），未入库。
+- 下一步继续 Clover MG 粗层真加速、Stencil builder、Strict VCycle/FGMRES 或 L32 Clover 生产。

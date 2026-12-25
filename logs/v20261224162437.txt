@@ -1,0 +1,25 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:24:37 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-tests
+主任务: 为多层递归 Strict V-cycle 与 true-FGMRES（真实 Gauss/Clover + 热启动）增加永久本地回归测试
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：将 data/tmp 探针覆盖固化到 pyqsw/testing/test_qsw.py
+摘要: 新增 `test_native_mg_strict_hierarchy_multilevel_vcycle`（3-level VCycle 对照 NumPy 同递推稠密最粗层解）与 `test_native_mg_strict_fgmres_realistic`（真实 Gauss/Clover c64 FGMRES 全场 Clover Dirac 残差 + warm start）；本地全量 34 tests OK（qsw 26）；任务书/文档/索引/技能同步。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 新增永久回归测试
+- 操作: 在 `pyqsw/testing/test_qsw.py` 的 `TestQswTorchBackend` 类内新增：
+  - `test_native_mg_strict_hierarchy_multilevel_vcycle`：level1 (4,2,2,4) E=2、level2 (2,2,2,2) E=2、num_levels=3/start_level=1，随机 links×0.02/identity onsite/null；校验 Init 分配、VCycle 两次调用逐位一致，并用 NumPy 同递推（最粗层以 qsw MatPC 构造稠密矩阵 `np.linalg.solve`）对照相对误差 <1e-9，End 释放槽位。
+  - `test_native_mg_strict_fgmres_realistic`：真实确定性 Gauss gauge（sigma=0.22）+ Clover（csw=1/mass=0.1），fine (4,2,2,4) E=12、coarse (2,2,2,2) E=2，c64 tol=1e-4/restart16/max_iter160；校验 Init/workspace 账本、converged=1、iterations>0、与 `applyCloverDiracQsw` 全场残差 <3e-4、`params[57]=1` 热启动解变化 <1e-5 与 End 清理。
+- 退出码: 0
+- 证据与判断: 本地 stub 全量 `python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw` -> `Ran 34 tests in 1.621s OK`（新增 2 个，qsw 26）；测试覆盖多层持久 ctx 递归与真实 FGMRes 主路径。
+
+### S2 — 文档/日志/任务书与检查
+- 操作: 更新 `pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`logs/AGENTS.md`、`logs/v20261224.txt`；75946.sw 保持保活；Monitor `b64ncbn0b` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与测试结果一致（本地 34 tests OK/qsw 26）；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 新测试仅在本地 stub 验证（SW 节点等价探针已由 Jobs `11827263`/`11827314`/`11827356` 覆盖）。
+- 仍待推进：Clover MG 粗层加速/coarse 资产校验、Strict 层级多 rank、stencil builder per-block 优化与本地参考 workflow。

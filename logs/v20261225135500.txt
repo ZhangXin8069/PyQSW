@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:55:00 +0800
+批次: 2026-12-25-pyqsw-corr5-nsrc2-robust
+主任务: 48核组 CORR_ATOL=5e-5 两源鲁棒性与多源单源耗时实测
+触发原因: 单源corr5残差3.589e-9余量1.4×；生产需要多源验证fail-closed与每源稳定性
+摘要: Job11901861（48CG grid(6,1,1,8)，PROD_NSRC=2，CORR_ATOL=5e-5）：solve_s=12.912s（solve_per_source=6.456s）、iters min670/max693、max_rel_res=3.589e-9（<5e-9），总total19.433s（load4.623/stout1.053/clover0.542），两源均收敛finite=True；第二源comp=1 iters670/s5.413。按每源~6.456s外推12源solve≈77.5s+setup≈5.8→total≈83s，为门禁47.492s的~1.75×（外推，未跑12源整作业以节约算力）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- `PROD_NSRC=2 PROD_GRID=6,1,1,8 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`；`bsub -N 8 -np 6`。
+- `PROD_RESULT lat=L24 grid=(6,1,1,8) ranks=48 src=point nsrc=2 load_s=4.623 stout_s=1.053 clover_s=0.542 solve_s=12.912 solve_per_source=6.456 total_s=19.433 max_rel_res=3.589e-09 iter_min=670 iter_max=693 finite=True`。
+- 源2 rank36/42 `comp=1 s=5.413 iters=670`。

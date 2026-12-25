@@ -1,0 +1,59 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 19:14:07 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-warm-start
+主任务: 为 applyCloverBistabCgQsw 增加 params[57] warm start（odd 块初值、残差重算、初值已收敛 0 迭代）
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对齐上游 _USE_INITIAL_GUESS_ 契约
+摘要: `applyCloverBistabCgQsw` 在 `params[57]!=0` 时从 `fermion_out` odd 块读取初值 `x_o`，经 `clover_msym_apply` 计算 `M_sym x_o` 并形成 `r=rhs_sym-M_sym x_o`；初始残差已 `<=tol2` 时 0 迭代跳过，随后正常重构 `x_e` 并执行全场真残差验收。`define.py` 新增 `_USE_INITIAL_GUESS_ = 57`；测试/probe 新增 warm 断言；本地 34 tests OK；SW 重建（19:10）后 Job `11837623` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — warm start 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `applyCloverBistabCgQsw`：
+    - `p[QSW_USE_INITIAL_GUESS]`（57）非零时 `vec_copy` 输出缓冲 odd 块
+      `fermion_out+vec_bytes` 到 `x_o`，调用 `clover_msym_apply` 得 `M_sym x_o`，
+      `vec_add_scaled(r, rhs_sym, v, -1)` 得初始残差；否则保持 `x_o=0`、
+      `r=rhs_sym`。
+    - 初始残差 `dot_op(r,r)` 若有限且 `<=tol2` 则 `iterations=0` 且通过
+      `bnorm2=0.0` 跳过 BiCGStab 循环，保留 `x_o` 重构 `x_e` 并走 full
+      true-residual 验收。
+  - `pyqsw/qsw/define.py` 新增 `_USE_INITIAL_GUESS_ = 57`。
+  - `pyqsw/testing/test_qsw.py` lifecycle：用已收敛 `ref` 作为 warm 输出缓冲，
+    断言 `getCloverBistabCgIterationsQsw == 0` 且 `warm_out` 与 `ref` 误差 `<tol`。
+  - `data/tmp/probe_qsw_clover_mg.py` 新增 `CLOVER_MG_WARM` 输出与断言。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、
+    `skills/pyqsw-env-switp/references/environment-facts.md`。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建后全量 `Ran 34 tests OK`（qsw 26）；warm 路径数值
+  与冷启动解一致且迭代数 0。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_clover_warm_patch.tgz`（`qsw_host.c`）上传并在远端
+  `pyqsw_sw` 解包；上传更新 `pyqsw/qsw/define.py` 与
+  `probe/probe_qsw_clover_mg.py`；远端 `(cd cpp/qsw && bash make.sh)` 重建
+  `libpyqsw_qsw.so`（19:10，901236 bytes）；提交 Job `11837623`
+  （`bsub -o probe/qsw_clover_mg_warm.log -q q_sw_expr -shared -akernel -n 1
+  -cgsp 64 -share_size 2048 python3 probe/probe_qsw_clover_mg.py`）。
+- 关键输出:
+  - `CLOVER_MG_WARM c128 cold_iters=1 warm_iters=0 warm_err=0.000e+00`
+  - `CLOVER_MG_WARM c64 cold_iters=1 warm_iters=0 warm_err=0.000e+00`
+  - `CLOVER_MG_SOLVE c128/c64 maxdiff=0.000e+00 verify=0 verify1=2 finite=True`
+  - c64 非收敛 true residual 打印与捕获异常通过；`CLOVER_MG_DONE`。
+- 退出码: 0
+- 证据与判断: `bjobs 11837623 DONE`；SW 计算节点上 warm start 0 迭代且输出
+  与冷启动解逐位一致。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、
+  `skills/pyqsw-env-switp/references/environment-facts.md`；本日志与
+  `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor 过期后立即重派
+  `boid9uutl`（100s 轮询）运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- warm start 仅对 direct Clover BiCGStab 的 odd 初值生效，仍会重构 even 块；
+  多 rank 下 odd 局部切片与全局点积复用既有链路但本轮仅单 rank SW 实测。
+- 待续：Clover-MG 粗层真加速、分布式 Clover-MG verify Galerkin、builder patch/window
+  局部化、Strict Init/VCycle/Fgmres 多 rank、本地 BlendingSystem 工作流。

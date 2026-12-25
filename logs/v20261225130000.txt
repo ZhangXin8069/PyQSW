@@ -1,0 +1,18 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:00:00 +0800
+批次: 2026-12-25-pyqsw-qsw-dslash-own-source
+主任务: tiled_mr phase2 own-source LDM复用（z/time方向消除重复source DMA）与L24 24核组实测
+触发原因: 12:30 profiling显示p2占dslash67%且DMA带宽受限；source对同一tile在z/time方向重复读取
+摘要: qsw_dslash_ldm_tiled_mr.h 增加第四LDM缓冲ldm_own（总3*b12+b9≤225024时启用，span192仅需约69KB）：tile开始一次DMA载入own source；z前/后向与time方向复用ldm_own（z前/后向仅边界Ht slice从global读取；Gz>1保持原路径）；time方向直接使用own source。Job11898648 (6,1,1,4) mixed单源 solve10.263s/total18.123s/rel2.816e-9/it758（hybrid10.571/18.726，-2.9%）；round2 profile p2=2.845s/2064=1.378ms/spawn（hybrid1.470ms，-6.3%），p1=0.929s、mpi=0.661s、clover1.159s、other0.756s。数值与baseline逐位一致。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — own-source实现
+- LDM布局在own_ok时改为紧凑连续：out(12*span_cap)、src(12*span_cap)、g(9*span_cap)、own(12*span_cap)，跨度按64B对齐；不满足容量时回退3×QSW_LDM_BUF_BYTES布局。
+- z forward/backward 使用ldm_own内部切片+边界Ht DMA；time方向用ldm_own跳过重复source DMA；Gz>1/未启用own时保持原路径。
+### S2 — 实测
+- Job11898648 `PROD_GRID=6,1,1,4 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`:
+  round2 `its=515 total=6.354 msym_dslash=4.439 msym_clover=1.159 other=0.756 dslash_spawns=2064 p1=0.928 mpi=0.665 p2=2.845`；
+  `PROD_RESULT solve_s=10.263 total_s=18.123 load_s=4.058 stout_s=2.205 clover_s=0.983 max_rel_res=2.816e-09 iter=758 finite=True`。
+- 对比：24CG最佳序列 solve 12.372(3,1,1,8)→10.886(6,1,1,4)→10.571(hybrid)→10.263(own source)；相对6核组单节点29.420s为2.87×。

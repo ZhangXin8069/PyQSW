@@ -1,0 +1,34 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:28:00 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify
+主任务: 对齐 upstream Clover MG verify 单层语义（_MG_NUM_LEVEL_<2 返回 2），更新测试/探针并在 SW 节点复验
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对照 upstream legacy MG 测试契约完善 Clover MG verify
+摘要: `verifyCloverMultigridQsw` 现检查 `params[_MG_NUM_LEVEL_]`：`<2` 时按 upstream 约定返回 2（单层不视为 PASS），`>=2` 时执行 fine preconditioned Clover 一致性检查并返回 0/1/2。更新 `test_native_clover_multigrid_lifecycle` 同时断言 levels=2 返回 0、levels=1 返回 2；更新探针 `probe_qsw_clover_mg.py` 打印 `verify1=2`。本地全量 32 tests OK（qsw 24）；SW Job `11819722`：c128/c64 `solve maxdiff=0 verify=0 verify1=2`，ms=17.839/14.895，lifecycle 全部通过，DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — verify 单层语义对齐
+- 操作: `cpp/qsw/src/qsw_host.c` 的 `verifyCloverMultigridQsw` 在参数校验后增加 `if (p[QSW_MG_NUM_LEVEL] < 2) return 2;`；本地测试 `test_native_clover_multigrid_lifecycle` 增加 levels=1 断言返回 2；`probe_qsw_clover_mg.py` 增加 `verify1` 并修正打印顺序。
+- 退出码: 0
+- 证据与判断: 与 upstream `test_legacy_mg.py` 期望（one-level verify=2，two-level verify=0）一致；fine operator 检查逻辑不变。
+
+### S2 — SW 计算节点复验
+- 操作: 打包 `qsw_clovermg2_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传修正后的 `probe_qsw_clover_mg.py`；提交 Job `11819722`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `CLOVER_MG_SOLVE c128 maxdiff=0.000e+00 verify=0 verify1=2 ms=17.839 finite=True`
+  - `CLOVER_MG_LIFE c128 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=ok ms=17.506`
+  - `CLOVER_MG_SOLVE c64 maxdiff=0.000e+00 verify=0 verify1=2 ms=14.895 finite=True`
+  - `CLOVER_MG_LIFE c64 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=status3 ms=14.584`
+  - `CLOVER_MG_DONE`
+- 退出码: 0
+- 证据与判断: SW 节点确认 levels=2 verify=0、levels=1 verify=2，其余求解/生命周期结果不变，finite=True。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `b0kbov7ly` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Clover MG 仍为 fine-grid Clover BiCGStab 回退，verify 仅检查 fine preconditioned 一致性；coarse MG 粗层加速/资产校验仍待实现。
+- 下一步继续实现 Clover MG 粗层加速或 Stencil builder/Strict VCycle。

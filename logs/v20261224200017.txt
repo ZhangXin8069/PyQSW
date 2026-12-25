@@ -1,0 +1,83 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 20:00:17 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-multirank-general-gauge
+主任务: Strict-MG coarse/matpc/prepare/reconstruct/VCycle/FGMRES 支持 MPI 多 rank，并为 LDM dslash 增加非酉 gauge 9 行回退
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：上游 test_strict.py 多 rank/随机非酉 gauge 契约
+摘要: 实现 Strict-MG 多 rank boundary halo exchange + 周期回绕修正与 `strict_vdot` MPI 全局归约；删除 Strict 原语 MPI 拒绝；LDM dslash 的 6/9 gauge 重建增加前两行正交归一检查，非酉自动 9 行重载。本地上游 strict 1/2/4 rank 全通过，SW 2-rank Job `11840638` PASS（c64_max=9.614e-8/c128_max=3.247e-16），单 rank 回归 Job `11840717` DONE；新增 general-gauge dslash 测试，本地 35 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 多 rank Strict-MG 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c`：新增 `strict_mpi_prepare`、face 坐标/索引/site
+    辅助、`strict_exchange_faces`（`MPI_Irecv/Isend/Waitall`，local/global
+    comm 路由，tag 2500+d*8+{0,1,2}）、`strict_coarse_halo_correct` 与
+    `strict_hop_halo_correct`；在 `applyMultigridStrictCoarseQsw` 与
+    `spawn_mg_strict_hop` 单 rank 内核后执行；移除 StrictCoarse/MatPC/
+    Prepare/Reconstruct 的 `strict_params_mpi_geometry` unsupported 拒绝。
+  - hop 修正覆盖 compact parity 时间折叠、`base_present` 的 `-(true-wrong)`
+    符号、d=0..3 所有边界；Coarse 修正覆盖 onsite 不动项之外的 4 维 hopping。
+  - `strict_vdot` scalar 路径在 `mpi_multi()` 时对 re/im 做 `MPI_Allreduce(SUM)`。
+  - 修复多 rank halo 两处 bug：高 face compact 源打包未使用 high 坐标；发送方向
+    在 `grid[d]>2` 时 high/low 目标互换（2-rank 相同 peer 掩盖，4-rank 复现）。
+  - `pyqsw/qsw/qsw.py` 更新 StrictCoarse/MatPC wrapper docstring 为支持多 rank。
+- 退出码: 0
+- 证据与判断: 本地 MPI stub 构建（`mpicc -DQSW_WITH_MPI` + `libmpi.so.0` shim）
+  上游 `test_strict.py` Qsw 适配版 1/2/4 rank 全部 PASS；2-rank 上游 legacy MG
+  通过；修复后 4-rank StrictCoarse 正常；上游 `test_new_abi.py` Qsw 适配版
+  2-rank grid `(2,1,1,1)` 与 4-rank grid `(2,2,1,1)` 全部 PASS
+  （c128 ≤3.65e-14、c64 ≤1.69e-6）。
+
+### S2 — 非酉通用 gauge dslash 回退
+- 操作:
+  - 复现上游 `test_strict.py` FineMatPC 随机非酉 gauge（scale 0.04）单 rank
+    mismatch ~1.7e-3；定位为 `qsw_slave.c` LDM dslash 6/9 SU(3) 重建假设。
+  - `DEFINE_GAUGE_RECON_LDM` 返回 int 并在每个 t2 片检查前两行正交归一
+    （tol c64=1e-4/c128=1e-10）；新增 `QSW_GAUGE_RECON_OR_GENERAL`，失败时
+    通过 `qsw_dma_rows_get(...,9,Ht,elem)` 重新加载全部 9 矩阵行；11 处 RECON
+    调用（单 rank 4、多 rank 7）全部替换。
+  - `pyqsw/testing/test_qsw.py` 新增 `test_native_wilson_dslash_general_gauge`：
+    c128/c64 非酉随机 gauge 下 `applyWilsonDslashQsw` 与
+    `reference.qcu_wilson_dslash_reference` 对照，误差 0。
+- 退出码: 0
+- 证据与判断: 本地全量 `Ran 35 tests OK`（qsw 27）；上游 strict FineMatPC 误差
+  降至 c64 1e-9/c128 0。
+
+### S3 — SW 计算节点实测
+- 操作:
+  - 打包 `data/tmp/qsw_strict_mpi_patch.tgz` 上传远端 `pyqsw_sw` 解包；
+    `(cd cpp/qsw && bash make.sh)` 成功（19:55，BUILD_RC=0）。
+  - 上传 `probe/fakempi.py`（基于 qsw rank/size/barrier + 文件 fsync 的
+    Allreduce shim）与 `probe/upstream_test_strict_qsw_sw.py`；提交 Job
+    `11840638`（`-n 2 -cgsp 64 -share_size 2048`）；提交单 rank 回归 Job
+    `11840717`（`probe_qsw_clover_mg.py`，`-n 1 -cgsp 64`）。
+- 关键输出:
+  - Job `11840638` DONE：`status=PASS ranks=2 c64_max=9.614e-08
+    c128_max=3.247e-16 fine_c64=2.614e-09 fine_c128=4.221e-18
+    transfer_c64=4.834e-08 transfer_c128=9.452e-17
+    fgmres_c64=1/1.198e-06 fgmres_c128=1/6.246e-14
+    vcycle_c64=6.376e-08 vcycle_c128=9.125e-14`。
+  - Job `11840717` DONE：c128/c64 `CLOVER_MG_SOLVE maxdiff=0 verify=0
+    verify1=2`，lifecycle/warm/slot diagnostics/true residual 通过，
+    `CLOVER_MG_DONE`。
+  - 追加 4-rank SW Job `11841084`（`-n 4 -cgsp 64 -share_size 2048`）DONE：
+    `status=PASS ranks=4 c64_max=1.005e-07 c128_max=3.243e-16
+    fine_c64=9.382e-09 fine_c128=7.851e-18 transfer_c64=4.834e-08
+    transfer_c128=9.452e-17 fgmres_c64=1/1.079e-06 fgmres_c128=1/2.499e-14
+    vcycle_c64=7.005e-08 vcycle_c128=8.317e-14`。
+- 退出码: 0
+- 证据与判断: SW 计算节点 2-rank 上游 strict 全套契约通过；单 rank 旧功能无回归。
+
+### S4 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、
+  `skills/pyqsw-env-switp/SKILL.md` 与
+  `skills/pyqsw-env-switp/references/environment-facts.md`；新增本日志并追加
+  `logs/AGENTS.md`、`logs/v20261224.txt`；Monitor `b1bfntn47` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 非酉 dslash 检测只检查前两行 orthonormal；若仅第三行非叉积补全（特殊构造）
+  不会触发回退；多 rank Strict halo 为 host 标量 face 循环；Clover-MG 粗层加速、
+  分布式 verify Galerkin、builder patch/window、本地 BlendingSystem 工作流待续。

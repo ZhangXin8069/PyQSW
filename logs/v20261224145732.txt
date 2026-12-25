@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:57:32 +0800
+批次: 2026-12-24-pyqsw-qsw-stencil-local
+主任务: 实现 applyMultigridBuildStencilLocalQsw 本地 33-point Galerkin stencil builder，补 Python/ABI 测试与 SW 节点 Galerkin 验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：实现剩余 fail-closed ABI 中可用的 stencil builder
+摘要: `applyMultigridBuildStencilLocalQsw` 由 fail-closed stub 改为真实实现：校验 E/e/几何/window/grid 后，逐 probe 逐 coarse 输入块构造局部 null-vector 源，复用 `spawn_dslash` 与 `spawn_clover_apply`（LDM 内核）计算 Schur S·V，再对 33 shifts 与输出块做 Galerkin 收缩、按 multiplicity 归一写 sitting/hop_nn/hop_diag；方向映射对齐本库 coarse wide Dslash（+/- 与 diagonal combo）。本地与 SW Job `11821419` 在 8^3×8→4^3×4 E=2 单位 gauge/clover identity 上 Galerkin 误差 2.226e-16–5.405e-16，status=0、finite=True；本地全量 32 tests OK（fail-closed 测试更新 builder 为 invalid-geometry 返回1）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Local 33-point stencil builder 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 将 `applyMultigridBuildStencilLocalQsw` stub 替换为真实实现：基本参数、e==12、整除、window/3b+2 条件校验；`resolve_clover_state` 校验 slot/phase/dtype，要求 grid 全1 且 params dims 为 Xf,Yf,Zf,2*Tf；分配 source/even_dslash/even_inverse/schur 四个 compact parity 缓冲。
+  - 逐 probe、逐 coarse 输入块定位 block-local V_probe 源（memset + 填充块内 e*bx*by*bz*bt 元素），通过 `spawn_dslash`（target 0/1）与 `spawn_clover_apply`（even_inv、clover_odd mode1 with κ²）计算 Schur S·V；对 33 shifts 求 `center = b_in - shift`、multiplicity，收缩 `conj(V_out at center)*schur(center)` 并按重数归一，写入 sitting/hop_nn/hop_diag；dir/combination 映射对齐 `qsw_mg_coarse_wide_ldm.h` 及 coarse wide kernel。
+  - 测试/探针：更新 `test_native_fail_closed_remaining_abi`（builder 对 dummy geometry 返回1）；新增 `data/tmp/probe_stencil_builder.py`（单位 gauge/clover identity，随机+basis Galerkin 对照，使用 `applyMultigridProLongQsw`/`applyCloverBistabCgDslashQsw`/`applyMultigridRestrictQsw`/`applyMultigridCoarseDslashWideQsw`）。
+- 退出码: 0
+- 证据与判断: 本地 stub 全量 32 tests OK；builder 探针 Galerkin 误差 5.405e-16（随机）/2.226e-16（basis），status=0、finite=True；确认方向符号与 locality 修正后与 coarse wide + transfer 语义一致。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_stencil_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传 `probe_stencil_builder.py`；提交 Job `11821419`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `STENCIL_BUILDER_START`
+  - `STENCIL_BUILDER status=0 finite=True sit_norm=3.200e+01 nn_norm=9.954e-01 dg_norm=5.823e-01`
+  - `STENCIL_BUILDER_GAL trial=0 err=5.405e-16`
+  - `STENCIL_BUILDER_GAL trial=1 err=2.226e-16`
+  - `STENCIL_BUILDER_GAL trial=2 err=2.226e-16`
+  - `STENCIL_BUILDER worst=5.405e-16`
+  - `STENCIL_BUILDER_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点 builder 全链路（LDM dslash/Clover apply、收缩、coarse wide 应用）正常，Galerkin 误差达机器精度，DONE。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `b9dj3yv99` 运行中。
+- 退出码: 0
+- 证据与判断: 文档明确 builder 已实现但每 block 执行 S 性能受限；剩余 5 个 fail-closed 入口仍未实现；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Builder 对每个 (probe, coarse input block) 调用 4 次 LDM spawn，成本随 coarse_volume×E 增长；8^3×8→4^3×4 E=2 本地约 8s；大规模生产需要窗口/局部缓存或 slave 并行优化。
+- 剩余 5 个 fail-closed：BuildTransitionStencil、Strict Init/End/VCycle/Fgmres；Clover MG coarse 加速仍未实现。

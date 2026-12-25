@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:56:44 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg
+主任务: 补齐 PyQCU Clover multigrid 入口（applyCloverMultigridQsw/verify/持久 Preconditioner/GroupSolve/MultiRhs/End）到 pyqsw.qsw，补 Python 包装、本地测试与 SW 节点验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续补齐剩余 Clover MG ABI 链
+摘要: 新增 7 个 ABI 入口（`applyCloverMultigridQsw`、`verifyCloverMultigridQsw`、`applyCloverMultigridPreconditionerInitQsw`、`applyCloverMultigridPreconditionerQsw`、`applyCloverMultigridGroupSolveQsw`、`applyCloverMultigridMultiRhsQsw`、`applyCloverMultigridPreconditionerEndQsw`，均带 Qcu 别名）。使用静态 32 槽 persistent 表按 (set_ptrs,set_index) 保存 gauge/Clover 指针与 full compact 缓冲；当前 solve/group/mrhs 委托现有 LDM Clover BiCGStab，PreconditionerQsw 嵌入 odd 半输入求解并回写 odd 解，verify 用确定性 odd 向量校验 `S v` 与 `A_oo(A_oo^{-1}S v)` 一致性（c128 1e-8/c64 2e-3）。明确限制：粗网格加速、coarse 资产/Galerkin 校验尚未实现。本地新增 `test_native_clover_multigrid_lifecycle`，全量 31 tests OK（qsw 23）；SW Job `11818042`：c128/c64 solve maxdiff=0、verify=0、precond/group diff=0、c64 MultiRhs=3，c128 4⁴ solve 17.869ms、c64 14.783ms。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Clover MG 生命周期入口实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `QSW_MG_NUM_LEVEL`(17)、`QswCloverMgEntry` 与 32 槽静态持久表；实现 `clover_mg_find`、PreconditionerInit（校验 set slot/字段/dtype，memset/分配两份 full compact 缓冲）、PreconditionerQsw（零 even、odd 嵌入 full RHS，调用 `applyCloverBistabCgQsw`，取 odd 半解写回；无状态返回2）、GroupSolveQsw、MultiRhsQsw（c64 返回3，c128 委托 `applyCloverBistabCgMultiRhsQsw`）、PreconditionerEndQsw（释放并清空；缺失返回0）、`applyCloverMultigridQsw`（直接委托 Clover BiCGStab）、`verifyCloverMultigridQsw`（确定性随机 odd 向量，计算 `S v=A_oo v-κ²H_oe A_ee^{-1}H_eo v` 与 `A_oo(A_oo^{-1}S v)` 的相对误差，c128 tol=1e-8/c64=2e-3，返回0/1/2）。
+  - `qsw_abi.h` 声明 7 入口；Python `qsw.py` 添加签名/`_STATUS_FUNCTIONS`、包装与 Qcu 别名；`__init__.py` 导出。
+  - 本地 `test_qsw.py` 新增 `test_native_clover_multigrid_lifecycle`（单位 gauge X=Y=Z=2,T=4，c128/c64；Direct solve/verify/Init-Preconditioner/Group/MultiRhs/End 生命周期）；本地产物 `probe_qsw_clover_mg.py` 4⁴ 探测。
+- 退出码: 0
+- 证据与判断: 本地全量 31 tests OK（qsw 23）；接口签名与状态码与 upstream 兼容（c64 MultiRhs=3、无 persistent 状态=2），verify 具备实际算子一致性检查。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_clovermg_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传 `probe_qsw_clover_mg.py`；提交 Job `11818042`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `CLOVER_MG_SOLVE c128 maxdiff=0.000e+00 verify=0 ms=17.869 finite=True`
+  - `CLOVER_MG_LIFE c128 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=ok ms=17.614`
+  - `CLOVER_MG_SOLVE c64 maxdiff=0.000e+00 verify=0 ms=14.783 finite=True`
+  - `CLOVER_MG_LIFE c64 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=status3 ms=14.516`
+  - `CLOVER_MG_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点上 7 个入口均可用，solve/verify/precond/group/mrhs 结果与直接 Clover 求解一致（maxdiff=0），状态码生命周期正确，finite=True。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `bssbtyl9f` 运行中。
+- 退出码: 0
+- 证据与判断: 文档明确标注当前为 fine-grid Clover BiCGStab 回退，未声称粗层加速；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Clover MG 目前未实现真正 coarse-grid V-cycle/粗层算子与 Galerkin 校验；PreconditionerQsw 采用完整 odd Schur 求解，计算成本高于单步 V-cycle，但作为预条件子在数学上有效。
+- 下一步：推进 Clover MG coarse assets/V-cycle 真加速、Stencil builder、Strict VCycle/FGMRES，或进一步优化多 rank 扩展 halo 转换与 L32 生产。

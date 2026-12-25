@@ -1,0 +1,43 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 01:36:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-workspace9-mixed-proto
+主任务: L24 快速迭代：Clover solver workspace 13→9 向量缩减验证与 c64 Krylov+c128 精化原型实测
+触发原因: 任务书 logs/v20261225.txt L24 优先硬性门禁、算力节约与 A2/B5 优化方案
+摘要: 完成 solver workspace 13→9 向量缩减（in-place Clover mode2 复用 out 作 odd 临时，b__o→tmp_e、pvec→tmp_sum），SW 重建（01:27）后 n1 ABI/probe PASS（c128/c64 数值不变）与 L24 6 rank 10 it 诊断真残差逐位一致 1.953134e-02、source 1.095-1.105s、finite=True；混合精度原型 Job `11860655`（L24 6 rank）：c64 首轮 527 it/21.977s（41.7ms/it）rel=6.3758e-7，c128 精化第二轮 561 it/23.400s，total 1088 it/45.378s + cast1.16s，最终 c128 rel=2.0050e-11；朴素两轮 c64 解总耗时与 c128 单解 49.365s 仅少数百分点收益，需改为迭代内 c128 reliable residual update 或 c64 预条件 c128 FGMRES + MG 才能获得实质提升。队列已清空，无 L32/L48 运行作业。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Solver workspace 13→9 向量与 in-place Clover mode2
+- 操作:
+  - `cpp/qsw/src/qsw_host.c`：`clover_msym_apply` 删除 tmp_o 参数，第二次 dslash 直接写入 out，mode2 以 out 同时作 subtract/out（LDM/direct 内核按 tile/site 先读后写，in-place 安全）；`applyCloverBistabCgQsw` 分配由 `13*vec_bytes` 降至 `9*vec_bytes`（x_o,b__o/rhs_sym/r/r_tilde/pvec/v/sv/tv），prepare 用 sv/tv 作临时，rhs_sym 后 b__o 复用为 tmp_e、pvec 复用为 tmp_sum，最终残差 odd 步骤复用 tmp_e；`mem` 检查 `SIZE_MAX/9`。
+  - 同步源码顶部性能路线/L24 门禁注释；SW 重建 `libpyqsw_qsw.so`（01:27 BUILD_RC=0，1051487 bytes）。
+- 关键输出:
+  - Job `11860450`（1 rank `probe_qsw_ldm_bench.py`）：`TINY_LDM_DSLASH rel=3.139e-16`、`DSLASH_8x8x8x16_c128 ms=0.884`、`WILSON_BICG_4x4x4x4_c128 iters=12 ms=13.078`、`CLOVER_BICG_4x4x4x4_c128 iters=11 ms=14.652`（正确性保持）。
+  - Job `11860452`（1 rank ABI）：c128/c64 全 PASS（数值与旧构建逐位一致，c128 bistab 4.5987e-15/cg1.5549e-14；c64 bistab9.3924e-07/cg1.2355e-06）。
+  - Job `11860806`（L24 6 rank grid (3,1,1,2)，10 it 诊断）：`true residual 1.953134e-02`（与优化前逐位一致）、各 rank source 1.095-1.105s、`finite=True`、solve_s=1.232s、total=19.082s（load7.531/Stout2.783/Clover5.195）。证明 compact Clover + in-place mode2 + 9-vector workspace 在多 rank L24 路径正确。
+- 退出码: 0
+- 证据与判断: workspace 缩减直接降低 L24/L32/L48 内存（L48 省约680MB），为后续 L48 compact 重启提供余量；对 L24 单迭代速度影响小，需配合其他优化。
+
+### S2 — 混合精度 c64 Krylov + c128 精化原型（仅 L24）
+- 操作: 新建 `data/tmp/probe_qsw_mixed_l24.py`（上传至远程 probe）：加载 L24/Stout/Clover c128 后一次性 cast gauge/clovers 到 c64（MIXED_CAST 1.15s/rank）；调用 c64 `applyCloverBistabCgQsw`（max_iter=2000, atol=5e-9，c64 内部 tol floor 4eps≈4.77e-7）；之后每轮用 c128 `applyCloverDiracQsw` 算全场残差 r=b-Mx（MPI Allreduce），将 r cast c64 求 correction δ，x+=δ，最多4轮；Job `11860655`（L24 6 rank grid (3,1,1,2)，-share_size8192）DONE。
+- 关键输出:
+  - `MIXED_CAST s≈1.154-1.166`（每 rank）。
+  - Round0：`s=21.977 iters=527 total_it=527 total_s=21.977`（约41.7ms/it，较 c128 ~70ms/it 约1.69×）；残差 rel=6.3758e-07。
+  - Round1（c128 精化 RHS）：`s=23.400 iters=561 total_it=1088 total_s=45.378`；残差 rel=2.0050e-11，`MIXED_FINAL rel=2.0050e-11 total_it=1088 total_s=45.378`。
+  - 与 c128 单源 solve 49.365s 对比：朴素“c64 全解+ c64 correction 全解”总 c64 迭代1088（>c128 699），叠加 cast/残差约46.7s，净收益仅约5%，不满足快速推进目标。
+- 退出码: 0
+- 证据与判断: c64 每迭代确实约1.69×加速，但两轮独立 c64 解使总迭代增为1.56×，抵消收益；需要迭代内 **c128 reliable residual update**（c64 Krylov 主迭代 + 周期性 c128 残差/更新，而非二次完整 c64 求解）或 c64 预条件 c128 FGMRES，并最好与 MG 粗层/多 RHS 叠加。
+
+### S3 — 任务书同步与队列状态
+- 更新 `logs/v20261225.txt`：新增 L24 快速迭代协议（单源/10-50 it 斜率、必要单源收敛、关键节点12源仅门禁/验收）、混合精度原型实测结论与 A2 修订方案、B5 workspace 成果；算力节约/无 L32/L48 作业状态。
+- 更新 `logs/AGENTS.md`、`logs/v20261224.txt` 指针、`docs/{en,zh}/core.md`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`。
+- 队列：当前无运行中作业（历史 DONE/EXIT 已确认）；未提交 L32/L48。
+
+### S4 — 混合精度容差调度调优（L24 only）
+- 操作: 扩展 `data/tmp/probe_qsw_mixed_l24.py` 支持 `MIXED_FIRST_ATOL/MIXED_CORR_ATOL`；Job `11860963`（首轮 c64 atol=5e-9、修正 atol=1e-3）与 Job `11861104`（首轮 atol=1e-4、修正 atol=1e-5）实测。
+- 关键输出:
+  - Job `11860963`：首轮 527it/21.984s（rel6.3758e-7）、修正 265it/11.146s（atol=1e-3）→ total792it/33.131s，final c128 rel=5.6876e-10。
+  - Job `11861104`：首轮 240it/10.112s（rel=4.9646e-5）、修正 518it/21.663s（atol=1e-5）→ total758it/31.775s，final c128 rel=2.7569e-9；加 cast1.16s 与残差应用约0.3s，单源约33.2s，相对 c128 单源49.365s 约 **1.49×** 加速（仅 L24 实测）。
+- 退出码: 0
+- 证据与判断: 混合精度两阶段容差调度已取得 L24 1.49× 实测收益；下一步将该驱动接入 `pyqsw.qsw`（c64 数组按同一 gauge/Clover 在 12 源间缓存，cast 只做一次）并在 L24 单源/斜率复验，达标后再考虑纳入门禁；当前队列无运行作业。

@@ -1,0 +1,36 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:19:23 +0800
+批次: 2026-12-24-pyqsw-qsw-abi-failclosed
+主任务: 导出上游剩余 6 个 ABI 符号（BuildTransitionStencil/BuildStencilLocal/StrictInit/End/VCycle/Fgmres）为 fail-closed stub，使 pyqcu.qcu ABI 表面完整（51/51），补 Python 绑定、测试与 SW 验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 ABI 符号覆盖并保持诚实 fail-closed
+摘要: 新增 C 入口及 `Qsw`/Python `Qcu` 包装：`applyMultigridBuildTransitionStencilQsw`、`applyMultigridBuildStencilLocalQsw`、`applyMultigridStrictInitQsw`、`applyMultigridStrictEndQsw`、`applyMultigridStrictVCycleQsw`、`applyMultigridStrictFgmresQsw`。合法调用时前 5 个返回 QSW_STATUS_UNSUPPORTED=4，Init/VCycle/Fgmres 先初始化输出（allocated=0、iterations=0、converged=0、residual=inf），StrictEnd 无状态返回 0；参数缺失返回 1。Python ABI 表/`_STATUS_FUNCTIONS`/`__init__` 导出与别名同步；本地新增 `test_native_fail_closed_remaining_abi`，全量 32 tests OK（qsw 24）；SW Job `11819301` 验证状态与输出初始化。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 6 个 fail-closed ABI 入口实现
+- 操作:
+  - `cpp/qsw/include/qsw_abi.h` 声明 6 个入口；`cpp/qsw/src/qsw_host.c` 实现：基本空指针校验后，BuildTransition/BuildStencilLocal/StrictInit/StrictVCycle/StrictFgmres 返回 `QSW_STATUS_UNSUPPORTED`；StrictFgmres 先写 `iterations=0/converged=0/final_true_residual=INFINITY/allocated_bytes=0`；StrictEnd 返回 `QSW_STATUS_OK`。
+  - Python `qsw.py` 增加 6 组签名到 `_SIGNATURES`、`_STATUS_FUNCTIONS`、包装函数及 `...Qcu` 别名（StrictInit 签名顺序修正为 2 LL + I + LL，避免 ctypes 参数错位）；`__init__.py` 导出；`test_qsw.py` 新增 `test_native_fail_closed_remaining_abi`（验证返回码和输出初始化）。
+  - 探针 `data/tmp/probe_qsw_failclosed.py` 在本地 stub 与 SW 节点复验 6 个入口。
+- 退出码: 0
+- 证据与判断: 上游导出符号集合与 qsw 符号集合对比为 51/51（全部匹配）；状态语义与 fail-closed 约定一致，未伪造不存在的算法。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_failclosed_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传 `probe_qsw_failclosed.py`；提交 Job `11819301`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `FAILCLOSED_START`
+  - `FAILCLOSED_STATUS BuildTransition=4 BuildStencilLocal=4 StrictInit=4 StrictEnd=0 StrictVCycle=4 StrictFgmres=4`
+  - `FAILCLOSED_OUTS alloc=0 iters=0 conv=0 res=inf finite=False`
+  - `FAILCLOSED_DONE`
+- 退出码: 0
+- 证据与判断: SW 节点上 6 个符号均可加载调用，返回码与 fail-closed 约定一致，输出指针初始化正确，无崩溃。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `b0kbov7ly` 运行中。
+- 退出码: 0
+- 证据与判断: 文档明确标注这 6 个入口目前为 fail-closed stub，未声称实现真实算法；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- 6 个 fail-closed 入口尚需真实算法：Transition/Local stencil builder、Strict 层级 Init/VCycle/FGMRES；其余已实现入口中 Clover MG 仍为 fine-grid Clover BiCGStab 回退（未做粗层加速）。
+- 下一步继续实现 stencil builder/Strict VCycle/FGMRES 或 Clover MG 粗层加速，推进完整多重网格层级。

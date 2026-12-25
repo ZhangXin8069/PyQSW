@@ -11,8 +11,14 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 > **预览版本 `0.1.0`。** 首个功能预览版本包含单 rank `pyqsw.einsum` 移植与
 > `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩），以及初版 `pyqsw.qsw`
 > 移植（单 rank 与 MPI 多 rank Wilson hopping/dslash 与奇偶 Schur
-> BiCGStab/CG 求解器）和对应 `cpp/qsw` 神威 SW 从核后端；Clover/stout/Laplacian/多重网格接口与
-> 本地参考工作流仍在开发中。
+> BiCGStab/CG 求解器）和对应 `cpp/qsw` 神威 SW 从核后端。`main` 分支后续开发
+> 已补充 3D Laplacian、Stout 涂抹、Gauss SU(3) 规范场生成、Clover 构造/求逆/
+> Dslash/Dirac/BiCGStab 与多 RHS、LDM/DMA 高带宽内核、SW-MPI 节点内/全局
+> rank 通信与扩展 ghost halo 多 rank Stout/Clover，以及 MG restrict/prolong、
+> wider 33-point coarse dslash、coarse A BiCGStab、物理 A-MG 传递、null-vector
+> 构建/块局部 CGS2 与 Strict-MG parity 传递/粗网格 hopping/prepare/
+> reconstruct/matpc/fine MATPC 入口；真实 L24 LIME 生产已在 6 rank（单节点）与
+> 12 rank（2 节点）上验证。完整多重网格层级与本地参考工作流仍在开发中。
 
 ## 致谢
 
@@ -60,7 +66,7 @@ MIT。见 [LICENSE](LICENSE)。
 
 ## 开发者内容
 
-* `pyqsw/` — 包与命令行入口，含 `pyqsw/einsum/`（单 rank `pyqcd.einsum` 移植）与 `pyqsw/qsw/`（初版单 rank 与 MPI 多 rank `pyqcu.qcu` 移植）。
+* `pyqsw/` — 包与命令行入口，含 `pyqsw/einsum/`（单 rank `pyqcd.einsum` 移植）与 `pyqsw/qsw/`（单 rank 与 MPI 多 rank `pyqcu.qcu` 移植，含 Wilson、Laplacian、Stout、Gauss、Clover 与 multigrid 入口）。
 * `cpp/einsum/`、`cpp/qsw/` — 神威 SW64 主从混合原生后端（`swgcc -mdynamic -shared`）。
 * `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`）。
 * `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文。

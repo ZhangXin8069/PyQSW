@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:50:00 +0800
+批次: 2026-12-25-pyqsw-vec2dot-x-fusion-neg
+主任务: BiCGStab vec2_dot(r)与x update融合为单spawn A/B（负结果，回退）
+触发原因: 估算other约1.14ms/it由7次vec/dot spawn/iter构成；尝试将r更新与x更新合并为一次spawn
+摘要: 扩展QswVec2DotArgs(update_x/x_a/x_b/x_out/x_alpha/x_omega)与slave qsw_vec2_dot_slave（vec2_dot完成后在同range调用vec_run mode3），host新增vec2_dot_x_op并在solver合并step8+9；Job11905274 48CG+corr5+fusion：solve6.301s、round2 total3.561s、other0.512s（基线Job11903742 6.248s/total3.484s/other0.520s），残差3.589e-9/it693逐位一致。other仅0.008s变化属噪声，节省spawn开销可忽略且增加结构复杂度；已回退该融合，恢复已验证的融合dslash+Clover状态；源码重新上传并远程重建成功（14:57，LDM static 251656B）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11905274 round2 `its=451 total=3.561 msym_dslash=3.049 msym_clover=0.000 other=0.512 dslash_spawns=1806 p1=0.544 mpi=0.396 p2=2.105`；
+  `PROD_RESULT solve_s=6.301 total_s=12.511 load_s=3.135 stout_s=1.668 clover_s=1.103 max_rel_res=3.589e-09 iter=693 finite=True`。
+- 对比Job11903742：round2 total3.484、other0.520、solve6.248；无明显收益，回退。

@@ -1,0 +1,15 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:10:00 +0800
+批次: 2026-12-25-pyqsw-qsw-phase1-span256
+主任务: phase1 x面span cap256 A/B与48核组实测
+触发原因: 48核组Job11898802显示p1 per spawn 0.429ms不随rank下降，因x面span固定768单slave工作不变
+摘要: qsw_dslash_halo_phase1.h将x面span上限设为256（12*256*8=24.6KB仍单个≤32KB strided DMA），Fx chunk数由3→9（48CG Fx2304）。Job11899120 48核组(6,1,1,8) round2 p1=0.643s（per spawn0.306ms vs0.429ms -29%），solve 7.484→**7.081s**(-5.4%)，rel2.855e-9/it766；总total14.452s（clover_s2.750异常离群，load3.250/stout1.070较前好，total被setup离群拉高）。保留cap256。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — cap256 A/B
+- Job11899120 `PROD_GRID=6,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`：
+  round2 `its=524 total=4.232 msym_dslash=3.040 msym_clover=0.601 other=0.590 dslash_spawns=2098 p1=0.643 mpi=0.469 p2=1.925`。
+  `PROD_RESULT solve_s=7.081 total_s=14.452 load_s=3.250 stout_s=1.070 clover_s=2.750 max_rel_res=2.855e-09 iter=766 finite=True`。
+- 对比Job11898802：p1 0.900→0.643s；dslash3.309→3.040s；solve7.484→7.081s；数值逐位一致。

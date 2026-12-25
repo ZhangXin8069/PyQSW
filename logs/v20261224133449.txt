@@ -1,0 +1,35 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:34:49 +0800
+批次: 2026-12-24-pyqsw-qsw-l24-node2
+主任务: 在真实物理 L24 LIME gauge 上运行 2 节点 × 6 rank（12 rank）Stout 与 Clover make+inv 生产实测，验证跨节点 SW-MPI 全局/local 路由与 extended halo
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：推进真实生产场景多节点实测
+摘要: 新建 `probe_qsw_l24_node2.py`（按 mpi_size 选择 grid `(6,1,1,2)`/`(3,1,1,2)` 与 local `(4,24,24,32)`/`(8,24,24,32)`；读取在线 L24 LIME slab 后分别运行 Stout 或 Clover make+inv）。Job `11816844` Stout：12 rank/2 节点，每节点 local=0..5/6、global=0..11/12，LIME load 6.05–6.29s，Stout 冷 1.82–1.96s、热 1.13–1.24s/step，unitarity 3.0–5.2e-14，finite=True；Job `11816942` Clover：load 5.48–5.53s，make+inv p0 2.096–2.143s、p1 1.404–1.421s，inv error 5.55e-16–7.77e-16，finite=True。较 6 rank 单节点（Stout 2.14s、Clover p0 3.62s/p1 2.92s）约 1.7–2.1×；全部 DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 两节点生产探针与提交
+- 操作: 新建 `data/tmp/probe_qsw_l24_node2.py`（复用 `probe_qsw_l24.load_lime_slab/full_to_compact/LIME_PATH`）：
+  - `L24_MODE=stout|clover`，size 12 用 grid `(6,1,1,2)`/ldims `(4,24,24,32)`，size 6 回退 `(3,1,1,2)`/`(8,24,24,32)`；
+  - 输出 `L24_NODE2_START mode=... global=... local=...`，按 rank 计算 4D 坐标和 LIME slab 起点；Stout 运行两次并统计冷/热时延与幺正偏差，Clover 逐 parity 调 `applyCloversQsw` 并抽样检查 M·M^{-1}=I；
+  - 上传到远端 `pyqsw_sw/probe/probe_qsw_l24_node2.py`。
+- 命令: `bsub -o pyqsw_sw/probe/qsw_l24_node2_stout.log -q q_sw_expr -shared -akernel -N 2 -np 6 -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_l24_node2.py`（环境 `L24_MODE=stout`、`PYQSW_L24_LIME=.../lime_data/beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`）；同命令 `L24_MODE=clover` 提交第二作业。
+- 退出码: 0
+
+### S2 — SW 计算节点结果
+- Job `11816844`（Stout）：`L24_NODE2_START mode=stout global=0..11/12 local=0..5/6`（两节点各 6 rank）；`LIME load` 6.05–6.29s/rank；`L24_NODE2_STOUT rank=... ms1=1820–1957 ms2=1128–1237 unit=3.0–5.2e-14 finite=True`；`L24_NODE2_DONE`，DONE。
+- Job `11816942`（Clover）：`L24_NODE2_START mode=clover global=0..11/12 local=0..5/6`；load 5.48–5.53s/rank；`L24_NODE2_CLOVER rank=... p=0 ms=2096–2143 inv=5.5e-16–7.8e-16 finite=True`，`p=1 ms=1404–1421 inv=5.5e-16–6.7e-16 finite=True`；`L24_NODE2_DONE`，DONE。
+- 退出码: 0
+- 证据与判断: 12 rank 跨两节点（每节点 local 0..5）真实 L24 生产运行正常；相比 6 rank 单节点优化后的 Stout 2.14s、Clover p0 3.62s/p1 2.92s，12 rank/2 节点约提升 1.7–2.1×，结果幺正/求逆误差与单节点同量级，验证跨节点 SW-MPI 全局/节点内路由及 extended ghost halo 正确。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；原 100s Monitor 到期续期新 task `bssbtyl9f`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- L24 12 rank 结果仍含 host 扩展场转换开销；更大节点数/进程网格与 L32/L48 生产、以及完整 Clover MG/stencil builder、Strict VCycle/FGMRES 仍待推进。
+
+### S4 — 同步 README/顶层 AGENTS 能力摘要
+- 操作: 更新 `README.md`、`README.zh-CN.md` 与顶层 `AGENTS.md` 的当前能力摘要，纳入多 rank Stout/Clover、LDM/DMA、MG wide/A/物理/Strict 系列 ABI 以及 L24 6 rank/12 rank 生产验证结果（无保密内容）。
+- 退出码: 0

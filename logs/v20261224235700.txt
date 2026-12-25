@@ -1,0 +1,36 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 23:57:00 +0800
+批次: 2026-12-24-pyqsw-qsw-prod-benchmark
+主任务: L24 12 源全量真实生产实测完成、SW DMA 峰值微基准与 L32/L48 生产实测推进
+触发原因: 任务书 100s 监控与用户真实生产场景（L24/L32/L48，对标 stab88 AC9R 八卡）指令
+摘要: L24 单节点 6 rank 全量 12 point 源生产基准完成：LIME load 7.389 s、Stout 2.820 s、Clover make+inv 5.293 s、solve 597.454 s（49.788 s/源，迭代 650-731），total 615.295 s，max_rel_res 2.551e-09；相对 AC9R stab88 QCU mixed batch4 total 47.492 s（3.231 s/源）total 12.96×/单源 15.41×，相对 QUDA mixed total 88.03 s（2.109 s/源）6.99×/23.61×。SW 单核组 DMA 微基准 Job `11855216`：contiguous 读写 28.54 GB/s、只读 43.61 GB/s、strided 23.89 GB/s、从核 double 计算 116.85 GFLOPS；当前 dslash/Clover 内核已达 strided 峰 ~80%，进一步靠算法（MG/混合精度/多 RHS）而非单纯内核调优。L32 1 源实测运行中。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L24 12 源全量生产实测与 AC9R 对比
+- 操作: 在 Job `11854760`（`-n 6 -cgsp 64 -share_size 8192`，grid `(3,1,1,2)`，local `(8,24,24,32)`，c128，point 12 源，t=0，Stout 1×0.125 dir_ignore=4 quda，mass=-0.277，csw=1.160920226，atol=5e-9，t_boundary=-1）中运行 `probe_qsw_prod_bench.py`；每源使用 `applyCloverBistabCgQsw`（含 optimised z-tile/span/LDM phase1/compact Clover + true residual check），Python 侧再做一次全场真残差。
+- 关键输出:
+  - `PROD_RESULT lat=L24 grid=(3, 1, 1, 2) ranks=6 src=point nsrc=12 load_s=7.389 stout_s=2.820 clover_s=5.293 solve_s=597.454 solve_per_source=49.788 total_s=615.295 max_rel_res=2.551e-09 iter_min=650 iter_max=731 finite=True`。
+  - 单源示例：`comp=0 s=50.687 iters=699`（单源 Job `11854644`，max_rel_res 2.434e-09）；12 源迭代范围 650-731，与 AC9R mixed 618-744 同量级。
+  - AC9R stab88 对比（L24 point）：QCU mixed batch4 total 47.492 s（setup 0.556 + solve 38.771，3.231 s/源）→ 本实现 total 12.96×、单源 solve 15.41×；QUDA mixed total 88.03 s（solve 25.302，2.109 s/源）→ total 6.99×、单源 23.61×；QCU best_mg total 63.441 s（3.093 s/源）→ total 9.70×、单源 16.10×。仍显著落后，未达到用户“显著超越 AC9R 八卡”的目标，继续推进算法级加速。
+- 退出码: 0
+- 证据与判断: 优化使 L24 12 源总耗时从估算 ~28 min 降到 10.25 min（~2.7× 总加速），迭代数与 AC9R 一致；瓶颈为每迭代字节量（每 rank ~1.2GB/iter）在 SW 核组带宽上限 ~24GB/s 下的物理限制，单纯指令优化已接近上限。
+
+### S2 — SW 从核 DMA/计算峰值微基准
+- 操作: 新建 `data/tmp/sw_dma_bench.c`（host/slave 分编 `swgcc -mhost`/`-mslave -DSLAVE_BUILD`，`-mdynamic -shared`）+ `probe_sw_dma_bench.py`；Job `11855216`（`-n 1 -cgsp 64 -share_size 2048`）在单核组上 64 从核循环 CRTS DMA 32KiB 块、strided 12×144 c128 gather/scatter 与 double 复数乘加。
+- 关键输出:
+  - `DMA mode=0 reps=128 dt=0.018814 GBps=28.54`（contiguous get+put 读写合计）；
+  - `DMA mode=1 reps=256 dt=0.012310 GBps=43.61`（contiguous get 只读）；
+  - `DMA_STRIDED dt=0.018959 GBps=23.89`（12 行×144 c128 stride gather+scatter）；
+  - `COMPUTE dt=0.009189 GFLOPS=116.85`（64 从核 double 复数循环）。
+- 退出码: 0
+- 证据与判断: 每核组实测 strided DMA 上限 ~24 GB/s（contiguous 读写 28.5 GB/s、只读 43.6 GB/s）；L24 优化后 dslash 169MB/8.99ms≈18.8 GB/s、每迭代综合有效带宽 ~15-19 GB/s，已达硬件带宽 70-80%。计算峰值 116.9 GFLOPS 不是当前瓶颈。进一步加速须降低传输字节（multi-RHS 共享 gauge/A）和减少迭代数（真正的 MG/预条件）。
+
+### S3 — L32/L48 生产实测推进
+- 操作: L32 单源 Job `11855356`（`-n 4 -cgsp 64 -share_size 8192`，grid `(1,1,1,4)`，local `(32,32,32,16)`，c128，PROD_NSRC=1，PROD_CHECK_RESIDUAL=0 省内存；native solver 仍执行全场真残差 fail-closed 验收）完成；L48 单源首次 Job `11855681`（`-n 6 -share_size 14000`，grid `(3,1,1,2)`，local `(16,48,48,48)`，Ht24）完成 LIME 加载与 Stout（24-27s），但在 `applyCloversQsw` 报 status2 OOM（multi-rank 扩展 ghost Clover 临时 `clover_ext`≈2.59GB，且 Ht24>18 使 Clover make LDM cap 失效回退直接核）；改用时间切分 Job `11856004`（grid `(1,1,1,6)`，local `(48,48,48,16)`，Ht8，LDM Clover make 路径）：LIME load 95.4-96.4s 成功，但仍在 `applyCloversQsw` 报 status2 OOM（`clover_ext` 仍 2.59GB，单 rank 峰值 ~9GB+SWPython 运行时超 share_size 14000）。已转跨节点 12 rank Job `11856199`（`-N 2 -np 6 -share_size 12000`，grid `(1,1,1,12)`，local `(48,48,48,8)`，Ht4，clover_ext≈1.44GB/rank，每节点6 rank），等待 load/clover/solve 结果；若成功可给出跨节点 L48 单源实测，单节点 L48 需后续降低 multi-rank Clover 临时内存（避免 clover_ext 或支持 Ht24 LDM）。
+- 关键输出（L32）:
+  - `PROD_RESULT lat=L32 grid=(1, 1, 1, 4) ranks=4 src=point nsrc=1 load_s=26.411 stout_s=8.358 clover_s=20.664 solve_s=226.005 solve_per_source=226.005 total_s=289.635 max_rel_res=0.000e+00 iter_min=877 iter_max=877 finite=True`（`max_rel_res=0` 因 Python 侧残差检查关闭；solver 返回成功即 native 全场真残差验收通过）；4 rank source 225.54s/877 it。
+  - 相对 AC9R stab88 L32 point：QCU mixed batch4 per-source 6.458 s → 34.9×；QUDA mixed 3.691 s → 61.1×；QCU best_mg 5.181 s → 43.5×；迭代数 877 与 AC9R 878-976 一致。L32 单节点最多 4 个等分 rank（4×64 从核=4/6 核组；32^3×64 不能被 6 整除），cross-node 可 8 rank grid `(2,1,1,4)` 或 `(1,1,1,8)` 待测。
+  - L32 单源总耗时 289.635s（load 26.4 + Stout 8.36 + Clover 20.66 + solve 226.0）；单节点 12 源外推 ~45 min，远未达 AC9R 88.03s total（12 源）。
+- 后续: L48 跨节点结果补充到本日志与任务书；继续降低 Clover 临时内存并推进 Clover-MG/多 RHS/混合精度等算法。

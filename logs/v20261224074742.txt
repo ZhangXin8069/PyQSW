@@ -1,0 +1,78 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 07:47:42 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-stout-gauss
+主任务: 继续推进 pyqsw.qsw 的 cuda-qcu/torch-qcu 迁移：补充 3D Laplacian、Stout 涂抹、Gauss SU(3) 规范场、Clover 构造/求逆/Dslash/Dirac/BiCGStab 与 torch-qcu 参考算子，并在计算节点实测
+触发原因: 用户指令“先push~tag并发布,后继续推进任务书[cuda-qcu与torch-qcu还是迁移得不够完整]”（0.1.0 发布后继续开发）
+摘要: 完成单/多 rank 3D Laplacian、单/多 rank 确定性高斯 Gauss 规范场、单 rank Stout 涂抹与 Clover 全链路 native 实现及 Python/torch 参考；SW 计算节点 Job 11795574/11795765/11796968/11797197/11797374 均通过；本地 19 tests OK、form/数据边界/Sphinx -W 检查通过。改动保留在工作树，未自动提交/推送。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 3D 色空间 Laplacian（plan -2，T=1）
+- 目标: 补齐 cuda-qcu 的 applyLaplacianQcu 入口，单/多 rank 均可用。
+- 操作: 新增 `QswLaplacianArgs`、从核 `laplacian_run_c64/c128` 与 `qsw_laplacian_slave`（3 分量、3 方向、局部周期/面 halo、6ψ-Σ邻居）；host 新增 `validate_laplacian_params`、`spawn_laplacian`（多 rank 两阶段 halo 打包/MPI/计算），`applyInitQsw` 识别 plan -2（T=1）；`pyqsw/qsw/{define,reference,torch_backend,qsw,__init__}.py` 补充 plan -2 参数校验、NumPy/torch 参考、`applyLaplacianQsw`/`applyLaplacianQcu` 包装与测试。
+- 关键输出:
+  - Job `11795765`（单 rank，4×4×4，c128/c64）：`s1_c128 rel=1.071e-16`，`s1_c64 rel=7.048e-08`，DONE；
+  - Job `11795574`（2 rank，grid (2,1,1,1)，8×4×4）：`s2_c128 rel=1.252e-16`，`s2_c64 rel=7.110e-08`，两 rank 全部 DONE。
+- 退出码: 0
+- 证据与判断: 单/多 rank Laplacian 与 NumPy 参考一致，多 rank spatial halo 协议工作正常。
+
+### S2 — Stout 规范场涂抹（单 rank native）
+- 目标: 移植 applyStoutSmearQcu，支持 QUDA/legacy staple convention、dir_ignore、多步 ping-pong 与 in-place。
+- 操作: 新增 `QswStoutArgs`、从核 SU(3) 投影/指数闭式（含 small-|Q| Taylor 分支、c0<0 共轭分支）、step 内核与 `qsw_stout_slave`；host 新增 `applyStoutSmearQsw`（nstep=0 拷贝、奇偶 ping-pong/scratch、参数校验；多 rank fail-closed 返回 UNSUPPORTED）；`torch_backend.py` 新增 `stout_smear_full/stout_smear_torch`；原 C `st_adj3` 曾因入出同址导致 Clover/Stout 错误，已改为内部临时矩阵（alias-safe）并回归。
+- 关键输出:
+  - 本地 stub 与 torch 参考：c128 maxdiff ≤~8e-16，c64 maxdiff ≤2e-7；rho=0 保持原场；unitarity ~1e-7；
+  - SW 计算节点 Job `11796968`（4⁴）：2³×2 对照本地参考 c128 quda rel=1.842e-16、legacy rel=2.047e-16；4⁴ c128 单步 ~1.68ms、c64 ~1.97ms，c128 幺正误差 1.041e-13、c64 2.385e-07，in-place 与 out-of-place 逐位一致，dir_ignore=3 时 z 方向链接保持不变。
+- 退出码: 0
+- 证据与判断: Stout 数学口径与 PyQCU/CUDA torch 参考一致；从核 libm 链接正常。
+
+### S3 — Clover 构造/求逆/Dslash/Dirac/BiCGStab（单 rank native）
+- 目标: 移植 applyClover*/applyClovers*/applyCloverDslash*/applyDslash*/applyCloverDirac*/applyCloverBistabCg* 及 prepare/reconstruct。
+- 操作: 新增 `QswCloverMakeArgs/QswCloverInvArgs/QswCloverApplyArgs`；从核 `clog_make_run`（6 平面 plaquette F 与 sigma 表，A=I+T，系数 -κ·csw/8）、`clog_inverse_run`（12×12 部分主元 Gauss–Jordan）、`clog_apply_run`（mode 0/1/2 矩阵向量）+ 三个 slave 入口；host 新增 `resolve_clover_state`、`applyCloverQsw`、`applyCloversQsw`、`applyCloverDslashQsw/testCloverDslashQsw`、`applyDslashQsw`、`applyCloverDiracQsw`、`applyCloverBistabCgQsw/DslashQsw/PrepareQsw/ReconstructQsw`；求解器采用默认对称奇 Schur `M_sym=I-κ²A_oo^{-1}H_oe A_ee^{-1}H_eo`、右端 `A_oo^{-1}b__o`、迭代数写回 getter；Python 侧补齐全部 `*Qsw`/`*Qcu` 包装与 torch 参考（make_clover/add_I/cut_I/inverse/give/split/qcu_clover_dslash_reference_torch、solve_wilson_bistabcg_torch/cg_torch、wilson_schur_apply_torch）。
+- 关键输出:
+  - 本地 stub：Clover A/inv、CloverDslash、Dirac、prepare/reconstruct、M_sym 与 torch 参考误差均 ~1e-15；Clover BiCGStab 8 it 真残差 5.85e-10；
+  - SW Job `11796968`：2³×2 参考 c128 Clover A rel 3.08e-17/3.49e-17、inverse 2.19e-16/2.02e-16、CloverDslash 3.09e-16/2.62e-16；4⁴ c128 Clover make+inv 每个 parity ~2.3ms、inverse 误差 6.661e-16；CloverDslash ~2.45ms（与 A^{-1}H 逐位一致）；Clover BiCGStab 7 it 真残差 6.724e-9、~18.55ms；prepare/reconstruct 与 solver 解重构误差 0。
+- 退出码: 0
+- 证据与判断: Clover 现场矩阵先验修好后与 PyQCU/cuda-qcu torch 约定完全对齐；单 rank 全链路工作；多 rank 当前明确 fail-closed。
+
+### S4 — Gauss SU(3) 规范场（单/多 rank native）
+- 目标: 移植 applyGaussGaugeQcu（plan -1），实现确定性高斯规范场并支持多 rank。
+- 操作: 新增 `QswGaussArgs` 与 `qsw_gauss_slave`：KUPL 兼容 mix64 + Box–Muller 确定性正态分布 + Gell–Mann 8 生成元，`U=exp(i σ H)` 走 SU(3) 闭式指数；host `applyGaussGaugeQsw` 从 `argv[2]` 读 sigma、从 `params[52]` 读 seed，按全局坐标生成；`applyInitQsw` 状态表新增 sigma（read_argv 同步读取）；Python 包装 `applyGaussGaugeQsw/Qcu`。
+- 关键输出:
+  - 本地独立 NumPy 参考：c128 maxdiff 2.90e-14、c64 6.66e-8；sigma=0 精确单位阵；
+  - SW Job `11797197`（单 rank 4⁴）：c128 幺正误差 5.973e-14、c64 1.202e-7，同 seed determinism_diff=0，sigma=0 误差 0；c64 单次 ~1.20ms；
+  - SW Job `11797374`（2 rank，x/t 两种切分）：与全局单 rank 场 maxdiff=0、rel=0，两 rank 均 DONE。
+- 退出码: 0
+- 证据与判断: Gauss 生成与单 rank 全局场切片逐位一致，多 rank 无需通信；并行提交两个 MPI 作业时曾出现 SWCH create rq 内存错误（Job 11797198 挂起已 bkill），串行重提正常。
+
+### S5 — torch-qcu 参考扩展与验证
+- 目标: 补齐 torch-qcu 对新增算子的参考与同环境基线能力。
+- 操作: `pyqsw/qsw/torch_backend.py` 增加 compact 辅助、`wilson_schur_apply_torch`、`solve_wilson_bistabcg_torch`、`solve_wilson_cg_torch`、`make_clover/add_I/cut_I/inverse/give_clover/split_clover_parity/qcu_clover_dslash_reference_torch`、`stout_smear_full/stout_smear_torch`；本地测试新增 Clover 求逆/参考、Stout 幺正与规范协变、Wilson 求解器残差等用例。
+- 关键输出: 本地 19 tests OK（`test_placeholder`+`test_einsum`+`test_qsw` 11 项，含 stub native）；torch backend 与 native 在本地逐元素一致（~1e-15）。
+- 退出码: 0
+- 证据与判断: torch 参考逻辑正确；但 SWPyTorch 计算节点上运行新增 torch 算子的整体探针（Job 11796453/11796602）在张量/算子路径触发 `malloc error ... <<bsub: -cross size>> 8589934592`（旧版 torch Wilson 基线正常），需后续按算子定位 blacklist；native Stout/Clover/Gauss 的正确性通过本地生成的 tiny 参考数组 + 纯 NumPy 探针在计算节点独立验证。
+
+### S6 — 文档、测试与边界检查
+- 操作: 新增/更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、根 `AGENTS.md`、`README.md`/`README.zh-CN.md`、`docs/{en,zh}/{overview,core}.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`logs/v20261224.txt` 与本日志；测试更新到 11 项 qsw 测试。
+- 关键输出: `git diff --check` 无输出；form 审计 wrapper PASS（2 技能目录，豁免 9 项登记例外）；`form-data-tracking-check.sh` exit 0；Sphinx `-W` 英文/中文构建 exit 0；改动文件均 <10,000,000 bytes；远端 `cpp/qsw/make.sh` 在链接 `-lm -lm_slave` 后构建成功。
+- 退出码: 0
+
+## 验证与证据
+- 本地：`PYQSW_QSW_LIB=data/tmp/qsw_stub_full/libqsw_local.dylib python3 -m unittest -q pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw` → 19 tests OK；`python3 -m pyqsw --json` → version 0.1.0 / status preview；`git diff --check` PASS；form audit PASS；data tracking check exit 0；Sphinx en/zh `-W` exit 0；子库 `refer/git-rep` 状态未变（PyQCD 69aa7d9、PyQCU 404fc2d9）。
+- 远端 SW 计算节点：Job 11795574（Laplacian 2 rank）、11795765（Laplacian 1 rank）、11796968（Stout/Clover/Clover solver 1 rank）、11797197（Gauss 1 rank）、11797374（Gauss 2 rank）均 DONE；tiny 参考数组与纯 NumPy 探针未依赖 torch。
+- 结果: Laplacian/Stout/Clover/Gauss native 实现与 torch 参考扩展阶段性完成并实测通过；多 rank Stout/Clover、multigrid、torch SW 新算子基线仍待推进。
+
+## 变更与产物
+- 主要改动文件（工作树）：`cpp/qsw/include/qsw_abi.h`、`cpp/qsw/src/{qsw_internal.h,qsw_host.c,qsw_slave.c}`、`cpp/qsw/make.sh`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/{define.py,reference.py,torch_backend.py,qsw.py,__init__.py,AGENTS.md}`、`pyqsw/testing/test_qsw.py`、`AGENTS.md`、`README.md`、`README.zh-CN.md`、`docs/{en,zh}/{overview.md,core.md}`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 产物：本地 stub 库（不入库）；远端 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 已重建（不入库）；本地 tiny 参考 `data/tmp/qsw_sc_ref_tiny.npz`（data 临时工作区，不入库）。
+- 未改动: `refer/git-rep/*` 子库工作树、`refer/` 保密本地资料；未执行 git add/commit/push/tag/发布（遵守不自动提交/推送约束，等待用户明确授权）。
+
+## 风险、限制与下一步
+- 限制：Stout/Clover 仅单 rank，MPI 多 rank 返回 UNSUPPORTED；multigrid/applyCloverBistabCgMultiRhsQsw 等其余 PyQCU 入口尚未实现；torch-backend 新算子尚未取得 SW 计算节点同环境性能基线（本地 x86 仅正确性验证）。
+- 下一步：实现多 rank Stout/Clover halo（面+角/2D corner），补齐 Gauss 探针纳入正式测试；排查 SWPyTorch 新 torch ops 的 malloc 问题并取得同环境性能对比；继续补齐剩余 cuda-qcu/torch-qcu 入口；随后推进本地 `refer/BlendingSystem` 复现；保持 screen 保活与 100s 任务书监控。
+
+### S7 — screen 保活恢复与独立 Monitor 进程
+- 操作: 检查两路 screen 会话与 `screen-keepalive.sh` 后台进程；75946.sw 因屏幕缓冲含非法字节导致 keepalive gate `tr` 失败，清理屏幕缓冲并确认注入 `ls` 恢复；1997.sw 原处于阻塞全屏状态，发送 `q`/Ctrl-C 恢复 shell 提示符并确认注入 `ls` 恢复；启动独立 Monitor 后台进程 task `b83r99pf1`（30 min 有效期，到期立即续期，不停止），每 100s 输出固定提示词“继续推进.任务书为[logs/20261224.txt]”。
+- 关键输出: `screen -ls` 显示 1997.sw 与 75946.sw 均 Attached；keepalive 日志 07:54–07:55 两路均 `inject ls`；Monitor 进程 PID 73195 运行中。
+- 退出码: 0
+- 证据与判断: sw-screen 保活恢复；针对本 agent 的独立 Monitor 进程已派发，永不主动停止。

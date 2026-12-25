@@ -1,0 +1,42 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 12:56:20 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-transfer
+主任务: 移植 PyQCU applyMultigridStrictRestrictQcu / applyMultigridStrictProLongQcu（Strict-MG parity restrict/prolong）到 pyqsw.qsw，新增 LDM/DMA 高带宽内核并补绑定、测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 独立监控：继续补齐完整 multigrid ABI 链
+摘要: 新增 `applyMultigridStrictRestrictQsw`/`applyMultigridStrictProLongQsw`（别名 `...Qcu`），参数 `(out, in, null_vectors, set_ptrs, params, E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, parity)`；布局按上游 strict_decode_half_site：fine 单 parity compact half-site `[e,Xf,Yf,Zf,Tf/2]`，null `[E,e,Xc,bx,Yc,by,Zc,bz,Tc,bt]`（展平等价 `[E,e,Xf,Yf,Zf,Tf]`），coarse `[E,Xc,Yc,Zc,Tc]`。新增 `qsw_mg_strict_transfer_ldm.h`（c128/c64）：64 从核按块并行，DMA 将 fine/null/coarse 行搬入 LDM，double qsw_acc 收缩/组合；LDM cap 超限回落到 scalar 从核实现。本地新增 NumPy 参考 + 互伴随测试 `test_native_mg_strict_transfer`，全量 27 tests OK（qsw 19）；SW 节点 Job `11814566`：c128 prolong=3.972e-15/restrict≤4.278e-14/adj≤1.331e-14、c64 prolong≤2.861e-6/restrict≤1.919e-5/adj≤4.031e-6，finite=True；8³×8→4³×4 E=8 e=12 双 parity 合计 c128 prolong 2.388ms/restrict 5.015ms、c64 2.159/4.814ms。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Strict-MG restrict/prolong 实现
+- 操作:
+  - `cpp/qsw/src/qsw_internal.h` 新增 `QswMgStrictTransferArgs`（dtype/mode/E,e/Xf,Yf,Zf,Tf/Xc,Yc,Zc,Tc/parity/null_vecs/fine_in/coarse_in/coarse_out/fine_out/error）。
+  - 新增 `cpp/qsw/src/qsw_mg_strict_transfer_ldm.h`（c128/c64 模板）：prolong 按 fine spatial site 分派 64 从核，LDM 驻留 `E*Tc` coarse + `E*Tf` null 行与 `Ht` 输出；restrict 按 coarse spatial block 分派，LDM 驻留 `e*nsp*Ht` fine 值、`e*Tf` null 行、Tc double 累加器与输出行，null 收缩使用 `conj(null)*fine`；`qsw_dma_rows_get/put` 完成 strided/contiguous DMA。
+  - `cpp/qsw/src/qsw_slave.c` 新增 `sg_transfer_run` scalar 超限回落、c128/c64 模板 include 与 `qsw_mg_strict_transfer_slave` 调度（cap 校验失败时回落）；`cpp/qsw/src/qsw_host.c` 新增 extern、几何校验 `strict_transfer_geometry_ok`、`spawn_mg_strict_transfer` 与两个 ABI 入口；修正初始化顺序（先 memset 再写 dtype）。
+  - `cpp/qsw/include/qsw_abi.h` 声明两个入口；Python `qsw.py` 添加签名、`_STATUS_FUNCTIONS`、包装和 `...Qcu` 别名；`__init__.py` 导出。
+  - 本地 `test_qsw.py` 新增 `test_native_mg_strict_transfer`（c128/c64、parity 0/1、NumPy 参考 prolong/restrict 与互伴随校验）；`probe_qsw_mg_strict.py` 在 8³×8→4³×4 E=8 e=12 上验证正确性与时延。
+- 退出码: 0
+- 证据与判断: 本地 stub 全量 27 tests OK（qsw 19）；LDM 路径与 scalar 回落共用同一 strict half-site/null 索引映射；接口与上游严格参数顺序一致。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_mgstrict_patch.tgz`（源码/头/Python 绑定）经 screen 上传解包远端 pyqsw_sw，`make.sh` 重建成功（libpyqsw_qsw.so）；上传 `probe_qsw_mg_strict.py`；提交 Job `11814566`（-n 1 -cgsp 64 -share_size 2048 python3）。
+- 关键输出:
+  - `MG_STRICT_START`
+  - `MG_STRICT c128 p0 prolong=3.972e-15 restrict=4.278e-14 adj=3.151e-15 finite=True`
+  - `MG_STRICT c128 p1 prolong=3.972e-15 restrict=4.267e-14 adj=1.331e-14 finite=True`
+  - `MG_STRICT_BENCH c128 8^3x8->4^3x4 E=8 e=12 prolong=2.388ms restrict=5.015ms per-2parity`
+  - `MG_STRICT c64 p0 prolong=2.861e-06 restrict=1.908e-05 adj=3.110e-06 finite=True`
+  - `MG_STRICT c64 p1 prolong=2.132e-06 restrict=1.919e-05 adj=4.031e-06 finite=True`
+  - `MG_STRICT_BENCH c64 ... prolong=2.159ms restrict=4.814ms per-2parity`
+  - `MG_STRICT_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点上 c128/c64 正确性、伴随性与非有限检查均通过，LDM/DMA 路径可运行且给出毫秒级时延。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bbowem7t4` 到期续期。
+- 退出码: 0
+- 证据与判断: 文档与实测数值一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Strict-MG parity transfer 仅实现 restrict/prolong；Strict 的 coarse/matpc/fine_matpc/prepare/reconstruct/VCycle/FGMRES 与 Clover multigrid、stencil builder 仍待移植；目前为单 rank 局部字段操作，不涉及跨 rank halo。
+- 下一步：继续补齐 Strict 其余入口或 Clover multigrid/stencil builder，随后推进完整 MG 层级、L24 多节点生产与本地参考工作流。

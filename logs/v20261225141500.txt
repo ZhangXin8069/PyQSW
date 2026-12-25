@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:15:00 +0800
+批次: 2026-12-25-pyqsw-mg-e8-convergence-80it
+主任务: L24两层Clover MG（E8随机block-orthonormal null）80迭代收敛实测
+触发原因: 评估现有真实低模/多级MG路线能否替代~700次BiCGStab；此前仅测20it(rel1.17e-2)
+摘要: Job11902970 单节点6 ranks，probe_qsw_mg_l24.py grid(3,1,1,2)，MG_E=8，nu_pre1/nu_post0，coarse_max5/tol0.1，restart20，80it：MG_STENCIL 11.78-11.80s；FGMRES solve18.883s，总51.326s；dirac_rel=2.422e-3、mg_res=2.682e-3、conv=0。PROF: pre1.976 restrict0.457 coarse12.138 prolong1.124 mat1.733 ortho0.979（coarse占64%）。从20it(1.17e-2)到80it仅降5×，按此斜率到1e-9需~400it、单节点百余秒；随机null粗空间太弱，当前MG路线不可行；需真实低模null向量（inverse iteration/强E/多级）+coarse算子加速，暂不投入更多大作业。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- 提交：`PROD_GRID=3,1,1,2 MG_E=8 MG_MAX_ITER=80 MG_NU_PRE=1 MG_NU_POST=0 MG_COARSE_MAX_ITER=5 MG_COARSE_TOL=0.1 MG_RESTART=20`，`bsub -N 1 -np 6 -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_mg_l24.py`。
+- 日志：`MG_STENCIL rank=... st=0 s=11.78-11.80 finite=True`；每rank `PYQSW::MG_FGMRES_PROF its=80 coarse_its=80 pre=1.976 restrict=0.457 coarse=12.138 prolong=1.124 post=0.000 mat=1.733 ortho=0.979`；`MG_RESULT its=80 conv=0 mg_res=2.682e-03 dirac_rel=2.422e-03 solve_s=18.880-18.888 total_s=51.323-51.326 finite=True`。

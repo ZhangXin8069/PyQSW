@@ -1,0 +1,66 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 01:54:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-c-mixed-driver
+主任务: 将混合精度 c64/c128 驱动接入 C 库并在 L24 生产单源实测
+触发原因: 任务书 logs/v20261225.txt L24 优先门禁、算力节约与 A2/B5 优化
+摘要: 在 `cpp/qsw/src/qsw_host.c` 新增 opt-in `PYQSW_CLOVER_MIXED=1` 混合精度驱动：按 gauge/Clover 指针集合缓存 c64 数组（half_sites<=300000，L24/L32；L48 自动回退 c128），首轮 c64 解（默认 first_atol=1e-4）+ c128 真残差修正（默认 corr_atol=1e-5，最多4轮），保留 c128 输出与 fail-closed 验收、支持 MPI 归约与 env 容差/轮数参数。SW 重建（01:49 BUILD_RC=0）后：n1 probe without/with env 均 PASS；L24 6 rank 单源 Jobs `11861904`：solve_s=34.724s（source 34.135-34.143s、total iters=777，注意是各轮合计）、total=52.791s、max_rel_res=2.606e-09；对比同源 c128 单源 Job `11859116` solve49.365s（source48.832s/699it）约 **1.42×** 加速（首次调用含 c64 cast 缓存构建，12 源可摊销）。队列无其他运行作业，未提交 L32/L48。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — C 混合精度驱动实现
+- 操作: `cpp/qsw/src/qsw_host.c`：
+  - 新增 `QswMixedCache`/`mixed_cache_clear`/`mixed_prepare_cache`/`mixed_cast_c128_to_c64`：将 c128 gauge（72*hs）与四份 dense Clover（144*hs）一次性 cast 为 c64 并按指针/几何缓存；仅 `half_sites<=300000` 启用，分配失败/热启动/未设 env 自动回退 c128。
+  - 新增 `clover_bistabcg_mixed_impl`：解析 `PYQSW_CLOVER_MIXED`、`PYQSW_CLOVER_MIXED_FIRST_ATOL`（默认1e-4）、`PYQSW_CLOVER_MIXED_CORR_ATOL`（默认1e-5）、`PYQSW_CLOVER_MIXED_MAX_ROUNDS`（默认4）；用快照/恢复的临时 solver 槽 27/28 调递归 c64 `applyCloverBistabCgQsw`（g_mixed_active 防重入），每轮后以 c128 `applyCloverDiracQsw` + `dot_op` 计算全局 c128 真残差（MPI 归约），c64 correction 的 RHS 为 c128 残差转 c64；累计迭代写回 caller slot `g_iterations[slot]`，最终仍按 c128 `true residual` fail-closed 验收（失败打印同格式错误并返回 INTERNAL）。
+  - `applyCloverBistabCgQsw` 入口在 c128 + env 开启时调用该驱动。
+- SW 构建：上传 `qsw_mixed_c.tgz`，`bash make.sh`（01:49 BUILD_RC=0，libpyqsw_qsw.so 1055742 bytes）。
+- 退出码: 0
+
+### S2 — 单 rank 与 L24 生产单源验证
+- 操作/输出:
+  - 1 rank `probe_qsw_ldm_bench.py`（无 env）Job `11861784`：TINY rel3.139e-16、dslash0.875ms、WILSON_BICG 12it 12.919ms、CLOVER_BICG 11it 14.693ms（正常路径不变）；
+  - 1 rank 同 probe（`PYQSW_CLOVER_MIXED=1`）Job `11861785`：TINY/DSLASH/WILSON 正常、CLOVER_BICG iters=16（各轮合计）24.923ms，无 native error（小格点固定开销较大，正确性路径通过）；
+  - L24 6 rank 单源 Job `11861904`（`PYQSW_CLOVER_MIXED=1`，grid (3,1,1,2)，-n6 -cgsp64 -share_size8192）：`PROD_RESULT lat=L24 grid=(3, 1, 1, 2) ranks=6 src=point nsrc=1 load_s=7.739 stout_s=2.764 clover_s=5.224 solve_s=34.724 solve_per_source=34.724 total_s=52.791 max_rel_res=2.606e-09 iter_min=777 iter_max=777 finite=True`；各 rank source 34.135-34.143s。
+  - 对比同源 c128 Job `11859116`：solve49.365s（source48.832s/699it）、total70.362s → C 混合精度 solve 约 **1.42×**、source 约 **1.43×** 加速；max_rel_res 2.606e-9 < 5e-9；迭代数为两轮 c64 合计777。首次调用含 c64 cast 缓存构建，12 源顺序调用时只建一次（可进一步降低平均时间）。
+- 退出码: 0
+- 证据与判断: C 层混合精度驱动在 L24 生产单源数值通过并取得约1.42× 实测加速，符合 L24 快速迭代门禁与算力节约要求（仅 L24 短作业）。
+
+### S3 — 任务书/文档/日志/技能同步
+- 更新 `logs/v20261225.txt`（A2/B5/3.3、L24 快速迭代结果、C 混合驱动说明与下一步）、本日志、`logs/AGENTS.md`、`logs/v20261224.txt` 指针、`docs/{en,zh}/core.md`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}` 与代码注释（`qsw_host.c` 混合驱动注释已含）。
+- 队列：无其他运行作业，未提交 L32/L48；200s 监控器 `bb686kdse` 运行中。
+
+### S4 — C 混合驱动容差细化（L24 only，Job 11862211）
+- 操作: L24 6 rank 单源 Job `11862211`，`PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_MIXED_CORR_ATOL=2e-5`（首轮默认1e-4），其余同 Job `11861904`。
+- 关键输出: `PROD_RESULT ... solve_s=33.131 solve_per_source=33.131 total_s=51.133 max_rel_res=2.672e-09 iter_min=739 iter_max=739 finite=True`；各 rank source 32.555-32.565s（739 it）。
+- 对比: 默认 corr1e-5 Job `11861904` solve34.724s/777it/source34.14s；本配置 solve33.131s、source32.56s、rel2.672e-9，较 c128 Job `11859116` solve49.365s 约 **1.49×**、source48.832s 约 **1.50×**；保持默认 corr1e-5（安全余量），将 corr2e-5 作为可调候选记录。
+- 退出码: 0
+
+### S5 — D1 上游同步矩阵初版（2026-12-25 02:05）
+- 操作: 新增 `docs/en/synchronization.md`、`docs/zh/synchronization.md` 并加入 `docs/{en,zh}/index.rst` toctree；内容覆盖 cuda-qcu→sw-qsw 逐领域状态（ABI、Wilson/Clover、Laplacian time-grid限制、MG/Strict/Clover-MG fallback、builder、混合精度、halo、性能 GAP）与 torch-qcu→torch-qsw 缺失模块（分布式/MG/Strict Galerkin/混合块Krylov/Wuppertal/matul 等），以及关闭要求。
+- 同步: 更新 `logs/v20261225.txt` D1/§3.5，本日志、`logs/AGENTS.md` 文件大小；Sphinx `-W` 验证通过。
+- 退出码: 0
+
+### S6 — c64 Clover LDM apply 原生精度内循环（L24 only）
+- 操作: `cpp/qsw/src/qsw_slave.c` 的 dense/compact Clover apply LDM 内核把 `double ar/ai/xr/xi` 临时变量改为 `T av/xv`，c64 走 float 原生乘加（避免 double 转换与向量化受阻），c128 保持 double；重建 SW 库（02:10 BUILD_RC=0，1057534 bytes）。
+- 关键输出:
+  - 1 rank ABI Job `11862952`：c128/c64 全 PASS，数值与旧构建逐位一致；
+  - L24 6 rank 单源混合驱动（`PYQSW_CLOVER_MIXED=1 CORR_ATOL=2e-5`）Job `11862953`：solve_s=32.527s、source 31.968-32.023s（729 it）、total52.147s、max_rel_res=2.785e-09；对比之前同配置 Job `11862211` solve33.131s/source32.56s/739it 约再快 1.8%，相对 c128 Job `11859116` solve49.365s 约 **1.52×**。
+- 退出码: 0
+- 证据与判断: c64 Clover apply 原生 float 精度未影响 ABI/真残差验收，L24 混合驱动进一步小幅提速；队列已清空。
+
+### S7 — 向量/vec2_dot 原生 float 试验与回退（2026-12-25 02:24）
+- 操作: 尝试将 `DEFINE_VEC_RUN`/`DEFINE_VEC2_DOT_RUN` 内循环也改为 `T` 原生 float（c64）；SW 重建（02:18 BUILD_RC=0）后 Job `11863381`（n1 ABI）c64 PASS 但 bistab_residual 由 9.392e-7 退化到 1.199e-6；L24 混合驱动 Job `11863382`（CORR_ATOL=2e-5）solve32.753s/source32.16s/735it/rel3.517e-9，较 Clover-native build `11862953`（solve32.527s/source31.97-32.02s/729it/rel2.785e-9）更慢且精度余量变小。判定回退：将两个 `real_t` typedef 恢复为 `double`（c64 vec 运算保留 double 累加/算术），重新 SW 构建（02:22 BUILD_RC=0）；Job `11863597` n1 ABI 恢复精确旧数值（c64 bistab_residual 9.392365e-7、c128 全一致）。
+- 退出码: 0
+- 结论: 仅保留 Clover apply 的原生 float 优化（`11862953`），向量/vec2_dot 保留 double 算术以维持 c64 精度与迭代数；当前生产库等价于 `11862953` 验证状态。
+
+### S8 — c64 Clover site-major compact 布局优化（L24 only）
+- 操作:
+  - `cpp/qsw/src/qsw_slave.c` 新增 `clover_apply_compact_sm_c64`：Clover 逆矩阵按 `[half_sites][72]` site-major 布局存储，每 chunk 用一次连续 `CRTS_dma_get` 搬入 72*ns*8 字节（替代此前 72 行 strided 小段读取），LDM 内按 site/2×6×6 block 计算；`qsw_clover_apply_slave` 中 `compact==2` 派发该内核。
+  - `cpp/qsw/src/qsw_host.c`：`QswMixedCache` 将 c64 两份逆矩阵直接打包为 site-major（`mixed_pack_inverse_sm`，tile 64 站点转置并校验 off-diag 为零），新增 `g_sm_ee_inv/g_sm_oo_inv/g_sm_active` 供 mixed 递归 c64 solver 使用 `use_compact=2` 跳过每轮 dense compact 重打包；`clover_prepare_compact` 支持 compact flag；rhs_sym/reconstruction/msym 均走 site-major compact；dense c64 clover_ee/oo 仍仅用于 c64 内部真残差验收；c128 ABI 输出/最终真残差验收不变。
+  - SW 重建（03:04 BUILD_RC=0，1060727 bytes）。
+- 关键输出:
+  - n1 probe+`PYQSW_CLOVER_MIXED=1` Job `11866161`：TINY rel3.139e-16、dslash0.864ms、WILSON_BICG 12it 13.036ms、CLOVER_BICG iters=16 23.847ms（无 native error）。
+  - L24 6 rank 单源 mixed Job `11866162`（CORR_ATOL=2e-5）：`PROD_RESULT ... solve_s=29.926 solve_per_source=29.926 total_s=48.209 max_rel_res=2.692e-09 iter_min=729 iter_max=729 finite=True`；source 29.313-29.320s。
+  - 对比上一版 Clover 原生 float（Job `11862953`）solve32.527s/source31.97-32.02s：本版 solve 再快约 **8.0%**，相对 c128 单源 Job `11859116` solve49.365s 约 **1.65×**；真残差 2.692e-9 通过。
+- 退出码: 0
+- 证据与判断: Clover A 读取由 72 行 strided 段改为整块连续 DMA 后 L24 混合驱动显著提速，且精度/迭代数不变（729 it）；队列已清空。

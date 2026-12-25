@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 17:15:52 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-geom
+主任务: 扩展 verifyCloverMultigridQsw 对 coarse level 参数几何/dtype 的上游校验，并完成本地/SW 回归
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续对齐 Clover-MG verify 上游构造期校验
+摘要: verifyCloverMultigridQsw 在 levels 上界与 coarse transition 指针检查后，逐 coarse level 校验 params 19+8*(lev-1) 的 E/X/Y/Z/T 正、整除 parent dims 且 dtype 一致（不合法返回2），再执行 fine preconditioned Clover 一致性检查；测试/探针补齐合法参数与 bad-geom 断言；本地 34 tests OK，SW Job `11830778` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — coarse level 几何/dtype 校验
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verifyCloverMultigridQsw`：在 level 上界/coarse transition 指针检查后，遍历 `lev=1..num_levels-1` 读取 `base=19+8*(lev-1)` 的 `E` 与 `Xc/Yc/Zc/Tc`：要求均 >0、分别整除上一级 dims（fine dims `p[0..3]` 或前一级 coarse dims）、`params[base+6] == params[_DATA_TYPE_]`，不合法返回 2（对齐上游构造期异常返2）。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle`：levels2 参数补 `_MG_LEVEL1_E_=2`、`_MG_LEVEL1_X/Y/Z/T_=(1,1,1,2)`、`_MG_LEVEL1_DATA_TYPE_=dtid`；新增 `p_bad_geom`（X=3 不整除 fine X=2）断言 verify 返回 2。
+  - 临时探针 `probe_qsw_clover_mg.py` 同步补合法 level1 参数；`probe_upstream_legacy_mg_contract.py` 原参数已满足。
+- 退出码: 0
+- 证据与判断: 本地 stub 无警告构建；全量 `Ran 34 tests OK`（qsw 26）；两个探针本地通过（verify=0/verify1=2/maxdiff=0）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_clover_verify_geom_patch.tgz` 上传解包远端 pyqsw_sw，重建 `libpyqsw_qsw.so`（17:13，892444 bytes）成功；上传更新后的 `probe_qsw_clover_mg.py`；提交 Job `11830778`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `CLOVER_MG_SOLVE c128 maxdiff=0.000e+00 verify=0 verify1=2 ms=17.812 finite=True`
+  - `CLOVER_MG_LIFE c128 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=ok ms=17.604`
+  - `CLOVER_MG_SOLVE c64 maxdiff=0.000e+00 verify=0 verify1=2 ms=14.856 finite=True`
+  - `CLOVER_MG_LIFE c64 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=status3 ms=14.623`
+  - `CLOVER_MG_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11830778` DONE；SW 结果与本地一致，geometry/dtype 校验与原有 verify 合约通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保活；Monitor `bl6f05tfh` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- verify 仍未实现上游短向量 transfer/Galerkin 误差验证；Clover MG 求解仍 fine-grid Clover BiCGStab 回退，无粗层加速。
+- 下一步：Clover-MG coarse transfer/Galerkin verify、粗层加速或 Strict 多 rank/stencil builder 优化。

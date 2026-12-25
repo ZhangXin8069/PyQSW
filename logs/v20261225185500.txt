@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 18:55:00 +0800
+批次: 2026-12-25-pyqsw-l8-mg-ortho-restrict-prolong-diff
+主任务: L8逐功能数值比对首项：MG local_orthogonalize / restrict / prolong（c64）vs torch-qcu参考
+触发原因: 用户新指令：逐一功能移植cuda-qcu/pyqcd并在L8用kupl/torch参考做数值比对
+摘要: 本地pyqcu.torch参考(/Users/zhangxin/PyQCU/pyqcu/torch/tools/_multigrid.py)与SW pyqsw(QSWJob11919377，L8 8^3×16 compact Xf=Yf=Zf=8,Tf=8, coarse4^4,E4,e12,c64,deterministic整数生成输入，无大文件上传)逐项比对local_orthogonalize/restrict/prolong。QSW vs REF: ortho norm32.0000000007 vs32.0000001272, proj(23.8664890916,7.3352580089) vs(23.8664886695,7.3352566295)；coarse norm26.0932829697 vs26.0932831938, proj(4.0527388262,7.2523543596) vs(4.0527390777,7.2523537370)；prol norm26.4451504393 vs26.4451506410, proj(22.4129415329,-0.9960290862) vs(22.4129417022,-0.9960280483)；Gram maxerr7.15e-7 vs8.35e-7（c64舍入级别，PASS）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- 本地参考脚本 data/tmp/l8_mg_diff_ref.py 输出：`REF_ORTHO norm=3.200000012719e+01 proj=(2.386648866949e+01,7.335256629479e+00) finite=True`；`REF_COARSE norm=2.609328319377e+01 proj=(4.052739077707e+00,7.252353736983e+00)`；`REF_PROL norm=2.644515064103e+01 proj=(2.241294170215e+01,-9.960280483496e-01)`；`REF_GRAM maxerr=8.345e-07`。
+- SW Job11919377 `L8_MG_DIFF_START ... QSW_ORTHO norm=3.200000000067e+01 proj=(2.386648909159e+01,7.335258008912e+00)`；`QSW_COARSE norm=2.609328296973e+01 proj=(4.052738826238e+00,7.252354359615e+00)`；`QSW_PROL norm=2.644515043928e+01 proj=(2.241294153290e+01,-9.960290862484e-01)`；`QSW_GRAM maxerr=7.153e-07`；`L8_MG_DIFF_DONE`。
+- 结论：三个c64 MG传输/正交化组件在L8与torch参考舍入级一致；本轮首次功能数值比对通过，待继续逐项比对 null builder/33-point stencil/wide coarse/coarse solve/fine Schur/MR/V-cycle/FGMRES以及c128和PyQCD einsum。

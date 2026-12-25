@@ -35,8 +35,63 @@ _SIGNATURES = {
     "applyWilsonCgQsw": (_LL,) * 5,
     "applyWilsonCgDslashQsw": (_LL,) * 5,
     "getCloverBistabCgIterationsQsw": (_LL, _LL),
+    "applyLaplacianQsw": (_LL,) * 5,
+    "applyStoutSmearQsw": (_LL,) * 4 + (_I, ctypes.c_double, _I, _I),
+    "applyGaussGaugeQsw": (_LL,) * 3,
+    "applyMultigridRestrictQsw": (_LL,) * 5,
+    "applyMultigridProLongQsw": (_LL,) * 5,
+    "applyMultigridCoarseDslashQsw": (_LL,) * 6,
+    "applyMultigridCoarseDslashWideQsw": (_LL,) * 7,
+    "applyMultigridACoarseSolveQsw": (_LL,) * 7 + (_I, ctypes.c_double),
+    "applyMultigridBuildNullVectorsQsw": ((_LL,) * 8 + (_I,) * 11 +
+                                          (ctypes.c_ulonglong, ctypes.c_double)),
+    "applyMultigridPhysicalProlongQsw": (_LL,) * 5 + (_I,) * 10,
+    "applyMultigridPhysicalRestrictQsw": (_LL,) * 5 + (_I,) * 10,
+    "applyMultigridStrictRestrictQsw": (_LL,) * 5 + (_I,) * 11,
+    "applyMultigridStrictProLongQsw": (_LL,) * 5 + (_I,) * 11,
+    "applyMultigridStrictCoarseQsw": (_LL,) * 6 + (_I,) * 6,
+    "applyMultigridStrictMatPCQsw": (_LL,) * 6 + (_I,) * 6,
+    "applyMultigridStrictPrepareQsw": (_LL,) * 7 + (_I,) * 6,
+    "applyMultigridStrictReconstructQsw": (_LL,) * 8 + (_I,) * 6,
+    "applyMultigridStrictFineMatPCQsw": (_LL,) * 9 + (_I,),
+    "applyCloverMultigridQsw": (_LL,) * 9,
+    "verifyCloverMultigridQsw": (_LL,) * 9,
+    "applyCloverMultigridPreconditionerInitQsw": (_LL,) * 9,
+    "applyCloverMultigridPreconditionerQsw": (_LL,) * 4,
+    "applyCloverMultigridGroupSolveQsw": (_LL,) * 4,
+    "applyCloverMultigridMultiRhsQsw": (_LL,) * 6 + (_I, _I),
+    "applyCloverMultigridPreconditionerEndQsw": (_LL,) * 2,
+    "applyMultigridBuildTransitionStencilQsw": (_LL,) * 9 + (_I,) * 11,
+    "applyMultigridBuildStencilLocalQsw": (_LL,) * 11 + (_I,) * 12,
+    "applyMultigridBuildStencilTaggedQsw": (_LL,) * 11 + (_I,) * 10,
+    "applyCloverWideMgFgmresQsw": ((_LL,) * 13 + (_I,) * 10 + (_I,) * 2 +
+                                   (ctypes.c_double,) + (_I,) * 2 + (_I,) +
+                                   (ctypes.c_double,) + (_LL,) * 4),
+    "qswBuildStencilLocalWithLeft": ((_LL,) * 11 + (_I,) * 12 + (_LL,)),
+    "applyMultigridStrictInitQsw": (_LL,) * 2 + (_I,) + (_LL,),
+    "applyMultigridStrictEndQsw": (_LL,) * 2,
+    "applyMultigridStrictVCycleQsw": (_LL,) * 4 + (_I,) + (_LL,),
+    "applyMultigridStrictFgmresQsw": ((_LL,) * 10 + (_I,) * 13 +
+                                       (ctypes.c_double,) + (_I,) * 2 +
+                                       (ctypes.c_ulonglong,) + (_LL,) * 4),
+    "applyMultigridLocalOrthogonalizeQsw": (_LL, _LL) + (_I,) * 11,
+    "applyCloverQsw": (_LL,) * 4,
+    "applyCloversQsw": (_LL,) * 5,
+    "applyCloverDslashQsw": (_LL,) * 5,
+    "testCloverDslashQsw": (_LL,) * 5,
+    "applyDslashQsw": (_LL,) * 6,
+    "applyCloverDiracQsw": (_LL,) * 9,
+    "applyCloverBistabCgQsw": (_LL,) * 9,
+    "applyCloverBistabCgDslashQsw": (_LL,) * 9,
+    "applyCloverBistabCgMultiRhsQsw": (_LL,) * 11 + (_I, _I),
+    "applyCloverBistabCgPrepareQsw": (_LL,) * 9,
+    "applyCloverBistabCgReconstructQsw": (_LL,) * 10,
     "getMpiRankQsw": (),
     "getMpiSizeQsw": (),
+    "getMpiGlobalRankQsw": (),
+    "getMpiGlobalSizeQsw": (),
+    "getMpiLocalRankQsw": (),
+    "getMpiLocalSizeQsw": (),
     "barrierMpiQsw": (),
     "finalizeMpiQsw": (),
 }
@@ -46,7 +101,48 @@ _STATUS_FUNCTIONS = {
     "applyWilsonBistabCgQsw", "applyWilsonBistabCgDslashQsw",
     "applyWilsonCgQsw", "applyWilsonCgDslashQsw",
     "getCloverBistabCgIterationsQsw",
-    "getMpiRankQsw", "getMpiSizeQsw", "barrierMpiQsw", "finalizeMpiQsw",
+    "applyLaplacianQsw",
+    "applyStoutSmearQsw",
+    "applyGaussGaugeQsw",
+    "applyMultigridRestrictQsw", "applyMultigridProLongQsw",
+    "applyMultigridCoarseDslashQsw",
+    "applyMultigridCoarseDslashWideQsw",
+    "applyMultigridACoarseSolveQsw",
+    "applyMultigridBuildNullVectorsQsw",
+    "applyMultigridPhysicalProlongQsw",
+    "applyMultigridPhysicalRestrictQsw",
+    "applyMultigridStrictRestrictQsw",
+    "applyMultigridStrictProLongQsw",
+    "applyMultigridStrictCoarseQsw",
+    "applyMultigridStrictMatPCQsw",
+    "applyMultigridStrictPrepareQsw",
+    "applyMultigridStrictReconstructQsw",
+    "applyMultigridStrictFineMatPCQsw",
+    "applyCloverMultigridQsw",
+    "verifyCloverMultigridQsw",
+    "applyCloverMultigridPreconditionerInitQsw",
+    "applyCloverMultigridPreconditionerQsw",
+    "applyCloverMultigridGroupSolveQsw",
+    "applyCloverMultigridMultiRhsQsw",
+    "applyCloverMultigridPreconditionerEndQsw",
+    "applyMultigridBuildTransitionStencilQsw",
+    "applyMultigridBuildStencilLocalQsw",
+    "applyMultigridBuildStencilTaggedQsw",
+    "applyCloverWideMgFgmresQsw",
+    "qswBuildStencilLocalWithLeft",
+    "applyMultigridStrictInitQsw",
+    "applyMultigridStrictEndQsw",
+    "applyMultigridStrictVCycleQsw",
+    "applyMultigridStrictFgmresQsw",
+    "applyMultigridLocalOrthogonalizeQsw",
+    "applyCloverQsw", "applyCloversQsw", "applyCloverDslashQsw",
+    "testCloverDslashQsw", "applyDslashQsw", "applyCloverDiracQsw",
+    "applyCloverBistabCgQsw", "applyCloverBistabCgDslashQsw",
+    "applyCloverBistabCgPrepareQsw", "applyCloverBistabCgReconstructQsw",
+    "applyCloverBistabCgMultiRhsQsw",
+    "getMpiRankQsw", "getMpiSizeQsw", "getMpiGlobalRankQsw",
+    "getMpiGlobalSizeQsw", "getMpiLocalRankQsw", "getMpiLocalSizeQsw",
+    "barrierMpiQsw", "finalizeMpiQsw",
 }
 
 
@@ -207,6 +303,666 @@ def applyWilsonCgDslashQsw(out, src, gauge, set_ptrs, params) -> None:
     _call_dslash("applyWilsonCgDslashQsw", out, src, gauge, set_ptrs, params)
 
 
+def applyLaplacianQsw(out, src, gauge, set_ptrs, params) -> None:
+    """Apply the 3D colour Laplacian (plan -2, T=1) on rank-local fields."""
+    _call_dslash("applyLaplacianQsw", out, src, gauge, set_ptrs, params)
+
+
+def applyStoutSmearQsw(gauge_out, gauge_in, set_ptrs, params,
+                       nstep: int = 1, rho: float = 0.12,
+                       dir_ignore: int = 4,
+                       staple_convention: str | int = "quda") -> None:
+    """Apply Stout gauge smearing to a compact gauge field.
+
+    ``gauge_out``/``gauge_in`` use the canonical ``[2,3,3,4,X,Y,Z,T/2]``
+    layout and must not alias when ``nstep`` is odd (the native wrapper
+    handles in-place calls through an internal ping-pong buffer).  The
+    multi-rank path is reserved and currently fails closed.
+    """
+    if isinstance(staple_convention, str):
+        key = staple_convention.lower()
+        if key in ("quda", "adjoint"):
+            convention = 0
+        elif key == "legacy":
+            convention = 1
+        else:
+            raise ValueError(
+                "staple_convention must be 'quda' or 'legacy', got "
+                f"{staple_convention!r}")
+    elif int(staple_convention) in (0, 1):
+        convention = int(staple_convention)
+    else:
+        raise ValueError(
+            f"staple_convention must be 'quda' or 'legacy', got "
+            f"{staple_convention!r}")
+    if int(nstep) < 0:
+        raise ValueError(f"nstep must be >= 0, got {nstep}")
+    fn = _load_library().applyStoutSmearQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(gauge_out, "gauge_out"),
+              _pointer(gauge_in, "gauge_in"),
+              set_ptrs_ptr, params_ptr, int(nstep), float(rho),
+              int(dir_ignore), convention), "applyStoutSmearQsw")
+
+
+
+def _clover_call(name: str, tensors: dict[str, Any], set_ptrs: Any,
+                 params: Any) -> None:
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    fn = getattr(_load_library(), name)
+    args = [_pointer(value, key) for key, value in tensors.items()]
+    _check(fn(*args, set_ptrs_ptr, params_ptr), name)
+
+
+
+def applyGaussGaugeQsw(gauge, set_ptrs, params) -> None:
+    """Fill compact gauge with deterministic Gaussian SU(3) links (plan -1)."""
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(_load_library().applyGaussGaugeQsw(
+        _pointer(gauge, "gauge"), set_ptrs_ptr, params_ptr),
+        "applyGaussGaugeQsw")
+
+
+
+def applyMultigridRestrictQsw(coarse_out, fine_in, null_vecs, set_ptrs,
+                              params) -> None:
+    """Apply the local MG restriction R = P^H on fine/e coarse layouts."""
+    _clover_call("applyMultigridRestrictQsw",
+                 {"coarse_out": coarse_out, "fine_in": fine_in,
+                  "null_vecs": null_vecs}, set_ptrs, params)
+
+
+def applyMultigridProLongQsw(fine_out, coarse_in, null_vecs, set_ptrs,
+                             params) -> None:
+    """Apply the local MG prolongation P on coarse/e coarse layouts."""
+    _clover_call("applyMultigridProLongQsw",
+                 {"fine_out": fine_out, "coarse_in": coarse_in,
+                  "null_vecs": null_vecs}, set_ptrs, params)
+
+
+def applyMultigridCoarseDslashQsw(out, src, hopping, sitting, set_ptrs,
+                                  params) -> None:
+    """Apply the coarse-grid Dirac operator D_c = sitting + hopping."""
+    _clover_call("applyMultigridCoarseDslashQsw",
+                 {"out": out, "src": src, "hopping": hopping,
+                  "sitting": sitting}, set_ptrs, params)
+
+
+def applyMultigridCoarseDslashWideQsw(out, src, sitting, hop_nn, hop_diag,
+                                      set_ptrs, params) -> None:
+    """Apply the 33-point coarse MG operator A_c = sitting + nn + diag hops."""
+    _clover_call("applyMultigridCoarseDslashWideQsw",
+                 {"out": out, "src": src, "sitting": sitting,
+                  "hop_nn": hop_nn, "hop_diag": hop_diag}, set_ptrs, params)
+
+
+def applyMultigridACoarseSolveQsw(x_out, b_in, sitting, hop_nn, hop_diag,
+                                   set_ptrs, params, max_iter=100,
+                                   tol=1e-6) -> int:
+    """Coarse-grid BiCGStab for the 33-point A operator; returns iterations."""
+    fn = _load_library().applyMultigridACoarseSolveQsw
+    diag_ptr = 0 if hop_diag is None else _pointer(hop_diag, "hop_diag")
+    return int(fn(_pointer(x_out, "x_out"), _pointer(b_in, "b_in"),
+                  _pointer(sitting, "sitting"),
+                  _pointer(hop_nn, "hop_nn"), diag_ptr,
+                  _table_pointers(params, set_ptrs)[1],
+                  _table_pointers(params, set_ptrs)[0],
+                  int(max_iter), float(tol)))
+
+
+def applyMultigridBuildNullVectorsQsw(
+        blocked_out, gauge, clover_even, clover_odd, clover_even_inv,
+        clover_odd_inv, set_ptrs, params, E, e, Xf, Yf, Zf, Tf,
+        Xc, Yc, Zc, Tc, nv_iters=1, seed=42, nv_tol=1e-2) -> None:
+    """Build MG near-null vectors by block-subspace inverse iteration+CGS2."""
+    fn = _load_library().applyMultigridBuildNullVectorsQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(blocked_out, "blocked_out"),
+              _pointer(gauge, "gauge"),
+              _pointer(clover_even, "clover_even"),
+              _pointer(clover_odd, "clover_odd"),
+              _pointer(clover_even_inv, "clover_even_inv"),
+              _pointer(clover_odd_inv, "clover_odd_inv"),
+              set_ptrs_ptr, params_ptr, int(E), int(e),
+              int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc),
+              int(nv_iters), ctypes.c_ulonglong(int(seed)), float(nv_tol)),
+           "applyMultigridBuildNullVectorsQsw")
+
+
+def applyMultigridPhysicalProlongQsw(fine_out, coarse_in, null_vectors,
+                                      set_ptrs, params, E, e, Xf, Yf, Zf, Tf,
+                                      Xc, Yc, Zc, Tc) -> None:
+    """Physical-coordinate MG prolongation for the full-operator A basis."""
+    fn = _load_library().applyMultigridPhysicalProlongQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fine_out, "fine_out"),
+              _pointer(coarse_in, "coarse_in"),
+              _pointer(null_vectors, "null_vectors"),
+              set_ptrs_ptr, params_ptr, int(E), int(e),
+              int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc)),
+           "applyMultigridPhysicalProlongQsw")
+
+
+def applyMultigridPhysicalRestrictQsw(coarse_out, fine_in, null_vectors,
+                                       set_ptrs, params, E, e, Xf, Yf, Zf,
+                                       Tf, Xc, Yc, Zc, Tc) -> None:
+    """Physical-coordinate MG restriction for the full-operator A basis."""
+    fn = _load_library().applyMultigridPhysicalRestrictQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(coarse_out, "coarse_out"),
+              _pointer(fine_in, "fine_in"),
+              _pointer(null_vectors, "null_vectors"),
+              set_ptrs_ptr, params_ptr, int(E), int(e),
+              int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc)),
+           "applyMultigridPhysicalRestrictQsw")
+
+
+def applyMultigridStrictRestrictQsw(coarse_out, fine_in, null_vectors,
+                                     set_ptrs, params, E, e,
+                                     Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                                     parity) -> None:
+    """Strict-MG parity restriction for the deprecated Strict interface."""
+    fn = _load_library().applyMultigridStrictRestrictQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(coarse_out, "coarse_out"),
+              _pointer(fine_in, "fine_in"),
+              _pointer(null_vectors, "null_vectors"),
+              set_ptrs_ptr, params_ptr, int(E), int(e),
+              int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc), int(parity)),
+           "applyMultigridStrictRestrictQsw")
+
+
+def applyMultigridStrictProLongQsw(fine_out, coarse_in, null_vectors,
+                                    set_ptrs, params, E, e,
+                                    Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                                    parity) -> None:
+    """Strict-MG parity prolongation for the deprecated Strict interface."""
+    fn = _load_library().applyMultigridStrictProLongQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fine_out, "fine_out"),
+              _pointer(coarse_in, "coarse_in"),
+              _pointer(null_vectors, "null_vectors"),
+              set_ptrs_ptr, params_ptr, int(E), int(e),
+              int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc), int(parity)),
+           "applyMultigridStrictProLongQsw")
+
+
+def applyMultigridStrictCoarseQsw(fermion_out, fermion_in, links,
+                                   onsite_pair, set_ptrs, params, E, X, Y, Z,
+                                   T, onsite_index) -> None:
+    """Strict-MG coarse-grid hopping operator (single-rank or MPI halo)."""
+    fn = _load_library().applyMultigridStrictCoarseQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fermion_out, "fermion_out"),
+              _pointer(fermion_in, "fermion_in"),
+              _pointer(links, "links"),
+              _pointer(onsite_pair, "onsite_pair"),
+              set_ptrs_ptr, params_ptr, int(E), int(X), int(Y), int(Z),
+              int(T), int(onsite_index)),
+           "applyMultigridStrictCoarseQsw")
+
+
+def applyMultigridStrictMatPCQsw(fermion_out, fermion_in, links, scratch,
+                                  set_ptrs, params, E, X, Y, Z, T,
+                                  parity) -> None:
+    """Strict-MG parity-preserving hopping matpc operator (single-rank or MPI halo)."""
+    fn = _load_library().applyMultigridStrictMatPCQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fermion_out, "fermion_out"),
+              _pointer(fermion_in, "fermion_in"),
+              _pointer(links, "links"),
+              _pointer(scratch, "scratch"),
+              set_ptrs_ptr, params_ptr, int(E), int(X), int(Y), int(Z),
+              int(T), int(parity)),
+           "applyMultigridStrictMatPCQsw")
+
+
+def applyMultigridStrictPrepareQsw(fermion_out, full_rhs, links,
+                                    onsite_pair, scratch, set_ptrs, params,
+                                    E, X, Y, Z, T, parity) -> None:
+    """Strict-MG prepare: compact opposite parity and base-minus-hop target."""
+    fn = _load_library().applyMultigridStrictPrepareQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fermion_out, "fermion_out"),
+              _pointer(full_rhs, "full_rhs"),
+              _pointer(links, "links"),
+              _pointer(onsite_pair, "onsite_pair"),
+              _pointer(scratch, "scratch"),
+              set_ptrs_ptr, params_ptr, int(E), int(X), int(Y), int(Z),
+              int(T), int(parity)),
+           "applyMultigridStrictPrepareQsw")
+
+
+def applyMultigridStrictReconstructQsw(full_out, full_rhs, target_solution,
+                                        links, onsite_pair, scratch,
+                                        set_ptrs, params,
+                                        E, X, Y, Z, T, parity) -> None:
+    """Strict-MG reconstruct: join solved parity with hopping remainder."""
+    fn = _load_library().applyMultigridStrictReconstructQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(full_out, "full_out"),
+              _pointer(full_rhs, "full_rhs"),
+              _pointer(target_solution, "target_solution"),
+              _pointer(links, "links"),
+              _pointer(onsite_pair, "onsite_pair"),
+              _pointer(scratch, "scratch"),
+              set_ptrs_ptr, params_ptr, int(E), int(X), int(Y), int(Z),
+              int(T), int(parity)),
+           "applyMultigridStrictReconstructQsw")
+
+
+def applyMultigridStrictFineMatPCQsw(fermion_out, fermion_in, gauge,
+                                      clover_ee, clover_oo, clover_ee_inv,
+                                      clover_oo_inv, set_ptrs, params,
+                                      parity) -> None:
+    """Strict-MG fine parity MATPC (odd/even Schur preconditioned action)."""
+    fn = _load_library().applyMultigridStrictFineMatPCQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    _check(fn(_pointer(fermion_out, "fermion_out"),
+              _pointer(fermion_in, "fermion_in"),
+              _pointer(gauge, "gauge"),
+              _pointer(clover_ee, "clover_ee"),
+              _pointer(clover_oo, "clover_oo"),
+              _pointer(clover_ee_inv, "clover_ee_inv"),
+              _pointer(clover_oo_inv, "clover_oo_inv"),
+              set_ptrs_ptr, params_ptr, int(parity)),
+           "applyMultigridStrictFineMatPCQsw")
+
+
+def applyMultigridLocalOrthogonalizeQsw(flat_in, blocked_out, E, e,
+                                        Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                                        data_type) -> None:
+    """Block-local CGS2 orthonormalization of E MG null vectors."""
+    fn = _load_library().applyMultigridLocalOrthogonalizeQsw
+    _check(fn(_pointer(flat_in, "flat_in"),
+              _pointer(blocked_out, "blocked_out"),
+              int(E), int(e), int(Xf), int(Yf), int(Zf), int(Tf),
+              int(Xc), int(Yc), int(Zc), int(Tc), int(data_type)),
+           "applyMultigridLocalOrthogonalizeQsw")
+
+
+def applyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
+                             clover_oo, clover_ee_inv, clover_oo_inv,
+                             set_ptrs, params) -> None:
+    """Clover multigrid solve entry (currently fine-grid Clover BiCGStab)."""
+    _clover_call("applyCloverMultigridQsw",
+                 {"fermion_out": fermion_out, "fermion_in": fermion_in,
+                  "gauge": gauge, "clover_ee": clover_ee,
+                  "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
+def verifyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
+                              clover_oo, clover_ee_inv, clover_oo_inv,
+                              set_ptrs, params) -> int:
+    """Verify fine-level Clover preconditioned operator consistency (0/1/2)."""
+    fn = _load_library().verifyCloverMultigridQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(fermion_out, "fermion_out"),
+                  _pointer(fermion_in, "fermion_in"),
+                  _pointer(gauge, "gauge"),
+                  _pointer(clover_ee, "clover_ee"),
+                  _pointer(clover_oo, "clover_oo"),
+                  _pointer(clover_ee_inv, "clover_ee_inv"),
+                  _pointer(clover_oo_inv, "clover_oo_inv"),
+                  set_ptrs_ptr, params_ptr))
+
+
+def applyCloverMultigridPreconditionerInitQsw(
+        fermion_out, fermion_in, gauge, clover_ee, clover_oo,
+        clover_ee_inv, clover_oo_inv, set_ptrs, params) -> int:
+    """Initialize persistent Clover MG preconditioner state (returns status)."""
+    fn = _load_library().applyCloverMultigridPreconditionerInitQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(fermion_out, "fermion_out"),
+                  _pointer(fermion_in, "fermion_in"),
+                  _pointer(gauge, "gauge"),
+                  _pointer(clover_ee, "clover_ee"),
+                  _pointer(clover_oo, "clover_oo"),
+                  _pointer(clover_ee_inv, "clover_ee_inv"),
+                  _pointer(clover_oo_inv, "clover_oo_inv"),
+                  set_ptrs_ptr, params_ptr))
+
+
+def applyCloverMultigridPreconditionerQsw(fermion_out, fermion_in,
+                                          set_ptrs, params) -> int:
+    """Apply one persistent Clover MG preconditioner action (odd half)."""
+    fn = _load_library().applyCloverMultigridPreconditionerQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(fermion_out, "fermion_out"),
+                  _pointer(fermion_in, "fermion_in"),
+                  set_ptrs_ptr, params_ptr))
+
+
+def applyCloverMultigridGroupSolveQsw(fermion_out, fermion_in, set_ptrs,
+                                      params) -> int:
+    """Solve a grouped RHS with a persistent Clover MG state."""
+    fn = _load_library().applyCloverMultigridGroupSolveQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(fermion_out, "fermion_out"),
+                  _pointer(fermion_in, "fermion_in"),
+                  set_ptrs_ptr, params_ptr))
+
+
+def applyCloverMultigridMultiRhsQsw(
+        fermion_out_batch, fermion_in_batch, iterations_out, relative_out,
+        set_ptrs, params, n_rhs, rhs_tile) -> int:
+    """Multi-RHS Clover MG entry on persistent state (c128 batch path)."""
+    fn = _load_library().applyCloverMultigridMultiRhsQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(fermion_out_batch, "fermion_out_batch"),
+                  _pointer(fermion_in_batch, "fermion_in_batch"),
+                  _pointer(iterations_out, "iterations_out"),
+                  _pointer(relative_out, "relative_out"),
+                  set_ptrs_ptr, params_ptr, int(n_rhs), int(rhs_tile)))
+
+
+def applyCloverMultigridPreconditionerEndQsw(set_ptrs, params) -> int:
+    """Release persistent Clover MG preconditioner state."""
+    fn = _load_library().applyCloverMultigridPreconditionerEndQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(set_ptrs_ptr, params_ptr))
+
+
+def applyMultigridBuildTransitionStencilQsw(
+        sitting, hop_nn, hop_diag, null_vectors, parent_sitting,
+        parent_hop_nn, parent_hop_diag, set_ptrs, params,
+        E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, batch_size=8) -> int:
+    """Build child 33-point Galerkin transition stencil from parent wide op."""
+    fn = _load_library().applyMultigridBuildTransitionStencilQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(sitting, "sitting"),
+                  _pointer(hop_nn, "hop_nn"),
+                  _pointer(hop_diag, "hop_diag"),
+                  _pointer(null_vectors, "null_vectors"),
+                  _pointer(parent_sitting, "parent_sitting"),
+                  _pointer(parent_hop_nn, "parent_hop_nn"),
+                  _pointer(parent_hop_diag, "parent_hop_diag"),
+                  set_ptrs_ptr, params_ptr, int(E), int(e),
+                  int(Xf), int(Yf), int(Zf), int(Tf),
+                  int(Xc), int(Yc), int(Zc), int(Tc), int(batch_size)))
+
+
+def applyMultigridBuildStencilLocalQsw(
+        sitting, hop_nn, hop_diag, null_vectors, gauge, clover_even,
+        clover_odd, clover_even_inv, clover_odd_inv, set_ptrs, params,
+        E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, window=8,
+        batch_size=8, null_vectors_left=None) -> int:
+    """Build local 33-point Galerkin coarse stencil from fine Clover operator."""
+    lib = _load_library()
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    args = (_pointer(sitting, "sitting"),
+            _pointer(hop_nn, "hop_nn"),
+            _pointer(hop_diag, "hop_diag"),
+            _pointer(null_vectors, "null_vectors"),
+            _pointer(gauge, "gauge"),
+            _pointer(clover_even, "clover_even"),
+            _pointer(clover_odd, "clover_odd"),
+            _pointer(clover_even_inv, "clover_even_inv"),
+            _pointer(clover_odd_inv, "clover_odd_inv"),
+            set_ptrs_ptr, params_ptr, int(E), int(e),
+            int(Xf), int(Yf), int(Zf), int(Tf),
+            int(Xc), int(Yc), int(Zc), int(Tc),
+            int(window), int(batch_size))
+    if null_vectors_left is None:
+        return int(lib.applyMultigridBuildStencilLocalQsw(*args))
+    left_ptr = _pointer(null_vectors_left, "null_vectors_left")
+    return int(lib.qswBuildStencilLocalWithLeft(*args, left_ptr))
+
+
+def applyMultigridBuildStencilTaggedQsw(
+        sitting, hop_nn, hop_diag, null_vectors, gauge, clover_even,
+        clover_odd, clover_even_inv, clover_odd_inv, set_ptrs, params,
+        E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc) -> int:
+    """Build 33-point Galerkin coarse stencil via tagged distributed sweep."""
+    lib = _load_library()
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(lib.applyMultigridBuildStencilTaggedQsw(
+        _pointer(sitting, "sitting"),
+        _pointer(hop_nn, "hop_nn"),
+        _pointer(hop_diag, "hop_diag"),
+        _pointer(null_vectors, "null_vectors"),
+        _pointer(gauge, "gauge"),
+        _pointer(clover_even, "clover_even"),
+        _pointer(clover_odd, "clover_odd"),
+        _pointer(clover_even_inv, "clover_even_inv"),
+        _pointer(clover_odd_inv, "clover_odd_inv"),
+        set_ptrs_ptr, params_ptr, int(E), int(e),
+        int(Xf), int(Yf), int(Zf), int(Tf),
+        int(Xc), int(Yc), int(Zc), int(Tc)))
+
+
+def applyMultigridStrictInitQsw(set_ptrs, params, start_level,
+                                 allocated_bytes) -> int:
+    """Initialize persistent Strict-MG hierarchy state (set_ptrs slot 80)."""
+    fn = _load_library().applyMultigridStrictInitQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(set_ptrs_ptr, params_ptr, int(start_level),
+                  _pointer(allocated_bytes, "allocated_bytes")))
+
+
+def applyMultigridStrictEndQsw(set_ptrs, params) -> int:
+    """Release persistent Strict-MG hierarchy state and its V-cycle workspace."""
+    fn = _load_library().applyMultigridStrictEndQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(set_ptrs_ptr, params_ptr))
+
+
+def applyMultigridStrictVCycleQsw(full_out, full_rhs, set_ptrs, params,
+                                  start_level, allocated_bytes) -> int:
+    """Run multi-level recursive Strict-MG V-cycle (persistent or temporary ctx)."""
+    fn = _load_library().applyMultigridStrictVCycleQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(full_out, "full_out"),
+                  _pointer(full_rhs, "full_rhs"),
+                  set_ptrs_ptr, params_ptr, int(start_level),
+                  _pointer(allocated_bytes, "allocated_bytes")))
+
+
+def applyCloverWideMgFgmresQsw(
+        full_out, full_rhs, gauge, clover_ee, clover_oo, clover_ee_inv,
+        clover_oo_inv, fine_null_vectors, sitting, hop_nn, hop_diag,
+        set_ptrs, params, E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+        restart=20, max_iter=200, tolerance=1e-8, nu_pre=2, nu_post=2,
+        coarse_max_iter=100, coarse_tol=1e-2,
+        iterations=None, converged=None, final_true_residual=None,
+        allocated_bytes=None) -> int:
+    """Run two-level wide-stencil Clover MG FGMRES on the odd Schur S operator.
+
+    Follows the CUDA Legacy-MG convention (`fine_dslash_op` / `setup_b__o`):
+    the fine operator is the unpreconditioned odd-even Schur complement
+    ``S_p = A_p - kappa^2 H_{p,1-p} A_{1-p}^{-1} H_{1-p,p}`` and the prepared
+    RHS is ``b_p + kappa H_{p,1-p} A_{1-p}^{-1} b_{1-p}`` (no final
+    ``A_p^{-1}``), matching the tagged 33-point Galerkin stencil ``P^H S P``.
+    """
+    fn = _load_library().applyCloverWideMgFgmresQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    if iterations is None:
+        iterations = np.zeros(1, dtype=np.int32)
+    if converged is None:
+        converged = np.zeros(1, dtype=np.int32)
+    if final_true_residual is None:
+        final_true_residual = np.zeros(1, dtype=np.float64)
+    if allocated_bytes is None:
+        allocated_bytes = np.zeros(1, dtype=np.uint64)
+    return int(fn(_pointer(full_out, "full_out"),
+                  _pointer(full_rhs, "full_rhs"),
+                  _pointer(gauge, "gauge"),
+                  _pointer(clover_ee, "clover_ee"),
+                  _pointer(clover_oo, "clover_oo"),
+                  _pointer(clover_ee_inv, "clover_ee_inv"),
+                  _pointer(clover_oo_inv, "clover_oo_inv"),
+                  _pointer(fine_null_vectors, "fine_null_vectors"),
+                  _pointer(sitting, "sitting"),
+                  _pointer(hop_nn, "hop_nn"),
+                  _pointer(hop_diag, "hop_diag"),
+                  set_ptrs_ptr, params_ptr,
+                  int(E), int(e), int(Xf), int(Yf), int(Zf), int(Tf),
+                  int(Xc), int(Yc), int(Zc), int(Tc),
+                  int(restart), int(max_iter), float(tolerance),
+                  int(nu_pre), int(nu_post), int(coarse_max_iter),
+                  float(coarse_tol),
+                  _pointer(iterations, "iterations"),
+                  _pointer(converged, "converged"),
+                  _pointer(final_true_residual, "final_true_residual"),
+                  _pointer(allocated_bytes, "allocated_bytes")))
+
+
+def applyMultigridStrictFgmresQsw(
+        full_out, full_rhs, gauge, clover_ee, clover_oo, clover_ee_inv,
+        clover_oo_inv, fine_null_vectors, set_ptrs, params,
+        fine_E, fine_X, fine_Y, fine_Z, fine_T,
+        coarse_E, coarse_X, coarse_Y, coarse_Z, coarse_T,
+        element_bytes, restart, max_iter, tolerance, nu_pre, nu_post,
+        max_workspace_bytes, iterations, converged, final_true_residual,
+        allocated_bytes) -> int:
+    """Run right-preconditioned Strict-MG FGMRES with recursive V-cycle preconditioner."""
+    fn = _load_library().applyMultigridStrictFgmresQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(full_out, "full_out"),
+                  _pointer(full_rhs, "full_rhs"),
+                  _pointer(gauge, "gauge"),
+                  _pointer(clover_ee, "clover_ee"),
+                  _pointer(clover_oo, "clover_oo"),
+                  _pointer(clover_ee_inv, "clover_ee_inv"),
+                  _pointer(clover_oo_inv, "clover_oo_inv"),
+                  _pointer(fine_null_vectors, "fine_null_vectors"),
+                  set_ptrs_ptr, params_ptr,
+                  int(fine_E), int(fine_X), int(fine_Y), int(fine_Z),
+                  int(fine_T), int(coarse_E), int(coarse_X),
+                  int(coarse_Y), int(coarse_Z), int(coarse_T),
+                  int(element_bytes), int(restart), int(max_iter),
+                  float(tolerance), int(nu_pre), int(nu_post),
+                  ctypes.c_ulonglong(int(max_workspace_bytes)),
+                  _pointer(iterations, "iterations"),
+                  _pointer(converged, "converged"),
+                  _pointer(final_true_residual, "final_true_residual"),
+                  _pointer(allocated_bytes, "allocated_bytes")))
+
+
+def applyCloverQsw(clover, gauge, set_ptrs, params) -> None:
+    """Build the parity-selected Clover onsite matrix A = I + T."""
+    _clover_call("applyCloverQsw",
+                 {"clover": clover, "gauge": gauge}, set_ptrs, params)
+
+
+def applyCloversQsw(clover, clover_inv, gauge, set_ptrs, params) -> None:
+    """Build A and its inverse A^{-1} for the parity selected by params."""
+    _clover_call("applyCloversQsw",
+                 {"clover": clover, "clover_inv": clover_inv, "gauge": gauge},
+                 set_ptrs, params)
+
+
+def applyCloverDslashQsw(out, src, gauge, set_ptrs, params) -> None:
+    """Apply A^{-1} times the bare Wilson hopping to a compact parity field."""
+    _clover_call("applyCloverDslashQsw",
+                 {"out": out, "src": src, "gauge": gauge}, set_ptrs, params)
+
+
+def testCloverDslashQsw(out, src, gauge, set_ptrs, params) -> None:
+    _clover_call("testCloverDslashQsw",
+                 {"out": out, "src": src, "gauge": gauge}, set_ptrs, params)
+
+
+def applyDslashQsw(out, src, gauge, clover, set_ptrs, params) -> None:
+    """Apply bare hopping and optionally multiply by a supplied Clover matrix."""
+    _clover_call("applyDslashQsw",
+                 {"out": out, "src": src, "gauge": gauge, "clover": clover},
+                 set_ptrs, params)
+
+
+def applyCloverDiracQsw(out, src, gauge, clover_ee, clover_oo,
+                        clover_ee_inv, clover_oo_inv, set_ptrs, params) -> None:
+    _clover_call("applyCloverDiracQsw",
+                 {"out": out, "src": src, "gauge": gauge,
+                  "clover_ee": clover_ee, "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
+def applyCloverBistabCgQsw(out, src, gauge, clover_ee, clover_oo,
+                            clover_ee_inv, clover_oo_inv, set_ptrs,
+                            params) -> None:
+    """Solve the full Clover-Wilson system with odd-Schur BiCGStab."""
+    _clover_call("applyCloverBistabCgQsw",
+                 {"out": out, "src": src, "gauge": gauge,
+                  "clover_ee": clover_ee, "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
+def applyCloverBistabCgDslashQsw(out, src, gauge, clover_ee, clover_oo,
+                                  clover_ee_inv, clover_oo_inv, set_ptrs,
+                                  params) -> None:
+    """Apply Clover Schur complement S_p = A_p - kappa^2 H A^{-1} H."""
+    _clover_call("applyCloverBistabCgDslashQsw",
+                 {"out": out, "src": src, "gauge": gauge,
+                  "clover_ee": clover_ee, "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
+
+def applyCloverBistabCgMultiRhsQsw(fermion_out_batch, fermion_in_batch,
+                                   iterations_out, relative_out, gauge,
+                                   clover_ee, clover_oo, clover_ee_inv,
+                                   clover_oo_inv, set_ptrs, params,
+                                   n_rhs: int, rhs_tile: int = 8) -> None:
+    """Solve a planar compact batch of Clover-Wilson right-hand sides.
+
+    The batch layout is planar compact: parity-0 block of ``n_rhs`` vectors
+    followed by the parity-1 block. Per-RHS iteration counts (int32) and full
+    relative residuals (float64) are written into the caller's arrays.
+
+    Note: the current native driver is serial per RHS (``rhs_tile`` ignored,
+    no shared gauge/Clover loads). Fused batch LDM kernels, lockstep BiCGStab
+    and mixed multi-RHS acceleration are tracked in task book 4.E M1-M3.
+    """
+    if int(n_rhs) <= 0:
+        raise ValueError(f"n_rhs must be positive, got {n_rhs}")
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    fn = _load_library().applyCloverBistabCgMultiRhsQsw
+    _check(fn(_pointer(fermion_out_batch, "fermion_out_batch"),
+              _pointer(fermion_in_batch, "fermion_in_batch"),
+              _pointer(iterations_out, "iterations_out"),
+              _pointer(relative_out, "relative_out"),
+              _pointer(gauge, "gauge"),
+              _pointer(clover_ee, "clover_ee"),
+              _pointer(clover_oo, "clover_oo"),
+              _pointer(clover_ee_inv, "clover_ee_inv"),
+              _pointer(clover_oo_inv, "clover_oo_inv"),
+              set_ptrs_ptr, params_ptr, int(n_rhs), int(rhs_tile)),
+          "applyCloverBistabCgMultiRhsQsw")
+
+
+def applyCloverBistabCgPrepareQsw(compact_rhs, full_rhs, gauge, clover_ee,
+                                   clover_oo, clover_ee_inv, clover_oo_inv,
+                                   set_ptrs, params) -> None:
+    _clover_call("applyCloverBistabCgPrepareQsw",
+                 {"compact_rhs": compact_rhs, "full_rhs": full_rhs,
+                  "gauge": gauge, "clover_ee": clover_ee,
+                  "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
+def applyCloverBistabCgReconstructQsw(full_out, full_rhs, target_odd, gauge,
+                                       clover_ee, clover_oo, clover_ee_inv,
+                                       clover_oo_inv, set_ptrs, params) -> None:
+    _clover_call("applyCloverBistabCgReconstructQsw",
+                 {"full_out": full_out, "full_rhs": full_rhs,
+                  "target_odd": target_odd, "gauge": gauge,
+                  "clover_ee": clover_ee, "clover_oo": clover_oo,
+                  "clover_ee_inv": clover_ee_inv,
+                  "clover_oo_inv": clover_oo_inv}, set_ptrs, params)
+
+
 def getCloverBistabCgIterationsQsw(set_ptrs, params) -> int:
     """Return the Krylov iteration count of the last solver call in this slot."""
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
@@ -224,6 +980,26 @@ def getMpiSizeQsw() -> int:
     return int(_load_library().getMpiSizeQsw())
 
 
+def getMpiGlobalRankQsw() -> int:
+    """Return the global MPI_COMM_WORLD rank."""
+    return int(_load_library().getMpiGlobalRankQsw())
+
+
+def getMpiGlobalSizeQsw() -> int:
+    """Return the global MPI_COMM_WORLD process count."""
+    return int(_load_library().getMpiGlobalSizeQsw())
+
+
+def getMpiLocalRankQsw() -> int:
+    """Return the node-local SW-MPI rank (shared-memory/node domain)."""
+    return int(_load_library().getMpiLocalRankQsw())
+
+
+def getMpiLocalSizeQsw() -> int:
+    """Return the node-local SW-MPI process count."""
+    return int(_load_library().getMpiLocalSizeQsw())
+
+
 def barrierMpiQsw() -> None:
     _check(_load_library().barrierMpiQsw(), "barrierMpiQsw")
 
@@ -233,11 +1009,29 @@ def finalizeMpiQsw() -> None:
 
 
 def mpi_rank() -> int:
+    """Global MPI rank (commonly used for the 4D process-grid decomposition)."""
     return getMpiRankQsw()
 
 
 def mpi_size() -> int:
+    """Global MPI process count (product of the 4D process grid)."""
     return getMpiSizeQsw()
+
+
+def mpi_global_rank() -> int:
+    return getMpiGlobalRankQsw()
+
+
+def mpi_global_size() -> int:
+    return getMpiGlobalSizeQsw()
+
+
+def mpi_local_rank() -> int:
+    return getMpiLocalRankQsw()
+
+
+def mpi_local_size() -> int:
+    return getMpiLocalSizeQsw()
 
 
 def mpi_barrier() -> None:
@@ -251,10 +1045,53 @@ def mpi_finalize() -> None:
 # Compatibility spellings for callers porting pyqcu.qcu code.
 applyInitQcu = applyInitQsw
 applyEndQcu = applyEndQsw
+applyStoutSmearQcu = applyStoutSmearQsw
+applyGaussGaugeQcu = applyGaussGaugeQsw
+applyMultigridRestrictQcu = applyMultigridRestrictQsw
+applyMultigridProLongQcu = applyMultigridProLongQsw
+applyMultigridCoarseDslashQcu = applyMultigridCoarseDslashQsw
+applyMultigridCoarseDslashWideQcu = applyMultigridCoarseDslashWideQsw
+applyMultigridACoarseSolveQcu = applyMultigridACoarseSolveQsw
+applyMultigridPhysicalProlongQcu = applyMultigridPhysicalProlongQsw
+applyMultigridBuildNullVectorsQcu = applyMultigridBuildNullVectorsQsw
+applyMultigridPhysicalRestrictQcu = applyMultigridPhysicalRestrictQsw
+applyMultigridStrictRestrictQcu = applyMultigridStrictRestrictQsw
+applyMultigridStrictProLongQcu = applyMultigridStrictProLongQsw
+applyMultigridStrictCoarseQcu = applyMultigridStrictCoarseQsw
+applyMultigridStrictMatPCQcu = applyMultigridStrictMatPCQsw
+applyMultigridStrictPrepareQcu = applyMultigridStrictPrepareQsw
+applyMultigridStrictReconstructQcu = applyMultigridStrictReconstructQsw
+applyMultigridStrictFineMatPCQcu = applyMultigridStrictFineMatPCQsw
+applyMultigridLocalOrthogonalizeQcu = applyMultigridLocalOrthogonalizeQsw
+applyCloverMultigridQcu = applyCloverMultigridQsw
+verifyCloverMultigridQcu = verifyCloverMultigridQsw
+applyCloverMultigridPreconditionerInitQcu = applyCloverMultigridPreconditionerInitQsw
+applyCloverMultigridPreconditionerQcu = applyCloverMultigridPreconditionerQsw
+applyCloverMultigridGroupSolveQcu = applyCloverMultigridGroupSolveQsw
+applyCloverMultigridMultiRhsQcu = applyCloverMultigridMultiRhsQsw
+applyCloverMultigridPreconditionerEndQcu = applyCloverMultigridPreconditionerEndQsw
+applyMultigridBuildTransitionStencilQcu = applyMultigridBuildTransitionStencilQsw
+applyMultigridBuildStencilLocalQcu = applyMultigridBuildStencilLocalQsw
+applyMultigridStrictInitQcu = applyMultigridStrictInitQsw
+applyMultigridStrictEndQcu = applyMultigridStrictEndQsw
+applyMultigridStrictVCycleQcu = applyMultigridStrictVCycleQsw
+applyMultigridStrictFgmresQcu = applyMultigridStrictFgmresQsw
+applyCloverQcu = applyCloverQsw
+applyCloversQcu = applyCloversQsw
+applyCloverDslashQcu = applyCloverDslashQsw
+testCloverDslashQcu = testCloverDslashQsw
+applyDslashQcu = applyDslashQsw
+applyCloverDiracQcu = applyCloverDiracQsw
+applyCloverBistabCgQcu = applyCloverBistabCgQsw
+applyCloverBistabCgDslashQcu = applyCloverBistabCgDslashQsw
+applyCloverBistabCgPrepareQcu = applyCloverBistabCgPrepareQsw
+applyCloverBistabCgMultiRhsQcu = applyCloverBistabCgMultiRhsQsw
+applyCloverBistabCgReconstructQcu = applyCloverBistabCgReconstructQsw
 applyWilsonDslashQcu = applyWilsonDslashQsw
 testWilsonDslashQcu = testWilsonDslashQsw
 applyWilsonBistabCgQcu = applyWilsonBistabCgQsw
 applyWilsonBistabCgDslashQcu = applyWilsonBistabCgDslashQsw
 applyWilsonCgQcu = applyWilsonCgQsw
 applyWilsonCgDslashQcu = applyWilsonCgDslashQsw
+applyLaplacianQcu = applyLaplacianQsw
 getCloverBistabCgIterationsQcu = getCloverBistabCgIterationsQsw

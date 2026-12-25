@@ -49,3 +49,9 @@ PyQSW
    :caption: 补充
 
    supplement
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Synchronization
+
+   synchronization

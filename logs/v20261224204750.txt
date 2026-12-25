@@ -1,0 +1,50 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 20:47:50 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-verify-distributed
+主任务: 移除 verifyCloverMultigridQsw 多 rank Galerkin 跳过，使用 coarse-wide MPI halo 与 fine spawn_dslash MPI 分布式校验
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补全 Clover-MG verify 多 rank 契约
+摘要: `verify_galerkin_checks` 不再在 `b->mpi_mode` 时返回 0；`verify_spawn_coarse_wide` 在 MPI 下调用 `build_mg_full_halo` + `mg_coarse_wide_mpi_correct` 进行 coarse-wide 分布式计算。上游 `test_legacy_mg.py` Qsw 适配版本地 2-rank PASS（verify=0/2）；SW 重建（20:44）后 Job `11843482` 2-rank DONE PASS。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verify_galerkin_checks`：删除
+    `if (b->mpi_mode) return 0;`。
+  - `verify_spawn_coarse_wide`：在 `b->mpi_mode` 时构造局部 `QswBase cb=*b`
+    将 dims 设为 coarse (X,Y,Z,T)，调用 `build_mg_full_halo(&cb,E,in,...)`
+    与 `mg_coarse_wide_mpi_correct(&cb,E,hop_nn,hop_diag,in,out,ext,ext_vol)`
+    完成 direct coarse-wide 的 MPI halo 计算；失败释放并返回错误。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`。
+- 退出码: 0
+- 证据与判断: 本地上游 `test_legacy_mg.py` 2-rank PASS：c64/c128
+  levels1 verify=2 (expected 2)、levels2 verify=0（含 Galerkin/projection
+  实际计算）、err=0、warm it=0；本地全量 36 tests OK（qsw 28）。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_clover_verify_mpi_patch.tgz` 解包重建
+  `libpyqsw_qsw.so`（20:44 BUILD_RC=0）；上传适配 `test_legacy_mg_qsw_sw.py`
+  后首次 Job `11843292` 因缺失依赖模块 `upstream_test_strict_qsw` 失败；
+  补上传 `probe/upstream_test_strict_qsw.py` 后重新提交 Job `11843482`
+  （`-n 2 -cgsp 64 -share_size 2048`）。
+- 关键输出: Job `11843482` DONE：`status=PASS ranks=2 fgmres_mode:levels=2
+  it=1/1 rel=0.000e+00 ...`，levels=1 verify=2，levels=2
+  c64/c128 err=0.000e+00、verify=0、it=1/1/0。
+  - 追加 4-rank SW Job `11845134`（`-n 4 -cgsp 64`）DONE：
+    `status=PASS ranks=4 fgmres_mode:levels=2 it=1/1 rel=0.000e+00 ...`
+    c64/c128 levels=2 verify=0、levels=1 verify=2、err=0、warm it=0。
+- 退出码: 0
+- 证据与判断: SW 2/4-rank 分布式 verify Galerkin 通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、
+  `skills/pyqsw-env-switp/references/environment-facts.md`；新增本日志并追加
+  `logs/AGENTS.md`、`logs/v20261224.txt`；Monitor `bnprbh190` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- verify 多 rank 的 seed 为每 rank 确定性局部向量，分布式算子在 rank 边界
+  经 halo 交换；Clover-MG 仍 fine-grid fallback 无粗层加速；local stencil
+  builder 仍单 rank/全格点 spawn；本地 BlendingSystem 未复现。

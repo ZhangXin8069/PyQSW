@@ -21,8 +21,8 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 | `docs/` | 正式任务文档；`docs/en/`、`docs/zh/` 为 Read the Docs 双语 Sphinx 站点源文，`docs/.gitignore` 仅忽略 `_build/` |
 | `logs/` | agent 三态时间戳日志与 `logs/AGENTS.md` 索引 |
 | `data/` | 本地运行时数据与临时工作区；仅契约文件入库 |
-| `pyqsw/` | Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`einsum/`（单 rank `pyqcd.einsum` 移植与 SW 原生后端绑定）、`qsw/`（初版 `pyqcu.qcu` 移植：单 rank + MPI 多 rank Wilson dslash + 奇偶 Schur BiCGStab/CG 与 SW 原生绑定）、`testing/`（不随 sdist 发布的测试） |
-| `cpp/` | 原生后端源码：`cpp/einsum/`（Sunway SW64 主从混合收缩后端）、`cpp/qsw/`（SW64 从核 Wilson dslash 与线性代数内核；均含冻结 C ABI 与 `make.sh`；编译产物 `.so/.o` 不入库） |
+| `pyqsw/` | Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`einsum/`（单 rank `pyqcd.einsum` 移植与 SW 原生后端绑定）、`qsw/`（`pyqcu.qcu` 移植：单/多 rank Wilson dslash 与奇偶 Schur BiCGStab/CG、Laplacian、Gauss 规范场、Stout 涂抹与 Clover 构造/求逆/Dslash/Dirac/BiCGStab、Clover 多 RHS、MG restrict/prolong/coarse dslash、33-point coarse wide dslash、coarse A BiCGStab、物理 A-MG 传递、null-vector 构建/块局部 CGS2、Strict-MG parity 传递/粗网格 hopping/prepare/reconstruct/matpc/fine MATPC；LDM/DMA 高带宽内核与 SW-MPI local/global rank 通信、torch 参考基线与原生绑定）、`testing/`（不随 sdist 发布的测试） |
+| `cpp/` | 原生后端源码：`cpp/einsum/`（Sunway SW64 主从混合收缩后端）、`cpp/qsw/`（SW64 从核 LDM/DMA Wilson dslash、奇偶求解器、Laplacian、Stout、Gauss、Clover、MG 基础/33-point/物理/Strict 内核，host 端 extended ghost halo 多 rank Stout/Clover 与 SW-MPI local/global communicator；均含冻结 C ABI 与 `make.sh`；编译产物 `.so/.o` 不入库） |
 
 ## 打包与发布
 

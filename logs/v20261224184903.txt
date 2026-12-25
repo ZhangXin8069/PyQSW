@@ -1,0 +1,41 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:49:03 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-tol-docstrings
+主任务: 对齐上游 Strict-MG 最粗层容差校验（argv 层 atol 必须有限正，否则 Init/临时 VCycle invalid），并清理 Strict/stencil Python wrapper 过期 stub 文档字符串
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 StrictInit/VCycle failure-mode 契约与接口文档一致性
+摘要: `strict_vcycle_ctx_build` 不再静默回退 c64 1e-6/c128 1e-12，要求 `applyInitQsw` 记录的 `argv[3+(last-1)]` 有限正，否则 Init/临时 VCycle 返回 invalid；更新 5 个 Strict/stencil wrapper docstring（去掉 stub/fail-closed 描述）；测试新增零容差 Init 失败断言；本地 34 tests OK；SW 重建（18:46）后 Job `11835974` DONE（deep strict 数值不变）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 容差校验与文档字符串
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `strict_vcycle_ctx_build`：仅当当前 set slot valid 时读取 `g_sets[slot].level_atol[last-1]`；要求 `tol > 0 && isfinite(tol)`，否则释放 ctx 返回 `QSW_STATUS_INVALID`（移除旧默认回退 c64 1e-6/c128 1e-12 分支）；Init 与临时 VCycle 路径均生效。
+  - `pyqsw/qsw/qsw.py` 更新过期 wrapper docstring：
+    - `applyMultigridBuildTransitionStencilQsw` → "Build child 33-point Galerkin transition stencil from parent wide op."
+    - `applyMultigridBuildStencilLocalQsw` → "Build local 33-point Galerkin coarse stencil from fine Clover operator."
+    - `applyMultigridStrictInitQsw` → "Initialize persistent Strict-MG hierarchy state (set_ptrs slot 80)."
+    - `applyMultigridStrictEndQsw` → "Release persistent Strict-MG hierarchy state and its V-cycle workspace."
+    - `applyMultigridStrictVCycleQsw` → "Run multi-level recursive Strict-MG V-cycle (persistent or temporary ctx)."
+    - `applyMultigridStrictFgmresQsw` → "Run right-preconditioned Strict-MG FGMRES with recursive V-cycle preconditioner."
+  - `pyqsw/testing/test_qsw.py` `test_native_mg_strict_hierarchy_multilevel_vcycle`：在正常 Init 前设置 `argv_bad[4]=0`，断言 `applyMultigridStrictInitQsw` 返回非0且 `allocated_bytes=0`，再恢复合法 argv 初始化；同时更新 `cpp/qsw/AGENTS.md`/`pyqsw/qsw/AGENTS.md` 容差规则。
+- 退出码: 0
+- 证据与判断: 本地 stub 构建无警告；全量 `Ran 34 tests OK`（qsw 26）；`rg` 确认 wrapper 无 "stub/fail-closed" 过期描述。
+
+### S2 — SW 计算节点回归
+- 操作: 上传 `qsw_strict_tol_patch.tgz`（`qsw_host.c`）解包远端 `pyqsw_sw`，重建 `libpyqsw_qsw.so`（18:46，901269 bytes）成功；提交 Job `11835974`（`probe_strict_hierarchy_deep.py`，-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `STRICT_DEEP_START`
+  - `STRICT_DEEP c64 diff=1.052e-08 finite=True`
+  - `STRICT_DEEP c128 diff=1.516e-15 finite=True`
+  - `STRICT_DEEP_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11835974` DONE；合法层容差路径与既有 3-level 递归数值一致（c128 1.516e-15/c64 1.052e-8）。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bbu97sczx` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 调用方必须在 Strict Init 前通过 `applyInitQsw` 设置合法 `argv[3..6]` 层容差（上游同要求）；多 rank verify Galerkin 仍跳过；Clover-MG 无粗层加速；builder patch/window 优化待续。

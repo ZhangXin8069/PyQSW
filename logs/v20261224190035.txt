@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 19:00:35 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-true-residual
+主任务: 为 applyCloverBistabCgQsw 增加重构后全场真残差验收（fail-closed），对齐 upstream failure-mode 非收敛契约
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：upstream test_failure_modes.py 要求 Clover 非收敛触发 true residual 错误
+摘要: `applyCloverBistabCgQsw` 在重构完整解后重算 `M x - b` 全场真残差，阈值 `max(atol,2048ε_f32/128ε_f64)*max(||b||,1)`；非有限或超限打印 `PYQSW::CLOVER_BISTABCG: true residual ... exceeds tolerance ...` 并返回 internal；测试/探针新增 max_iter=1 mass=0.1 非收敛抛 QswNativeError 断言；本地 34 tests OK；SW 重建（18:58）后 Job `11836658` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 真残差验收实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `applyCloverBistabCgQsw`：在重构 `x_e/x_o` 后利用现有 LDM dslash/Clover apply 缓冲计算完整 `M x = (A_ee x_e - κH_eo x_o, A_oo x_o - κH_oe x_e)`，逐 parity 减去输入 `b`，经 `dot_op` 得到 `||res||` 与 `||b||`（2 次 dot）；验收阈值
+    `accept_tol=max(atol, 2048*FLT_EPSILON(c64)/128*DBL_EPSILON(c128))`，
+    `limit=accept_tol*max(||b||,1.0)`；若不 finite 或 `||res||>limit` 打印
+    `PYQSW::CLOVER_BISTABCG:\n true residual %.6e exceeds tolerance %.6e (relative %.6e)`
+    并令 status=QSW_STATUS_INTERNAL（Python wrapper 抛 `QswNativeError`）。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle` 新增独立 `sp_fail`（set_index=7）与 mass=0.1/max_iter=1 的 `applyCloverBistabCgQsw` 断言抛 `QswNativeError`（避免污染主 set 槽0）。
+  - `probe_qsw_clover_mg.py` 同步新增 c128/c64 非收敛断言。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md` 求解器语义说明。
+- 退出码: 0
+- 证据与判断: 本地 stub 全量 `Ran 34 tests OK`（qsw 26），非收敛 stderr 显示 true residual 超限（c128 rel≈0.115/c64 rel≈0.115）并抛 QswNativeError。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_clover_residual_patch.tgz` 与更新探针；远端重建 `libpyqsw_qsw.so`（18:58，901236 bytes）成功；提交 Job `11836658`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - c128/c64 `CLOVER_MG_SOLVE maxdiff=0.000e+00 verify=0 verify1=2 finite=True`、lifecycle 正常（c64 mrhs=status3）；
+  - 新增非收敛测试分别打印 `true residual 8.889146e+00 exceeds tolerance 7.711377e-11` (c128) / `1.882661e-02` (c64)，探针捕获 QswNativeError 成功；
+  - `CLOVER_MG_DONE`。
+- 退出码: 0
+- 证据与判断: `bjobs 11836658` DONE；SW 收敛路径结果不变，非收敛路径正确 fail-closed。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bbu97sczx` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 真残差验收增加每次 Clover solver 一次全场 `M x` 计算成本（与 upstream 一致）；多 rank verify Galerkin 仍跳过；Clover-MG 无粗层加速；builder patch/window 优化待续。

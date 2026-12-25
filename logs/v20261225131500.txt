@@ -1,0 +1,16 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:15:00 +0800
+批次: 2026-12-25-pyqsw-corr-atol-sweep
+主任务: mixed corr_atol 参数扫描（1.5e-5/5e-5）与24核组(6,1,1,4)实测
+触发原因: 5e-9生产atol下默认first=1e-4/corr=1e-5过于保守；评估放宽corr_atol节省迭代
+摘要: 在cap256+hybrid+own-source 24CG上：CORR_ATOL=1.5e-5 Job11899222 solve9.627s/it738/rel2.831e-9；CORR_ATOL=5e-5 Job11899329 solve9.116s/it690/rel3.504e-9（atol5e-9通过，余量1.43×）。c1.5 round2 495it total5.865(dslash4.016/p1.664/mpi.624/p2 2.72)、c5 round2 447it total5.366(dslash3.633/p1.600/mpi.574/p2 2.46)。相比此前默认corr+pre-cap256 solve10.263s，两者分别-6.2%/-11.2%（含cap256节省）；CORR_ATOL=5e-5暂作候选测试值，需注意fail-closed与跨源残差波动。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — corr_atol扫描
+- Job11899222 `PROD_GRID=6,1,1,4 PYQSW_CLOVER_MIXED_CORR_ATOL=1.5e-5`：`PROD_RESULT solve_s=9.627 total_s=17.558 rel=2.831e-09 iter=738`；round2 `its=495 total=5.865 dslash=4.016(p1=0.664 mpi=0.624 p2=2.723) clover1.116 other0.732 dslash_spawns=1984`。
+- Job11899329 `CORR_ATOL=5e-5`：`PROD_RESULT solve_s=9.116 total_s=17.268 rel=3.504e-09 iter=690`；round2 `its=447 total=5.366 dslash=3.633(p1=0.600 mpi=0.574 p2=2.459) clover1.007 other0.726 dslash_spawns=1790`。
+- 默认corr1e-5 Job11898648（无cap256/async）：solve10.263s/it758/rel2.816e-9。
+### S2 — 说明
+- c1.5最终残差仍~2.83e-9（c64 floor占主导）；c5最终3.504e-9<5e-9；若继续放宽到>5e-5有超门限/多一轮风险，先保留默认1e-5，生产调优可经env设置3e-5~5e-5。

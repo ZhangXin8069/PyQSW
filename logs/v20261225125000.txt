@@ -1,0 +1,16 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 12:50:00 +0800
+批次: 2026-12-25-pyqsw-qsw-dslash-hybrid-tiling
+主任务: L24 24核组(6,1,1,4) phase2混合均衡tiling(full row+half row)实现与实测
+触发原因: 普通均衡tz12因DMA调用+50%退化；设计保持每slave 2个tile的混合切分均衡96 rows/64 slaves
+摘要: 在qsw_dslash_ldm_tiled_mr.h实现hybrid tiling：X*Y=96行时每slave分配1个full-z row(192 sites)+1个half-row(96 sites)，共128 tasks且全slave负载288 sites均衡；DMA调用数保持2 tiles/slave不增加。Job11897948 (6,1,1,4) mixed单源 solve10.571s/total18.726s/rel2.816e-9/it758（原10.886/18.884，solve快2.9%）；round2 profile p2=3.035s/2064=1.470ms/spawn（原1.588ms，快7.4%），p1=0.933s(0.452ms持平)、mpi=0.661s(0.320ms持平)。已保留hybrid；下一步复用own-source减少z/time重复DMA。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — hybrid tiling实现与结果
+- `qsw_dslash_ldm_tiled_mr.h`: when `nzt==1 && 64 < X*Y < 128` and `r_rem=X*Y-64` divides64, `nseg=64/r_rem` (Z divisible), map 128 tasks: blk<64 full-z row, blk>=64 half segment of leftover rows; each slave gets one full+one segment (1.5 rows=288 sites for 96 rows), preserving2 tiles/slave DMA call count.
+- Job11897948 `PROD_GRID=6,1,1,4 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`:
+  round2 `its=515 total=6.568 msym_dslash=4.632 msym_clover=1.158 other=0.778 dslash_spawns=2064 p1=0.931 mpi=0.666 p2=3.035`；
+  `PROD_RESULT solve_s=10.571 total_s=18.726 load_s=4.192 stout_s=2.292 clover_s=1.055 max_rel_res=2.816e-09 iter=758 finite=True`。
+- 对比 baseline Job11896528/11895721：solve10.886→10.571 (-2.9%)；p2/spawn 1.588→1.470ms (-7.4%)；数值rel逐位一致2.816e-9。

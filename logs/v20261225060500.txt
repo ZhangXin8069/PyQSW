@@ -1,0 +1,61 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 06:05:00 +0800
+批次: 2026-12-25-pyqsw-qsw-mg-e8-contract-demux-opt
+主任务: L24 E=8 MG 实测、contraction LDM 复用优化与 slave demux 下沉（待远端重建验证）
+触发原因: 任务书 logs/v20261225.txt L24 优先迭代门禁；监控持续轮询
+摘要: 在 225024B LDM/分块 DMA/安全对齐构建上运行 L24 E=8 随机 block-orthonormal null MG 实测（Job11874986）：MG_NULL2.52s、MG_STENCIL31.36s（prof fill1.28/apply4.5/contract15.0/demux10.35）、MG_RESULT 20it solve21.35s total73.87s dirac_rel3.372e-3 finite=True；E8 20it收敛优于E2（预计~60-100it达1e-9），但 setup/每迭代开销过大。已实现（本地）contraction 内核改为按 comp/site 复用 schur 并对 out/runs 做 LDM 累加（E² 计算量不变、schur 读减少 E×，消除每 out 重读）；新增从核 `qsw_mg_tagged_demux_slave`（LDM 内 33×33 Cholesky+批量多 RHS 解+输出，替代 host demux10s）；host builder 生成全局确定性 tag 表并调用从核 demux。源码已通过自定义慢速屏幕上传至远端，但重建期间两路 SW SSH screen（1997.sw/75946.sw）于 05:56:22 被远端关闭，当前本地屏幕退回本地 shell，BatchMode 密钥连接返回 Permission denied；需用户恢复 screen 连接/重新提供登录流程后继续远端构建与验证（严禁在日志写实际登录信息）。本地 37 tests、Sphinx -W、form/data/diff 检查通过；未跑 L32/L48，队列未提交新作业。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L24 E=8 MG 基线（Job 11874986）
+- 操作: `MG_E=8 MG_MAX_ITER=20 MG_TOL=1e-4 MG_RESTART=20 MG_COARSE_MAX_ITER=50 MG_NU_PRE=2 MG_NU_POST=2 PYQSW_MG_TAGGED_PROF=1 PYQSW_MG_CONTRACT_BATCH=12`。
+- 输出: 各 rank `MG_NULL s=2.52`、`MG_STENCIL s=31.36-31.39`、prof `tag0.039 fill1.28 apply4.5 contract15.0 demux10.35`、`MG_RESULT its=20 conv=0 mg_res=3.759e-3 dirac_rel=3.372e-3 solve_s=21.35 total_s=73.87 finite=True`。
+- 判断: 20it残差3.37e-3（斜率约0.52/it）显示随机 E8 粗空间比 E2 收敛更快但 setup 31s 与每迭代1.07s（coarse_max_iter=50/宽粗 dslash host MPI halo 修正/6次细 M_sym）不可接受；需 contraction/demux 优化和 coarse/nu 调参，再测 E10-12/full convergence。
+
+### S2 — 本地实现的 contraction/ demux 优化（待远端重建测试）
+- `qsw_slave.c`: `mgt_contract_c64/c128` 改写为 LDM 内 double 累加数组 `acc[E][runs]` + 每 (comp,site) 只读一次 schur（所有 out 复用），null 读缓存到 LDM `nre/nim`；单块循环由 out×comp×site×runs 的重复 schur 读变为 comp×site×(E null + runs schur)；host `PYQSW_MG_CONTRACT_BATCH` 默认12。
+- `qsw_slave.c`: 新增 `qsw_mg_tagged_demux_slave`（从核按 local coarse site 并行，LDM 放 normal/ntags/rhs，复 Cholesky + 多 RHS 批量解 + sitting/hop_nn/hop_diag 写回；E≤16/rhs≤16 检查；约束 LDM 总需求 ≤225KB）；`qsw_internal.h` 新增 `QswMgTaggedDemuxArgs`。
+- `qsw_host.c`: tagged builder 生成全局确定性 tag 表 `gtags [33][Gvol]` 供从核 demux 查邻域；用 `spawn_mg_tagged_demux` 替换原 host Cholesky 循环；保留 `PYQSW_MG_TAGGED_PROF` 分项计时与失败阶段诊断；修复 `qsw_dma_rows_get/put` 分块与 `QSW_LDM_POOL_SAFE_BYTES` 对齐margin。
+- 状态: 本地 `python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw` OK(skipped=1)；Sphinx -W EN/ZH OK；form/data/diff 通过。远端上传因 SSH screen 断联停在“已上传正确 md5 源码、build 可能中断/待确认”，未取得新 Job 结果。
+
+### S3 — 环境阻塞（SSH screen 断开）
+- 现象: `1997.sw`/`75946.sw` 前台于 05:56:22 收到 `Connection closed by remote host`，屏幕回到本地 Mac shell；keepalive gate rc4；独立监控守护进程仍运行。
+- 尝试: 直接 `ssh -o BatchMode=yes`（密钥）返回 `Permission denied`。
+- 处置: 不记录/不猜测凭据，等待用户恢复 screen/提供登录指引；本地任务、文档同步与测试继续。
+
+### S4 — 后续本地实现（待重连后编译/实测）
+- `qsw_host.c` `applyCloverWideMgFgmresQsw`：当 `nu_post==0` 时跳过中间 residual matvec 与 post-smooth 后的重复 M_sym 计算，热路径每个外层 FGMRES 预条件仅需 `nu_pre` 次平滑 matvec + 1 次 M_sym；nu_post>0 保持原 V-cycle。
+- `qsw_host.c`/`qsw_slave.c`：新增 `QswMgCoarseFixArgs` 与从核 `qsw_mg_wide_fix_slave`（64 从核并行 cf 33-point coarse wide MPI halo correction，替代原 host 单线程 boundary×33×E² 标量循环）；`mg_coarse_wide_mpi_correct` 改为 spawn 该内核。
+- 预期：E8/E12 coarse_max_iter=50 每外层 MG 迭代中 host wide halo 修正大幅下降；配合 `coarse_max_iter`/`nu_pre/nu_post` 调参后再测 E8/E10-12。
+- 状态：本地源码已完成并通过 `python3 -m py_compile`/本地回归/文档检查；SW 编译与作业验证因 SSH 断联待恢复后执行。
+
+### S5 — 粗层 wide dslash 瓶颈分析与待测参数
+- `qsw_mg_coarse_wide_ldm.h` 当前每 coarse site-block（4D 站点，tile T）对每个 eo×33 slot
+  分别 DMA 读取 E×T matrix（小段 strided 行）并重复读取邻居输入 E×T；local L24 E8
+  stencil 总量约77MB/rank、E12约175MB/rank，每次 coarse matvec 需读取全矩阵；
+  coarse_max_iter=50 时每外层 MG 迭代 100 次 coarse matvec 即约7.7GB(E8)/17.5GB(E12)
+  DMA，是 E8 每迭代1.07s 的主因之一。
+- 已实现从核并行 wide MPI halo correction 以消除 host 标量修正；后续仍需把
+  coarse_max_iter/tol 调到 2-10 量级（如 tol=0.1/0.25，对齐 AC9R/QUDA 粗层预算），
+  或优化 wide coarse kernel 缓存邻居输入/矩阵布局（可先保持 ABI 布局不变，后续 A/B）。
+- SW screens 仍断开，尚未执行重建/E8 复测。
+
+### S6 — SSH 断联期间本地语法校验
+- 使用本地 stub `crts.h` 对当前待编译源码做 `cc -fsyntax-only -std=gnu11`：`qsw_slave.c`、`qsw_host.c`、`qsw_hop_span.c` 全部零 error（修正了新 coarse fix 内核中 QSW_LAT_* 常量误用→改为 dtype 2/3）；`-Wall` 仅余既有 unused 变量/函数 warning。
+- 待远程恢复后仍需 SW 实机编译（检查 swld LDM 静态空间/符号长度 bug）+ small/2rank ABI + L24 E2/E8/E12 实测。
+
+### S7 — 粗层 wide dslash 邻居缓存优化（本地，待重连验证）
+- `qsw_mg_coarse_wide_ldm.h`: 每个空间 block 预加载26个空间邻块 E*T 向量到 LDM cache，
+  MGW_ACC 改为接收已驻留向量指针；消除每个 eo×slot 重复 strided neighbor DMA（约省
+  50% DMA 量）；LDM 需求改为 (29E+1)T*elem，`qsw_host.c`/`qsw_slave.c` 容量校验同步
+  改 29E+1；语法检查通过（stub crts）。
+- 仍待 SW 重建与 E2/E8/E12 实测验证。
+
+### S8 — 连接恢复后的复验清单
+1. 恢复 screen 后核对远端 `src/qsw_internal.h`/`qsw_slave.c`/`qsw_host.c` md5 与本地一致（当前已上传正确版本）；
+   `cd cpp/qsw && bash make.sh > ../../build_resume.log 2>&1`，检查无 error/undefined symbol（ldmreport 确认私有 LDM≤256KiB）。
+2. 提交小格点 `probe_clover_mg_twolevel.py`（单 rank）与 `probe_clover_mg_twolevel_mpi.py`（`MG_GRID=2,1,1,1`），验证 slave demux 与旧 host builder 输出一致、数值残差保持。
+3. L24 E=2 `probe_qsw_mg_l24.py` max_iter=1 + `PYQSW_MG_TAGGED_PROF=1`，检查 stencil 分项（预期 contract/demux 显著下降，stencil 从5.06s再降）。
+4. L24 E=8/E=12 短迭代（max_iter=20、`MG_COARSE_MAX_ITER=5/10 MG_COARSE_TOL=0.1 MG_NU_PRE=1 MG_NU_POST=0`）测收敛斜率与每迭代开销；对比随机 null vs 平滑 null；仅 L24，控制算力。
+5. 若 E8/E12 斜率/开销可接受，再评估 mixed c64/c128 refine + full 12-source gate；更新 taskbook/docs/skills/logs。

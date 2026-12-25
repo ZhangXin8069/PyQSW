@@ -1,0 +1,56 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:27:23 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-order-mode
+主任务: 对齐上游 failure-mode 契约：修正 verifyCloverMultigridQsw 的 level clamp/指针/构造器校验顺序，并增加 _MG_USE_OUTER_MODE_ 校验与 KUPL_REQUIRE_MG_CORRECTION fail-closed
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对照 upstream test_failure_modes.py/test_legacy_mg.py 补齐 Clover-MG 模式与 level 边界失败语义
+摘要: 发现先前 `>5->2` 放在 transition 指针检查之前会与上游顺序（<2/>18->2，指针缺失->1，再 >5->2）不符，已调整并补回归；新增 `clover_mg_mode_valid`（accepted bits 0x00FF00FF、互斥组合校验）并在 Clover-MG 入口返回 invalid/verify 2，打印 `_MG_USE_OUTER_MODE_ mode bits=...`；`KUPL_REQUIRE_MG_CORRECTION=1` 无粗层修正时 fail-closed 打印 `requires levels>1`/`without an accepted coarse correction`；null 指针打印 `null pointer`。本地 34 tests OK；SW 重建（18:25）后 Job `11834675` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — verify 顺序修正与模式/环境失败语义
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verifyCloverMultigridQsw` 校验顺序改为与上游一致：
+    `_MG_NUM_LEVEL_<2` 返回2；`>1+(101-30)/4=18` 返回2；逐 transition
+    `set_ptrs[30+4t+0..3]` 任一为0返回1；然后 `>5` 返回2；再执行 coarse
+    level 几何/dtype 校验（非法2）、transfer/Galerkin 校验（单 rank；失败1）
+    与 fine preconditioned 一致性。
+  - 新增 `clover_mg_mode_valid`：拒绝负数、未接受 bits（accepted mask
+    `0x00FF00FF` = `1|2|4|8|16|32|64|128|(0xFF<<16)`）、FGMRES(1)&CA-GCR(8)、
+    MR(2)&Chebyshev(4)、多 cycle bits、BiCGStabL(128)&(FGMRES|CA-GCR)。
+    在 `applyCloverMultigridQsw` 打印
+    `PYQSW::CLOVER_MULTIGRID:\n KUPL legacy MG rejects _MG_USE_OUTER_MODE_ mode bits=<n>`
+    并返回 invalid；PreconditionerInit/Preconditioner/Group/MultiRhs 返回非法，
+    verify 返回2。
+  - `applyCloverMultigridQsw` 检查 `KUPL_REQUIRE_MG_CORRECTION` 非 0/empty：
+    levels<=1 打印 `requires levels>1`，否则 `completed without an accepted
+    coarse correction`，返回 invalid（fallback 不使用粗层修正）；null 指针打印
+    `null pointer`。
+  - `test_native_clover_multigrid_lifecycle` 增加上游 clamp 顺序期望
+    levels `(1,5,18,19,21) -> (2,1,1,2,2)`（空资产）以及 invalid mode(256)
+    verify=2 / applyCloverMultigridQsw 抛出 `QswNativeError`；`probe_qsw_clover_mg.py`
+    同步加入同样断言。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建无警告；全量 `Ran 34 tests OK`（qsw 26）；probe 本地通过，invalid mode 打印期望 stderr 且抛出异常。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_clover_verify_order_mode_patch.tgz` 与更新后的 `probe_qsw_clover_mg.py`；远端重建 `libpyqsw_qsw.so`（18:25，901269 bytes）成功；提交 Job `11834675`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `CLOVER_MG_START`
+  - invalid mode 触发 `PYQSW::CLOVER_MULTIGRID: KUPL legacy MG rejects _MG_USE_OUTER_MODE_ mode bits=256`（c128/c64 各一次）
+  - `CLOVER_MG_SOLVE c128 maxdiff=0.000e+00 verify=0 verify1=2 ms=2.663 finite=True`
+  - `CLOVER_MG_LIFE c128 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=ok ms=2.435`
+  - `CLOVER_MG_SOLVE c64 maxdiff=0.000e+00 verify=0 verify1=2 ms=2.658 finite=True`
+  - `CLOVER_MG_LIFE c64 precond_diff=0.000e+00 group_diff=0.000e+00 mrhs=status3 ms=2.381`
+  - `CLOVER_MG_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11834675` DONE；SW 结果与本地一致，clamp 顺序/非法 mode 断言和既有 verify/Galerkin/lifecycle 全部通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor `beentsh6g` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- MPI 多 rank 下 verify Galerkin 标量循环仍跳过（保留 fine 一致性）；Clover-MG 求解仍 fine-grid fallback 无粗层加速；`KUPL_REQUIRE_MG_CORRECTION` 在 fallback 下总失败（符合无粗层修正事实）。
+- 下一步：分布式 verify、Clover-MG 粗层加速、builder patch/window 局部化或 Strict Prepare/VCycle 多 rank。

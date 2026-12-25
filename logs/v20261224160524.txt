@@ -1,0 +1,36 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:05:24 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-fgmres-real
+主任务: 将 applyMultigridStrictFgmresQsw 从 Clover BiCGStab 委托改为真正右预条件 FGMRES（fine prepare/reconstruct/MatPC/smooth + 递归粗层 V-cycle 预条件 + warm start），并完成本地与 SW 节点真实验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 Strict-MG 真实 FGMRES 算法
+摘要: 新增 fine prepare/reconstruct/MatPC/smooth raw 内核（复用 LDM dslash/Clover apply）；Fgmres 在声明工作区内实现 Arnoldi、复 Givens 旋转、back solve、params[57] 热启动、fine smooth → restrict → 递归 StrictVCycle → prolong → smooth 预条件，按上游约定返回 compact 绝对残差；真实 Gauss gauge/Clover 探针本地与 SW Job `11826847` 均通过（c64 26 it full_rel=7.304e-5、c128 59 it full_rel=6.560e-10，warm 0 it diff=0）；本地 32 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 真正右预条件 FGMRES 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `strict_fine_matpc_raw`/`strict_fine_prepare_raw`/`strict_fine_reconstruct_raw`/`strict_fine_smooth_raw`，复用既有 `spawn_dslash`/`spawn_clover_apply` LDM 内核实现 fine compact parity 的 Clover Schur MATPC、prepare、reconstruct 与 Richardson 平滑。
+  - 重写 `applyMultigridStrictFgmresQsw`：校验 hierarchy `start_level==1`、fine_E==12/fine 几何匹配 state、phase 全 1、coarse 参数匹配 hierarchy level1、`0<tolerance<1`；工作区 `((2*restart+5)*fine_n+2*coarse_n)*element_bytes` 不足返回 memory；预算内划分 V/Z/r/w/x/smooth_image/coarse_rhs/out，另分配 H/cs/sn/g/y；支持 `params[57]` 热启动（full_out parity 半空间为初值）；右预条件为 fine smooth(nu_pre) → StrictRestrict(fine_null) → 递归 `applyMultigridStrictVCycleQsw(start_level)` → StrictProlong → MatPC 残差 → fine smooth(nu_post)；实现 Arnoldi 正交化、复 Givens 旋转、上三角回代、每轮 fine prepare/MatPC 重算残差；按上游约定 `final_true_residual` 为 compact 系统绝对残差并输出 iterations/converged/allocated_bytes，最后 fine reconstruct 写 full_out。
+  - 本地新增 `data/tmp/probe_strict_fgmres_real.py`：真实确定性 Gauss gauge（sigma=0.22）与 Clover（csw=1、mass=0.1），fine (4,2,2,4) E=12、coarse (2,2,2,2) E=2，随机 fine_null、coarse links×0.02/identity onsite，restart=16/max_iter=160，tol c64=1e-4/c128=1e-9；并与 `applyCloverDiracQsw` 的全场残差交叉验证。
+- 退出码: 0
+- 证据与判断: 本地 c64 cold_its=26 cold_res=2.840e-3 full_rel=7.304e-5；c128 cold_its=59 cold_res=2.554e-8 full_rel=6.560e-10；warm its=0、warm_diff=0、conv=1、finite=True；原 identity 2-level probe 复验通过；本地全量 32 tests OK（qsw 24）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_strict_fgmres_real_patch.tgz`（host 源码）上传；远端解包 `pyqsw_sw` 并 `nohup bash cpp/qsw/make.sh >/tmp/make_fg.log 2>&1 &` 重建成功（`built .../libpyqsw_qsw.so`）；上传 `probe_strict_fgmres_real.py`；提交 Job `11826847`（`-n 1 -cgsp 64 -share_size 2048`，`PYTHONPATH=$PWD:$PYTHONPATH`）。
+- 关键输出:
+  - `STRICT_FGMRES_REAL_START`
+  - `STRICT_FGMRES_REAL c64 st=0 cold_its=26 cold_res=2.840e-03 full_rel=7.304e-05 warm_its=0 warm_res=2.840e-03 warm_diff=0.000e+00 conv=1 finite=True ms=64.4`
+  - `STRICT_FGMRES_REAL c128 st=0 cold_its=59 cold_res=2.554e-08 full_rel=6.560e-10 warm_its=0 warm_res=2.554e-08 warm_diff=0.000e+00 conv=1 finite=True ms=163.4`
+  - `STRICT_FGMRES_REAL_DONE`
+- 退出码: 0
+- 证据与判断: 远端 `bjobs 11826847` DONE；SW 节点结果与本地逐项一致，真实 gauge/Clover 下真 FGMRES 收敛且全场 Clover Dirac 残差达 6.56e-10 (c128)/7.30e-5 (c64)，warm start 直接 0 迭代且解不变。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor 30m 到期立即续期 `b64ncbn0b`。
+- 退出码: 0
+- 证据与判断: 文档与实现/实测一致；未提交/推送/发布；改动保留工作树。
+
+## 风险、限制与下一步
+- Fgmres 每次预条件调用 `applyMultigridStrictVCycleQsw` 会临时分配 V-cycle 工作区（未融入 Fgmres 预算外的持久 hierarchy）；Clover MG 仍为 fine-grid BiCGStab 回退、无粗层加速；多层 Strict 仍单 rank（MPI 网格 fail-closed）。
+- 下一步：Clover MG 粗层加速与 coarse 资产校验、Strict 层级多 rank、stencil builder per-block 开销优化，以及本地参考 workflow 复现。

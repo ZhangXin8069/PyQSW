@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:25:00 +0800
+批次: 2026-12-25-pyqsw-dslash-clover-fusion
+主任务: dslash phase2 与 c64 site-major Clover apply 融合（消除独立Clover spawn与中间向量读写）
+触发原因: 每iter msym_clover约0.46s（~13%），其中独立spawn/中间向量写读显著；dslash phase2 LDM已持有输出tile且225KB容量足够再放Clover inverse(72*span*8)与mode2源向量
+摘要: QswDslashArgs新增clover_fuse/clover/src_vec/clover_scale；host新增dslash_fuse_ok与spawn_dslash_clover；clover_msym_apply在compact=2+fuse_ok时以融合spawn替代[dslash+clover mode0]与[dslash+clover mode2]（4 clover spawn/iter→0）。tiled_mr c64 phase2在每tile所有hop后将Clover 6x6列扫描乘应用到ldm_out（mode2: src-scale*A*x），数值算术顺序与独立Clover apply一致。Job11903742 48CG+corr5：solve **6.248s**/iter693/rel **3.589e-9**逐位一致；round2 total3.484s vs3.600s(-3.2%)，msym_clover0.464→0，p2 1.662→2.015（含融合换算），dslash+clover总3.061→2.961(-3.3%)。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11903742 `PROD_GRID=6,1,1,8 ... CORR_ATOL=5e-5`：round2 `its=451 total=3.484 msym_dslash=2.964 msym_clover=0.000 other=0.520 dslash_spawns=1806 p1=0.548 mpi=0.395 p2=2.019`；
+  `PROD_RESULT solve_s=6.248 total_s=12.656 load_s=3.078 stout_s=2.475 clover_s=0.552 max_rel_res=3.589e-09 iter=693 finite=True`。
+- 对比Job11900710（register Clover）：round2 total3.600、solve6.486、rel3.589e-9/it693；solve -3.7%。

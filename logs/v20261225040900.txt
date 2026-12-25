@@ -1,0 +1,33 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 04:09:00 +0800
+批次: 2026-12-25-pyqsw-qsw-clover-mg-twolevel-prototype
+主任务: 分布式 tagged Galerkin 粗算符 builder 与真两层 Clover MG FGMRES 原型（L24 门禁阶段）
+触发原因: 任务书 logs/v20261225.txt 阶段3 A1（真实 Clover MG）与 L24 快速迭代门禁
+摘要: 新增 SW 分布式 tagged 33-run Galerkin stencil builder（`applyMultigridBuildStencilTaggedQsw`）及 slave fill/contract 内核：局部 fine Schur 应用、确定性全局 tag 与 host Cholesky demux，单 rank c128 与旧 host builder 相对误差 6.22e-16/c64 3.0e-8，2 rank x-split c128 8.80e-16/c64 4.3e-8（Jobs 11868788/11868917 PASS）；新增真两层宽 stencil Clover MG 右预条件 FGMRES `applyCloverWideMgFgmresQsw`（fine MATPC MR 平滑 -> restrict -> 宽33点粗 BiCGStab -> prolong -> MR 后平滑，MPI 粗 halo 临时 dims 与 wide_dot Allreduce 修复），小格点单 rank c128 13 it/dirac_rel6.619e-11、c64 8 it/3.019e-7（Job 11869635），2 rank c128 13 it/7.357e-11/diff2.871e-9（Job 11869920）；L24 6 rank E=2 实测 builder+FGMRES 正确运行但 E=2 收敛过慢（10 it rel7.254e-3，50 it rel7.840e-4），stencil builder 13.27s/rank（E=2），尚未做 E=12/null 加速（Jobs 11870053/11870218）。队列清空，仅 L24，未跑 L32/L48。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 分布式 tagged Galerkin stencil builder
+- 操作: `qsw_internal.h` 新增 `QswMgTaggedFillArgs/QswMgTaggedContractArgs`；`qsw_slave.c` 新增 `qsw_mg_tagged_fill_slave`（按 coarse block tag 填充源）与 `qsw_mg_tagged_contract_slave`（centre-block 收缩 Q）；`qsw_host.c` 新增 `applyMultigridBuildStencilTaggedQsw`（33 runs × E probes，复用 `spawn_dslash`/`spawn_clover_apply` 的 multi-rank MPI fine operator；tag 由确定性的全局 coarse 站点哈希生成，无需通信；host 每 local coarse site 构造 N^H N 并用复 Cholesky 解 33-shift；首版 RHS 缓冲未清零导致 FPE，已 memset 修复）；`qsw.py`/`__init__.py` 加 wrapper/export。
+- 关键输出:
+  - 单 rank 小格点 4³×4 compact Tf=2，coarse (2,2,2,1), E=2：Job `11868788` PASS；c128 `sit_rel=6.220e-16, hnn_rel=6.305e-16, hdg_rel=1.570e-14`（vs 旧 host builder）；c64 `sit_rel=3.045e-08, hnn_rel=3.086e-08, hdg_rel=7.230e-07`。
+  - 2 rank x-split（grid `(2,1,1,1)`）：Job `11868917` PASS；c128 `sit_rel=8.796e-16, hnn_rel=8.917e-16, hdg_rel=2.221e-14`；c64 `sit_rel=4.306e-08, hnn_rel=4.364e-08, hdg_rel=1.022e-06`；验证 MPI 边界块与跨 rank 邻域 tag 一致。
+- 退出码: 0
+- 证据与判断: 分布式 tagged builder 数值与旧精确 Galerkin builder 等价；新增跨 rank 粗算符 halo 所需的 wide coarse MPI 临时 dims 修复和 `wide_dot` MPI Allreduce。
+
+### S2 — 真两层宽 stencil Clover MG FGMRES
+- 操作: `qsw_host.c` 新增 `applyCloverWideMgFgmresQsw`（复用 `strict_fine_prepare/matpc/reconstruct/smooth_raw` 的 M_sym odd-Schur 算子；预条件为 MR pre-smooth → `applyMultigridRestrictQsw` → `applyMultigridACoarseSolveQsw` 宽33点粗解 → `applyMultigridProLongQsw` → residual → MR post-smooth；右预条件 restarted FGMRES）；修复 `applyMultigridCoarseDslashWideQsw` 多 rank halo correction 临时 `QswBase` 使用 coarse local dims；`wide_dot` 增加 MPI Allreduce；`qsw.py`/`__init__.py` 加 wrapper/export。
+- 关键输出:
+  - 单 rank 小格点：Job `11869635` PASS；c128 its=13, conv=1, `dirac_rel=6.619e-11`, 与 BiCGStab 参考 `diff=2.715e-9`；c64 its=8, conv=1, `dirac_rel=3.019e-07`, diff=`1.711e-5`。
+  - 2 rank x-split：Job `11869920` PASS；c128 its=13, conv=1, `mg_res=5.808e-9`, `dirac_rel=7.357e-11`, 与 BiCGStab 参考 `diff=2.871e-9`。
+- 退出码: 0
+- 证据与判断: 两层 Clover MG 对 odd-Schur M_sym 系统收敛正确，MPI distribute coarse solve/transfer 路径通过小格点回归；当前粗层求解用 host wide BiCGStab，后续需优化性能与 multi-level。
+
+### S3 — L24 6 rank E=2 MG 原型与收敛/性能数据
+- 操作: `probe_qsw_mg_l24.py` 在 L24 grid `(3,1,1,2)`、local ldims `(8,24,24,32)`、coarse `(4,12,12,8)`、E=2、c64（c128 setup 后 cast）上：真实 LIME+Stout+Clover，随机 block-orthonormal null（`applyMultigridLocalOrthogonalizeQsw`），tagged stencil builder，FGMRES `restart=20`。
+- 关键输出:
+  - Job `11870053`（MG_MAX_ITER=10）：`MG_NULL s=0.633`；`MG_STENCIL st=0 s=13.27`（每 rank）；`MG_RESULT its=10 conv=0 mg_res=8.061e-3 dirac_rel=7.254e-3 solve_s=2.94 total_s=37.95`。
+  - Job `11870218`（MG_MAX_ITER=50）：`MG_RESULT its=50 conv=0 mg_res=8.735e-4 dirac_rel=7.840e-4 solve_s=13.70 total_s=47.75`；stencil 13.27s/rank。
+- 退出码: 0
+- 证据与判断: 6 rank L24 tagged builder 与 FGMRES 正确运行且无 NaN/finite=True；但 E=2 粗空间过小收敛太慢，且 builder 13.27s/rank（E=2）主要开销在 contraction/host 路径，E=12 时 setup 不可接受；下一阶段必须优化 contraction（LDM/DMA、按 probe 批量复用 null）与 null vectors（避免全列多次 BiCGStab），并测试 E=12 收敛。当前队列已清空，未跑 L32/L48。

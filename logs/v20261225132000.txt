@@ -1,0 +1,15 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:20:00 +0800
+批次: 2026-12-25-pyqsw-async-dma-phase1-neg
+主任务: phase1 time面异步DMA批量gather A/B（负结果）与回退
+触发原因: 13:10 cap256后估算phase1剩余~0.306ms/spawn主要来自time面18次小gather串行等待；尝试CRTS_dma_iget_stride异步批量+单次wait
+摘要: 新增qsw_dma_async_rows_get/wait（__thread_local reply/counter，≤32KB strided iget），phase1 time面raw pack 12 channels与high-face gauge6+source12改为异步批量gather/wait一次。Job11899647 48核组(6,1,1,8) solve7.283s/total14.142s/rel2.855e-9/it766（前cap256 Job11899120 solve7.081s）；round2 p1=0.647s/spawn0.308ms与同步cap256 0.643s/0.306ms持平，p2=2.05s略差（波动），clover0.605s、mpi0.473s。异步批量对单slave小strided gather无明显收益，且增加64B静态LDM（251720 vs251656）。已回退async helper与phase1改动，保留cap256+hybrid+own-source最佳组合。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 异步phase1 A/B
+- Job11899647 `PROD_GRID=6,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`：
+  round2 `its=524 total=4.437 msym_dslash=3.189 msym_clover=0.605 other=0.643 dslash_spawns=2098 p1=0.647 mpi=0.481 p2=2.058`；
+  `PROD_RESULT solve_s=7.283 total_s=14.142 load_s=3.200 stout_s=2.792 clover_s=0.565 max_rel_res=2.855e-09 iter=766 finite=True`。
+- 对比同步cap256 Job11899120：p1=0.643s，solve7.081s（差异属测量波动）。异步未改善p1；已回退并重建。

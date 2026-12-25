@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 12:08:11 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-acoarse-solve
+主任务: 移植 PyQCU applyMultigridACoarseSolveQcu（coarse A 的 BiCGStab）到 pyqsw.qsw，复用 SW LDM coarse wide Dslash 作 matvec，补绑定/测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：继续补齐完整 multigrid ABI 链（wide Dslash 后实现 coarse A solve）
+摘要: 新增 `applyMultigridACoarseSolveQsw`（别名 `...Qcu`），签名 `(x_out, b_in, sitting, hop_nn, hop_diag, set_ptrs, params, max_iter=100, tol=1e-6)` 返回迭代数；`hop_diag=NULL/0` 以 `diag_zero` 标志视为零对角；host 在 main core 用 double qsw_acc 完成 copy/zero/axpy/dot/norm 与 BiCGStab 递推，每次 matvec 调用 wide Dslash ABI。本地新增 `test_native_mg_a_coarse_solve`（diag/nodiag c128/c64），全量 24 tests OK（qsw 16）；SW 节点 Job `11811913`：c128 diag 20 it rel=5.543e-9 / nodiag 20 it rel=1.680e-9，c64 diag 21 it rel=4.058e-7 / nodiag 21 it rel=1.991e-7，finite=True。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — ACoarseSolve 实现
+- 操作:
+  - `qsw_internal.h`：`QswMgCoarseWideArgs` 增加 `diag_zero`；`qsw_mg_coarse_wide_ldm.h` 仅 `!diag_zero` 时执行 24 diagonal hops；wide ABI 允许 `hop_diag==0` 并设置 `diag_zero=1`。
+  - `qsw_host.c`：新增 `wide_vecc_get/set`、`wide_dot/norm/zero/copy/axpy`（按 dtype c128/c64，双精度 qsw_acc）与 `applyMultigridACoarseSolveQsw`：resolve_mg_state、维度/指针校验、7 向量 malloc；x 清零、r/rhat=b、p/v 清零；BiCGStab 按 upstream `a_coarse_solve_impl` 的 rho/alpha/omega 初始与停止准则 `norm(r)/norm(b)<tol`；每次 matvec 调 `applyMultigridCoarseDslashWideQsw`；返回迭代次数（无效输入/零 b 返回 0）。
+  - `qsw_abi.h` 增加声明；Python `qsw.py` 添加签名 `(_LL,)*7+(_I,c_double)`、`applyMultigridACoarseSolveQsw` 包装（hop_diag=None -> 0 指针、返回 int）与 `Qcu` 别名；`__init__.py` 导出。
+  - 测试：`test_native_mg_a_coarse_solve` E=2,X=Y=Z=T=2 对角占优 sit + 随机 nn/diag，校验 BiCGStab 返回>=0 且 wide 作用残差 rel<c128 1e-5/c64 1e-3；并测 hop_diag=None 零对角路径。本地全量 24 tests OK（qsw 16）。
+- 退出码: 0
+- 证据与判断: 算法参数/递推/停止准则与上游一致；hop_diag 空指针语义通过 diag_zero 无额外零数组开销。
+
+### S2 — SW 节点构建与验证
+- 操作: 打包 `qsw_mgasolve_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建（built）；上传 `probe_qsw_mg_asolve.py` 提交 Job `11811913`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_ASOLVE c128 diag iters=20 rel=5.543e-09 finite=True`
+  - `MG_ASOLVE c128 nodiag iters=20 rel=1.680e-09 finite=True`
+  - `MG_ASOLVE c64 diag iters=21 rel=4.058e-07 finite=True`
+  - `MG_ASOLVE c64 nodiag iters=21 rel=1.991e-07 finite=True`
+  - `MG_ASOLVE_DONE`
+- 退出码: 0
+- 证据与判断: SW 计算节点上 host BiCGStab 与从核 wide Dslash 协同收敛，残差达到容差；c64 精度符合单精度。
+
+### S3 — 文档/日志/任务书
+- 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bdybu6q8y` 持续运行。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- `applyMultigridACoarseSolveQsw` 当前单 rank 且向量运算在 host main core（无 slave/MPI），大 coarse 规模下性能可进一步卸载 LDM/MPI；依赖 wide Dslash 的 LDM cap。
+- 其余完整 multigrid API（BuildNullVectors、BuildTransitionStencil、BuildStencilLocal、PhysicalRestrict/Prolong、Strict 系列）仍待移植；BlendingSystem 本地参考与保密边界保持。
+- 改动保留在工作树，未执行 git add/commit/push/tag/发布。

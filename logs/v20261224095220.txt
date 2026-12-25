@@ -1,0 +1,54 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 09:52:20 +0800
+批次: 2026-12-24-pyqsw-qsw-gauss-ldm
+主任务: 为 sw-qsw Gauss SU(3) 规范场生成实现 LDM/DMA 输出内核，并完成 SW 计算节点正确性、同节点直接核对照与 2 rank 一致性验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：Clover make LDM 化后继续补齐 Gauss 生成输出标量写缺口
+摘要: 新增 `cpp/qsw/src/qsw_gauss_ldm.h` 模板化 c128/c64 内核；每个空间 (x,y,z) 块在 LDM 内生成全部 72 行 link（2 parity×4 dir×9 元×Ht），一次 strided DMA 写回；cap 72*Ht*elem<=96KiB，超限回退直接核；支持多 rank。SW 计算节点实测 8³×16 c128 27.703→16.261ms（1.70×）、c64 27.321→16.030ms（1.70×）、16³×32 c128 440.578→248.329ms（1.77×）；输出与直接核打印位一致，2 rank x2/t2 与全局单 rank 场 maxdiff=0。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — Gauss 生成 LDM/DMA 输出内核实现
+- 目标: 将 Gauss 规范场生成从按单 link 标量写回（每个 link 9 个分量分散写入）改为 LDM 空间块聚合与 DMA 写回，保持确定性输出逐位一致并兼容多 rank。
+- 操作:
+  - 新增内部模板头 `cpp/qsw/src/qsw_gauss_ldm.h`（c128/c64 各 include 一次），定义 `gauss_ldm_c128/gauss_ldm_c64`。
+  - 每从核按空间 `(x,y,z)` 块分配；在 LDM 中按 `[slot][t2]` 生成 72 行（`slot=parity*36+(r*3+c)*4+dir`），每行 Ht 个 t2；`gg_make_su3(seed,gsite,parity,dir,sigma,matrix)` 的 gsite 使用全局坐标 `gx,gy,gz,gt`（`coord*local_dims + local`，local_t 由 compact parity 折叠公式计算），与原 `gg_run` 完全一致，支持多 rank 按 coord 划分。
+  - 生成完成后一次 `qsw_dma_rows_put(out+base, G, HS, 72, Ht, elem)` 写回 72 个分量行；cap 为 `72*Ht*elem <= 96 KiB`（c128 Ht≤85、c64 Ht≤170），超限回退原 `gg_run`。
+  - 路由：`qsw_gauss_slave` 在 `cap_ok` 时调用 LDM 内核，否则直接核；本地 stub 构建通过，确定性/幺正/sigma=0 恒等检查通过（c128 unit 7.5e-14、c64 1.2e-7、两次输出 diff=0）。
+- 关键输出:
+  - 本地对照: c128 4³×8 unit=7.505e-14；c64 unit=1.201e-7；determinism_diff=0。
+- 退出码: 0
+- 证据与判断: LDM 仅改变写回路径，site/parity/dir 参数保持一致，因此与直接核输出逐位等价；多 rank 公式沿用原 gg_run 的全局坐标约定。
+
+### S2 — SW 计算节点性能、直接核对照与多 rank 一致性
+- 操作:
+  - 上传 `qsw_gauss_ldm_patch.tgz`（`qsw_slave.c`、`qsw_stout_ldm.h`、`qsw_clover_make_ldm.h`、`qsw_gauss_ldm.h`）并远端 `make.sh` 重建 `libpyqsw_qsw.so`（RC=0）。
+  - 通过 `build_gauss_variants.sh` 另建 `libpyqsw_qsw_gauss_direct.so`（sed 将 `qsw_clover_make_slave`/`qsw_gauss_slave` 的 `cap_ok` 路由条件置 0，使 Gauss 走直接核；仅用于对照）。
+  - 上传 `probe_qsw_gauss_ldm.py`（纯 NumPy 探针：4⁴/8³×16/16³×32 定时、unit/norm/first/last 指纹、sigma=0；size=2 做 x2/t2 拼装对照）；提交 Job `11804225`（LDM size1）、`11804332`（直接核 size1）、`11804380`（LDM size2）。
+- 关键输出:
+  - Job `11804225`（LDM）:
+    - `4x4x4x4 c128 29.747ms`（首调含冷启动）`unit=5.973e-14`；`c64 0.878ms unit=1.202e-7`；
+    - `8x8x8x16 c128 16.261ms`；`c64 16.030ms`；
+    - `16x16x16x32 c128 248.329ms`；`GAUSS_SIGMA0 err=0.000e+00`；
+  - Job `11804332`（直接核同节点）:
+    - `4x4x4x4 c128 30.043ms`；`c64 1.121ms`；
+    - `8x8x8x16 c128 27.703ms`（LDM 1.70×）；`c64 27.321ms`（LDM 1.70×）；
+    - `16x16x16x32 c128 440.578ms`（LDM 1.77×）；
+    - LDM/直接核所有 case 的 `norm/first/last` 打印值逐位一致，unit 与 sigma0 一致；
+  - Job `11804380`（LDM，2 rank，`-n 2`）:
+    - `GAUSS_LDM_MULTI x2 maxdiff=0.000e+00`；
+    - `GAUSS_LDM_MULTI t2 maxdiff=0.000e+00`；两 rank 均 `QSW_GAUSS_LDM_DONE`。
+- 退出码: 0
+- 证据与判断: Gauss 生成的主要耗时仍在标量 SU(3) exp 计算，但 LDM 写回使 8³/16³ 规模稳定提升约 1.7–1.8×；输出与直接核/多 rank 拼装完全一致。
+
+### S3 — 文档/技能/任务书与保活
+- 操作: 更新 `cpp/qsw/AGENTS.md`（新增 `qsw_gauss_ldm.h` 与实测）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`docs/{zh,en}/core.md`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录。清理 75946.sw 缓冲区后 20s keepalive 恢复 `inject ls`；1997.sw 持续 `inject ls`；100s 独立 Monitor `b7e12en34` 持续运行。
+- 关键输出: 文档中 LDM 覆盖列表加入 Gauss 生成并记录 cap/实测；剩余待 LDM 项仅 MG transfer/coarse dslash（及多 rank Stout/Clover）。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；保活与监控正常。
+
+## 风险、限制与下一步
+- Gauss 生成计算主体仍为标量 SU(3) exp（RNG/三角/幂运算），后续可 SIMD 化或对 c64 用单精度数学函数优化；LDM 只优化了输出写回。
+- 仍未 LDM/SIMD 化：MG transfer/coarse dslash；多 rank Stout/Clover 仍 fail-closed；完整 multigrid、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

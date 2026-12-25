@@ -17,13 +17,17 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划
 
 - `pyqsw.einsum` — 与 `pyqcd.einsum` 公共 API 兼容的单 rank 实现；在 SW 计算节点
   由 `cpp/einsum` 的从核 LDM/DMA 分块收缩内核执行；
-- `pyqsw.qsw` — 初版 `pyqcu.qcu` 风格移植，支持单 rank 与 MPI 多 rank 进程网格的
-  compact-parity Wilson hopping/dslash 与奇偶 Schur Wilson BiCGStab/CG 求解器，
-  由 `cpp/qsw` 从核后端执行；
-- 基于 SWPyTorch 的 `torch_qsw` 同环境参考基线。
+- `pyqsw.qsw` — `pyqcu.qcu` 风格移植，支持 compact-parity Wilson hopping/dslash、
+  奇偶 Schur Wilson BiCGStab/CG、3D 色空间 Laplacian、确定性高斯 SU(3) 规范场生成
+  （单/多 rank）、Stout 涂抹，单 rank Clover 构造/求逆/Dslash/Dirac 与
+  Clover BiCGStab（含 planar 多 RHS）入口，以及 MG restrict/prolong/coarse dslash
+  基础入口，由 `cpp/qsw` LDM/DMA 高带宽从核后端（Wilson/Laplacian/Clover/Stout 等）
+  与 SW-MPI（节点内 local rank 与全局 global rank 分离）执行；
+- 基于 SWPyTorch 的 `torch_qsw` 同环境参考基线与性能对照。
 
-其余 PyQCU/PyQCD 入口（Clover、stout、Laplacian、多重网格及其他 qcu 操作）、
-更完整的 qsw 覆盖与本地参考工作流仍在开发中，尚未纳入本预览版本。
+`0.1.0` 预览版本之后的 `main` 分支开发已补充 Laplacian、Stout、Gauss、Clover、
+MG 基础入口、LDM/DMA 高带宽内核与多 rank Stout/Clover 支持。其余 PyQCU/PyQCD 入口
+（完整多重网格及其他 qcu 操作）、更完整的 qsw 覆盖与本地参考工作流仍在开发中。
 
 ## 包接口
 
@@ -35,8 +39,13 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划
   NumPy 执行。
 - `pyqsw.qsw` — `pyqcu.qcu` 风格扁平 ABI 辅助、奇偶布局 NumPy/torch 参考，以及
   `applyWilsonDslashQsw`、`applyWilsonBistabCgQsw`、`applyWilsonCgQsw`、对应 Schur
-  伴随入口、迭代计数 getter 与 `mpi_rank()`/`mpi_size()`/`mpi_barrier()` 等
-  ctypes 封装。支持单 rank 与四维 MPI 进程网格多 rank，各 rank 使用 rank-local
-  compact 场。SW 计算节点加载 `cpp/qsw/libpyqsw_qsw.so`；多 rank Python 进程须由
+  伴随入口、`applyLaplacianQsw`、`applyStoutSmearQsw`、`applyGaussGaugeQsw`、
+  `applyCloverQsw`/`applyCloversQsw`/`applyCloverDslashQsw`/`applyDslashQsw`/
+  `applyCloverDiracQsw`/`applyCloverBistabCg*Qsw`、迭代计数 getter 与
+  `mpi_rank()`/`mpi_size()`/`mpi_barrier()` 及
+  `mpi_global_rank()`/`mpi_global_size()`/`mpi_local_rank()`/`mpi_local_size()`
+  等 ctypes 封装。Wilson dslash/求解器、
+  Laplacian、Gauss、Stout 与 Clover 支持单 rank 与四维 MPI 进程网格多 rank（各 rank
+  使用 rank-local compact 场；Stout/Clover 由 host 扩展一格 ghost 后复用 LDM 内核）。SW 计算节点加载 `cpp/qsw/libpyqsw_qsw.so`；多 rank Python 进程须由
   `bsub` 直接作为 MPE 任务启动（例如 `bsub ... -n 4 ... python3 script.py`），并在
   提交 shell 中预先 export SWPyTorch 环境；`pyqsw.qsw.torch_backend` 提供同环境性能基线。

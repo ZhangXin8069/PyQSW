@@ -1,0 +1,45 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 11:47:19 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-ortho
+主任务: 移植 PyQCU 的 applyMultigridLocalOrthogonalizeQcu ABI 到 pyqsw.qsw（SW 从核 LDM 块局部 CGS2 正交归一化），补 Python 绑定/测试并完成 SW 计算节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：继续补齐 cuda-qcu/torch-qcu 完整 multigrid 入口（当前缺失 26 项 MG ABI 中可独立实现的单 rank 构件）
+摘要: 新增 `applyMultigridLocalOrthogonalizeQsw`（别名 `...Qcu`）：参数 `(flat_in, blocked_out, E,e, Xf,Yf,Zf,Tf, Xc,Yc,Zc,Tc, data_type)`；输入 plain 与输出 blocked 共享同一线性布局；每 coarse site 对 E 列 block 子向量（长度 local_dim=e*bx*by*bz*bt）做 two-pass MGS（CGS2）并归一化写回；`qsw_mg_ortho_ldm.h` c128/c64 模板在 64 从核上按 coarse blocks stride 执行，LDM 保存 Q[E*K]+W[K]，cap (E+1)*K*elem<=96KiB，degenerate 块返回错误。本地新增 NumPy CGS2 对照测试，全量 22 tests OK（qsw 14）；SW 计算节点 Job `11810672` Gram max 误差 c128=1.554e-15、c64=1.148e-8，finite=true，DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — MG 局部 CGS2 正交归一化 ABI/内核实现
+- 目标: 按上游 `applyMultigridLocalOrthogonalizeQcu` 语义实现单 rank SW 原生版本，使 null-vector 构建链路具备 block-local 正交归一化算子。
+- 操作:
+  - `qsw_internal.h`：新增 `QswMgOrthoArgs`（dtype, E, e, Xf/Yf/Zf/Tf, Xc/Yc/Zc/Tc, flat_in/blocked_out, error），并将 `QSW_LDM_POOL_BYTES` 常量上移至共享头供 host/slave 共用。
+  - 新增模板头 `cpp/qsw/src/qsw_mg_ortho_ldm.h`（c128/c64 各 include 一次）：`sites=Xf*Yf*Zf*Tf`, `col_stride=e*sites`, 粗块 base 使用 `xc*bx*sx + yc*by*sy + zc*bz*sz + tc*bt`（`sx=Yf*Zf*Tf`,`sy=Zf*Tf`,`sz=Tf`）；每块遍历 E 列：从 flat_in gather 到 LDM `W[K]`，两遍 MGS 对已存 `Q[prev*K+loc]` 投影并减除（double `qsw_acc` 点积/axpy），计算 `norm2` 并对照阈值 `epsilon*max(K,E)`；退化/非有限块设 `error=1` 返回；归一化后存回 `Q[col*K]`；最后按相同线性布局写回 `blocked_out`。
+  - `qsw_slave.c`：加入模板 include 与 `qsw_mg_ortho_slave`（dtype 校验/dispatch）。
+  - `qsw_host.c`：新增 `applyMultigridLocalOrthogonalizeQsw` ABI：参数/维度/整除校验（无效返回 1）、`E>local_dim` 返回 `QSW_STATUS_UNSUPPORTED`、工作集 `(E+1)*K*elem>96KiB` 返回 `QSW_STATUS_MEMORY`，否则 `athread_spawn(qsw_mg_ortho_slave)`/join 并映射 error（1->INVALID,2->MEMORY）。
+  - `qsw_abi.h`：导出声明。
+  - Python：`qsw.py` 添加签名 `(_LL,_LL)+(_I,)*11`、`_STATUS_FUNCTIONS`、`applyMultigridLocalOrthogonalizeQsw` 包装、别名 `applyMultigridLocalOrthogonalizeQcu`；`__init__.py` 导入与 `__all__`。
+  - 测试：`pyqsw/testing/test_qsw.py` 新增 `test_native_mg_local_orthogonalize`（E=6,e=12,Xf/Yf/Zf=4,Tf=2,Xc/Yc/Zc=2,Tc=1；c128/c64；NumPy two-pass MGS 参考逐元素对照 + 每块 Gram 误差）；本地 22 tests OK（qsw 14 tests）。
+- 关键输出:
+  - 本地 stub `test_qsw` 14 tests OK；全量 22 tests OK（默认无 SW 库 skip 1）。
+- 退出码: 0
+- 证据与判断: 内核与 NumPy CGS2 参考一致（c128/c64），ABI 状态码与参数校验清晰；上游对 blocked/flat 同线性布局的注释与实现吻合。
+
+### S2 — SW 计算节点构建与验证
+- 操作: 打包 `qsw_mgortho_patch.tgz`（`qsw_abi.h`、`qsw_internal.h`、`qsw_host.c`、`qsw_slave.c`、`qsw_mg_ortho_ldm.h`、`qsw.py`、`__init__.py`）上传并解包到远端 `pyqsw_sw`；`make.sh` 重建 `libpyqsw_qsw.so`（built）；上传 `probe_qsw_mg_ortho.py` 并提交 Job `11810672`（`-n 1 -cgsp 64 -share_size 2048`）。
+- 关键输出:
+  - `MG_ORTHO c128 gram_max=1.554e-15 finite=True`
+  - `MG_ORTHO c64 gram_max=1.148e-08 finite=True`
+  - `MG_ORTHO_DONE`
+- 退出码: 0
+- 证据与判断: SW 从核 LDM 路径在计算节点正确执行，c128 Gram 误差近机器精度、c64 符合单精度；表明 Q 列两遍 MGS 归一化与内存别名布局正确。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录；Monitor `bgtn7bypz` 持续运行。
+- 关键输出: 文档记录新 ABI 参数/语义、LDM cap、本地 22 tests 与 SW Job `11810672` 实测。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- 当前 `applyMultigridLocalOrthogonalizeQsw` 为单 rank/本地数组调用（无 MPI/params，与上游签名一致）；大 K 或 E 超过 `(E+1)*K*elem<=96KiB` 会返回 memory（上游受限 shared memory，同样有上限）。
+- 其余完整 multigrid API（BuildNullVectors/BuildTransitionStencil/BuildStencilLocal/CoarseDslashWide/ACoarseSolve/Strict* 系列等）仍待移植；BlendingSystem 本地 CPU smoke 已在本地验证（细节仅本地 `data/tmp/`，未抄录任何保密内容），后续按保密边界推进。
+- 改动保留在工作树，未执行 git add/commit/push/tag/发布。

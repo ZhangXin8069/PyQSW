@@ -1,0 +1,37 @@
+================================================================================
+时间: 2026-12-25 20:05 (v20261225200500)
+阶段: 逐功能比对定位两项 SW 与 CUDA Legacy-MG 的算法/容量偏差并修复
+================================================================================
+1) 宽两层 MG FGMRES 的 fine 算子错配（关键）:
+   - CUDA Legacy-MG (`lattice_clover_multigrid.h::fine_dslash_op/setup_b__o`)
+     求解的是 odd-even Schur 补本身
+       S_p = A_p - kappa^2 H_{p,1-p} A_{1-p}^{-1} H_{1-p,p},
+       b_prep = b_p + kappa H_{p,1-p} A_{1-p}^{-1} b_{1-p}  (无末尾 A_p^{-1});
+     tagged 33-point Galerkin stencil 也是 P^H S P。
+   - SW `applyCloverWideMgFgmresQsw` 之前复用 strict_fine_prepare_raw /
+     strict_fine_matpc_raw，实际求解 MATPC 算子 A_p^{-1} S 和 A_p^{-1} b_prep，
+     与粗算子 S 不一致；L8 弱耦合下仍能收敛掩盖了问题，L24 近临界真实规范场下
+     粗修正失配，收敛显著变慢。
+   - 修复: 新增 wide_mg_schur_raw / wide_mg_prepare_raw / wide_mg_smooth_raw，
+     FGMRES 内外残差、MR 平滑、Arnoldi 均使用与 CUDA 一致的 S 与 b_prep；
+     Strict-MG 原有 MATPC 路径保持不变。已重编（19:54）并在 L8 初测。
+   - 另核对 CUDA best_mg 配置 (`--levels 2 --outer fgmres --smoother mr
+     --mu-pre 0 --mu-post 20 --dof 12 20 --mg-grid 4 4 4 4 --nv-iters 3
+     --coarse-max-iter 8 --coarse-tol-factor 1e9 --restart 5`):
+     mu_pre=0 经 driver 映射为 -1（显式 0 步预平滑），mu_post=20，粗解固定 8 步
+     guarded BiCGStab；SW 之前测试用 nu_pre=2/nu_post=2 或 nu_pre=2/nu_post=0，
+     与 CUDA 生产配置不一致，后续 A/B 将按 CUDA 配置对齐（coarse_tol 用极小值
+     以强制走满 8 步，因 SW 每步检查 tol 而 CUDA 按 8 步 segment 检查）。
+   - 说明: L8 S 版本 tolerance=1e-8 测试（Job11925313）停在 c64 真残差底噪
+     ~1.1e-7（conv=0 属 tol 低于单精度底噪），非发散；需用合适 tol 重新比较。
+
+2) 局部 CGS2 正交归一化的 LDM 容量限制:
+   - CUDA `multigrid_local_orthogonalize_cgs2` 每块仅在 shared memory 暂存 1 列
+     (local_dim 个复数)，历史列直接从 global output 读取；SW `qsw_mg_ortho_ldm.h`
+     之前要求在 LDM 中同时驻留 (E+1) 列，限制 (E+1)*local_dim*elem <=225024B，
+     导致 CUDA best_mg 配置 E=20、4^4 block (local_dim=12*256=3072) 需要
+     21*3072*8=516KB 无法运行（c128 需 1MB）。
+   - 修复: 重写 qsw_mg_ortho_ldm.h 为单列 LDM 流式 CGS2（两遍 MGS，历史列从
+     output 全局内存读取），LDM 需求降为 local_dim*elem（c64 24KB / c128 48KB）；
+     qsw_host.c 中 ortho 和 null builder 的容量检查同步改为单列。保持 in-place
+     flat==blocked 安全性（列顺序写出）。已上传并后台重编（20:03 开始）。

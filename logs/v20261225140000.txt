@@ -1,0 +1,14 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:00:00 +0800
+批次: 2026-12-25-pyqsw-l24-96cg-saturation
+主任务: L24 96核组（16节点×6 MPE，grid(6,1,1,16)）扩展饱和实测
+触发原因: 48核组solve6.45s，评估再翻倍核组可接近3.23s门禁的程度与瓶颈
+摘要: Job11902071 16节点×6 MPE grid(6,1,1,16)，local dims(4,24,24,4) Ht2，mixed+corr5：solve **5.995s**(仅比48CG6.450快7.6%，非2×)、total10.070s(比11.879快15%)、load1.823/stout0.919/clover1.158、rel3.351e-9/it683。round2 439it/2.806s：dslash2.054(p1=0.549,mpi=0.288,p2=1.214)、clover0.267、other0.484。p1(0.549 vs0.550)、other(0.484 vs0.515)几乎不随核组下降（spawn/MPI/Allreduce固定延迟），p2仅降27%（小transfer/同步开销），clover降43%。结论：48核组(8节点)为当前最优性价比；96核组收益边际且耗16节点，不再向上扩展；剩余门禁需算法级MG/迭代数降低与同步延迟削减。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- `PROD_GRID=6,1,1,16 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`；`bsub -N 16 -np 6`。
+- round2: `its=439 total=2.806 msym_dslash=2.054 msym_clover=0.266 other=0.486 dslash_spawns=1758 p1=0.549 mpi=0.288 p2=1.214`。
+- `PROD_RESULT solve_s=5.995 total_s=10.070 load_s=1.823 stout_s=0.919 clover_s=1.158 max_rel_res=3.351e-09 iter=683 finite=True`。
+- 对比48CG Job11900138 solve6.450/total11.879/it693；round2 p1.550/mpi.413/p2 1.663/clover.518/other.515。

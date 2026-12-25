@@ -1,0 +1,29 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 02:54:31 +0800
+批次: 2026-12-25-pyqsw-independent-monitor-daemon
+主任务: 按用户指令为自我监控划分独立永久进程并恢复 SW screen 保活
+触发原因: 用户 2026-12-25 02:50“监控器不要停呀!”与 02:51“为监控划分独立永久进程”
+摘要: 创建并启动独立 OS 守护进程 `data/tmp/self_monitor_20261225.sh`（nohup 脱离会话，PID `33224`、PPID 1），每 200s 向 `data/tmp/self_monitor_20261225.log` 追加时间戳心跳+`继续推进.任务书为[logs/20261225.txt]`；新建 Claude 会话 Monitor Task `b0cot57c1`（200s，任务书 logs/v20261225.txt；30m 到期后立即重派）；同时排查并修复 `75946.sw` 屏幕保活 gate failed rc4（屏幕缓冲存在无效字节导致 `tr` 失败，clear 屏幕后恢复注入 `ls`；两屏均 Attached）。任务书 §7/skills 已记录。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 独立永久监控守护进程
+- 操作: 新增 `data/tmp/self_monitor_20261225.sh`（运行时脚本，位于 data/tmp，不入库）：
+  - 写入自身 PID 到 `data/tmp/self_monitor_20261225.pid`；
+  - `while true` 每 200s 追加 `YYYY-MM-DD HH:MM:SS +0800 继续推进.任务书为[logs/20261225.txt]` 到 `data/tmp/self_monitor_20261225.log`；
+  - 通过 `nohup /bin/bash ... >/dev/null 2>&1 &` 脱离当前会话启动；验证 PID `33224` PPID `1`，已持续运行。
+- 同时启动 Claude 会话级 Monitor Task `b0cot57c1`（200s 循环输出 `继续推进.任务书为[logs/20261225.txt]`，30m 工具上限到期重派）；此前 `bb686kdse` 已被终止/killed，`bzpa1b90h` 已由用户停止。
+- 退出码: 0
+
+### S2 — SW screen 保活修复
+- 现象: `data/tmp/screen-keepalive/75946.sw.keepalive.log` 自 02:42 起连续 `gate failed rc=4, skip`，未注入 ls；`1997.sw` 正常。
+- 原因/修复: 在锁内检查 hardcopy 发现 75946 屏幕缓冲含无效字节，keepalive 的 `tr` 报 Illegal byte sequence，末行判定失败；在锁内注入 `clear` 并回显 `SCREEN_CLEAN_OK` 后，keepalive 恢复 `inject ls`（02:54 起）。验证两屏均 Attached、1997/75946 keepalive 正常。
+- 证据: `tail data/tmp/screen-keepalive/75946.sw.keepalive.log` 最新 `inject ls`；`screen -ls` 两屏 Attached。
+
+### S3 — 任务书/skills 同步
+- 更新 `logs/v20261225.txt` §7 记录独立守护 PID/脚本/日志、当前会话 Monitor `b0cot57c1`、旧 `bb686kdse` 已 killed、100s 已停止；同步 `logs/AGENTS.md`、`skills/pyqsw-env-switp/SKILL.md`、`references/environment-facts.md`。
+
+### S4 — 监控轮询间隔改为 100s（2026-12-25 02:57:28  用户指令）
+- 操作: 停止旧 200s 会话 Monitor `b0cot57c1`；修改 `data/tmp/self_monitor_20261225.sh` 为 `sleep 100`，终止旧守护 PID33224 并以 nohup 重启（新 PID 35685, PPID 1），更新 PID 文件；启动新会话 Monitor `bjifxjkum`（100s，任务书 `logs/v20261225.txt`）。
+- 同步: 更新 `logs/v20261225.txt` 顶部/§2/§7 为100s，更新 skills `SKILL.md`/`environment-facts.md`，本日志与 `logs/AGENTS.md` 文件大小。

@@ -1,0 +1,30 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 11:32:06 +0800
+批次: 2026-12-24-pyqsw-qsw-multinode-np3
+主任务: 在 2 个计算节点上以每节点 3 个 MPE 任务（`-N 2 -np 3 -cgsp 64`，共 6 rank）验证多 rank Stout/Clover 同节点 local comm 与跨节点 global comm 混合路由
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：单节点 6 rank 与 2节点×1 rank 已验证，需验证同节点+跨节点混合通信（每节点 local_size=3）
+摘要: 提交 Job `11809929`（`bsub -N 2 -np 3 -cgsp 64 -share_size 2048`，grid `(3,1,1,2)`、global dense `(12,4,4,8)`、local `(4,4,4,4)`，c128/c64）：6 rank 分两节点，local=0..2/3、global=0..5/6（节点 A global0-2/local0-2，节点 B global3-5/local0-2）；Stout 与 Clover make p0/p1（c128/c64）全部 `maxdiff=0.000e+00 rel=0.000e+00`；证明同一作业内同节点 peers 走 node-local comm/local rank、跨节点 peers 走 COMM_WORLD/global rank 的混合 halo 路由正确。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 2 节点 × 3 rank Stout/Clover 混合通信验证
+- 配置: `bsub -o pyqsw_sw/probe/qsw_node2_np3.log -q q_sw_expr -shared -akernel -N 2 -np 3 -cgsp 64 -share_size 2048 python3 pyqsw_sw/probe/probe_qsw_node2_np3.py`
+- 关键输出:
+  - `NODE2NP3_START rank=0/6 local=0/3`、`rank=1/6 local=1/3`、`rank=2/6 local=2/3`、`rank=3/6 local=0/3`、`rank=4/6 local=1/3`、`rank=5/6 local=2/3`；
+  - `NODE2NP3_STOUT c128 maxdiff=0.000e+00 rel=0.000e+00`；
+  - `NODE2NP3_CLOVER c128 p0/p1 maxdiff=0.000e+00 rel=0.000e+00`；
+  - `NODE2NP3_STOUT c64 maxdiff=0.000e+00 rel=0.000e+00`；
+  - `NODE2NP3_CLOVER c64 p0/p1 maxdiff=0.000e+00 rel=0.000e+00`；
+  - 全部 6 rank `NODE2NP3_DONE`。
+- 退出码: 0
+- 证据与判断: 在 grid x/t 分解且每节点 3 rank 的配置下，同一节点上不同 local rank 与另一节点上的 global rank 同时参与 halo sweep；结果与全局单 rank 参考逐位一致，证明 `qsw_comm_for_rank` 的 local/global 路由正确。
+### S2 — 文档/技能/任务书
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志、`logs/AGENTS.md` 与 `logs/v20261224.txt` 追加；Monitor `bgtn7bypz` 持续运行，两 screen 会话持续保活。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- 当前混合路由验证规模为 2 节点×3 rank 的小格点；更大规模多节点 L24 生产（如 -N 2 -np 3 跑真实 gauge）与多节点节点级内存/带宽测量待续。
+- 完整 multigrid、BlendingSystem 本地复现、SWPyTorch 大 batch complex128 问题及进一步 interior/halo 专用内核优化待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

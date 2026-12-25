@@ -1,0 +1,14 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 12:05:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-24cg-scaling
+主任务: 继续扩展核组，L24 24核组（4节点×6）生产 mixed 实测
+触发原因: 用户指令“使用更多核组,例如L24下12核组”；继续验证更高核组扩展与t-split拓扑
+摘要: L24 24核组使用 4节点×6 MPE（bsub -N 4 -np 6 -cgsp 64 -share_size 8192），grid(3,1,1,8) local(8,24,24,8) Ht4（时间维切8降低跨节点x面并缩小halo体积）。Job11895282：load_s=4.206、stout_s=1.365、clover_s=1.046、solve_s=12.372、total_s=19.602、max_rel_res=2.525e-9、iter=767；相对12核组Job11892578 solve18.303s（1.48×）、total30.693（1.57×）、相对6核组单节点29.420s（2.38×）。全部24 ranks DONE finite。已同步docs/skills/taskbook/logs。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- 提交：`PROD_GRID=3,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_SIMD=0 PYQSW_CLOVER_PROF=1`；`bsub -o pyqsw_sw/probe/qsw_mixed_l24_24cg.log -N 4 -np 6 -q q_sw_expr -shared -akernel -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_prod_bench.py`（Job11895282，4节点21512-21513,21505,21509）。
+- 结果：`PROD_RESULT lat=L24 grid=(3,1,1,8) ranks=24 src=point nsrc=1 load_s=4.206 stout_s=1.365 clover_s=1.046 solve_s=12.372 solve_per_source=12.372 total_s=19.602 max_rel_res=2.525e-09 iter_min=767 iter_max=767 finite=True`。
+- 对比：6核组单节点 solve29.420/total45.723；12核组(6,1,1,2) solve18.303/total30.693；24核组(3,1,1,8) solve12.372/total19.602。grid(3,1,1,8) local dims Ht=4 满足 Clover/dslash LDM caps，时间维切分减少单rank局部x/z面并降低halo；setup load4.21/Stout1.37/Clover1.05也更小。
+- 结论：继续向更多核组（4节点24核组）可稳定加速L24生产mixed；当前24核组solve12.37s仍高于AC9R单源3.23s和L24门禁≤47.49s总12源目标，但相对单节点已2.38×。下一步可在24核组配置上继续推进低模/MG或流量优化，并评估更高核组（如48核组 grid(3,1,1,16)，需8节点）的算力/预算权衡。

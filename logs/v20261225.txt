@@ -1,0 +1,826 @@
+# PyQSW 任务书（2026-12-25）—— sw-qsw 性能差距优化方案与推进计划
+
+状态：执行中（新任务书；承接 `logs/v20261224.txt` 的真实生产场景实测与优化结果）
+创建时间：2026-12-25 01:12 +0800
+用户指令：当前 sw-qsw 性能与 cuda-qcu 差距过大，给出更多优化方案；将这些优化方案写入新任务书，
+同时整理并完善并更新本任务书以及所有相关文档、日志、代码注释与 skills，并派发（若已派发则跳过）
+200s 轮询永久监控器：“继续推进.任务书为[logs/20261225.txt]”。
+用户补充（2026-12-25 01:18）：cuda-qcu 在 sw-qsw 的同步率太低，torch-qcu 在 torch-qsw 的同步率也太低，此缺口写入新任务书。
+用户补充（2026-12-25 01:20）：SW 计算潜力利用率太低，对本地保密 `skills/sw-docs` 的吸收率也太低，此缺口也写入新任务书。
+用户补充（2026-12-25 01:24）：较大阶段性目标完成后需要 push~tag，此约定写入新任务书。
+用户硬性要求（2026-12-25 01:28）：先使用 L24 快速迭代，达到 cuda-qcu 性能后再使用 L32 和 L48 生产实测，此硬性要求明确写入任务书。
+用户补充（2026-12-25 01:30）：停当前 L48 计算任务，开发者算力额度有限，注意节约！
+用户最新指令（2026-12-25 02:57）：监控器改为 100s 轮询（独立守护进程与会话级 Monitor 均改为 100s）。
+
+## 1. 目标与验收
+
+- 总目标：将 PyQCU（多 rank）、PyQCD（pyqcd.einsum，单 rank）和本地保密参考
+  `refer/BlendingSystem` 移植到 `switp`（神威 SW 计算环境），`pyqsw.einsum` 与
+  `pyqsw.qsw`（`cpp/qsw`）使用 SW 原生从核/LDM/DMA 实现；同等 SW 环境下
+  `pyqsw.einsum` 必须显著快于 `opt_einsum`，`pyqsw.qsw` 必须远快于 `torch-qsw`。
+- 当前阶段核心目标：使用 SW 端 `~/data` 的 L24（首先）、L32（进阶）、L48（生产）真实 LIME
+  规范场实测，单节点满血（6 核组 × 64 从核）性能显著超越 `stab88` 中 AC9R 八卡性能，
+  跨节点性能以此类推；若 `sw-qsw` 性能不足，继续推进移植与 SW 特性优化。
+- 性能验收口径：对齐 stab88 T7/T8 协议（c128、Stout 1×0.125 dir_ignore=4 quda 约定、
+  mass=-0.277、csw=1.160920226、atol=5e-9、t_boundary=-1，12 个 t=0 point/wall/laplace
+  源；L48 保留 4 源 temporary-compromise 说明）。除数值正确性（全场真残差 fail-closed）
+  外，记录 load/Stout/Clover/solve/total、迭代数、最大真残差与峰值内存。
+- 单节点满血定义：6 个核组各 64 从核；L32 因 32³×64 无法被 6 整除目前单节点仅 4 rank
+  （4/6 核组），需列为待解决项（非均匀网格或源级并行）。
+- 跨节点：验证 SW-MPI local-rank/global-rank 通信、2 节点 12 rank 等配置；记录节点数、
+  global/local rank 映射与通信开销。
+
+- **L24 优先硬性门禁（2026-12-25 用户指令）**：在 L24 达到 cuda-qcu 性能之前，只允许用
+  L24 做快速迭代/性能回归；**禁止继续提交 L32/L48 生产实测作业**（历史 L32/L48 数据仅作
+  基线存档，不作为当前推进依据）。解锁门禁：L24 在 stab88 协议下至少达到/对齐 cuda-qcu
+  水平（参考门禁：L24 12 源全协议 total ≤ AC9R QCU mixed batch4 47.492 s、per-source
+  solve ≤ 3.231 s；最终目标仍为单节点满血显著超越 AC9R 八卡 2.109–3.231 s/源）。
+  达到门禁并记录实测证据后，方可恢复 L32/L48 生产实测与跨节点扩展。
+
+## 2. 硬性工程约束
+
+- **参考子库只读**：`refer/git-rep/PyQCU`、`refer/git-rep/PyQCD` 保持上游固定提交；
+  不修改、不提交子库工作树内容。实验补丁/裁剪构建在 `data/` 独立工作树进行。
+- **保密边界（硬性）**：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外全部为
+  保密本地资料，禁止入库、上传、推送，禁止写入 `docs/`、`logs/`、`skills/` 等公开产物；
+  禁止 `git add -f` 或修改忽略规则绕过。SW 登录 id/ip/password 等只使用占位符指代，
+  不写入仓库/日志/技能。
+- **form 约定**：继承 `~/PyQCU/skills` + 本库 `skills/form/SKILL.md`；顶层目录/文件白名单、
+  小写下划线命名、Python snake_case、类型大驼峰、领域缩写完整、Git 标签名不进路径/标识符。
+- **数据与临时产物**：临时文件写入 `data/tmp/`，不得写入 `logs/`、`docs/` 或仓库其他位置；
+  `data/cache/**` 零例外；不提交运行时产物。
+- **测试入口**：本地 `python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum
+  pyqsw.testing.test_qsw`；SW 原生测试通过计算节点 `bsub` 运行并记录 Job 号/日志/数值。
+- **Git 交付**：只暂存本任务文件，禁止 `git add -A/.`；禁止 force push 与改写已推送标签；
+  单文件 >10,000,000 bytes 禁止提交并需检查。**用户 2026-12-25 补充约定：较大阶段性目标
+  完成后需要执行 commit + tag + push（push~tag）；每次 push 前运行测试、form/data/diff
+  与大文件闸门、检查 submodule 与保密边界；tag 名遵守 form 规范，仅作版本引用；对外
+  发布 PyPI/RTD 仍需用户单独明确授权。**
+- **算力节约（硬性，2026-12-25 01:30 用户指令）**：开发者算力额度有限；已停止 L48 跨节点
+  Job `11859599`，在 L24 门禁通过前不再提交 L32/L48 或大型长时作业。L24 快速迭代优先使用
+  单源/小迭代（如 max_iter=10–50 测每迭代斜率）+ 单源完整收敛验证，合并/批量检查，单次
+  作业尽量控制在 ~2 分钟内；提交前后检查 `bjobs -a`，及时 `bkill` 不需要任务，避免重复
+  长跑/并发超发；完整 12 源/多 rank 长作业仅在门禁或阶段验收确需时提交并记录预算。
+- **L24 快速迭代优先（硬性）**：所有新优化先在 L24 单节点（6 rank grid (3,1,1,2)、
+  c128、stab88 协议、单源/小迭代快速 A/B + 关键节点 12 源全协议）实测迭代；未达到
+  cuda-qcu 性能门禁前不得启动 L32/L48 生产作业（2026-12-25 01:28 用户指令；已中止
+  L48 跨节点 (3,1,1,4) Job `11859599` 以遵守）。阶段日志/任务书须记录 L24 每次 A/B 数据。
+- **监控器**：永久监控器不得有意停止；30 分钟工具超时后立即重派。用户最新指令（2026-12-25 02:57）：
+  监控改回 **100s 轮询**（独立永久 OS 守护进程 + 会话级 Monitor 均 100s，指向本任务书）；
+  历史 100s 监控器 `bzpa1b90h`（任务书 `logs/20261224.txt`）已由用户停止，不再重派。
+- **SW screen 保活**：`1997.sw`、`75946.sw` 保持 Attached，继续 20s 间隔
+  `<30s` keepalive 注入，避免 600s SSH 超时；默认接入 `~screen接管:[1997.sw,75946.sw]`。
+- **文档同步**：每阶段完成后更新本任务书、新日志、`logs/AGENTS.md`、`docs/{en,zh}/core.md`、
+  `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,
+  references/environment-facts.md}` 与必要代码注释；运行测试、Sphinx `-W`、form audit、
+  data-tracking、`git diff --check`。
+
+- **LDM 最大容量硬性要求（用户 2026-12-25 04:28 指令）**：SW 单从核硬件 LDM 为
+  **256 KiB**（默认 `-cache_size 0` 下全部软件可管理；可配 0/32/128 KiB Cache）。
+  代码默认必须使用硬件最大可用容量，禁止继续默认缩在旧 96 KiB 子集；实测
+  `256KiB-64B` 超 swld 上限（288712B，运行时/库保留约26.5KiB），`235008B` 可链接
+  但动态余量504B导致运行失败；当前最大运行安全
+  `QSW_LDM_POOL_BYTES = 225024B`（219.75KiB，192B对齐，`ldmreport`225088B、
+  swld静态251656B、动态余量10488B，小/多 rank 实测通过）；
+  每内核按全池动态布局/大 tile/双缓冲利用；凡改动 LDM 尺寸必须用 `ldmreport`
+  验证总私有 LDM ≤ 256 KiB 且记录实际占用/有效 payload。此要求同步写入代码注释、
+  docs、skills 与本任务书。
+
+## 3. 当前实测基线（截至 2026-12-25 01:10）
+
+### 3.1 AC9R stab88 基线（`PyQCU_final_measurements_20261223.xlsx`，T7/T8 point）
+
+| 晶格 | 配置（源数） | 后端/solver/batch | setup_s | solve_s | total_s | solve s/源 | 迭代 |
+|---|---|---|---|---|---|---|---|
+| L24 | 2r grid (1,1,1,2)，12 源 | QUDA mixed | 62.159 | 25.302 | 88.030 | 2.109 | 690-695 |
+| L24 | 同上 | QCU mixed batch4 | 0.556 | 38.771 | 47.492 | 3.231 | 618-744 |
+| L24 | 同上 | QCU best_mg | 18.041 | 37.114 | 63.441 | 3.093 | 45-49 |
+| L32 | 4r grid (1,1,1,4)，12 源 | QUDA mixed | 91.763 | 44.296 | 137.440 | 3.691 | 953-972 |
+| L32 | 同上 | QCU mixed batch4 | 0.837 | 77.501 | 88.033 | 6.458 | 878-976 |
+| L32 | 同上 | QCU best_mg | 31.951 | 62.176 | 103.817 | 5.181 | 69-80 |
+| L48 | 8r grid (2,1,1,4)，4 源妥协 | QUDA mixed | 191.980 | 87.518 | 275.611 | 21.879 | 945 |
+| L48 | 同上 | QCU mixed batch1 | 2.378 | 103.344 | 108.701 | 25.836 | 820-946 |
+| L48 | 同上 | QCU best_mg | 131.494 | 104.731 | 239.482 | 26.183 | 78-82 |
+
+（L48 为 4 源 temporary-compromise；L24/L32 为 12 源全协议。QUDA mixed 为 `--mrhs 6`
+sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；MG 与 mixed 的
+源数/批处理/配置需在同口径下谨慎引用。）
+
+### 3.2 SW 当前实测（生产库含 direct_out + fused dot）
+
+| 场景 | 配置 | load | Stout | Clover | solve | 迭代 | total | 真残差 |
+|---|---|---|---|---|---|---|---|---|
+| L24 单节点 | 6 rank grid (3,1,1,2)，local (8,24,24,32)，12 源 | 7.389 | 2.820 | 5.293 | 597.454 | 650-731 | 615.295 | ≤2.551e-9 |
+| L24 单节点 | 同配置，单源（Job 11859116，fused） | 10.628 | 2.826 | 5.196 | 49.365 | 699 | 70.362 | 2.434e-9 |
+| L32 单节点 | 4 rank grid (1,1,1,4)，local (32,32,32,16)，1 源 | 26.411 | 8.358 | 20.664 | 226.005 | 877 | 289.635 | native PASS |
+| L48 单节点 | 6 rank grid (1,1,1,6)，local (48,48,48,16)，1 源 | 93.156 | 25.298 | 40.748 | 1456.591 | 977 | 1641.820 | native PASS |
+| L48 跨节点 | 12 rank（2 节点，grid (1,1,1,12)，local (48,48,48,8)），1 源 | 44.203 | 15.246 | 40.081 | 679.419 | 895 | 792.001 | native PASS |
+
+主要差距：L24 单源 solve 较 AC9R QCU mixed 慢约 15.4×（总 12.96×）；L32 单源慢约
+34.9–61.1×；L48 单节点慢约 55.6–66.6×，跨节点 12 rank 慢约 25.9–31.0×。迭代数
+（650–977）与 AC9R（618–976）同量级，差距核心在每迭代有效带宽/字节量及单 RHS 算法。
+
+### 3.3 已有优化成果与 SW 硬件微基准
+
+- 优化历史见 `logs/v20261224.txt`、`logs/v20261224233600.txt`、`logs/v20261224235700.txt`、
+  `logs/v20261225003400.txt`、`logs/v20261225010500.txt`。
+  - z-tile LDM dslash + 编译期特化 span hop + LDM halo phase1：L24 dslash 33.56→8.99ms、
+    Dirac 96.89→48.10ms；单 rank 8³×16 dslash 1.651→0.874ms。
+  - Clover block-diag 72 行 compact 路径 + dense 行循环优化（L48 half_sites>600000 跳过
+    compact 保内存）；multi-rank Clover make direct_out 消除 ~2.59GB `clover_ext`；
+    融合 `qsw_vec2_dot_slave`/`qsw_dot2_slave`：单 rank Clover BiCG 16.732→14.651ms，
+    L24 单源 solve 51.233→49.365s（同 699 it）。
+- **SW 单核组微基准**（Job `11855216`，`-n1 -cgsp64`）：
+  - contiguous DMA get+put：28.54 GB/s；contiguous 只读：43.61 GB/s；
+  - strided（12×144 c128 gather+scatter）：23.89 GB/s；
+  - 64 从核 double 复数计算：116.85 GFLOPS。
+  - 当前 dslash/Clover 有效带宽约 15–19 GB/s，已达 strided 上限 70–80%；计算不是
+    单 RHS 主要瓶颈。故单 RHS 微内核优化上限约 1.2–1.5×，必须算法级+多 RHS+混合精度+
+    更充分利用核组/节点通信。
+- **2026-12-25 01:36 新增实测**：
+  - B5 workspace 13→9 向量 + in-place Clover mode2：n1 Clover probe/ABI PASS；L24 10 it
+    Job `11860806` 真残差逐位一致 `1.953134e-02`、source 1.095–1.105s、finite=True；
+    L48 单节点内存余量增加约680MB。
+  - A2 混合精度原型 Job `11860655`（L24 6 rank）：c64 首轮 527 it/21.977s（41.7ms/it，
+    约1.69× c128 单迭代），rel 6.376e-7；c128 residual correction 第二轮 561 it/23.400s；
+    total1088 it/45.378s + cast1.16s、final c128 rel2.005e-11。朴素两轮独立 c64 求解
+    相比 c128 单解 49.365s 仅约5%收益（迭代增为1.56×抵消了单迭代加速）。
+  - **容差调度调优成功**：Job `11860963`（首轮 c64 atol=5e-9、修正 atol=1e-3）：527it/21.984s
+    +265it/11.146s → 792it/33.131s，final c128 rel5.6876e-10；Job `11861104`（首轮
+    atol=1e-4、修正 atol=1e-5）：240it/10.112s（rel4.9646e-5）+518it/21.663s →
+    758it/31.775s、final c128 rel2.7569e-9；加 cast1.16s+残差约0.3s，单源约33.2s，
+    相对 c128 单源49.365s 约 **1.49× 加速**（仅 L24；12 源时 c64 cast 可缓存只做一次）。
+  - **已完成 C 层接入**（2026-12-25 01:54）：`qsw_host.c` opt-in `PYQSW_CLOVER_MIXED=1`
+    驱动（c64 cast 缓存、first_atol=1e-4/corr_atol=1e-5 多轮、c128 真残差 fail-closed、
+    临时槽 27/28 快照恢复、MPI 归约）；L24 6 rank 单源 Job `11861904` solve 34.724s
+    （source34.14s/777it）/max_rel_res2.606e-9，相对 c128 单源49.365s 约1.42×；
+    12 源 cast 摊销。
+  - A2 下一步：在 L24 做多源/斜率复验并考虑默认启用策略；缓存 c64 compact 逆矩阵减少每轮
+    重复打包；继续迭代内 reliable residual update / c64 预条件 FGMRES 争取 >1.5×；
+    与 multi-RHS/MG 叠加；L24 门禁通过前不跑 L32/L48。
+
+### 3.4 正确性与工具链验证状态
+
+- 本地 37 tests OK（qsw 29）；SW n1/2-rank ABI 测试通过（x/time split；direct_out 与
+  fused 路径均验证，数值与旧路径逐位一致；Laplacian time-grid 为既有 ABI 限制）。
+- Sphinx `-W` 双语通过；form-audit errors=0；data-tracking PASS；`git diff --check` 通过。
+- 生产库：`cpp/qsw/libpyqsw_qsw.so` 为 fused+direct_out 构建（1051329 bytes）；构建方法
+  `bash cpp/qsw/make.sh`（SW 登录节点 `swgcc`，源树在远程 online 目录）。
+- SW 经验：`bsub` 直启 Python（不能经 `env`/shell wrapper 破坏 MPE 环境）；`dlopen("libmpi.so.0")`
+  避免破坏 slave section；登录节点 `mv`/`cp` 为 `-i` 别名，脚本需 `\mv -f`；登录节点
+  `python3` 为 SW 二进制不可直接执行；并发多 rank MPE 作业可能触发 `SWCH Create rq failed`。
+
+### 3.5 上游同步率缺口（2026-12-25 用户补充）
+
+**结论：sw-qsw 目前只达到 cuda-qcu 的 ABI 符号表面同步（51/51 符号导出），行为/算法/性能同步率低；torch-qsw 对上游 torch-qcu 的功能覆盖也显著不足。**
+
+1. **cuda-qcu → sw-qsw 同步率低**
+   - 已同步：51/51 C ABI 符号可调用；Wilson/Clover dslash、Schur BiCGStab/CG、Laplacian（time-grid 除外）、Stout、Gauss、Clover make/inverse/apply/Dslash/Dirac/BiCGStab、Clover multi-RHS 入口、base/Strict MG 传输/粗算/部分平滑、Strict FGMRES/VCycle、Clover MG lifecycle/verify/preconditioner/multirhs 入口、Galerkin builder（23 参 KUPL ABI + left 扩展）。
+   - 行为/性能未同步清单：
+     - Clover MG 核心：`applyCloverMultigridQsw`/`PreconditionerQsw`/`GroupSolve`/`MultiRhs` 仍回退 fine-grid Clover BiCGStab，无真实 coarse grid/V-cycle/FGMRES/MR 平滑；无 mixed_mg/fine64/coarse_c64 资产与 mixed precision 更新；无 sloppy/inexact matvec 批处理。
+     - Stencil/near-null 构建：local/transition builder 仅单 rank/full-grid spawn、host 标量收缩；无 slave windowed/colored/batched builder；无多 rank 生产级 builder；null-vector builder 基础实现未接入真实 MG setup 流程。
+     - 多 RHS：ABI 入口存在但逐 RHS 顺序调用；无 fused batch/共享 gauge/Clover 矩阵，无 mrhs_task grouped/tail 批处理。
+     - 配置/调优/运行时行为：MG 层数/平滑器/μ/coarse c64/fine64 等配置语义未对齐；无 tuning/cache 机制；多 rank Stout/Clover 走 host 扩展 ghost，非 kernel 内 halo；Laplacian time-grid 不支持；Gy/Gz>1 仍走旧标量 phase1。
+     - 性能同步率：L24 per-source 约 15×、L32 约 35–61×、L48 单节点约 56–66×/跨节点约 26–31× 慢于 AC9R 最佳；不能以“ABI 51/51”代表功能或性能同步。
+   - 整改要求：建立 `cuda-qcu → sw-qsw 同步矩阵`（每个 ABI/配置/求解器模式标注：已实现/回退/未支持/数值验证/性能验证），逐项关闭；同步率 KPI = 行为通过项/(上游公开项) 与 性能达标项/目标项，每次日志/任务书更新。
+
+2. **torch-qcu → torch-qsw 同步率低**
+   - 现状：`pyqsw/qsw/torch_backend.py`（约 613 行）仅覆盖基础 Wilson dslash/schur/BiCGStab/CG、Laplacian、Clover make/inverse/apply、Stout 等参考算子，作为 `torch-qsw` SWPyTorch 基线。
+   - 上游只读参考 `refer/git-rep/PyQCU/pyqcu/torch` 包含大量未同步模块：`dslash/`、`smear/`（Stout、Wuppertal）、`solver/`（bistabcg、mixed_bistabcg、gmres、multigrid_core、mixed_mg、legacy_multigrid、ca_gcr、cacg、two_stage、block_krylov、krylov_drivers、lanczos、multishift_cg、laplacian_eigen/_mpi、mr、legacy_batch）、`tools/`（multigrid、hierarchical、strict_galerkin、laplacian、mpi_roll、linalg、einsum、matul、distributed_setup）等。
+   - 缺口：torch-qsw 无分布式 multi-rank torch 算子/roll/halo 上下文，无 MG/Strict-MG/Galerkin/混合精度/块 Krylov/GMRES/CA-GCR/CACG/two-stage/lanczos/multishift/eigen 求解器，无 Wuppertal smear、`matul`/einsum/工具层与 tuning/session 等价实现，也无与上游对齐的 API/测试覆盖矩阵。
+   - 整改要求：建立 `torch-qcu → torch-qsw 同步矩阵` 与参考覆盖测试；先补 API/数值参考（逐项对齐上游只读参考，不修改子库），再补性能/设备适配；KPI = 参考 API 覆盖率、数值测试通过率、与 sw-qsw/torch-qcu 的基线对比项数。
+
+### 3.6 SW 计算潜力利用率与 skills/sw-docs 吸收率缺口（2026-12-25 用户补充）
+
+1. **SW 计算潜力利用率低（定量）**
+   - 单核组微基准：strided DMA 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、64 从核 double 计算 116.85 GFLOPS。
+   - 当前实现：dslash/Clover 有效带宽约 15–19 GB/s（strided 上限 63–80%）；计算利用率低（复杂交错布局/结构体限制自动向量化、无显式 SIMD）；DMA 与计算串行无异步双缓冲；LDM 96KiB 未做多 tile/多 RHS 流水；L32 单节点仅用 4/6 核组；L48 单节点跳过 compact Clover；MPI halo 无通信-计算重叠；host 编排/多次 spawn-join 与 LIME NumPy 读入开销大（L48 load 93s）；未利用更多 LDM 常驻与跨核组/跨节点并行模式。
+   - 整改 KPI（每 benchmark 记录）：活跃核组/6、活跃从核/64、有效 DMA GB/s 与峰值比（strided/contiguous）、有效 GFLOPS 与 116.85 比、LDM 占用字节/96KiB、DMA 调用次数/tile、每迭代 spawn/join 次数、MPI halo 时间占比、setup 占比、LDM 多缓冲深度/异步占比、迭代数。
+   - 目标示例：L24/L32/L48 单节点尽可能用满 6/6 核组；有效带宽 ≥80% 峰值；DMA 与计算重叠占比可测且提升；L48 compact+workspace 优化后内存可达；setup/IO 占比显著下降。
+
+2. **对本地保密 `skills/sw-docs` 的吸收率低（流程缺口）**
+   - 已存在本地保密技能 `skills/sw-docs`（继承 `refer/sw-docs` 22 份 PDF，保密属性最高；本任务书与公开产物不复制其正文内容，仅记录吸收率缺口与指标）。
+   - 缺口：当前实现主要依赖经验性 API 记录（`skills/pyqsw-env-switp`），尚未系统建立“`skills/sw-docs` 特性条目 → 代码落地 → 实验验证 → KPI 收益”的闭环；对编译器向量化/对齐与编译选项、SIMD 编程模型、运行时线程/DMA/LDM/同步原语、性能分析与计数器工具、通信/并行运行时、数学/辅助库、SWPython/SWPyTorch 性能特性等仅零散使用，吸收率低；缺少吸收清单、覆盖率/落地率统计与每阶段新增吸收项要求。
+   - 整改要求：在本地保密技能内维护吸收矩阵（条目、来源章节/页码、落地代码位置、测试、实测 KPI、状态）；在 `skills/pyqsw-env-switp` 中仅保留公开可描述的环境事实与指针；每个阶段至少新增/验证一批吸收项，并在任务书/日志公开摘要中记录“吸收覆盖率/已落地数/实测收益”（不含保密正文）；优先补齐对性能有直接影响的编译/SIMD/DMA/性能工具/运行时相关条目。
+
+- **2026-12-25 01:54 C 混合精度驱动落地实测（仅 L24）**：
+  - `qsw_host.c` 新增 opt-in `PYQSW_CLOVER_MIXED=1` 驱动：按 gauge/Clover 指针缓存 c64 数组
+    （仅 half_sites<=300000，L24/L32；L48 自动回退 c128），首轮 c64 解默认 first_atol=1e-4，
+    c128 真残差修正默认 corr_atol=1e-5（最多4轮），c128 输出与 fail-closed 验收不变，
+    支持 env 容差/轮数和 MPI 归约；未设 env/热启动/分配失败自动回退 c128。
+  - SW 重建（01:49 BUILD_RC=0）后验证：n1 probe 无/有 env Jobs `11861784`/`11861785` PASS；
+    L24 6 rank 单源 Job `11861904`（env=1）：solve_s=34.724s（source34.135-34.143s，
+    总迭代777）/total52.791s/max_rel_res2.606e-09；对比 c128 单源 Job `11859116`
+    solve49.365s（source48.832s/699it，total70.362s）约 **1.42×** solve 加速；
+    首次调用含 c64 cast 缓存构建，12 源可摊销。
+  - 队列无运行作业；未跑 L32/L48；下一步：在 L24 做斜率/多源验证与缓存 compact c64、
+    进一步调容差/可靠残差更新，继续推进 multi-RHS/MG 与显式 SIMD/布局。
+
+- **2026-12-25 01:59 C 混合驱动容差细化（L24）**：Job `11862211`（`CORR_ATOL=2e-5`）单源
+  solve_s=33.131s（source 32.555-32.565s、739 it）、total51.133s、max_rel_res=2.672e-09；
+  相对 c128 单源 Job `11859116`（solve49.365s/source48.832s/699it）约 **1.49–1.50×**；默认
+  仍保留 corr1e-5（Job `11861904` solve34.724s/777it/rel2.606e-9）以留安全余量，可将
+  `PYQSW_CLOVER_MIXED_CORR_ATOL` 调至2e-5作为候选。
+
+- **2026-12-25 02:13 c64 Clover apply 原生精度优化（L24）**：`qsw_slave.c` Clover apply
+  LDM 内循环改为 `T` 原生标量乘加（c64 用 float 原生、c128 保持 double）；Job `11862952`
+  n1 ABI c128/c64 全 PASS 数值不变；L24 6 rank 单源混合驱动 Job `11862953`（CORR_ATOL=2e-5）
+  solve_s=32.527s（source31.968-32.023s、729 it）/total52.147s/max_rel_res2.785e-09；
+  较 Job `11862211` solve33.131s/739it 再快约1.8%，相对 c128 Job `11859116` 49.365s
+  约 **1.52×**；队列清空，仅 L24 迭代。
+
+- **2026-12-25 02:24 向量原生 float 试验与回退**：c64 `DEFINE_VEC_RUN`/`DEFINE_VEC2_DOT_RUN`
+  改 float 后 n1 ABI 精度退化（bistab_residual 9.392e-7→1.199e-6），L24 混合 Job `11863382`
+  solve32.753s/source32.16s/735it/rel3.517e-9，较 Clover-native Build `11862953`
+  （solve32.527s/source31.97-32.02s/729it/rel2.785e-9）更慢；已回退 vec/vec2_dot 为 double
+  并重建，Job `11863597` n1 ABI 恢复旧数值。保留 Clover apply 原生 float 优化；后续内核优化
+  须同时检查 c64 精度与迭代数，仅在净收益且真残差余量充足时保留。
+
+- **2026-12-25 03:06 c64 Clover site-major compact 布局（L24）**：`qsw_host.c` mixed cache
+  将 c64 逆矩阵打包为 `[half_sites][72]` site-major（`mixed_pack_inverse_sm`），
+  `qsw_slave.c` 新增 `clover_apply_compact_sm_c64` 用整块连续 DMA 取 A（替代 72 行 strided
+  小段）；mixed 递归 solver 通过 `use_compact=2` 直接使用缓存逆矩阵。Job `11866162`
+  （L24 6 rank 单源，CORR_ATOL=2e-5）solve_s=29.926s（source29.313-29.320s、729 it）、
+  total48.209s、max_rel_res2.692e-09；较 `11862953`（32.527s）再快约 **8.0%**，相对
+  c128 单源49.365s 约 **1.65×**；队列清空、未跑 L32/L48。
+
+
+- **2026-12-25 04:09 真 Clover MG 原型突破（A1 阶段3原型，仅 L24）**：
+  - 新增 `applyMultigridBuildStencilTaggedQsw`（`qsw_host.c`/`qsw_slave.c`/`qsw_internal.h`）：
+    33 runs × E probes，复用 multi-rank `spawn_dslash`/`spawn_clover_apply`，slave tag fill +
+    centre-block contract，host 用确定性全局 tag 构造 N^H N、复 Cholesky 解 33 shift。
+    单 rank 小格点 c128 vs 旧精确 builder rel 6.22e-16、c64 3.0e-8（Job11868788）；
+    2 rank x-split c128 rel 8.80e-16、c64 4.3e-8（Job11868917）PASS；修复 RHS 未清零
+    FPE、wide coarse MPI 临时 dims 与 `wide_dot` MPI Allreduce。
+  - 新增真两层宽 33 点 Clover MG FGMRES `applyCloverWideMgFgmresQsw`：填充 fine
+    prepare/M_sym/reconstruct + MR pre/post 平滑 + restrict + `applyMultigridACoarseSolveQsw`
+    宽粗解 + prolong；小格点单 rank Job11869635：c128 13 it/dirac_rel6.619e-11/diff2.715e-9，
+    c64 8 it/3.019e-7/diff1.711e-5；2 rank Job11869920：c128 13 it/7.357e-11/diff2.871e-9。
+  - L24 6 rank grid(3,1,1,2) E=2 随机 block-orthonormal null 原型：
+    Job11870053（10 it）solve2.94s、dirac_rel7.254e-3；Job11870218（50 it）
+    solve13.70s、dirac_rel7.840e-4，`MG_STENCIL` 13.27s/rank；E=2 粗空间太小收敛过慢，
+    且 E12 时 builder setup 需优化 contraction/null；未提交 L32/L48 任务，队列清空。
+  - 后续优先级：① 优化 tagged builder contraction/fill（LDM/DMA、按 probe 复用 null、
+     dtype 特化）与 S apply（blockdiag 快路径）；② 快速 null vectors（E=12 随机正交 -> 局部
+     smoothing/复用 c64 solver/批处理）；③ E=12 L24 收敛斜率/全收敛；④ FGMRES 外层开销
+    （nu_pre/post、coarse_max_iter、restart）与 mixed c64+c128 residual refine；⑤ 多级 MG。
+
+
+- **2026-12-25 05:42 LDM 最大化与 MG builder 优化（硬性要求落地）**：
+  - 硬件 LDM 256KiB（默认-cache_size 0）；默认池改最大运行安全225024B（ldmreport225088B、
+    swld静态251656B、动态余量10488B；196608B/225024B 小作业与 L24 PASS；235008B 运行失败）。
+  - swgcc 7.1 从核符号长度约27字符上限导致 `hop_ldm_span_c128_*` 被丢；改短名
+    `qsw_hsp128/qsw_hsp64` 并拆分 `qsw_hop_span.c`（make.sh 编译链接）零 warning。
+  - CRTS DMA 单次>32KiB 在 L24 触发 slave status3；新增 `QSW_DMA_MAX_BYTES=32768`
+    分块封装 `qsw_dma_contig_get/put`、`qsw_dma_rows_get/put`；动态缓冲加256B对齐margin。
+  - L24 E2 Job11874812：stencil **13.27→7.99→5.06s/rank**（fill0.32/apply1.04/
+    contract0.97/demux2.54/tag0.04），Clover setup5.23→3.46s，solve1it0.518s；small/2rank
+    MG Jobs11874051/11874210/11874285 PASS。下一步：E=12 null/收敛与 contraction/demux
+    优化（E² 增长），以及 mixed/外层 FGMRES 调优。
+
+- **2026-12-25 05:47 L24 E=8 MG 首次实测（Job11874986）**：E8 20 it 收敛到 dirac_rel
+  3.372e-3（斜率优于 E2），但 setup31.36s（fill1.28/apply4.5/contract15.0/demux10.35），
+  每 MG 外层迭代1.07s（coarse_max_iter=50 + host wide halo correction + 细网格6次M_sym）。
+  正在落地下沉 demux 从核 LDM 与 contraction 复用 schur/LDM 累加；随后调 coarse/nu
+  参数并测 E8/E12 收敛；仅 L24。
+
+
+- **2026-12-25 06:05 L24 E=8 结果与 contraction/demux 本地优化（待远端验证）**：Job11874986
+  E8 20it dirac_rel3.372e-3、stencil31.36s（fill1.28/apply4.5/contract15.0/demux10.35）、
+  solve21.35s/total73.87s；本地已改写 contraction 复用到 LDM 累加（每 comp/site 只读一次
+  schur）+ 新增从核 demux（LDM Cholesky+多 RHS），host 建全局 tag 表调用；源码已上传
+  但 05:56:22 两路 SW SSH screen 被远端关闭，BatchMode 密钥被拒，待用户恢复接入后
+  重建/测 E8/E10-12；仅 L24，无新队列作业。
+
+- **2026-12-25 06:15 待重连验证的优化**：FGMRES nu_post==0 省重复 M_sym；从核并行
+  `qsw_mg_wide_fix_slave` 替代 host 33-point coarse wide MPI halo 修正（降低 coarse
+  solve 每迭代开销）；等 SW screen 恢复后立即重建并测 E2/E8。
+
+- **2026-12-25 06:20 同步矩阵更新与重连复验清单**：`docs/{en,zh}/synchronization.md` 更新
+  Clover mixed≈1.65×、两层MG/分布式builder IMPL、null/mixed PARTIAL 等状态；SSH screen
+  仍断开，复验清单写入 `logs/v20261225060500.txt` S8；仅待重连执行 SW 构建/E8-E12。
+
+
+- **2026-12-25 08:45 重连后优化验证**：SW screen 已恢复，重建零warning。小格点/2-rank MG
+  PASS（Jobs11884133/11884233）。L24 E2 Job11884322 stencil **2.47s/rank**（tag0.27/
+  fill0.32/apply1.07/contract0.53/demux0.106），solve1it0.478s；L24 E8 tuned Job11884438
+  stencil **10.11s/rank**（fill1.29/apply4.25/contract3.55/demux0.53），20it solve
+  **5.64s（0.282s/it）** 但 dirac_rel1.167e-2（coarse5/nu1/0 收敛换速度）；下一步调
+  coarse/nu 与 null 质量，仅 L24、队列清空。
+
+## 4. 优化方案库（按优先级/收益）
+
+> 说明：以下方案可组合叠加；预期倍数为基于当前实测的工程估算，必须以 SW 计算节点
+> A/B 作业实测为准，禁止仅凭估算宣称达标。每个方案须给出正确性回归（n1/2-rank ABI、
+> 真残差 fail-closed）与性能数据。
+
+### A. 算法级（最高收益，决定能否逼近/超越 AC9R）
+
+- **A1 真实 Clover Multigrid（必须突破，目标降迭代 10–15×）**
+  - 现状：`applyCloverMultigridQsw`/`PreconditionerQsw`/`StrictFgmresQsw` 等接口与
+    Strict/base MG 传输/粗算/平滑 LDM 内核已存在，但 Clover MG 仍委托 fine-grid
+    BiCGStab；stencil builder 仍是单 rank/按 `(probe, block)` 4 次全网格 spawn，host
+    收缩循环不可用于生产。
+  - 方案：
+    1. 实现 **slave 端 windowed local/transition stencil builder**：单个/少量从核内核
+       直接对 `fine block + 1/2 格 halo` 计算 M_sym，4113 个 33-shift 收缩在 64 从核上
+       并行并按块写入；替代 host 逐块 spawn 与标量收缩。
+    2. builder 并行策略：按 coarse block 的 distance-2/3 颜色分批（同色 block 响应
+       窗口不重叠时可合并为一次窗口计算），或按 probe/block 批量共享 gauge。
+    3. 存储优化：coarse stencil 只存非零/合并 multiplicity 的 33-point；null vectors
+       用 compact parity 布局；coarse c64 资产（对应 AC9R `coarse_c64`）降低带宽/内存；
+       L48 用 E=12 或两级 MG 控制 null 内存（单节点 share_size 14000 约束）。
+    4. 求解器：实现真递归 V-cycle（MR/Chebyshev 前置/后置平滑）+ 右预条件 flexible
+       FGMRES（支持 warm start）；`CloverMultigridPreconditionerQsw`/`CloverMultigridQsw`
+       直接走递归，不再回退 BiCGStab；setup 资产缓存复用（跨 12 源/多次运行保存/加载）。
+  - 预期：迭代 700→40–60；V-cycle 每迭代约 1–2 fine matvec + coarse 操作；setup 目标
+    L24 ≤15–25s、L32 ≤40–60s、L48 用 E=12/两级并保证 share_size 内可运行。setup 摊销
+    到 12 源；叠加 A2/A3/B 类可望将 L24 单源压至 3–5s 量级。
+  - 风险：Galerkin/non-Galerkin 数值收敛、内存、builder 正确性；先从小格点（4⁴/8³×8）
+    Galerkin/VCycle/收敛测试，再上 L24/L32/L48 实测。
+
+- **A2 混合精度 c64 Krylov + c128 reliable residual update（已原型验证单迭代 c64 1.69×）**
+  - 原型结论（Job 11860655）：单独 c64 全解 527 it/21.98s 达 rel6.38e-7；再做一轮完整
+    c64 correction 561 it/23.4s 后 c128 rel2e-11，总1088 it/45.38s 仅比 c128 单解49.37s
+    快约5%，因两次完整解抵消单迭代1.69×加速。**放弃“两轮独立全解”方案**。
+  - 新方案：c64 主 Krylov（BiCGStab/GMRES）迭代中定期以 c128 残差重算/更新解（reliable
+    update，每 K 步），仅一次主求解即可达 c128 5e-9；或用 c64 作为 c128 FGMRES 的右预条件
+    子（每次预条件少量 c64 迭代），目标净收益≥1.5×。
+  - 实现：c64 gauge/Clover compact/c64 融合 vec2-dot 已具备；需在 C host/从核内完成
+    c64 主迭代与周期性 c128 残差校验/更新；不改外部 c128 ABI 数据格式。
+  - 验收：仅 L24 先做 10–50 it 斜率 + 单源收敛对比（真残差≤5e-9、总时间相对 c128 49.365s
+    明显下降）；门禁通过后才用于 L32/L48。
+
+- **A3 多 RHS 批处理 / Block Krylov（对齐 AC9R mrhs_batch 4–12）**
+  - 现状：`applyCloverBistabCgMultiRhsQsw` 逐 RHS 顺序调用，无 gauge/Clover 矩阵复用。
+  - 方案：
+    1. 12 源独立 BiCGStab 递推 lockstep（active mask 处理先收敛源），新批量内核：
+       - batch dslash：每 tile 将 8 个 gauge block 常驻 96KiB LDM，循环多 RHS 源/输出，
+         gauge 读取 56MB 摊销到 12 源（dslash 170→122MB/RHS，约 1.4×）；
+       - batch Clover apply：compact A 72 行驻留 LDM，多 RHS 循环，A 85MB 摊销
+         （113→35MB/RHS，约 3.2×）；
+       - batch vec/dot；host 维护每源标量/点积，MPI 多 rank 批量 halo 交换。
+    2. 进一步：block BiCGStab/GMRES（块正交化）或源子空间共享（低模），可能进一步
+       降低迭代数；需实测与数值稳定性验证。
+  - 预期：总迭代时间约 1.6–1.8×；与 A2/A1 叠加。优先实现 batch Clover apply + batch
+    dslash + lockstep host（可先支持 2/4 source 验证再扩 12）。
+
+- **A4 低模回收 / Deflation**
+  - 12 源同 gauge，低模重复收敛；利用 MG coarse 空间或前几源解构造少量低模子空间，
+    用 deflated BiCGStab/GMRES-DR 实现 2–4× 迭代下降；依赖 A1/A3 的正交化与块内核。
+
+### B. SW 特性与内核优化（低—中风险，1.2–2×/项，可与 A 叠加）
+
+- **B1 多 RHS LDM 常驻与 batch 内核**（A3 的实现基础；同样用于单 RHS 的 gauge load-once）。
+- **B2 内部布局与 DMA 合并**
+  - 设计 tile/site-major 紧凑内部布局，把通道主序的小段 strided gather 改成每 tile 大块
+    contiguous DMA（微基准 contiguous RW 28.5 vs strided 23.9 GB/s）；合并 dslash 每 tile
+    16 次 DMA 为 8–12 次；Clover 进一步用 F 场/独立结构或 c64 存储减少字节；评估对
+    外部 API 的 pack/unpack 成本（跨 12 源可摊销）。
+- **B3 DMA—计算双缓冲/重叠**
+  - 将 tile 拆 sub-tile，使用 LDM 96KiB 三缓冲与异步 `CRTS_dma_get/put`，让 DMA 与
+    hop/Clover 计算重叠，隐藏延迟；计算峰值 116.9 GFLOPS 尚有大量余量。
+- **B4 显式 SW SIMD（doublev8/floatv8，64B 对齐）**
+  - 绕过 complex struct 自动向量化限制，按 8 site/向量寄存器布局做 hop/Clover/vec-dot；
+    c64 用 floatv8；目标有效计算 60–100 GFLOPS，配合 B2/B3 降低计算 stall。
+- **B5 进一步融合与 workspace 缩减（workspace 13→9 已完成）**
+  - 已完成：solver workspace 13→9 向量 + Clover mode2 in-place（`clover_msym_apply`
+    复用 out 作 odd 临时）；n1 ABI/probe 与 L24 10it 真残差逐位一致验证通过（Job
+    11860450/11860452/11860806）；L48 省约680MB。
+  - 后续：融合最后残差重构与迭代，减少 spawn/join 与重复全场读；L24 评估 compact
+    进一步优化；L48 门禁后重新启用 compact Clover。
+- **B6 LDM Clover make 大 Ht 分块/direct_out 扩展**
+  - 当前 `Hte>18`（L48 grid(3,1,1,2) Hte25）超 LDM 容量；将 Clover make 按 t 分块
+    （含 t halo）并扩展 direct_out，使 L48 单节点使用 grid(3,1,1,2)（时间/空间 halo
+    小于 (1,1,1,6)），预计单节点 1.5–2×。
+- **B7 L32 满 6 核组非均匀网格**
+  - 支持每 rank 不同 local dims（例如 x16、z 11/11/10）与变尺寸 halo/compact 内核，
+    使 L32 单节点用 6/6 核组，预计 1.5×；需检查 multi-rank halo 协议与测试。
+- **B8 跨节点切分与通信重叠**
+  - L48 跨节点由 `(1,1,1,12)` 改 `(3,1,1,4)`（local (16,48,48,24)，Hte13 满足
+    direct_out；halo 面缩小约 3×，Job `11859599` 已验证中）；继续把 MPI Isend/Irecv
+    与内部 tile 计算重叠；选择最优 3D 网格降低 halo 体积。
+- **B9 Setup/I/O 加速与资产缓存**
+  - LIME 读取改 SW C/DMA 直接 slab→compact（L48 load 93s 可望降至 10–20s）；
+    Stout/Clover 构造 SIMD/多 block 重叠（L48 Clover p0/p1 各 ~20s/rank）；缓存
+    packed gauge/Clover/stencil 资产跨源与跨运行复用。
+- **B10 多核组利用模式与 roofline**
+  - 核对单节点 6 核组满载；源级并行 vs 格点切分的内存/吞吐权衡；测量每核组有效带宽
+    与峰值 roofline（strided 23.9 GB/s、contiguous RW 28.5、read 43.6、compute 116.9
+    GFLOPS），在文档中区分硬件上限与实现差距；必要时探索多源/多节点弱扩展。
+
+### D. 同步率与 SW 潜力利用率专项（2026-12-25 用户补充）
+
+- **D1 上游同步矩阵**：创建 cuda-qcu→sw-qsw 与 torch-qcu→torch-qsw 两个逐项矩阵（放任务书/文档；torch 参考只读引用不复制保密内容），每项含 API/配置、实现状态、数值测试、SW 实测数据；优先关闭 Clover MG 真实 fallback、mixed precision、multi-RHS 批处理、torch 参考/分布式/MG 求解器覆盖缺口。
+- **D2 SW 利用率 KPI**：每次实测输出活跃核组/从核、有效带宽与峰值比、GFLOPS、LDM 占用、DMA calls/tile、spawn/join、halo/setup 占比、异步重叠比例；将提升这些 KPI 作为 B1–B10 验收依据。
+- **D3 skills/sw-docs 吸收闭环**：仅在本地保密技能中维护吸收矩阵与逐条落地证据；每阶段新吸收/验证若干条目并记录实测收益；公开任务书仅维护覆盖率/已落地数/缺口摘要，不复制保密正文。
+- **D4 阶段目标**：第一阶段关闭同步矩阵的高影响“回退/缺失”项（至少 Clover MG 真实求解路径、mixed precision、batch multi-RHS、torch-qsw 参考覆盖骨架）；第二阶段将 SW 有效带宽/核组利用率/异步重叠 KPI 提升到目标区间；第三阶段以真实 MG + 批量/混合精度 + 吸收落地实现性能对标。
+
+### C. 阶段路线与验收节点
+
+- **阶段 0（立即）**：按 2026-12-25 01:28/01:30 用户硬性要求，已中止 L48 跨节点 `(3,1,1,4)`
+  Job `11859599` 并确认队列无残留大作业，冻结 L32/L48 生产作业，全部快速迭代回到 L24 并
+  节约算力（单源/小迭代，短作业，避免长跑）；完成本任务书与优化方案同步、200s 监控器确认、
+  L24 快速 A/B 基线建立。
+- **阶段 1（L24 快速迭代，低风险累积，预计 1.5–3×）**：
+  - B5 workspace/compact + B2/B3 布局/流水 + B4 SIMD 先做 dslash/Clover；
+  - B8 仅评估 L24 本地/跨核组通信；B9 I/O/setup 初步；
+  - A2 混合精度 c64 Krylov + c128 精化；
+  - 验收：仅 L24 单源/多源收敛与 A/B 性能对比；未达 cuda-qcu L24 门禁前不跑 L32/L48。
+- **阶段 2（多 RHS 与批处理，预计再 1.6–2×）**：
+  - A3 batch dslash/Clover/vec-dot + lockstep 12 源；`applyCloverBistabCgMultiRhsQsw`
+    真实批处理；benchmark 仅用 L24 `PROD_NSRC=12`（L32/L48 冻结至 L24 门禁通过）；
+  - A4 deflation 原型；验收相同真残差与迭代/时间数据，仅 L24。
+- **阶段 3（真 Clover-MG 突破，预计再 5–10×）**：
+  - A1 windowed slave builder + coarse c64/null 资产 + 真 V-cycle/FGMRES；
+  - 小格点→L24 逐级验证（L32/L48 仅在 L24 达到 cuda-qcu 门禁后恢复）；目标迭代
+    40–60；L24 setup 与 solve 总耗对比 AC9R。
+- **阶段 4（L24 门禁通过后：平台化与 L32/L48 最终对标）**：
+  - 仅在 L24 达到 cuda-qcu 性能门禁并记录证据后，恢复 L32 6 rank 满核组、L48 单节点
+    grid(3,1,1,2)、多节点弱扩展实测；
+  - 更新全部结果表/工作簿?（仅记录到日志/docs，公开产物遵守保密边界）；
+  - 若仍与 CUDA-qcu 有硬件级差距，给出 roofline 与可改进清单，明确未达项与原因。
+
+
+### E. 多 RHS 与混合精度加速专项（2026-12-25 09:03 用户指出进度过慢，优先执行）
+
+> 现状实情：`applyCloverBistabCgMultiRhsQsw` 逐 RHS 串行调用单源 `applyCloverBistabCgQsw`，
+> `rhs_tile` 未使用，gauge/Clover 矩阵每次重新读 HBM；混合精度仅为单源 opt-in
+> c64+c128 串行修正（L24 1.65×，Job 11866162 solve29.926s/729it/rel2.692e-9），
+> 无 multi-RHS 混合、无 MG fine64/coarse_c64 资产。以下方案立即推进，禁止再以单源微调拖延。
+
+- **M1 Fused multi-RHS LDM 内核（第一优先，2–4 源先验证后 12 源）**
+  - batch Wilson dslash：复用 `qsw_dslash_ldm_tiled(_mr)/phase1/span` 逻辑，每 tile 将 gauge
+    6-complex 压缩块驻留 LDM，一次 tile 循环处理全部活跃 RHS（源/输出按 RHS 指针数组或
+    site-major 交错布局）；gauge 读取与 DMA 开销跨 RHS 摊销，目标批量 dslash 每源
+    1.3–1.6×，MPI 多 rank halo 批量交换复用现有 extended ghost 协议。
+  - batch Clover apply：c64 compact site-major `[half_sites][72]` 矩阵装入 LDM 一次，对
+    RHS tile（2/4/8/12）同时做 A_inv*x；矩阵 HBM 流量由 85MB/RHS 降至约 85MB/批
+    （12 源约 3.2× 流量收益），c64 内层用 native float/floatv8，c128 保持 double。
+  - batch vec/dot/axpy：扩展 `qsw_vec_slave`/`qsw_dot_slave` 支持 RHS 数组或交错布局，
+    单次 spawn 完成多源点积/axpy，减少 host spawn 与 MPI Allreduce 次数（批量
+    `Allreduce` 一次传 2*active RHS 个 double）。
+- **M2 真正 lockstep multi-RHS BiCGStab + block Krylov（驱动层）**
+  - host 为每个 RHS 维护独立 r/rhat/p/v/s/t/x 标量递推与 per-RHS 收敛标志，active mask
+    跳过已收敛源；每迭代对所有 active RHS 调一次批量 M_sym matvec 与批量向量操作。
+  - 输出接口保持 `applyCloverBistabCgMultiRhsQsw` 现有 planar compact 批布局
+    `[2][n_rhs][12][half_sites]` 与 iterations_out/relative_out 语义；内部可先 pack 成
+    site-major RHS tile，结束后还原（或直接对 planar 布局 strided DMA）。
+  - 进一步实现 block BiCGStab/GMRES（B×B 小系数求解，B=2/4/12）降低迭代数；先 M2
+    lockstep 验证真残差逐 RHS ≤5e-9，再评估 block 迭代收益。
+- **M3 Mixed precision multi-RHS**
+  - 批量 c64 sloppy Krylov（M1/M2 融合内核），只对未收敛 RHS 做 c128 真残差修正/更新；
+    每 RHS 自适应 tolerance 与 active set，避免全批被最慢源拖慢；缓存 c64
+    gauge/Clover/compact inverse 跨 12 源（并复用主 fine64 资产），首次 cast 与 setup 摊销。
+  - 目标：12 源批量 mixed 总耗相对 c128 单源串行 ≥3–5×，单源 mixed 从1.65×向≥2.5×推进；
+    保持 c128 ABI 输出、逐源真残差 fail-closed 与现有 `PYQSW_CLOVER_MIXED` 兼容。
+- **M4 Multi-RHS MG（与 A1/A3 联动）**
+  - wide coarse dslash 的 line-streaming LDM 内核扩展 RHS tile：stencil 系数（约78MB E8）
+    一次加载/一次内层乘多 RHS，coarse BiCGStab 多 RHS 同步；预期 coarse 成本按 RHS 摊销
+    接近线性下降（M1 未做前禁止在多 RHS 外层循环重复调单 RHS wide dslash）。
+  - restrict/prolong/ortho、CGS2/tagged fill/contract/demux 批量 RHS；FGMRES 支持多 RHS
+    右预条件块（或对每 RHS 共享预条件资产与 coarse 求解批量）。
+  - mixed MG：fine/coarse c64 资产 + c128 reliable residual/refinement，构建/缓存一次
+    供 12 源共享。
+- **M5 布局、调度与资源（LDM 最大容量硬性要求）**
+  - `rhs_tile` 按 225024B LDM 池动态选择（保证 gauge/Clover 矩阵 + B 个 RHS 向量 +
+    double 累加器 + 对齐余量 ≤ pool；超限逐级减 tile 或回退单 RHS），默认尽量用满硬件池；
+  - 批量工作区复用（跨迭代/跨源复用 H/cs/sn/残差/打包缓冲）、避免每 RHS malloc/free；
+  - 记录并优化 DMA calls/tile、spawn/join 次数、halo 等待、有效带宽与 LDM 占用 KPI。
+- **M6 验收与门禁（仅 L24 短作业，节约算力）**
+  - 正确性：n1/2-rank ABI `probe_qsw_mg_mrhs.py` 扩展 2/4 源，逐 RHS 与单源结果一致
+    （maxdiff/relative residual）、iterations_out/relative_out 合同；MPI 多 rank 全局
+    真残差 ≤5e-9。
+  - 性能：L24 6 rank grid `(3,1,1,2)` 先 2/4 源短作业 A/B（记录 solve/total、每源均摊、
+    真残差），再 12 源；门禁仍是 12 源 total ≤47.492s、单源 solve ≤3.231s（AC9R QCU
+    mixed batch4）。禁止提交 L32/L48 长作业。
+  - 每步同步本地 37 tests、Sphinx -W、form audit、data boundary、diff check，并更新
+    新日志/`logs/AGENTS.md`/docs/AGENTS/skills/代码注释。
+- **M7 近期排期（按顺序交付，避免只调参数不落地）**
+  1. M1 batch Clover apply（c64 site-major 最先，配小格点数值/耗时 A/B）→ M2 2/4 源
+     lockstep 驱动 → SW L24 2/4 源验证；
+  2. M1 batch dslash + batch vec/dot → 12 源 L24 A/B；
+  3. M3 mixed multi-RHS 与缓存摊销 → 12 源 L24 验证；
+  4. M4 MG batch 与 mixed MG（结合 null smoothing/FGMRES 改进）；
+  5. 每次较大阶段完成后按约定 commit+tag+push（push~tag）。
+- **M8 最新诊断（2026-12-25 08:49–09:02，指导 M4/B4）**
+  - FGMRES profiler（Job11884877/11885381）：coarse 占外层迭代约63%（3.274→3.085s/20it），
+    其中 qsw_acc scalar double 33-point 内层计算是主因（line-streaming DMA 仅-5.8%）；
+    wide coarse 内层必须改为模板原生 float（c64）/double（c128）并用显式 SIMD 向量化，
+    同时把 restrict/prolong/ortho/fine matvec 做 native/SIMD+fusion。c64 批量内核同样
+    避免内层 double 提升；gauge/Clover 批量复用（flow-rate 收益）与 native float/SIMD
+    计算收益叠加，是 M1/M4 的核心实现要求。
+
+## 5. 工作方式与记录要求
+
+- 每轮监控/任务：
+  1. 读取本任务书与最新日志，检查 SW screen 异常/保活、活跃 bsjobs、监控器状态；
+  2. 选择一个未完成方案推进（优先阶段0→1→2→3），每次修改须：
+     - 更新代码/注释，重新 SW 构建 `libpyqsw_qsw.so`；
+     - 本地 37 tests + Sphinx `-W` + form audit + data boundary + diff check；
+     - SW 计算节点作业 A/B 验证并记录 Job ID、命令、数值（真残差/迭代/时间/内存）；
+     - 新建紧凑时间戳日志 `logs/vYYYYMMDD[HH[MM[SS]]].txt`，更新 `logs/AGENTS.md`
+       文件大小/摘要、本任务书状态、相关 docs/AGENTS/skills/代码注释；
+  3. 不自动提交/推送/发布；不修改参考子库；不泄露保密资料与 SW 凭据。
+- **L24 快速迭代协议（硬性门禁期间执行）**：
+  1. 本地回归：`python3 -m unittest ...`（37 tests）与 Sphinx/form/diff 检查；
+  2. 小规模 SW 正确性：1/2 rank ABI（短作业）或单 rank `probe_qsw_ldm_bench.py`（~10s）；
+  3. L24 斜率 A/B（6 rank grid (3,1,1,2)，约 18–20s）：`export PROD_LAT=L24 PROD_GRID=3,1,1,2
+     PROD_NSRC=1 PROD_MAX_ITER=10 PROD_STOP_ON_ERROR=1` 后 `bsub -n 6 -cgsp 64 -share_size 8192
+     python3 probe_qsw_prod_bench.py`；核对 10 it 真残差基线 `1.953134e-02` 与 source/solve 时间；
+  4. 单源收敛（约 70s）：`PROD_NSRC=1`、max_iter 默认 5000，记录 699 it/49s 级别与真残差；
+  5. 12 源全协议（~10min）仅在 L24 性能门禁或阶段验收确需时运行，并记录算力预算；
+  6. 每次提交前后 `bjobs -a` 检查、及时 `bkill` 非必要作业；不得提交 L32/L48（门禁前）。
+
+- 已知 SW 操作要点（详见 `skills/pyqsw-env-switp/references/environment-facts.md`）：
+  - `bsub` 直接提交 `python3 script.py`，环境变量先 `export`，不可用 `env` 前缀；
+  - `PYQSW_QSW_LIB` 可指定隔离测试库路径；生产库切换用 `\mv -f` 原子替换（`mv` 有 `-i` 别名）；
+  - 多 rank 作业避免登录节点同时超发导致 `SWCH Create rq failed`；
+  - 登录节点 x86_64 不能运行 SWPython `python3`；`swgcc` 在登录节点可用；
+  - `-share_size` 控制单任务内存（L48 单节点 14000，跨节点 12000，L24/L32 8192）。
+
+- **阶段完成交付（用户 2026-12-25 约定）**：当较大阶段性目标完成（例如：生产实测闭环、
+  关键优化阶段落地并 SW 实测达标/验证、上游同步矩阵阶段关闭等），必须按任务约定
+  执行 commit + tag + push（push~tag）：仅暂存本阶段相关文件，不 `git add -A/.`；
+  tag 使用版本/阶段标识（禁止将 tag 名写入路径/标识符）；push 前完成本地测试、Sphinx、
+  form audit、数据边界、大文件检查；不发布 PyPI/RTD（除非另有明确授权）。若阶段未完成
+  或仅有中间改动，保持工作树/日志同步，不冒充阶段完成。
+
+## 6. 关键文件与日志索引
+
+- 任务书/日志：`logs/v20261224.txt`（上一阶段完整记录）、`logs/v20261224233600.txt`、
+  `logs/v20261224235700.txt`、`logs/v20261225003400.txt`、`logs/v20261225010500.txt`、
+  本任务书 `logs/v20261225.txt`、`logs/AGENTS.md`。
+- 源码：`cpp/qsw/src/qsw_host.c`（host ABI/求解器/构建）、`qsw_slave.c`（从核内核）、
+  `qsw_internal.h`（内部结构/ABI 参数）、`qsw_dslash_ldm_tiled.h`、
+  `qsw_dslash_ldm_tiled_mr.h`、`qsw_dslash_halo_phase1.h`、`qsw_hop_ldm_span.h`、
+  `qsw_clover_make_ldm.h` 等；`pyqsw/qsw/{qsw.py,define.py,reference.py,torch_backend.py}`。
+- 构建：`cpp/qsw/make.sh`；探针：`data/tmp/probe_qsw_prod_bench.py`、
+  `probe_qsw_ldm_bench.py`、`sw_dma_bench.c`/`probe_sw_dma_bench.py`、
+  `upstream_test_*_qsw_sw.py`（本地 `data/tmp`，不入库）。
+- 文档/技能：`docs/{en,zh}/core.md`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、
+  `skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/references/environment-facts.md`。
+
+## 7. 监控器
+
+- 历史 100s 监控器 `bzpa1b90h`（任务书 `logs/v20261224.txt`）：已由用户停止（系统通知 2026-12-25），不再重派。
+- **当前 100s 监控（2026-12-25 02:57 用户最新指令：监控器改为 100s 轮询）**：
+  - 会话级 Monitor 当前 Task ID `bf3x18s69`（2026-12-25 18:35 到期重派，100s 循环打印 `继续推进.任务书为[logs/20261225.txt]`；此前 `birbxxj1a` 已到期）；30 分钟工具上限到期/被杀后立即重派。
+  - **独立永久 OS 守护进程**：`nohup /bin/bash data/tmp/self_monitor_20261225.sh`，PID 文件 `data/tmp/self_monitor_20261225.pid`（当前 PID 35685, PPID 1），脚本 `sleep 100`，每 100s 向 `data/tmp/self_monitor_20261225.log` 追加时间戳心跳+`继续推进.任务书为[logs/20261225.txt]`；不随当前会话/工具任务退出。
+  - SW screen 保活：`1997.sw`、`75946.sw` 均 Attached；75946 于 02:54 因屏幕缓冲无效字节导致 keepalive gate rc4，已 clear 修复并恢复 `inject ls`。
+- 当前执行中作业：无；L48 跨节点 `(3,1,1,4)` Job `11859599` 已按 2026-12-25 01:28 用户
+  “先 L24 快速迭代”硬性要求 `bkill` 中止；在 L24 达到 cuda-qcu 性能门禁前不再提交
+  L32/L48 作业。
+
+- **D1 同步矩阵初版（2026-12-25 02:05）**：新增双语公开文档 `docs/en/synchronization.md`、
+  `docs/zh/synchronization.md` 并加入 Sphinx Supplement 目录：逐项列出 cuda-qcu→sw-qsw
+  状态（OK/PARTIAL/IMPL/N/A）与证据缺口、torch-qcu→torch-qsw 模块缺口，及关闭要求；
+  后续按阶段更新并关联 Job/日志。
+
+- **2026-12-25 09:03 用户反馈 mrhs/混合进度过慢**：已写入 §4.E M1–M8 专项优化方案并同步
+  docs/AGENTS/skills/代码注释；两层 MG profiler（Job11884877/11885381）显示 coarse 占63%，
+  line-streaming wide kernel 小格点 PASS 但标量 double 内层是瓶颈，需 native c64/SIMD；
+  `nu_post=0` 跳过冗余残差 matvec 后 solve 5.647→4.976s（数值逐位一致）；监控器重派
+  Task `bzn1d2ryj`（100s），独立守护 PID35685 存活；仅 L24、队列无残留。
+- **2026-12-25 09:47 多 RHS/混合精度实现进展与节点主存实测**：已实现 `clover_apply_compact_sm_c64_batch`
+  （site-major c64 Clover 逆矩阵一次装载供 B RHS 复用）、批量 vec/dot/vec2_dot/dot2 从核内核与
+  C host lockstep multi-RHS c64 BiCGStab，以及混合精度 multi-RHS 驱动
+  `clover_mrhs_mixed_impl`（c64 批量往返+逐源 c128 真残差校验）；小格点 Job11887580 PASS
+  （3 源、9 it、rel7.6e-11/3.8e-11/1.2e-10、maxdiff7.53e-10 vs 单源混合）；L24 2 源 tile2
+  Job11887739 真残差2.68e-9/1.16e-9 但 solve71.35s（35.7s/源，慢于单源混合29.9s），
+  原因是 dslash 仍逐源串行；正实现 c64 batch dslash（`qsw_dslash_batch_ldm.h` + phase1
+  batch 循环 + 批量 halo 交换），小格点先暴露并修复 z 周期 source stride bug，重建验证中。
+  - 计算节点主存实测（Job11887524，`-n1 -cgsp64 -share_size 2048`）：`/proc/meminfo`
+    MemTotal=2,095,512 kB≈2.0 GiB（free total2046 MiB/used418/avail1432，swap0）；
+    作业可见主存由 `-share_size` 设定（本地SW文档：每核组16GB、share_size通常≤15000 MB；
+    6核组单节点理论满配约96GB，需大 share 实测确认）。L24/L32生产用 `-share_size 8192`
+    （每任务可见约8 GiB）。
+- **2026-12-25 10:01 批量 dslash 实测与 profiling 启动**：batch c64 dslash（phase1/phase2 batch + 批量 halo）
+  小格点 Job11888656 PASS（与 fix 前一致 rel~1e-10/maxdiff7.53e-10）；L24 2 源 tile2 Job11888716
+  true_rel2.68e-9/1.16e-9、solve68.612s（per_src34.31s），相对串行 dslash 的 Job11887739
+  71.349s（35.67s/源）仅提升3.8%，仍慢于单源混合29.93s；判断内核计算/DMA延迟而非矩阵带宽主导，
+  正用 `PYQSW_CLOVER_PROF=1` profiling（Job11889067）拆分 dslash/Clover/vec-dot 以决定 SIMD/batch 优化。
+- **2026-12-25 10:15 单源 mixed profiling 与 SIMD 决策**：Job11889067（L24 6rank 单源混合，
+  load7.59/Stout2.88/Clover3.49/solve29.42s/754it/rel2.613e-9）：c64 round1 245it/9.06s
+  = dslash5.72s(63%)+clover2.12s(23%)+other1.22s(13%)；round2 509it/18.61s = dslash11.85s(64%)+
+  clover4.41s(24%)+other2.35s(13%)。hop_span 汇编无向量指令，-ftree-vectorize 无效；
+  shared_include/simd.h `floatv8`/simd_load/store/set_floatv8 可用。下一步优先实现 **floatv8
+  SoA 多 RHS SIMD 内核**（dy 8 lanes 对应8个RHS，复数实/虚分通道，dslash/clover/vec-dot
+  共用 SoA 布局；dslash 与 clover 占单源耗时86%，SIMD 8路预期显著降低计算；同时关注
+  单 RHS 空间向量化/Clover MG/null smoothing）。batch c64 dslash L24 Job11888716 solve68.612s
+  仅较串行Job11887739 71.349s 提升3.8%，因未改变逐 RHS 标量计算。
+- **2026-12-25 10:50 空间-SoA floatv8 SIMD 混合精度路径实现与小格点验证**：新增
+  `qsw_simd_v8.h`/`qsw_simd_soa.h`/`qsw_simd_soa_ldm.h`：把 c64 向量拆为 re/im 平面
+  `[12][HS]`，gauge 为 `[72][HS]` 平面，Clover 逆为 `[72][HS]` 平面；`qsw_hsp64_soa`
+  以 floatv8 一次处理8空间站点（实测汇编有 vlds/vsts/vmuls/vadds/vsubs），SoA dslash
+  phase1/phase2、Clover apply、SoA vec/dot 内核与 `clover_bistabcg_soa_c64_impl` 接入
+  mixed 驱动（`PYQSW_CLOVER_SIMD=0` 可回退旧 c64 路径）。小格点8^3×16 SU(3) 测试
+  Job11891180 PASS：dot 与旧内核逐位一致、Clover apply maxd=0、dslash rel1.97e-9；
+  mixed SIMD true_rel3.415e-10、simd_vs_old maxdiff1.164e-10（旧 mixed 0.0519s，小格点
+  SIMD 0.1387s 因spawn/DMA固定开销尚慢，待 L24 大格点验证）。首次 L24 MPI 测试
+  Job11891298 触发 CPE UNALIGN（时间边界 hop obase+1 等非32B对齐），已改用
+  simd_loadu/simd_storeu 重建验证中。
+- **2026-12-25 11:10 空间-SoA SIMD mixed 与 MR null smoothing 实验结论**：
+  - SoA SIMD mixed 数值正确（SU3 小格点 Job11891180: true_rel3.415e-10、simd_vs_old
+    1.164e-10；L24 Job11891797 rel2.841e-9/755it），但 L24 solve **40.888s** 慢于旧
+    29.420s；分阶段：dslash5.62s≈旧5.72s（9行gauge+带宽受限）、clover2.19s≈旧2.12s
+    （带宽受限）、SoA vec/dot标量内核19.3ms/it（旧4.98ms/it，4×慢）。默认已回退旧路径，
+    SIMD 仅 `PYQSW_CLOVER_SIMD=1` opt-in。教训：当前 mixed 单源 dslash/Clover 已接近
+    strided DMA 带宽屋顶，SIMD 只降低计算不能显著加速，需减少通信/流量（RHS-lane v8
+    共享 gauge/Clover 矩阵）或减少迭代（MG）。
+  - `PYQSW_MG_NULL_SMOOTH=10` MR 平滑耗1.86s，但 L24 E8 20it mg_res仍1.286e-2（无改善，
+    S近恒等/10步不足）；保留 opt-in。
+- **2026-12-25 11:11 用户新增硬性要求：使用更多核组（例如 L24 下 12 核组）**。当前实测
+  单计算节点 `/proc/cpuinfo` `cpus active: 6`（6 核组/节点，每核组1 MPE+64 CPE）；
+  12 核组通过 2 节点 × 6 MPE（`bsub -N 2 -np 6 -cgsp 64`）实现，L24 采用 grid `(6,1,1,2)`
+  local `(4,24,24,32)`，每节点6 rank、共12 rank；后续 L24 性能/门禁基线需包含 12 核组
+  实测（同时保留6核组 A/B 对比），并同步 docs/skills/脚本默认建议。Job `11892578` 已提交。
+- **2026-12-25 11:15 L24 12核组实测结果**：Job11892578（`-N 2 -np 6 -cgsp 64`，grid(6,1,1,2)，
+  2节点×6=12核组，mixed old path）solve **18.303s**（6核组单节点29.420s，1.61×），
+  load5.385s、Stout3.619s（跨节点x-halo升）、Clover2.191s、total30.693s、rel3.105e-9、
+  it771（round1 245it/5.478s: dslash3.727/clover1.118/other0.636；round2 526it/11.709s:
+  dslash8.00/clover2.40/other1.30）。单节点硬件上限6核组，12核组需2节点；后续L24基准
+  同时记录6核组与12核组，生产/迭代可优先12核组；脚本默认/说明同步更新。
+- **2026-12-25 11:55 RHS-lane qsw_v8 多RHS试验结论**：已实现8-RHS floatv8车道
+  （Clover/dslash/vec-dot共享矩阵/内核 + solver），小格点Job11893470 PASS；修复MPI
+  halo buffer非64B对齐CPE UNALIGN。L24 12核组短2it profiling：prep0.137/recon0.123/
+  dslash0.287/clover0.024/vecdot0.510s（total1.081s/2it）；Clover apply因矩阵共享约
+  3×/RHS加速，但dslash源/MPI halo流量随8RHS线性放大且vecdot标量double慢，batch8总耗时
+  远慢于单源12核组mixed solve18.303s；v8保持`PYQSW_MRHS_V8=1` opt-in，默认仍为12核组
+  单源混合路径。下一步需减少halo/源流量（节点按t切分、批处理仅Clover等）、vec/dot融合
+  SIMD化、或真低模/多级MG降迭代。
+- **2026-12-25 11:58 混合容差实验**：L24 12核组 Job11894988 `FIRST_ATOL=1e-4,
+  CORR_ATOL=1e-4`：round0 245it/5.52s + round1 416it/9.26s 后残差仍>5e-9，触发第3轮
+  （总1093it）solve25.601s、final rel6.43e-13；比默认 corr1e-5（771it/18.303s/2轮）
+  更慢。结论：默认 corr_atol=1e-5（或2e-5）刚好2轮收敛，放宽到1e-4会多一轮；保留
+  默认1e-5/2e-5区间，容差调参无法大幅降迭代（correction轮低模收敛~416–509it）。
+- **2026-12-25 12:05 L24 24核组扩展实测**：4节点×6 MPE（`bsub -N4 -np6 -cgsp64
+  -share_size8192`），grid `(3,1,1,8)` local `(8,24,24,8)` Ht4，Job11895282 mixed单源：
+  load4.206s、Stout1.365s、Clover1.046s、solve **12.372s**、total **19.602s**、
+  rel2.525e-9、it767、finite=True。相对6核组29.420s（2.38×）、12核组18.303s（1.48×）；
+  时间维切8降低halo且满足LDM cap。下一步可在24核组配置上评估48核组（grid(3,1,1,16)，
+  8节点，Ht2）算力预算，并继续低模/MG/流量优化。
+
+- **2026-12-25 12:15 L24 24核组拓扑实测**：Job11895616 grid(3,2,1,4) solve34.710s/total43.175s（Gy=2→phase1 快速路径条件 `grid[1]==1&&grid[2]==1` 不满足，回退全量 `dslash_c64`；需补 phase1 y/z 面支持才能用该拓扑）；Job11895721 grid(6,1,1,4) solve **10.886s**/total **18.884s**/rel2.816e-9/it758（比(3,1,1,8) 12.372s 快12%；x6同节点、t4跨节点且t面减半；Stout2.191/Clover1.333较慢）。已加 host phase1/mpi/phase2 分项 profiler 待测。
+
+- **2026-12-25 12:30 dslash phase profiling**：Job11896528 (grid(6,1,1,4)) round1 243it: msym_dslash2.296s/clover0.547/other0.385；dslash_spawns974、p1=0.444s、mpi=0.311s、p2=1.547s → per spawn p1 0.456ms/mpi 0.319ms/p2 1.588ms（p2占67%）。p2每spawn约21MB gauge/source +1.8MB输出，实测≈13.4GB/s/rank（strided峰值23.89GB/s的56%）→DMA带宽受限，SIMD无收益吻合。下一步：tiling负载均衡测试、减少p2搬运/重用、或真实低模MG降迭代数。
+
+- **2026-12-25 12:40 dslash DMA均衡A/B（负结果）**：Job11897214在(6,1,1,4)改phase1 span72/36(64 slaves)+phase2 tz12(span96,192 tiles)，solve13.417s（比10.886慢23%）：round2 profile p1/spawn 0.456→1.20ms、mpi0.321ms持平、p2 1.588→1.644ms。SW上小DMA多slave并发争用/调用开销大于负载均衡收益；已回退，保留(6,1,1,4)原样10.886s/18.884s最佳；后续勿盲目增DMA调用数，应降总字节/重读或降迭代。
+
+- **2026-12-25 12:50 L24 24核组 hybrid tiling**：`tiled_mr` 对 X*Y=96/64 slaves 实现1 full+1 half row均衡（2 tiles/slave不变）；Job11897948 (6,1,1,4) solve **10.571s**/total **18.726s**/rel2.816e-9/it758（原10.886/18.884，-2.9%）；p2/spawn1.588→1.470ms(-7.4%)，p1/mpi持平。保留；下一优化own-source复用减少z/time重复DMA。
+
+- **2026-12-25 13:00 tiled_mr own-source复用**：第四LDM缓冲ldm_own保存tile自身source，z/time方向复用消除重复DMA。Job11898648 (6,1,1,4) solve **10.263s**/total **18.123s**/rel2.816e-9/it758（hybrid10.571s，-2.9%）；round2 p2/spawn1.470→1.378ms(-6.3%)，p1=0.929s/mpi0.661s。数值逐位一致；24CG最佳solve序列12.372→10.886→10.571→10.263s。
+
+- **2026-12-25 13:05 L24 48核组扩展**：8节点×6 MPE，grid(6,1,1,8)，local(4,24,24,8) Ht4，Job11898802 solve **7.484s**/total **14.406s**/rel2.855e-9/it766（24CG 10.263s→1.37×，非2×）；round2 p1=0.900s(per spawn0.429ms几乎不降，因x面span768单slave固定)、mpi=0.468s(0.223ms)、p2=1.938s(0.923ms)、clover0.602s。下一测phase1 x-span cap256降低单slave hop；注意8节点算力预算。
+
+- **2026-12-25 13:10 phase1 x-span cap256**：x面span上限768→256（DMA24.6KB仍单次≤32KB）；Job11899120 48CG round2 p1 0.900→0.643s（0.306ms/spawn，-29%），dslash3.309→3.040s，solve7.484→**7.081s**(-5.4%)，rel2.855e-9/it766；保留。
+
+- **2026-12-25 13:15 corr_atol扫描（24CG(6,1,1,4)+cap256）**：CORR_ATOL=1.5e-5 Job11899222 solve9.627s/it738/rel2.831e-9；CORR_ATOL=5e-5 Job11899329 solve**9.116s**/it690/rel3.504e-9（<5e-9通过，余量1.43×）；默认仍1e-5，生产可env调3e-5~5e-5注意fail-closed与跨源波动。
+
+- **2026-12-25 13:20 phase1异步DMA负结果**：Job11899647异步批量gather（12/18通道iget_stride+单wait）p1=0.647s（0.308ms/spawn）与同步cap256 0.643s持平，solve7.283s vs7.081s；异步对单slave小strided gather无收益且+64B LDM，已回退，保留cap256+hybrid+own-source。
+
+- **2026-12-25 13:20 阶段小结（当前代码状态）**：保留并已SW重建验证的优化：phase1 x-span cap256（48CG p1 0.900→0.643s）、tiled_mr hybrid full+half row负载均衡、ldm_own第四缓冲z/time源复用、24/48核组拓扑（24CG最佳(6,1,1,4)；48CG(6,1,1,8) Job11899120 solve7.081s/total14.45s/rel2.855e-9/it766）。负结果已回退：DMA小分块均衡、phase1异步iget批量gather。CORR_ATOL=1.5e-5/5e-5在24CG分别solve9.627/9.116s、rel2.831/3.504e-9（<5e-9），默认仍1e-5。当前48CG默认corr单源solve7.081s/total14.45s，24CG默认10.263s（cap256前）/CORR5e-5 9.116s；L24门禁约3.23s solve仍差~2.2×，根因是~700次BiCGStab迭代与p2/clover DMA带宽（p2占~55-65% dslash），下一步需真实低模MG或多级粗化及进一步流量/通信削减。远程screen env已恢复PROD_GRID=3,1,1,2 PROD_NSRC=1并清除PYQSW_CLOVER_*；队列空；local tests/Sphinx/form/data/diff均通过。
+
+- **2026-12-25 13:25 48核组+CORR_ATOL=5e-5（当前最佳）**：Job11900138 8节点 grid(6,1,1,8) solve **6.450s**/total **11.879s**/rel **3.589e-9**(<5e-9)/it **693**；round2 451it/3.662s：dslash2.629(p1.550 mpi.413 p2 1.663)/clover0.518/other0.515。比默认corr 48CG7.081s快8.9%，比6核组单节点29.420s快4.56×；门禁3.23s仍差2.0×。远程env已重置PROD_GRID=3,1,1,2。
+
+- **2026-12-25 13:35 Clover apply寄存器分块**：site-major c64 Clover apply改为6x6 block列扫描（source每列一次、累加6行，保持逐行求和顺序）；Job11900710 48CG+corr5 round2 msym_clover 0.518→0.468s（-9.7%），round2 total3.662→3.600s；solve6.486s/rel3.589e-9/it693与Job11900138逐位一致（load_s离群）。
+
+- **2026-12-25 13:40 CORR_ATOL=7e-5边界**：Job11900975 48CG solve6.402s/it685/rel4.018e-9（<5e-9余量1.24×），比5e-5仅省8it（~0.7%），推荐保持5e-5；setup clover_s在0.54–2.73s波动提示total需重复测量。
+
+- **2026-12-25 13:50 hop unroll2**：`qsw_hop_ldm_span.h` k循环加`_Pragma("GCC unroll 2")`；Job11901510 48CG+corr5 solve6.430s、round2 total3.589s（基线3.600），p2 1.660 vs1.662，数值/迭代逐位一致；收益<0.5%属噪声，保留无副作用。
+
+- **2026-12-25 13:55 CORR_ATOL=5e-5 两源鲁棒性**：Job11901861 48CG nsrc=2 solve12.912s（per-source **6.456s**）、it670–693、max_rel_res **3.589e-9**(<5e-9)、total19.433s，两源finite通过；按每源6.456s外推12源total≈83s，为门禁47.492s的~1.75×（未跑12源整作业以节约算力）。
+
+- **2026-12-25 14:00 L24 96核组扩展饱和**：Job11902071 16节点×6 MPE grid(6,1,1,16) local(4,24,24,4) Ht2 solve **5.995s**（比48CG6.450仅快7.6%，非2×）/total **10.070s**/rel3.351e-9/it683；round2 439it/2.806s：dslash2.054(p1=0.549/mpi=0.288/p2=1.214)、clover0.267、other0.484。p1与other固定延迟不随核组下降，p2仅降27%；48CG(8节点)为最优性价比，停止继续扩核组；需算法级MG/降迭代与同步延迟优化。
+
+- **2026-12-25 14:05 vec2dot norm Allreduce周期化**：新增`PYQSW_NORM_CHECK`（默认1）；NCHK8 Job11902581 48CG+corr5 solve6.410s/it696/rel3.129e-9；round2 other0.489 vs0.515(-5%)、total3.553 vs3.600；收益~1-2%，默认保持1、env opt-in。
+
+- **2026-12-25 14:15 L24 E8 MG 80it收敛评估**：Job11902970 单节点6 ranks grid(3,1,1,2)，stencil11.8s，solve18.88s/80it（pre1.98/restrict0.46/coarse12.14/prolong1.12/mat1.73/ortho0.98），dirac_rel=2.42e-3（20it1.17e-2→80it2.42e-3仅5×）。随机null粗空间过弱，外推到1e-9需~400it，当前两层MG不可行；需真实低模null向量（inverse iteration/更大E/多级）+coarse加速，暂停更多MG大作业。
+- **2026-12-25 14:20 MG null与多RHS后续评估**：现有 `applyMultigridBuildNullVectorsQsw` 的 inverse iteration 每个 round 对 E 列逐一调用完整 Clover BiCGStab（E×nv_iters 次全求解），在 SW 上 setup 成本不可接受；随机 null E8 80it 仅 rel2.42e-3。若重启 MG，需先实现低成本低模提取（单次近似求解/平滑或 reuse coarse）与 coarse 算子加速，否则不跑 MG 大作业。多RHS方向：v8 batch8在48CG可用相同tile数(span96)但缺少hybrid/own-source且vec/dot为标量double，若目标12源门禁可达需系统优化v8 dslash(tiling/own-source/halo) + floatv8 vec/dot；当前不将其作为默认路径。
+
+- **2026-12-25 14:25 dslash+Clover融合**：`QswDslashArgs`新增clover_fuse/clover/src_vec/clover_scale；`clover_msym_apply`在compact2+fuse_ok时融合[dslash+Clover mode0]与[dslash+Clover mode2]（4个Clover spawn/iter消除），tiled_mr c64 phase2在tile末尾直接执行Clover 6x6列扫描乘（mode2: src-scale*A*x），算术顺序一致。Job11903742 48CG+corr5 solve **6.248s**(-3.7%)/it693/rel3.589e-9逐位一致；round2 3.484s，msym_clover0.464→0，p2 1.662→2.015（含融合），dslash+clover3.061→2.961。
+
+- **2026-12-25 14:30 融合路径24CG验证**：Job11903946 (6,1,1,4)+corr5+gspan192融合 LDM占用198144B≤225024B：solve **8.511s**(融合前9.116s，-6.6%)/total16.676s/rel3.504e-9/it690逐位一致。
+
+- **2026-12-25 14:35 融合+NCHK8组合**：Job11904121 48CG+corr5+fusion+PYQSW_NORM_CHECK=8 solve **6.208s**/total12.220s/rel3.129e-9/it696（round2 448it/3.424s：p1.544/mpi.392/p2 2.006/other.481）。NCHK8为opt-in，默认NCHK1融合solve6.248s；记录为组合最佳。
+
+- **2026-12-25 14:50 vec2dot+x融合负结果**：Job11905274 48CG+corr5+fusion合并r更新与x更新为单spawn，solve6.301s/other0.512 vs基线6.248/0.520（噪声内），残差/迭代逐位一致；spawn开销可忽略，已回退保持融合dslash+Clover已验证状态。
+- **2026-12-25 14:58 回退重建确认**：vec2dot+x融合回退源码已同步远端并重建成功（libpyqsw_qsw.so，LDM static251656B）；当前最佳仍为融合dslash+Clover路径（48CG默认6.248s/NCHK8 6.208s）。
+
+- **2026-12-25 15:15 phase1 time高面gauge切片缓存**：mixed_prepare_cache预计算[2][9][Ft] c64（两source parity重建9行），phase1 time高面用单次rows9 DMA替代6次strided gather+recon。Job11906597 48CG+corr5+fusion solve **6.095s**(-2.4%)/it693/rel3.589e-9逐位一致；round2 total3.368s，p1 0.548→0.484s，p2 2.015→1.970s。
+
+- **2026-12-25 15:20 组合最佳**：Job11906806 48CG+corr5+TGC+fusion+NCHK8 solve **6.014s**/total12.677s/rel3.129e-9/it696；round2 448it/3.317s：p1.487/mpi.390/p2 1.958/other.480。比TGC默认6.095s再快1.3%，比fusion基线6.248s快3.7%。
+
+- **2026-12-25 15:25 TGC 24CG验证**：Job11906976 (6,1,1,4)+corr5+融合+TGC solve **8.375s**（TGC前8.511s，-1.6%）/total16.094s/rel3.504e-9/it690逐位一致；round2 4.850s(p1.528/mpi.572/p2 3.092/other.665)。
+
+- **2026-12-25 15:40 v8 vec/dot floatv8 SIMD化**：四个v8 vec/dot内核改floatv8 8 lane并行+32块累加转double；小格点SU3 Job11907761 PASS（3RHS diff rel6.664e-12/maxd6.508e-11/time0.0184 vs legacy0.0195）；L24 24CG 2it Job11907907 profile total0.348s/2it(prep0.071/recon0.061/dslash0.072/clover0.011/vecdot0.133)，vecdot仍主导且batch8每RHS仍慢于单源融合路径，保持opt-in。
+
+- **2026-12-25 15:50 v8 vec_run低寄存器重写**：mode外提+mode4 gamma预计算；小格点Job11908613 PASS(diff6.198e-12)；L24 24CG 2it Job11908680 vecdot0.133→0.126s(-5%)、total0.340s；收益小，确认vecdot主要非寄存器spill，v8保持opt-in。
+- **2026-12-25 15:55 v8多RHS瓶颈结论**：v8 SIMD vec/dot在24CG 2it profile total0.340s（vecdot0.126/2it=63ms/it）；batch8向量内存每rank约113MB（8个14MB数组），每iter约283MB流量，实测约4GB/s/rank；单源vector约35MB/it达23GB/s/rank（小数组可复用缓存）。因此v8 vecdot受大数组DRAM带宽限制而非寄存器spill/spawn；即便SIMD深化，batch8每RHS仍难超融合单源，保持opt-in；除非减少RHS批大小/压缩向量或存LDM（受225KB限制）。
+
+- **2026-12-25 16:00 L24 48核组12源生产门禁实测**：Job11909032 PROD_NSRC=12+CORR_ATOL=5e-5+融合+TGC solve **78.533s**(per-source **6.544s**)、total **84.990s**（load3.270/stout1.187/clover1.697）、max_rel_res **4.461e-9**(<5e-9全部通过)、iter638–1073、finite=True；对门禁47.492s为 **1.79×**；12源全部fail-closed通过。
+
+- **2026-12-25 16:05 容差互换负结果**：Job11909380 first=5e-5/corr=1e-4 solve6.719s/it724/rel2.749e-9，较first1e-4/corr5e-5（6.095s/693it）慢10%；保持原设置。
+
+- **2026-12-25 16:15 slave -funroll-loops**：make.sh slave编译加-funroll-loops；Job11909852 48CG+TGC融合+corr5 solve **6.088s**、round2 3.355s、other0.482 vs0.513(-6%)、rel3.589e-9/it693逐位一致；小幅正向保留。
+
+- **2026-12-25 18:35 容差first1.5e-4/corr3e-5**：Job11918127 solve6.164s/round2470it/rel4.680e-9（余量0.32e-9）；不如first1e-4/corr5e-5（6.088s/451it/3.589e-9），保持原设置。
+
+## 2026-12-25 19:00 最新任务书增补：逐功能移植与L8数值比对总纲（用户最新硬性指令）
+
+### 1. 方法论硬约束（取代“只盯L24性能/局部微优化”的旧节奏）
+- 目标：将 `PyQCU`（`cuda-qcu`，必要时以 `kupl-qcu`/`torch-qcu` 作 L8 平替参考）与 `PyQCD`（特别是 `pyqcd.einsum`）**逐一功能地移植**到 PyQSW；每移植一个 API/内核，必须做**逐功能数值比对**，不得只凭性能或单点测试判断算法不可行。
+- 上游权威源码：`refer/git-rep/PyQCU`、`refer/git-rep/PyQCD`（只读 submodule）；本地安装的 `pyqcu.torch`（路径 `/Users/zhangxin/PyQCU/pyqcu`）可用作 CPU/参考后端；`kupl-qcu`/`torch-qcu` 作为 L8 数值平替参考。
+- 每个功能的验收记录必须包含：输入/输出 layout、dtype(c64/c128)、boundary phase、单rank/多rank、与参考的 max/rel diff、残差定义与残差门、迭代数、是否 finite/fail-closed、SW Job ID/日志文件；缺一不可。
+- 优先级：先功能/数值 parity（L8 小格点，可快速迭代），再 SW 平台性能优化（L24 快速迭代；L32/L48 仍冻结直至 L24 达门禁）。
+- L8 基准建议：沿用上游 PyQCU/PyQCD 的 L8 几何定义（如 8^3×16；具体以参考脚本为准），测试数据/报告放 `data/tmp/`（不入库）。
+
+### 2. 逐功能覆盖清单（以 ABI/API 为单位的差分测试矩阵）
+- QSW 51 C ABI 符号：init/end、Wilson dslash（c64/c128、parity、dagger、phase、单/多rank）、Laplacian、Stout smear、Gauss gauge、Clover make/inverse/apply/split、Clover dslash/Dirac、BiCGStab/CG/Schur、multi-RHS Clover、mixed precision、Clover MG lifecycle/verify/preconditioner/multiRHS、Legacy-MG 各组件（null builder、local ortho、restrict/prolong、33-point wide dslash、coarse BiCGStab、fine MATPC、V-cycle/FGMRES）、Strict-MG 各组件、tuning/cache/runtime API。
+- PyQCD `pyqcd.einsum` 及被依赖的 lattice/operator/contraction/pipeline API：逐一映射到 `pyqsw.einsum`/`pyqsw.qsw`，在相同输入（含复 Hermitian/非Hermitian、不同 dtype/维度）下比对最大化、相对误差、性能。
+- 多rank功能：按 PyQCU 分区约定（含 local/global rank）核对 rank布局、halo边界、phase符号、Allreduce/点积与输出布局。
+
+### 3. MG 进度纠正（用户指出：cuda-qcu MG 有显著加速，SW 架构适配 MG）
+- 之前 L24 E8 80it（Job11902970）使用的是 **随机 block-orthonormal null vectors（nv_iters=0）**，不是 CUDA-qcu MG 的 block-subspace inverse-iteration 算法，因此其 `dirac_rel=2.42e-3` 不能用来判定 MG 在 SW 无效。
+- 已新增 `probe_qsw_mg_l24_v2.py` 调用 `applyMultigridBuildNullVectorsQsw`（inverse iteration+CGS2）；首次 E4/nv_iters=1/nv_tol=1e-2 试验（Job11918797）虽完成 setup，但 20it FGMRES `dirac_rel=1.737e-2`、`mg_res=1.863e-2` 仍未加速。该结果同样不能作为否定 MG 的结论，说明我们的 MG 链路各组件尚未与 CUDA-qcu 逐项对齐（或配置/符号/算子存在实现偏差）。
+- **下一步 MG 逐组件 L8 数值审计（必须逐项与 torch-qcu/kupl-qcu 比较后再做性能）**：
+  1) null vector builder：E/nv_iters/seed/nv_tol 相同输入下与 `pyqcu.torch`/CUDA 输出/orthogonality/Gram 比对；
+  2) local CGS2/ortho、restrict/prolong（fine→coarse、coarse→fine）逐点比对；
+  3) tagged 33-run stencil builder 的 sit/hnn/hdg vs torch/kupl Galerkin；
+  4) wide 33-point coarse dslash vs 参考卷积/矩阵乘；
+  5) coarse BiCGStab/CG 与参考求解；
+  6) fine Schur/MATPC 算子、MR pre/post smoother、V-cycle、FGMRES 每步残差轨迹；
+  7) 逐步修正差异后，再评测 L24 多核组/MG 性能与 SW LDM/DMA 优化。
+- 当前 MG 性能数据（Job11902970/11918797）仅作为“待对齐实现”的基线，不进入最终结论。
+
+### 4. 已保留的SW优化与待验证项
+- 已实测保留：48核组融合dslash+Clover+TGC+corr5（单源6.088s/NCHK8 6.014s；12源total84.990s，max_rel4.461e-9）；24CG融合+TGC 8.375s；v8 SIMD opt-in；-funroll-loops。详见本任务书先前记录与logs日志。
+- 待验证/已回退：phase1 time contiguous full-Ht DMA fast path（本地改动未上传，已回退，后续按功能/数值验证后再启用）。
+- 监控：会话级永久监控已存在（当前 Task ID `bf3x18s69`，100s；此前到期即重派），按用户要求不重复派发；独立守护进程 PID 35685 存活。
+
+- **2026-12-25 18:55 L8逐功能比对首项通过**：`applyMultigridLocalOrthogonalizeQsw`/`applyMultigridRestrictQsw`/`applyMultigridProLongQsw`（c64,L8 8^3×16,E4,e12,coarse4^4,Job11919377）vs本地`pyqcu.torch.tools._multigrid`参考：ortho/coarse/prolong norm与随机投影一致到c64舍入（~1e-7相对），Gram maxerr7.153e-7 vs8.345e-7；PASS。脚本 `data/tmp/l8_mg_diff_ref.py`、`data/tmp/probe_l8_mg_diff.py`；下一步继续null builder、33-point stencil、wide coarse、coarse solve、fine MATPC、V-cycle/FGMRES与c128及PyQCD/einsum逐项比对。
+
+### 2026-12-25 19:05 — L8 逐功能比对：宽 33-point 粗算子 PASS
+- `applyMultigridCoarseDslashWideQsw` vs `pyqcu.torch.tools._multigrid.apply_stencil` (L8, c64, E4, 粗4^4, 确定性种子输入) Job 11919622：
+  norm 2.397334099641e+02 vs 2.397334094296e+02 (rel 2.23e-9)，proj 相对差 ~1.7e-7，PASS。记录 `logs/v20261225190500.txt`。
+- 下一步继续 c128 ortho/restrict/prolong，基础粗 dslash，coarse Krylov，null-vector 反向迭代构建器，tagged stencil builder，fine MATPC 与 PyQCD/einsum。
+
+### 2026-12-25 19:10 — L8 逐功能比对：c128 ortho/restrict/prolong PASS
+- 同 L8 几何 c128：`applyMultigridLocalOrthogonalizeQsw`/`RestrictQsw`/`ProLongQsw` vs torch 参考（Job 11919927），三项 norm/proj 在 12 位打印精度完全一致，Gram maxerr 1.554e-15（double 舍入量级），记录 `logs/v20261225191000.txt`。
+
+### 2026-12-25 19:15 — L8 逐功能比对：基础粗 dslash PASS
+- `applyMultigridCoarseDslashQsw` vs torch `apply_stencil(hop_nn, hop_diag=0, sit, v)`（L8 c64 E4 4^4，seeds 401-405）Job 11920090：norm 1.241084421952e+02 vs 1.241084419691e+02（rel 1.82e-9），proj 差 ~1.8e-7，PASS。记录 `logs/v20261225191500.txt`。
+- 下一步：粗层 BiCGStab `applyMultigridACoarseSolveQsw` 与 CUDA 算法 numpy 参考（同 `apply_stencil` matvec）逐迭代/解/残差比对。
+
+### 2026-12-25 19:20 — L8 逐功能比对：粗层 BiCGStab PASS
+- `applyMultigridACoarseSolveQsw`（Job 11920312）与 CUDA `coarse_bicgstab_typed` 同算法参考（L8 c64 E4 4^4，对角占优 sit=4I+0.1*rand, hops*0.1, tol=1e-4）: 两者均 4 次迭代；解范数 6.820473289058 vs 6.820473177169（相对差 1.64e-8），A x 范数 26.47510637 vs 26.47510587（1.91e-8）。PASS，记录 `logs/v20261225192000.txt`。
+- 下一步：null-vector 反向迭代构建器 (`applyMultigridBuildNullVectorsQsw`) 与 CUDA `multigrid.cu` 逐行/数值比对；tagged 33-run stencil builder。
+
+### 2026-12-25 19:22 — 监控器续期
+- 会话级 100s 永久监控旧 Task ID `bf3x18s69` 到达 30 分钟工具上限自动到期；已立即重派新 Task ID `bf0dltyyw`（100s 间隔，继续打印 `继续推进.任务书为[logs/20261225.txt]`，30 分钟到期后再重派）。独立 OS 守护进程 PID 35685 持续存活（已运行 16h10m），未停止。
+
+### 2026-12-25 19:30 — L8 null builder + tagged stencil PASS；环境变量污染排除；builder atol 对齐
+- 发现远程 screen 残留 `PYQSW_MG_NULL_SMOOTH=10` 等实验环境变量，导致首次 tagged builder 比对出现 12.3% 假差异；已全部 unset（保留 PROD_LAT/PROD_GRID/PROD_CHECK_RESIDUAL）。详见 `logs/v20261225193000.txt`。
+- 干净环境 Job 11920835（L8 c64 E4，Gauss gauge sigma=0.7 + Clover csw=1 mass=0.1，null nv_iters=2 seed42 nv_tol1e-2）：NULL_GRAM maxerr 7.153e-7；||Sv||/||v|| 由随机 1.034483 降至 0.863–0.866；tagged stencil 构建成功；与精确 Galerkin `R S P`（S 用 `applyCloverBistabCgDslashQsw` parity=1）对比 4 个随机粗向量相对差 3.58e-7..3.93e-7 → PASS。
+- 代码对齐：`applyMultigridBuildNullVectorsQsw` 现在内部临时将 set atol 设为 nv_tol 并恢复（匹配 CUDA），待远端重编验证。
+
+### 2026-12-25 19:35 — L8 MG 全链路 PASS；builder atol 补丁验证
+- 远端重编成功（19:18，含 null builder atol=nv_tol 临时覆盖并恢复补丁）。Job 11921320（干净环境，L8 c64 E4 Gauss sigma0.7 + Clover csw1 mass0.1）：
+  - builder 故意传 argv atol=1e-12、nv_tol=1e-2，输出 NULL/TBN 范数与 Job 11920835 逐位一致，NULL_TIME 0.162s → atol 覆盖语义正确且状态已恢复。
+  - 全链路 two-level wide FGMRES：st=0 its=5 conv=1 fres=1.969e-4 true_rel=7.555e-7 s=0.067（alloc 17.71MB），与普通 Clover BiCGStab（true_rel 5.866e-7，s=0.026）解差 1.016e-6 → 全链路数值正确。L8 小规模下 BiCG 更快属未摊销 setup 预期。
+- 记录 `logs/v20261225193500.txt`。下一步 c128 构建器/链路，Strict-MG/物理 MG 组件，PyQCD/einsum L8 逐 API 比对；之后回到 L24 干净环境复核 MG。
+
+### 2026-12-25 19:40 — L8 c128 MG 全链路 PASS
+- Job 11921498（L8 c128 E4 Gauss sigma0.7+Clover csw1 mass0.1，builder argv atol=1e-12/nv_tol1e-2）：NULL norm31.9999999996, Gram 1.998e-15；tagged stencil rc0 s0.316s；精确 Galerkin maxrel 1.048e-12；FGMRES tol1e-8 7it true_rel2.973e-9 s0.119s。c128 全链路 PASS。记录 `logs/v20261225194000.txt`。
+
+### 2026-12-25 19:45 — L8 MG 收敛对比（生产参数） PASS
+- Job 11921577（干净环境，L8 c64，mass=-0.277 csw=1.160920226 反周期时间边界，Gauss sigma0.7）：普通 BiCGStab 8it true_rel1.553e-7/0.034s；E4 FGMRES p2q2 4it true_rel1.404e-7/0.074s（setup null0.166+stencil0.265s），p1q1 6it；E8 同样 p2q2 4it/1.406e-7（setup 0.322+0.569s）。两层 MG 收敛正常并把迭代数减半。记录 `logs/v20261225194500.txt`。
+- 下一步：干净环境重测 L24 6核组 E4/nv2（此前 Job11918797/E4/nv1 等受残留 PYQSW_MG_NULL_SMOOTH 等环境变量污染，不能作为 MG 结论）。
+
+### 2026-12-25 19:50 — L8 Physical Prolong/Restrict PASS
+- Job 11922699（L8 E2 e3 4^4，coarse2^3x1）：`applyMultigridPhysicalProlongQsw`/`RestrictQsw` 与 CUDA `apply_multigrid_a.cu` 公式 Python 参考一致：c64 prolong norm 2.4990184811 vs 2.4990184797 (rel5.6e-10)，restrict rel8.3e-8；c128 打印精度逐位一致；伴随误差 c64 1.43e-6 vs 参考9.54e-7，c128 均1.776e-15。PASS，记录 `logs/v20261225195000.txt`。
+- 注：首次 L24 E4 MG 提交 Job11921763 因 `-N1 -np6` 任务未继承到正确 libpython 路径失败（libpython3.10.so.1.0），已在 screen 显式导出 MG 设置后重新提交 Job11923811 并立即 unset 验证干净；待结果。
+
+### 2026-12-25 19:38 — 监控器续期
+- 会话级 100s 永久监控 `bf0dltyyw` 再次到达 30 分钟工具上限到期；已立即重派新 Task ID `b87n6m7u4`（100s 间隔）。独立守护进程 PID35685 持续存活，未停止。
+
+### 2026-12-25 20:05 — 关键修复：wide MG 算子对齐 CUDA S（非 MATPC）+ ortho 单列 LDM 流式
+- 发现 SW `applyCloverWideMgFgmresQsw` 之前使用 strict MATPC 算子 `A_p^{-1} S` 与 `A_p^{-1} b_prep`，而 CUDA Legacy-MG `fine_dslash_op/setup_b__o` 及 tagged Galerkin stencil 均基于 `S_p = A_p - kappa² H A_{1-p}^{-1} H`；已在 SW 新增 `wide_mg_schur_raw/wide_mg_prepare_raw/wide_mg_smooth_raw` 对齐 CUDA S 路径（Strict-MG MATPC 保留）。19:54 重编完成；L8 Job11925313 初测在 tol=1e-8 下停在 c64 底噪 ~1.15e-7（非发散，需合适 tol 重测）。
+- 发现 CUDA best_mg 配置为 `--levels 2 --outer fgmres --smoother mr --mu-pre 0 --mu-post 20 --dof 12 20 --mg-grid 4 4 4 4 --nv-iters 3 --coarse-max-iter 8 --coarse-tol-factor 1e9 --restart 5`：`mu_pre=0` 在 driver 中映射为 -1（显式0步），mu_post=20，粗解固定8步；之前 SW 测试用 nu_pre2/nu_post2/coarse100 与生产配置不符，后续对齐。
+- 发现 SW ortho kernel 需 (E+1) 列 LDM，阻塞 CUDA E20/block4（需516KB c64）；已重写 `qsw_mg_ortho_ldm.h` 为单列 LDM 流式 CGS2（同 CUDA shared 单列策略），host 容量检查改为单列，已上传并后台重编（20:03）。详见 `logs/v20261225200500.txt`。
+
+### 2026-12-25 20:10 — 监控器续期 + E20 tagged contract/demux 扩展
+- 会话级 100s 永久监控 `b87n6m7u4` 到达 30 分钟上限到期，已重派新 Task ID `b75x63rth`；独立守护 PID35685 持续存活。
+- 验证 E20/block4 时发现 SW tagged contract 限制 `E<=16`（mgt_contract_c64/c128），且 demux 的 33*E*E RHS 全部放 LDM 在 E20 需 246KB >225KB 导致 contract/demux 返回内部错误；已修改：contract 去掉 E<=16 并按 E 动态 LDM 偏移；demux 保留 33x33 normal/ntags 在 LDM，逐 out/in 列构造 33 元 RHS 并调用 Cholesky 求解，LDM 需求降至 ~35.4KB（支持任意 E）；已上传 qsw_slave.c 并后台重编。
+
+### 2026-12-25 20:40 — PyQCD einsum 本地逐 API 比对 PASS；SW screen SSH 断联阻塞远端
+- 本地 `data/tmp/l8_einsum_parity.py`（关闭 PyQCD profile 表与 mixed 降档）：15 方程 × 4 dtype × 4 optimize 数值比较 + path/expression/shared_intermediates/shape/format/query 共 **278/278 PASS**；`query_specialization` 仅 `specialize_enabled` 缺省不同（PyQSW 有意 False，上游 True），其余字段一致。记录 `logs/v20261225204000.txt`。
+- 20:12:33/35 两 screen 内 SSH 同时被远端重置；用历史 JMS 凭据原序/反序重连均 Permission denied；keepalive gate rc4，两屏停在本地 shell。已向用户报告需重新建立 1997.sw/75946.sw 登录（不记录任何凭据明文）。远端 20:11 已重编（S-basis + ortho 单列流式 + E20 tagged 扩展），Job11926114 输出暂不可读；L24 重测待恢复后进行。
+
+### 2026-12-25 20:45 — 本地 C harness/回归检查；远端待 screen 恢复
+- 本地 gcc C harness 验证新 `qsw_mg_ortho_ldm.h` 单列流式 CGS2：c128 8 blocks Gram maxerr 1.332e-15，out norm sqrt(32)，in-place 与 out-of-place 逐位一致（maxdiff 0）。
+- 本地 37 tests OK（1 skip），form/data/Sphinx 双语 -W/git diff --check 全部通过；公开产物无凭据明文。记录 `logs/v20261225204500.txt`。
+- 当前阻塞：20:12 两 screen SSH 断联且旧凭据被拒，远端 Job11926114 结果与 L24 复测需用户恢复 screen 登录后继续。
+
+### 2026-12-25 20:38 — 监控器续期
+- 会话级 100s 永久监控 `b75x63rth` 到达 30 分钟上限到期，已重派新 Task ID `be9ygkl9x`（100s 间隔）；独立守护 PID35685 存活（17h41m）。两 screen 仍停在本地 shell（旧凭据重连被拒、keepalive gate rc4），等待用户恢复远端登录。

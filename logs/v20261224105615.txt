@@ -1,0 +1,40 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 10:56:15 +0800
+批次: 2026-12-24-pyqsw-qsw-multinode-stout-clover
+主任务: 使用 `bsub -N 2 -np 1 -cgsp 64` 在 2 个计算节点上验证多 rank Stout/Clover extended ghost halo 的跨节点 SW-MPI 通信（local/global rank 路由）
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：多 rank Stout/Clover 之前仅验证单节点，需确认跨节点 halo sweep 走 COMM_WORLD/global rank 并保持结果正确
+摘要: 在 2 个节点（每节点 1 个 MPE task，local_size=1、global_size=2）运行 `probe_qsw_mpi_stout_clover.py`（Job 11807755）与 `probe_qsw_mpi_clover.py`（Job 11807835）：两 rank 均显示 local=0/1、global=0/1；Stout x/t 切分 c128/c64、QUDA/legacy、dir_ignore 2/4 全部 maxdiff=0；Clover make c128/c64 p0/p1 maxdiff=0、inv 6.7e-16/2.4e-7、Dirac rel 3.3e-17/9.1e-9、BiCGStab true_rel 5.5e-9/1.6e-7，与单节点一致。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 2 节点跨节点 Stout 验证（Job `11807755`）
+- 配置: `bsub -o pyqsw_sw/probe/qsw_mpi_stout_node2.log -q q_sw_expr -shared -akernel -N 2 -np 1 -cgsp 64 -share_size 2048 python3 pyqsw_sw/probe/probe_qsw_mpi_stout_clover.py`
+- 关键输出:
+  - `QSW_MPI_STOUT_CLOVER_START rank=0/2 local=0/1`
+  - `QSW_MPI_STOUT_CLOVER_START rank=1/2 local=0/1`
+  - x/t 切分 c128/c64 × quda/legacy（dir_ignore 4/2）8 组 `STOUT_MPI ... maxdiff=0.000e+00 rel=0.000e+00`
+  - 两 rank `QSW_MPI_STOUT_DONE`
+- 退出码: 0
+- 证据与判断: 每节点 local_size=1，halo sweep 对跨节点 peer 使用 COMM_WORLD/global rank 路由，结果与全局单 rank 参考逐位一致。
+
+### S2 — 2 节点跨节点 Clover 全链路验证（Job `11807835`）
+- 配置: 同上 `-N 2 -np 1 -cgsp 64 -share_size 2048` 运行 `probe_qsw_mpi_clover.py`
+- 关键输出:
+  - `QSW_MPI_CLOVER_START rank=0/2 local=0/1` / `rank=1/2 local=0/1`
+  - `CLOVER_MPI c128 p0/p1 inv=6.661e-16 maxdiff=0.000e+00`；c64 p0/p1 `inv=2.384e-07 maxdiff=0.000e+00`；
+  - `CLOVER_DIRAC_MPI c128 maxdiff=9.930e-16 rel=3.265e-17`；c64 `maxdiff=2.458e-07 rel=9.085e-09`；
+  - `CLOVER_SOLVER_MPI c128 iters=7 true_rel=5.494e-09`；c64 `iters=6 true_rel=1.576e-07`；
+  - 两 rank `QSW_MPI_CLOVER_DONE`
+- 退出码: 0
+- 证据与判断: Clover make 的 halo sweep 与 Dirac/solver 的 SW-MPI dslash/全局 dot 均跨越节点正常通信；结果与单节点 2 rank 逐项一致。
+
+### S3 — 文档/技能/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`（记录跨节点 Job `11807755`/`11807835`、以及 halo 优化后数值）；本日志、`logs/AGENTS.md` 索引与 `logs/v20261224.txt` 任务书追加；清理 75946.sw 缓冲后 20s keepalive 恢复 `inject ls`；100s Monitor `br1cwomwj` 持续运行。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；保活/监控正常。
+
+## 风险、限制与下一步
+- 跨节点仅验证 2 节点 × 1 MPE task；多节点多 rank/更大规模 L24 多节点生产（-N 多节点 × 多 rank）待扩展验证。
+- 扩展 halo 转换仍有 host 单核开销；MG restrict/prolong/coarse dslash 仍单 rank；完整 multigrid、torch-qsw 新算子 SW 基线、BlendingSystem 本地复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

@@ -1,0 +1,43 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:41:06 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-offload
+主任务: 将 Strict hierarchy/FGMRES 的大向量点积与向量更新在阈值 n>=32768 时卸载到 64 从核 LDM/DMA（新增 vec mode5 scale copy），完成本地与 SW 大格验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：消除 Strict-MG/FGMRes host 标量大向量瓶颈，发挥 SW 计算节点 64 从核 LDM/DMA 能力
+摘要: 新增 `QSW_STRICT_OFFLOAD_MIN=32768`；`strict_vdot` 与向量 helpers 在阈值以上调用 `dot_op`/`vec_op`（`qsw_dot_slave`/`qsw_vec_slave` LDM/DMA），阈值以下保持 host 标量；`qsw_vec_slave` 新增 mode5 `out=alpha*a`；本地/SW 大探针通过：3-level VCycle ncompact=32768 rel=2.291e-7，FGMRES fine_n=49152 c64 full_rel=1.979e-8/c128=1.104e-16 its=1 conv=1；本地 34 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 从核向量/点积卸载实现
+- 操作:
+  - `cpp/qsw/src/qsw_slave.c` `DEFINE_VEC_RUN` 新增 `case 5`：`out = alpha * a`（复系数乘标量/复数，支持别名），`cpp/qsw/src/qsw_internal.h` mode 注释同步。
+  - `cpp/qsw/src/qsw_host.c` 定义 `QSW_STRICT_OFFLOAD_MIN 32768`；改写 `strict_vdot` 与新增/改写 `strict_vzero`、`strict_vcopy`、`strict_vaxpy`、`strict_vadd_scaled`、`strict_vscale_copy`、`strict_vsubmul`、`strict_vadd3`、`strict_vp_update`：`n>=32768` 且 dtype c64/c128 时走 `dot_op`/`vec_zero`/`vec_copy`/`vec_add_scaled`/`vec_op`（64 从核 LDM/DMA），失败或小向量回落原 host 标量循环。
+  - `strict_fine_smooth_raw`、`strict_vcycle_smooth`、`strict_vcycle_coarsest`（pvec/svec/x/r 更新）、`strict_vcycle_recurse`（x+=tmp、r=pc-v）与 `Fgmres` 预条件/正交化/更新循环改用上述 helpers，最大化覆盖大向量运算。
+  - 本地新增两个大探针：
+    - `probe_strict_offload.py`：3 层 VCycle，level1 `(32,16,16,4)` E=2（ncompact=32768）、level2 `(16,8,8,2)` E=2，随机 links×0.02/identity onsite；校验确定性、finite，并用 `applyMultigridStrictCoarseQsw` 计算残差。
+    - `probe_strict_offload_fgmres.py`：2 层 identity gauge/Clover，fine `(16,16,8,4)` E=12（fine_n=49152）、coarse `(8,8,4,4)` E=2，c64/c128 mass=1e6，restart=4；覆盖 mode5/scale copy 与全部 Fgmres 卸载向量运算。
+- 退出码: 0
+- 证据与判断:
+  - 本地 VCycle offload：`ncomp=32768 rel=2.291e-07 finite=True`，两次调用逐位一致。
+  - 本地 FGMRES offload：c64 `its=1 conv=1 res=8.783e-06 full_rel=1.979e-08 finite=True ms=70.3`；c128 `its=1 conv=1 res=4.696e-14 full_rel=1.104e-16 finite=True ms=88.0`。
+  - 本地全量 `Ran 34 tests OK`（小向量仍走 host 路径，数值/迭代不变）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_strict_offload_patch.tgz`（`qsw_host.c`/`qsw_slave.c`/`qsw_internal.h`）上传（期间 75946.sw 因 buffer/上传闸门 not-static 清屏恢复；Monitor 30m 到期立即续期 `bgk8h9290`）；解包远端 pyqsw_sw 后后台 `make.sh` 重建 `libpyqsw_qsw.so`（16:37，892173 bytes）；上传两个大探针并依次提交单节点作业（`-n 1 -cgsp 64 -share_size 2048`）。
+- 关键输出:
+  - Job `11828603`（probe_strict_offload.py）DONE：
+    `STRICT_OFFLOAD_START`、`STRICT_OFFLOAD ncomp=32768 rel=2.291e-07 finite=True`、`STRICT_OFFLOAD_DONE`。
+  - Job `11828709`（probe_strict_offload_fgmres.py）DONE：
+    c64 `st=0 its=1 conv=1 res=8.783e-06 full_rel=1.979e-08 finite=True ms=181.1`；
+    c128 `st=0 its=1 conv=1 res=4.695e-14 full_rel=1.104e-16 finite=True ms=49.1`。
+- 退出码: 0
+- 证据与判断: SW 结果与本地逐项一致（仅墙钟波动），验证 `qsw_dot_slave`/`qsw_vec_slave` LDM/DMA 卸载路径与新增 vec mode5 在真实计算节点正确工作。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活正常；Monitor `bgk8h9290` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；未提交/推送/发布，改动保留工作树。
+
+## 风险、限制与下一步
+- 卸载阈值以下保留 host 标量路径；阈值以上 64 从核部分和累加顺序与 host 串行不同（容差内）。
+- 仍待推进：Clover MG 粗层加速/coarse 资产校验、Strict 层级多 rank、stencil builder per-block 开销优化与本地参考 workflow。

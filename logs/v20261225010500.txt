@@ -1,0 +1,36 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 01:05:00 +0800
+批次: 2026-12-25-pyqsw-qsw-fused-dot-l48-single
+主任务: L48 单节点 direct_out 实测完成、BiCGStab 融合向量-点积内核与生产库切换
+触发原因: 任务书 100s 监控与用户真实生产场景对标/持续 SW 优化指令
+摘要: L48 单节点 6 rank 单源 Job `11857538` 完成：load93.156s、Stout25.298s、Clover40.748s、solve1456.591s（977 it，各 rank 1454.77-1455.02s）、total1641.820s，native 真残差通过；相对 AC9R L48 per-source：QCU mixed 25.836s→56.4×、QUDA mixed 21.879s→66.6×、QCU best_mg 26.183s→55.6×（单节点较跨节点12rank慢约2.1×，主要因每 rank 体积2×且 half_sites>600000 跳过了 compact Clover）。新增融合内核 `qsw_vec2_dot_slave`（out=a+alpha*b 同时累加 ||out||²）与 `qsw_dot2_slave`（单次读 tv/sv 同时算 <tv,sv> 和 <tv,tv>），接入 Clover/Wilson BiCGStab；单 rank probe：Clover BiCG 11it 16.732→14.651ms（12.4%）、Wilson 13.816→13.271ms；n1/2-rank ABI 均 PASS，已原子切换生产库。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L48 单节点 direct_out 实测完成
+- 操作: Job `11857538`（`-n 6 -cgsp 64 -share_size 14000`，grid `(1,1,1,6)`，local `(48,48,48,16)`，c128，point 源 t=0，PROD_NSRC=1，PROD_CHECK_RESIDUAL=0；native solver 全场真残差 fail-closed）。
+- 关键输出: `PROD_RESULT lat=L48 grid=(1, 1, 1, 6) ranks=6 src=point nsrc=1 load_s=93.156 stout_s=25.298 clover_s=40.748 solve_s=1456.591 solve_per_source=1456.591 total_s=1641.820 max_rel_res=0.000e+00 iter_min=977 iter_max=977 finite=True`；各 rank source 1454.77-1455.02 s。Clover p0/p1 各约20.16-20.47s/rank（direct_out 生效，无 clover_ext OOM）。
+- 对比 AC9R stab88 L48 point（4源临时妥协）per-source solve：QCU mixed 25.836s→56.4×；QUDA mixed 21.879s→66.6×；QCU best_mg 26.183s→55.6×；迭代数977略高于AC9R 820-946但同量级。相对 L48 跨节点12rank（679.419s/895it，total792.001s）慢约2.1×：每 rank 体积2×、half_sites=884736>600000 跳过 compact Clover、时间切分6 rank 与跨节点12 rank 的 halo/迭代轨迹差异。
+- 退出码: 0
+- 证据与判断: 单节点 L48 已可正确完成 setup+solve（1641.8s），内存修复有效；性能仍远慢于 AC9R。
+
+### S2 — BiCGStab 融合向量-点积内核（fused dot）与生产库切换
+- 操作:
+  - `qsw_internal.h` 新增 `QswVec2DotArgs`/`QswDot2Args`；`qsw_slave.c` 新增 `vec2_dot_run_c128/c64`、`dot2_run_c128/c64` 与 slave 入口 `qsw_vec2_dot_slave`/`qsw_dot2_slave`。
+  - `qsw_vec2_dot_slave`：out=a+alpha*b 并在同一次 LDM/DMA 流水中累加 ||out||² partials（替代 vec_add_scaled + dot(sv,sv) 及 vec_add_scaled r + dot(r,r)，省 2 次整向量读取）。
+  - `qsw_dot2_slave`：一次读取 tv/sv 同时算 <tv,sv>=ts 与 <tv,tv>=tt partials（替代两次 dot，省 1 次 tv 读取）。
+  - `qsw_host.c` 新增 `vec2_dot_op`/`dot2_op`（64 partial 规约 + MPI Allreduce），接入 Clover BiCGStab（3 处替换；顺带将 Wilson BiCGStab 的两次 tv dot 合并为 dot2_op）。
+  - 源码先编译为临时对象/临时库 `libpyqsw_qsw_fused.so` 验证（避免覆盖运行中 L48 任务库）；验证通过后将 fused 库 `\mv -f` 原子替换为 `libpyqsw_qsw.so`（注意远端 shell `mv` 有 `mv -i` 别名，必须 `\mv -f` 或 `command mv -f`，否则交互等待导致 screen gate/GATE_FAIL）。
+- 关键输出:
+  - `probe_qsw_ldm_bench.py`（1 rank，fused 库）：`TINY_LDM_DSLASH rel=3.139e-16`、`DSLASH_8x8x8x16_c128 ms=0.866`、`WILSON_BICG_4x4x4x4_c128 iters=12 ms=13.271`（前 13.816）、`CLOVER_BICG_4x4x4x4_c128 iters=11 ms=14.651`（前 16.732，约12.4% 加速）。
+  - 单 rank ABI Job `11858237`（fused 库 4⁴×8 grid1）：c128/c64 全 PASS（c128 bistab 4.5987e-15、cg 1.5549e-14；c64 bistab 9.3924e-07、cg 1.2355e-06）。
+  - 2 rank x-split ABI Job `11858754`（生产库，direct_out + fused）：c128/c64 全 PASS，数值与旧路径逐位一致（c128 dslash 1.5518e-16、bistab 9.2798e-15）。
+- 退出码: 0
+- 证据与判断: 融合内核正确且带来约12%小规模 Clover BiCG 加速；已接入生产库。
+
+### S3 — L24 融合库单源实测
+- 操作: Job `11859116`（`-n 6 -share_size 8192`，grid `(3,1,1,2)`，L24 point 单源，完整收敛，生产库 fused + direct_out）。
+- 关键输出: `PROD_RESULT lat=L24 grid=(3, 1, 1, 2) ranks=6 src=point nsrc=1 load_s=10.628 stout_s=2.826 clover_s=5.196 solve_s=49.365 solve_per_source=49.365 total_s=70.362 max_rel_res=2.434e-09 iter_min=699 iter_max=699 finite=True`；source 48.832s/699 it（融合前同源 50.687s/699 it，省1.855s约3.7%；solve 51.233→49.365s）。
+- 退出码: 0
+- 证据与判断: fused dot 在 L24 生产6rank上稳定降低约3.7% solve 时间，收敛轨迹与真残差不变；更大收益仍需 multi-RHS 共享/算法级加速。

@@ -1,0 +1,56 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 10:16:31 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-transfer-ldm
+主任务: 为 sw-qsw MG restrict/prolong transfer 实现 LDM/DMA 高带宽从核内核，并完成 SW 计算节点正确性与同节点直接核性能对照
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：完成最后一个单 rank LDM 缺口（MG restrict/prolong）
+摘要: 新增 `cpp/qsw/src/qsw_mg_transfer_ldm.h` 模板化 c128/c64 内核；restrict 按 coarse 空间块 gather fine 12 分量×Tf 到 LDM，再逐 eo 流式搬入 fine 空间位置的 null 12×Tf，在 double qsw_acc 累加器按 tc 收缩后连续 DMA 写回；prolong 按 fine 空间块加载 coarse E×Tc 与逐 e_idx null E×Tf，在 LDM 合并后 Tf 连续写回；cap 各自检查，超限回退直接核。SW 计算节点实测同节点对照：8³×8→4³×4 E=4 c128 restrict 3.120→0.917ms（3.40×）、prolong 6.976→1.237ms（5.64×）；c64 restrict 3.097→0.876ms（3.54×）、prolong 6.883→1.142ms（6.03×）；16³×4→4³×2 E=8 c128 restrict 23.682→3.842ms（6.16×）、prolong 37.244→6.028ms（6.18×）；8³×16→4³×8 E=24 c128 restrict 33.531→2.488ms（13.48×）、prolong 39.584→3.422ms（11.57×）；参考 rel c128≈5.8e-16/8.9e-17、c64≈1.6e-7/5.7e-8，输出 checksum 与直接核打印位一致。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — MG restrict/prolong LDM/DMA 内核实现
+- 目标: 将 MG restrict（fine->coarse 收缩）与 prolong（coarse->fine 插值）从按元素标量主存读写改为 LDM/DMA 分块内核。
+- 操作:
+  - 新增内部模板头 `cpp/qsw/src/qsw_mg_transfer_ldm.h`（c128/c64 各 include 一次），定义 `mg_transfer_ldm_c128/c64`，同时处理 mode0 restrict 与 mode1 prolong。
+  - 布局：fine `[12][Xf,Yf,Zf,Tf]`、coarse `[E][Xc,Yc,Zc,Tc]`、null `[E][12][Xf,Yf,Zf,Tf]`；块因子 `bx=Xf/Xc,by,bt`。
+  - restrict：每从核负责 coarse 空间块 `(xc,yc,zc)`；对块内 `Nsp=bx*by*bz` 个 fine 空间位置各用一次 `qsw_dma_rows_get(..., fvol, 12, Tf, elem)` 搬入 12 分量×Tf 到 LDM（fine_buf 共 12*Nsp*Tf）；对每 eo 初始化 double `qsw_acc outacc[Tc]`，逐 fine 空间位置用一次 12×Tf DMA 搬入 null 块，按 `sum_{comp,dt} conj(null)*fine` 更新 outacc，最后将 Tc 输出转为 T 并一次连续 DMA 写回 coarse_out[eo,cbase]。
+  - prolong：每从核负责 fine 空间块 `(xf,yf,zf)`；一次 DMA 搬入对应 coarse 块 E×Tc；对每个 fine 分量 e_idx 用一次 `qsw_dma_rows_get(..., 12*fvol, E, Tf, elem)` 搬入 E×Tf null 行，按 `out[tf]=sum_e null[e,tf]*coarse[e,tf/bt]` 在 LDM 计算，Tf 输出一次连续 DMA 写回 fine_out[e_idx,fbase]。
+  - cap: prolong `(E*(Tc+Tf)+Tf)*elem <= 96KiB`；restrict `(12*Nsp*Tf + 12*Tf)*elem + Tc*sizeof(qsw_acc) + Tc*elem + 16 <= 96KiB`，超限回退直接 `mg_transfer_run`。
+  - 本地 stub + NumPy 对照（含 odd/不同块因子、c128/c64）: restrict rel c128≈2.1–9.3e-16、c64≈7.9e-8–2.2e-7；prolong c128=0、c64≈4.7–5.7e-8。
+- 关键输出:
+  - 本地 (4,4,4,2)->(2,2,2,1) E=4 c128 restrict=5.498e-16 prolong=0；c64 restrict=1.580e-7 prolong=5.733e-8；(8,4,4,8)->(2,2,2,2) E=3 c128 restrict=9.250e-16 prolong=0；c64 2.168e-7/5.154e-8。
+- 退出码: 0
+- 证据与判断: LDM 内核数值/布局正确，累加精度达到 c128 近机器精度、c64 符合精度要求；restrict 用 double 累加器保存多 fine site 收缩结果。
+
+### S2 — SW 计算节点正确性与同节点直接核对照
+- 操作:
+  - 打包上传 `qsw_mgt_ldm_patch.tgz`（`qsw_slave.c` + 6 个模板头）；`build_mgt_all.sh` 远端执行 `make.sh` 重建 `libpyqsw_qsw.so` 并用纯 bash/sed（`build_mgt_direct.sh`）生成 `libpyqsw_qsw_mgt_direct.so`（在 `qsw_mg_transfer_slave` 范围内将 `ok` 路由置 0），均 RC=0。
+  - 上传 `probe_qsw_mg_transfer_ldm.py`；提交 Job `11805608`（LDM）与 `11805740`（直接核），均 `-n 1 -cgsp 64 -share_size 4096`。
+- 关键输出:
+  - Job `11805608`（LDM）:
+    - `MG_TRANSFER_CHECK c128 restrict_rel=5.822e-16 prolong_rel=8.927e-17`；
+    - `c64 restrict_rel=1.620e-07 prolong_rel=5.669e-08`；
+    - `fine=8x8x8x8 coarse=4x4x4x4 E=4 c128 restrict_ms=0.917 prolong_ms=1.237`；
+    - `c64 restrict_ms=0.876 prolong_ms=1.142`；
+    - `fine=16x16x16x4 coarse=4x4x4x2 E=8 c128 restrict_ms=3.842 prolong_ms=6.028`；
+    - `fine=8x8x8x16 coarse=4x4x4x8 E=24 c128 restrict_ms=2.488 prolong_ms=3.422`；
+  - Job `11805740`（直接核同节点）:
+    - 8³×8→4³×4 E=4 c128 `restrict_ms=3.120 prolong_ms=6.976`（LDM 3.40×/5.64×）；
+    - c64 `restrict_ms=3.097 prolong_ms=6.883`（LDM 3.54×/6.03×）；
+    - 16³×4→4³×2 E=8 c128 `restrict_ms=23.682 prolong_ms=37.244`（LDM 6.16×/6.18×）；
+    - 8³×16→4³×8 E=24 c128 `restrict_ms=33.531 prolong_ms=39.584`（LDM 13.48×/11.57×）；
+    - 所有 case 的 `csum/fsum` 与 LDM 打印位完全一致；c128 check rel≈5.8e-16/8.9e-17，c64≈1.6e-7/5.7e-8。
+- 退出码: 0
+- 证据与判断: MG transfer LDM/DMA 内核在真实 SW 节点验证正确，restrict/prolong 相对同节点直接核提升 3.4–13.5×，最高在 E=24 场景（DMA 聚合收益最大）。至此现有单 rank `cpp/qsw` 算子全部具备 LDM/DMA 路径。
+
+### S3 — 文档/技能/任务书与保活
+- 操作: 更新 `cpp/qsw/AGENTS.md`（新增 `qsw_mg_transfer_ldm.h` 与实测、标记现有单 rank 算子全部 LDM 化）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`docs/{zh,en}/core.md`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录。清理 75946.sw 缓冲区后其 20s 保活恢复 `inject ls`；1997.sw 持续注入；100s 独立 Monitor `bncsq889x` 持续运行。
+- 关键输出: 文档 LDM 覆盖列表加入 MG restrict/prolong，并记录 cap/加速；剩余缺口聚焦多 rank Stout/Clover、完整 multigrid、torch SW 基线、BlendingSystem。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；监控与 screen 保活正常。
+
+## 风险、限制与下一步
+- 多 rank Stout/Clover 仍 fail-closed（需 face/corner halo）；完整 multigrid 层级（build null vectors/local orthog/stencil/coarse solve 等）未实现；torch-qsw 新算子 SW 同环境基线仍待定位；BlendingSystem 本地复现待开展。
+- 进一步 SIMD/带宽优化空间: Clover apply 144 slot 可压缩为 6×6/36-complex；Stout/Clover make 邻块预载可跨输出复用；Clover make c64 可用 double 累加缓冲保持 bit 级；Gauss 计算可 SIMD/单精度；部分 LDM 内核可尝试向量化。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

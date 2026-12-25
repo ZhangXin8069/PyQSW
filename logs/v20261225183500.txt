@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 18:35:00 +0800
+批次: 2026-12-25-pyqsw-tol-f15c30
+主任务: mixed容差 first=1.5e-4/corr=3e-5 单源A/B（负/中性结果）
+触发原因: 尝试放宽首轮、收紧修正轮保持乘积4.5e-9以降低总迭代
+摘要: Job11918127 48CG融合+TGC+corr first1.5e-4/corr3e-5：round1 218it? round2 470it（总688）、round2 total3.530s、solve6.164s、rel4.680e-9（余量仅0.32e-9）；相比first1e-4/corr5e-5（总693、round2 451it/3.355s、solve6.088s、rel3.589e-9）更慢且残差边缘；不采用，保持first1e-4/corr5e-5。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11918127 round2 `its=470 total=3.530 msym_dslash=3.002 msym_clover=0.000 other=0.528 dslash_spawns=1884 p1=0.500 mpi=0.419 p2=2.081`；
+  `PROD_RESULT solve_s=6.164 total_s=12.001 rel=4.680e-09 iter=688 finite=True`。

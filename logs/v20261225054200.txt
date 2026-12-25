@@ -1,0 +1,38 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 05:42:00 +0800
+批次: 2026-12-25-pyqsw-qsw-ldm-max-dma-symbol-bug-mg-opt
+主任务: 按用户硬性要求最大化 LDM 利用、修复 swgcc 符号长度触发 bug、优化 MG tagged builder（DMA fill/批收缩/全池 Clover）
+触发原因: 用户 04:28 指令“LDM资源要利用充分!默认使用硬件运行的最大容量!此要求硬性写入相关代码注释与skills和文档中!”与 04:5x 用户关于LDM/通信效率的追问
+摘要: 核对本地保密 skills/sw-docs：单从核硬件 LDM 为 256 KiB（默认 -cache_size 0 全软件管理），旧 QSW_LDM_POOL_BYTES=96KiB 仅代码子集。将池提升到最大运行安全值 225024B（219.75KiB，192B对齐；ldmreport private225088B；swld静态251656B，留10488B动态余量），并发现/解决三类 SW 细节：① swgcc 7.1 从核符号名约27字符上限导致 hop_ldm_span_c128_* 随机隐式声明/未定义，改为短名 qsw_hsp128/qsw_hsp64 并拆分 qsw_hop_span.c；② CRTS DMA 单次传输过大失败，实现 QSW_DMA_MAX_BYTES=32768 的分块封装 qsw_dma_contig_get/put 与 qsw_dma_rows_get/put；③ 动态 Clover 缓冲需预留256B对齐padding。优化后 L24 E2 stencil 13.27→7.99→5.06s/rank（fill2.55→0.32、apply1.23→1.04、contract1.52→0.97、demux2.53、tag0.04），Clover setup 5.23→3.46s；小格点1/2 rank MG 与 L24 E2 作业均通过（Jobs 11874051/11874210/11874285/11874812）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — LDM 硬件容量核实与最大运行安全池
+- 操作: 读取本地保密 `skills/sw-docs/references/architecture.md`：每从核 LDM 256 KiB，可配 Cache 0/32/128 KiB，默认 `-cache_size 0`。旧 `qsw_internal.h` 池 `3×32768=96KiB` 仅实现选择。依次测试池：262080B→swld 报 static LDM 288712B>256KB；235008B→可链接（static261640B）但小作业 `applyClovers` status3（动态余量仅504B不足）；196608B→小 MG PASS（Job11874051）；225024B→小 MG PASS（Job11874210：c128 13it rel6.619e-11、c64 8it 2.997e-7）且 L24 作业成功。最终 `QSW_LDM_POOL_BYTES=225024`、`QSW_LDM_BUF_BYTES=75008`、`QSW_LDM_POOL_SAFE_BYTES=224768`；`ldmreport build/qsw_slave.o` total225088B，swld静态251656B（<262144）。
+- 硬性要求: 已写入代码注释（`qsw_internal.h`/`qsw_slave.c`/`qsw_host.c`）、`docs/{en,zh}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、任务书 `logs/v20261225.txt` §2：默认必须使用硬件最大运行安全容量，改动需 ldmreport+swld+实机验证，禁止默认回退96KiB。
+
+### S2 — swgcc 符号长度 bug、DMA 分块与对齐修复
+- swgcc 7.1 从核编译在大型 TU 中会随机把超长宏生成函数名（`hop_ldm_span_c128_*`，加 slave_ 前缀后约28字符）判为 implicit declaration 并丢弃，导致链接/加载 undefined symbol；修改源路径/随机种子只改变丢失哪个符号。修复：`qsw_hop_ldm_span.h` 支持 `HOP_SPAN_API`，新文件 `qsw_hop_span.c` 使用短前缀 `qsw_hsp128/qsw_hsp64`，`qsw_slave.c` 用 extern 原型；`qsw_gamma.h` 抽出 gamma 宏；`make.sh` 编译/链接 qsw_hop_span.o。重建零 warning/无未定义符号（Jobs 11874210/11874285/11874812 均正常加载）。
+- 大 LDM tile 单次 CRTS DMA >32KiB 会在 L24 触发 slave status3（compact Clover lA 149760B）；`qsw_slave.c` 新增 `QSW_DMA_MAX_BYTES=32768`、`qsw_dma_contig_get/put` 与按行/列分块的 `qsw_dma_rows_get/put`，替换全部直接 CRTS DMA 调用；长 DMA 拆成多个≤32KiB段。另修复动态 Clover 缓冲对齐 padding：`QSW_LDM_POOL_SAFE_BYTES=POOL-256`，避免 mode0 满 chunk 越过 `end_off` 校验（此前 L24 capply0 status3）。
+- 源注释: `make.sh`、`qsw_hop_span.c`、`qsw_hop_ldm_span.h`、`qsw_slave.c` 记录上述工具链约束。
+
+### S3 — L24 E2 MG builder 优化与 profiling
+- 操作: `qsw_slave.c` 重写 specialized fill（DMA 双缓冲，max_span=BUF/(12*elem)=781 c64/390 c128、按 site 计算 tag）、contract（dtype 特化 + 8-run 批处理 `run0/runs` 复用 null，host `PYQSW_MG_CONTRACT_BATCH` 默认8）；`qsw_host.c` tagged builder 增加 `schur_batch` 分批应用+收缩、compact block-diag pack（compact=1/1）、`PYQSW_MG_TAGGED_PROF` 分项计时与失败阶段诊断；compact Clover 动态使用全池（compact1/dense 更新，compact_sm c64 chunk）。
+- 关键输出（Job `11874812`，L24 6 rank，E=2，max_iter=1，225024 pool，chunked DMA）：`MG_STENCIL st=0 s=5.065`（各 rank5.06-5.08s；旧 13.27s，opt1 7.99s）；prof `tag=0.039 fill=0.319 apply=1.04-1.07 contract=0.964-0.979 demux=2.534-2.537 compact=1/1`；`MG_SETUP128 stout=2.81-2.84 clover=3.457-3.466`（旧 Clover5.23s）；`MG_RESULT its=1 solve_s=0.518 total_s=24.771 finite=True`。
+- 退出码: 0
+- 证据与判断: fill 2.55→0.32s（8×）、contract 1.52→0.97s、apply~1.04s；demux 2.54s 成为 E=2 最大项；E=12 时 apply/contract 需按 E/探测数扩展，contract 仍为标量全局内存路径且按 E² 增长，需进一步优化（LDM/DMA 分块或更优批处理），并计划测试 E=12 收敛。小格点/2 rank MG 通过：Job11874210（225 pool）与 Job11874285（2rank c128 13it rel7.357e-11/diff2.871e-9）。
+
+### S4 — L24 E=8 MG 首次收敛/性能（Job 11874986）
+- 操作: `probe_qsw_mg_l24.py`，MG_E=8，max_iter=20，tol=1e-4，restart=20，coarse_max_iter=50，
+  nu_pre=nu_post=2，CONTRACT_BATCH=12（225024B LDM 库，chunked DMA/安全对齐）。
+- 关键输出（各 rank 一致）:
+  - `MG_NULL s=2.52`；`MG_STENCIL s=31.36-31.39`（prof `tag0.039 fill1.28 apply4.5
+    contract15.0 demux10.35`）；`MG_RESULT its=20 conv=0 mg_res=3.759e-3
+    dirac_rel=3.372e-3 solve_s=21.35 total_s=73.87 finite=True`。
+- 判断: E=8 20 it 收敛到3.37e-3（相对 E2 同20it更优，斜率约0.52/it，预计需~60-100it
+  达1e-9），但 setup 31s 中 contraction15s、host demux10.35s 过大；且每外层 MG 迭代
+  ~1.07s（coarse_max_iter=50 每轮100次 wide coarse dslash 的 host MPI halo correction
+  与细网格6次 M_sym 主导）。下一步：① contraction 改 LDM 累加、按 out 复用 schur；
+  ② demux 下沉从核 LDM 并行；③ 调低 coarse_max_iter/tol 与 nu_pre/post，优化 wide coarse
+  MPI halo host 循环；仅 L24。

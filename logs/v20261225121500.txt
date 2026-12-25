@@ -1,0 +1,17 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 12:15:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-24cg-topology
+主任务: L24 24核组拓扑比较：(3,2,1,4) 慢路径定位与 (6,1,1,4) 新最佳
+触发原因: 优化24核组跨节点/节点内halo分布；验证时间维切分与空间切分组合
+摘要: Job11895616 grid(3,2,1,4) solve34.710s/total43.175s/rel3.012e-9/it766，因 Gy=2 使 phase1 快速路径不满足 (grid[1]==1&&grid[2]==1) 而回退全量标量 dslash_c64；Job11895721 grid(6,1,1,4) solve10.886s/total18.884s/rel2.816e-9/it758，刷新24核组最佳（相对(3,1,1,8) 12.372s快12%），跨节点t面减半且x邻居节点内，但最近邻x面加倍使Stout/clover略慢。已同步taskbook/logs/AGENTS。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — grid(3,2,1,4) Job11895616
+- `PROD_GRID=3,2,1,4`：local dims (8,12,24,16)，24 ranks on 4 nodes；`PROD_RESULT solve_s=34.710 total_s=43.175 load_s=4.289 stout_s=2.434 clover_s=1.128 max_rel_res=3.012e-09 iter=766 finite=True`。
+- 根因：`qsw_dslash_slave` 中 `halo_phase==1` 快速路径要求 `a->grid[1]==1 && a->grid[2]==1 && (grid[0]>1||grid[3]>1)`；Gy=2 时 phase1 落入通用 `dslash_c64` 全量扫描（且 phase1 头文件只打包 x/time 面）。phase2 `dslash_ldm_tiled_mr_c64` 支持 y 面 recv，但 phase1 缺失导致整体慢~3×。若要采用 (3,2,1,4)/(3,1,2,4) 需先为 phase1 增加 y/z 面 raw source pack 与 high-face backward hop。
+### S2 — grid(6,1,1,4) Job11895721（新最佳）
+- `PROD_GRID=6,1,1,4`：local dims (4,24,24,16)，Ht8；`solve_s=10.886 total_s=18.884 load_s=3.859 stout_s=2.191 clover_s=1.333 max_rel_res=2.816e-09 iter=758 finite=True`。
+- 对比24核组(3,1,1,8) solve12.372/total19.602：solve快12%；节点布局x6在同一节点内、t4跨节点且t面(4*24*24=2304 sites)为(3,1,1,8) t面(8*24*24=4608)一半；x面因Ht8加倍导致Stout2.191 vs1.365、Clover1.333 vs1.046。净收益在solve。
+- 下一步：在(6,1,1,4)上加 phase1/mpi/phase2 profiler 定位 dslash spawn 内部耗时。

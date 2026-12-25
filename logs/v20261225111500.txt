@@ -1,0 +1,17 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 11:15:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-12cg-production
+主任务: 响应用户“使用更多核组，例如L24下12核组”，验证 L24 生产协议 12 核组（2节点×6）与瓶颈
+触发原因: 用户 11:11 指令：使用更多核组,例如L24下12核组
+摘要: 单计算节点硬件 cpus active=6（6核组/节点）；采用 bsub -N 2 -np 6 -cgsp 64（2节点×6=12核组）运行 L24 grid(6,1,1,2) local(4,24,24,32) 生产 mixed 单源（Job11892578）。结果 solve_s=18.303s（6核组单节点29.420s，1.61×加速）、load5.385s、Stout3.619s（跨节点x切分halo开销升）、Clover2.191s、total30.693s、max_rel_res3.105e-9、iter=771（245+526）。c64轮次 timing：round1 245it/5.478s（dslash3.727/clover1.118/other0.636），round2 526it/11.709s（dslash8.00/clover2.40/other1.30）。12核组显著降低混合solve；单节点6核组已满硬件核组，更多需跨节点。任务书/docs/skills 同步新增12核组L24配置要求。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L24 12 核组生产混合实测
+- 硬件核对：计算节点 `/proc/cpuinfo cpus active: 6` → 单节点6核组（每核组1 MPE+64 CPE）；12核组需2节点。
+- 提交：`PROD_GRID=6,1,1,2 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`；`bsub -o pyqsw_sw/probe/qsw_mixed_l24_12cg.log -N 2 -np 6 -q q_sw_expr -shared -akernel -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_prod_bench.py`（Job 11892578，2 nodes 21505,21509）。
+- 结果：`PROD_RESULT lat=L24 grid=(6, 1, 1, 2) ranks=12 src=point nsrc=1 load_s=5.385 stout_s=3.619 clover_s=2.191 solve_s=18.303 solve_per_source=18.303 total_s=30.693 max_rel_res=3.105e-09 iter_min=771 iter_max=771 finite=True`。
+- 对比6核组单节点（Job11889067/11891298 old path）：solve29.420s → 18.303s（1.61×）；total45.72→30.69s；load7.59→5.39s；Stout2.83→3.62s（跨节点x-halo增加），Clover3.49→2.19s；iters754→771（分区/halo数值路径略变）。
+- 12核组 c64 round1：245it/5.478s = dslash3.727s+clover1.118s+other0.636s；round2：526it/11.709s = dslash8.00s+clover2.40s+other1.30s。总c64 17.19s。
+- 结论与下一步：L24 12核组立即可用于生产/迭代基准（需2节点，跨节点x切分）；后续在12核组下继续推进 RHS-lane v8 共享矩阵（进一步降带宽）与MG低模/流量优化；L24门禁证据应同时记录6核组与12核组两种配置。

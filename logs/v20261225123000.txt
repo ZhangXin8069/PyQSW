@@ -1,0 +1,17 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 12:30:00 +0800
+批次: 2026-12-25-pyqsw-qsw-dslash-phase-profile
+主任务: L24 24核组(6,1,1,4) mixed dslash phase1/MPI/phase2 分项profiling与瓶颈定位
+触发原因: 优化L24 dslash；此前拓扑测试(6,1,1,4) solve10.886s刷新24核组最佳
+摘要: host `spawn_dslash` 增加 `PYQSW_CLOVER_PROF` 分项计时(p1/mpi/p2)；Job11896528 (grid(6,1,1,4)) round1 c64 243it: total3.228s, msym_dslash2.296s, msym_clover0.547s, other0.385s, dslash_spawns=974, p1=0.444s, mpi=0.311s, p2=1.547s。即 per dslash spawn p1 0.456ms/mpi0.319ms/p2 1.588ms；p2占dslash 67%。p2每spawn搬运约21MB gauge/source+1.8MB输出，实测≈13.4GB/s/rank(单核组strided峰值23.89GB/s的56%)，为DMA带宽受限；此前SoA SIMD hop没有加速也印证p2非算力受限。完整solve10.970s/rel2.816e-9/it758。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 分项profiling
+- Round1 (243 it, total3.228s): `dslash_spawns=974`≈4×243+2；`msym_dslash=2.296s`、`msym_clover=0.547s`、`other=0.385s`；dslash内 `p1=0.444s mpi=0.311s p2=1.547s`。per spawn：p1 0.456ms、mpi 0.319ms、p2 1.588ms；总2.36ms/spawn。
+- 完整mixed：`PROD_RESULT solve_s=10.970 total_s=19.047 max_rel_res=2.816e-09 iter=758 finite=True`（与无prof Job11895721 solve10.886基本一致，prof开销<1%）。
+### S2 — 瓶颈分析与下一步
+- p2 1.588ms/spawn 对应每rank读取8方向 gauge(6行 recon)/source(12行)约21MB + 写输出1.77MB；实测≈13.4GB/s/rank，低于单核组strided DMA峰值23.89GB/s（56%）。即使SoA floatv8 hop也未见加速，进一步证明p2是DMA/带宽受限而非算力受限。
+- tiling (6,1,1,4): Ht8, span=192, X*Y=96 tiles，64 slave 中32个做2 tiles、32个做1 tile，存在2×负载不均(有效75%)；平衡切分(tz12 span96→192 tiles=3/slave)或混合切分(full+half=288 sites/slave)理论上可改善，但小span增加DMA调用次数需实测。
+- p1占19%(边界打包+高面hop)，mpi13%；即使全消除仍需算法降迭代数（真实低模MG）才能逼近AC9R门禁。

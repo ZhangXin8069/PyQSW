@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 15:50:59 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-deep-vcycle
+主任务: 将 Strict-MG V-cycle 扩展为任意合法 start_level 的多层递归 V-cycle，并完成本地与 SW 节点验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续补齐 Strict-MG 真实算法
+摘要: `applyMultigridStrictVCycleQsw` 重写为多层递归 V-cycle（非最粗层 Prepare → Richardson/MatPC 平滑 → 该层 null 的 Restrict → 递归子层 → Prolong → 修正 MatPC 残差 → 再平滑 → Reconstruct；最粗层 BiCGStab）；Init 增加 parity 与逐层 assets 校验；3-level 对照 NumPy 稠密最粗层参考本地与 SW Job `11826225` 均通过（diff c128≈1.5e-15、c64≈1e-8）；本地全量 32 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 多层递归 Strict V-cycle 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `QswStrictLevelGeom`/`strict_fill_geom`/`QswStrictVcycleCtx`/`strict_vcycle_smooth`/`strict_vcycle_coarsest`/`strict_vcycle_recurse`。
+  - `applyMultigridStrictInitQsw` 增加 parity 0/1 校验与逐层 set_ptrs 资产校验（links `+2`、onsite `+3` 非空，非最粗层 null `+0` 非空）。
+  - `applyMultigridStrictVCycleQsw` 不再限制 `start_level==num_levels-1`：按层 malloc 9 个 compact 向量（pc_rhs/x/r/v/tmp/scratch/rhat/pvec/tvec）与子层 full_rhs/coarse correction；非最粗层 `StrictPrepare` → `params[56]` 指定或默认 2 步 Richardson/MatPC 平滑 → `StrictRestrict`（该层 null vectors）→ 递归子层 → `StrictProlong` → MatPC 残差 → 再平滑 → `StrictReconstruct`；最粗层 `StrictPrepare` + host BiCGStab(MatPC，最粗层 `level_atol[last-1]` 或默认 c64 1e-6/c128 1e-12) + `StrictReconstruct`；工作区/溢出检查返回 invalid/memory。
+  - 本地新增 `data/tmp/probe_strict_hierarchy_deep.py`：level1 (4,2,2,4) E=2、level2 (2,2,2,2) E=2、num_levels=3/start_level=1；独立 NumPy 参考按相同递归流程在最粗层以 qsw MatPC 构造稠密矩阵 + `np.linalg.solve` 精确求解。
+- 退出码: 0
+- 证据与判断: 本地 `STRICT_DEEP c64 diff=1.267e-08 finite=True`、`c128 diff=1.514e-15 finite=True`；重复调用逐位一致；原 2-level probe 复验 `c64 rel=1.124e-4`、`c128 rel=3.455e-12` 通过（行为保持）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_strict_deep_patch.tgz`（`cpp/qsw/src/qsw_host.c`）经 `sw_upload_fast.py` 上传；在 `75946.sw` 远端解包到 `pyqsw_sw` 并 `bash cpp/qsw/make.sh` 重建（`MAKE_RC=0`，`built .../libpyqsw_qsw.so`）；上传 `probe_strict_hierarchy_deep.py`；提交 Job `11826225`（`PYTHONPATH=$PWD:$PYTHONPATH`，-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `STRICT_DEEP_START`
+  - `STRICT_DEEP c64 diff=1.052e-08 finite=True`
+  - `STRICT_DEEP c128 diff=1.516e-15 finite=True`
+  - `STRICT_DEEP_DONE`
+- 退出码: 0
+- 证据与判断: 远端 `bjobs 11826225` 状态 DONE；SW 结果与本地一致，多层递归 V-cycle 正确。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor `btm3e267l` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；未提交/推送/发布；改动保留工作树。
+
+## 风险、限制与下一步
+- Fgmres 仍是 fine Clover BiCGStab 委托（未实现真 FGMRES 预条件/warm start）；Clover MG 仍无粗层加速；多层 Strict 仍单 rank（MPI 网格 fail-closed）。
+- 下一步：实现真正 FGMRES（fine prepare/reconstruct + Clover fine MatPC + 递归 coarse 预条件 + warm start），或优化 stencil builder 与 Clover MG 粗层加速。

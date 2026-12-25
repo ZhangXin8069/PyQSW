@@ -14,8 +14,16 @@ repository form inherits `refer/git-rep/PyQCU`.
 > (slave-core LDM/DMA tiled contraction) and an initial `pyqsw.qsw` port
 > (single-rank and MPI multi-rank Wilson hopping/dslash and parity-Schur
 > BiCGStab/CG solvers) with its SW slave-core backend under `cpp/qsw`.
-> Clover/stout/Laplacian/multigrid routines and the local reference workflow
-> are still under development.
+> Subsequent development on `main` adds 3D Laplacian, Stout smearing,
+> Gaussian SU(3) gauge generation (single- and multi-rank), Clover
+> construction/inverse/dslash/Dirac/BiCGStab and multi-RHS entries, LDM/DMA
+> high-bandwidth kernels, SW-MPI local/global rank communication with extended
+> ghost-halo multi-rank Stout/Clover, and basic/wide MG restrict/prolong,
+> coarse Dslash, coarse A BiCGStab, physical A-MG transfers, null-vector
+> builder/local CGS2, and Strict-MG parity transfers/coarse hopping/
+> prepare/reconstruct/matpc/fine MATPC entries. Real L24 LIME production was
+> validated on 6 ranks (one node) and 12 ranks (two nodes). The full multigrid
+> hierarchy and the local reference workflow are still under development.
 
 ## Acknowledgements
 
@@ -65,7 +73,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## For developers
 
-* `pyqsw/` — package and CLI; includes `pyqsw/einsum/` (single-rank `pyqcd.einsum` port) and `pyqsw/qsw/` (initial single-rank and MPI multi-rank `pyqcu.qcu` port).
+* `pyqsw/` — package and CLI; includes `pyqsw/einsum/` (single-rank `pyqcd.einsum` port) and `pyqsw/qsw/` (single-rank and MPI multi-rank `pyqcu.qcu` port with Wilson, Laplacian, Stout, Gauss, Clover and multigrid entries).
 * `cpp/einsum/`, `cpp/qsw/` — Sunway SW64 host/slave native backends (`swgcc -mdynamic -shared`).
 * `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`).
 * `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs.

@@ -39,9 +39,35 @@ _SET_PLAN_N_1_ = -1  # Gauss gauge / stout
 _SET_PLAN0_ = 0      # Wilson dslash
 _SET_PLAN1_ = 1      # BiStabCG / CG solve
 _SET_PLAN2_ = 2      # Clover / multigrid
+_MG_NUM_LEVEL_ = 17
+_MG_LEVEL_INDEX_ = 18
+_MG_LEVEL1_E_ = 19
+_MG_LEVEL1_X_ = 20
+_MG_LEVEL1_Y_ = 21
+_MG_LEVEL1_Z_ = 22
+_MG_LEVEL1_T_ = 23
+_MG_LEVEL1_MAX_ITER_ = 24
+_MG_LEVEL1_DATA_TYPE_ = 25
+_MG_LEVEL1_NUM_RESTART_ = 26
+_MG_LEVEL2_E_ = 27
+_MG_LEVEL2_X_ = 28
+_MG_LEVEL2_Y_ = 29
+_MG_LEVEL2_Z_ = 30
+_MG_LEVEL2_T_ = 31
+_MG_LEVEL3_E_ = 35
+_MG_LEVEL3_X_ = 36
+_MG_LEVEL3_Y_ = 37
+_MG_LEVEL3_Z_ = 38
+_MG_LEVEL3_T_ = 39
+_MG_LEVEL4_E_ = 43
+_MG_LEVEL4_X_ = 44
+_MG_LEVEL4_Y_ = 45
+_MG_LEVEL4_Z_ = 46
+_MG_LEVEL4_T_ = 47
 _VERBOSE_ = 51
 _SEED_ = 52
 _TEST_IN_CPU_ = 53
+_USE_INITIAL_GUESS_ = 57
 
 # argv slots
 _MASS_ = 0
@@ -84,15 +110,21 @@ def make_params(lattice, *, parity: int = 0, data_type: int = _LAT_C64_,
                 verbose: int = 0, seed: int = 42) -> np.ndarray:
     """Build a canonical int32[58] params table for single-rank operations."""
     lat = tuple(int(v) for v in lattice)
-    if len(lat) != 4 or any(v <= 0 or (v & 1) for v in lat):
+    if len(lat) != 4:
+        raise ValueError(f"lattice must have 4 extents, got {lat}")
+    if int(plan) == _SET_PLAN_N_2_:
+        if lat[3] != 1 or any(v <= 0 for v in lat[:3]):
+            raise ValueError(
+                f"Laplacian (plan -2) requires X,Y,Z>0 and T=1, got {lat}")
+    elif any(v <= 0 or (v & 1) for v in lat):
         raise ValueError(f"lattice must be 4 positive even extents, got {lat}")
     if parity not in (0, 1):
         raise ValueError(f"parity must be 0 or 1, got {parity}")
     if int(data_type) not in (_LAT_C64_, _LAT_C128_):
         raise ValueError(f"unsupported data_type {data_type}")
     g = tuple(int(v) for v in grid)
-    if len(g) != 4:
-        raise ValueError("grid must have 4 entries")
+    if len(g) != 4 or any(v <= 0 for v in g):
+        raise ValueError("grid must have 4 positive entries")
     p = np.zeros(_PARAMS_SIZE_, dtype=np.int32)
     p[_LAT_X_], p[_LAT_Y_], p[_LAT_Z_], p[_LAT_T_] = lat
     p[_LAT_XYZT_] = int(np.prod(lat, dtype=np.int64))

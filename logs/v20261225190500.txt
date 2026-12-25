@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-25 19:05 (v20261225190500)
+阶段: L8 逐功能数值比对 — 宽 33-point 粗网格算子 (applyMultigridCoarseDslashWideQsw)
+================================================================================
+任务: 按用户 19:00 硬性指令，以 PyQCU/torch-qcu (pyqcu.torch.tools._multigrid.apply_stencil)
+为参考，对 SW qsw 原生宽粗算子做 L8 确定性数值比对。
+
+协议:
+- 仅本地生成确定性整数种子输入(避免大文件上传)，c64；
+- 几何 E=4, X=Y=Z=4, T=4 (粗网格 4^4)；
+- v[E,X,Y,Z,T], sit[E,E,X,Y,Z,T], hop_nn[2,4,E,E,X,Y,Z,T],
+  hop_diag[2,2,6,E,E,X,Y,Z,T]，seed 301..304；权重 seed 305；
+- 对照 torch apply_stencil(hop_nn, hop_diag, sit, v) 与 SW
+  applyMultigridCoarseDslashWideQsw(out, v, sit, hnn, hdg, sp, params)；
+- 比较 L2 范数与两个加权投影。
+
+结果 (Job 11919622, 单 rank, 8^3x16 宿主参数 + MG_LEVEL1=4,4,4,4,E4):
+- REF_WIDE  norm=2.397334094296e+02 proj=(1.447915764267e+02, 1.706250659225e+01)
+- QSW_WIDE  norm=2.397334099641e+02 proj=(1.447916012645e+02, 1.706250081244e+01)
+- 相对差: norm 2.23e-9, proj ~1.7e-7 (c64 舍入量级)，finite=True。
+结论: PASS。宽 33-point 粗算子的 hop_nn/hop_diag/sit 索引与符号约定与 torch 参考一致。
+下一步: c128 同三项 (local_orthogonalize/restrict/prolong)，基础粗 dslash，
+coarse Krylov，null-vector 反向迭代构建器，tagged stencil builder，fine MATPC，
+以及 PyQCD/einsum API 逐项比对。

@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-25 19:35 (v20261225193500)
+阶段: L8 全链路 MG——builder atol 补丁验证 + 两 level wide FGMRES 求解
+================================================================================
+前置: qsw_host.c 的 null builder atol=nv_tol 补丁上传并远端重编成功（19:18，
+libpyqsw_qsw.so 1,428,485 B）；远程环境保持干净（仅 PROD_LAT/PROD_GRID/
+PROD_CHECK_RESIDUAL）。
+
+测试 (Job 11921320, 单 rank, L8 c64, 8^3x16, E4, e12, coarse4^4):
+1) null builder 故意用调用 argv atol=1e-12、nv_tol=1e-2：
+   NULL norm=3.199937248230e+01 max=2.890964150429e-01（与 Job 11920835 用
+   argv atol=1e-2 的结果逐位一致），NULL_TIME=0.162s，证明 builder 内部正确
+   以 nv_tol 覆盖 solver atol 并在结束后恢复。
+   tagged stencil 输出 SIT/HNN/HDG norm/max 亦与 Job 11920835 逐位一致。
+2) 全链路 FGMRES 求解随机 full RHS (2,4,3,8,8,8,8) c64，tol=1e-5
+   restart=20 max_iter=80 nu_pre=1 nu_post=1 coarse_max=50 coarse_tol=1e-2：
+   st=0 its=5 conv=1 fres=1.969096e-04 true_rel(Dirac)=7.554892e-07 s=0.067
+   alloc=17,711,104 B；FGMRES_OUT norm=3.014912414551e+02 finite=True。
+3) 同 RHS 普通 Clover BiCGStab (atol=1e-6)：
+   true_rel=5.865669e-07 s=0.026；
+   sol_diff(FGMRES vs BiCG)=1.016326e-06（求解器容差内一致）。
+结论: L8 上 null inverse iteration + local CGS2 + tagged 33-point stencil +
+       restrict/prolong + coarse wide BiCGStab + two-grid FGMRES 全链路数值正确；
+       L8 小规模下普通 BiCGStab 更快（0.026 vs 0.067s），符合 setup 未摊销预期。

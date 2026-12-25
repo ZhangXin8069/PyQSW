@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:30:00 +0800
+批次: 2026-12-25-pyqsw-fusion-24cg-validate
+主任务: dslash+Clover融合路径24核组(cap span192, LDM 198KB)容量与数值验证
+触发原因: 48CG融合已验证；24CG span_cap192时inverse+mode2源向量使LDM占用198144B接近225024B上限，需验证不溢出且加速
+摘要: Job11903946（24CG grid(6,1,1,4)+CORR_ATOL=5e-5+融合路径）：solve **8.511s**、total16.676s、rel **3.504e-9**、it690，与融合前Job11899329（solve9.116s/rel3.504e-9/it690）逐位一致且solve -6.6%。验证24CG容量检查与融合乘正确。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11903946 `PROD_GRID=6,1,1,4 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`：
+  `PROD_RESULT solve_s=8.511 total_s=16.676 load_s=4.068 stout_s=2.274 clover_s=1.209 max_rel_res=3.504e-09 iter=690 finite=True`。

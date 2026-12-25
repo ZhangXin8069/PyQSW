@@ -1,0 +1,54 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 09:40:19 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-make-ldm
+主任务: 为 sw-qsw 单 rank Clover 构造（A=I+T）实现 LDM/DMA 高带宽从核内核，并完成 SW 计算节点正确性与同节点直接核性能对照
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：Stout LDM 化后继续补齐 Clover make 的直接主存标量访问缺口
+摘要: 新增 `cpp/qsw/src/qsw_clover_make_ldm.h` 模板化 c128/c64 内核；每空间块一次 DMA 搬入 72 行中心 gauge，6 对 (mu,nu) 的 plaquette 邻块 link 去重预载到最多 12 个 LDM slot，F 累加/F-F†/sigma⊗F/144 行 A 全部驻留 LDM，最后 144 行一次 strided DMA 写回；总 333 行，cap c128 Ht≤18 / c64 Ht≤36，超限回退直接核。SW 计算节点实测 16³×32 c128 785.804/786.779ms→223.382/222.902ms（3.52×）、8³×16 c128 p1 45.078→15.743ms（2.86×）、c64 p1 40.960→13.357ms（3.07×）；inv 误差 c128≈6.7e-16、c64≈3e-7，LDM/直接核 norm 一致；本地与 torch 参考 rel c128≈2e-17、c64≈2e-8。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — Clover 构造 LDM/DMA 内核实现
+- 目标: 将单 rank Clover 构造从直接主存标量读写（每 site 6 对 plaquette、144 slot 输出）改为 LDM/DMA 分块内核，保持 A = I + factor*Σ σ_{μν}⊗(F-F†) 与 c64/c128 数值一致。
+- 操作:
+  - 新增内部模板头 `cpp/qsw/src/qsw_clover_make_ldm.h`（非独立头，c128/c64 各 include 一次），定义 `clover_make_ldm_c128/clover_make_ldm_c64`。
+  - LDM 布局（`CLOVER_LDM_T` 元素，每行 Ht 个 t2）: `C` 72 行中心 gauge（两 parity ×4 dir ×9 元）、`A` 144 行输出 Clover（`[row12][Ht]`）、`Fbuf` 9 行每对 plaquette 场、`W` 最多 12 个 9×Ht 邻块矩阵；总 333 行。要求 `333*Ht*elem <= 96KiB`（c128 Ht≤18/T≤36，c64 Ht≤36/T≤72），超限自动回退原 `clog_make_run`。
+  - 中心 gauge 一次 `qsw_dma_rows_get(C, in+base, HS, 72, Ht, elem)` 搬入；每个 `(mu,nu)` 对通过 16 个 lookup 描述（`clog_lookup_steps/clog_lookup_dir/clog_lookup_adj`）解析 4 个 plaquette 项的 link 状态；空间中心/时间折叠直接读 C，其余邻块矩阵按 `(x,y,z,parity,dir)` 去重后经 `stout_ldm_fetch` 一次 9-row strided DMA 搬入 W slot，并在该对全部 Ht t2 间复用。
+  - 每个 plaquette 项在 t2 循环中取 4 个 link（按需 adjoint）、两次 `st_mul3` 求积并累加到 Fbuf；4 项后计算 `Fh = F - F†`，按 `CLOVER_SIGMA` 稀疏结构乘 `st_mul(sig,Fh)` 累加到 A；最后对 144 slot 乘 `a->factor`、对角线加 I，一次 `qsw_dma_rows_put(out+base, A, HS, 144, Ht, elem)` 写回。
+  - 本地 stub 构建通过；本地与 torch 参考 `tb.make_clover/add_I/split_clover_parity` 对照（2³×2、4³×2、4×2×2×8、4⁴×16；c128/c64；p=0/1）rel c128≈2e-17、c64≈2e-8，A*inv 误差 c128≈9e-16、c64≈3e-7。
+- 关键输出:
+  - 本地对照（c128 2³×2/4⁴ 等）max≈2.2e-16，inv≤8.9e-16；c64 max≈1.2e-7、inv≤3.6e-7。
+- 退出码: 0
+- 证据与判断: LDM 内核数值与直接核/torch 参考一致；c64 在 T 存储上按对累加仍有 ~2e-8 rel，满足 c64 精度要求。
+
+### S2 — SW 计算节点正确性与同节点直接核对照
+- 目标: 真实 SW 计算节点验证 Clover 构造 LDM 内核（含 LDM inverse）正确性并量化相对直接核加速。
+- 操作:
+  - 打包上传 `qsw_clover_make_ldm_patch.tgz`（`qsw_slave.c`、`qsw_stout_ldm.h`、`qsw_clover_make_ldm.h`）；远端 `make.sh` 重新编译 `libpyqsw_qsw.so`（RC=0）。
+  - 构建 `libpyqsw_qsw_clover_direct.so`：复制 `qsw_slave.c` 到 `/tmp`，sed 将 `qsw_clover_make_slave` 中两个 LDM 路由条件改为 `if (0 && cap_ok ...)`，重新编译 slave.o 与同一 host.o 链接（RC=0）。
+  - 上传探针 `probe_qsw_clover_make_ldm.py`（纯 NumPy 生成 gauge，测 make+inverse 时间、抽样子集 A*A^{-1} 误差与输出 norm）；提交 Job `11803697`（LDM）与 `11803814`（直接核），均 `-n 1 -cgsp 64 -share_size 4096`。
+- 关键输出:
+  - Job `11803697`（LDM）:
+    - 8³×16 c128 p0/p1 `ms=159.744/15.743`，inv `6.661e-16/5.551e-16`，norm `4.970103208976e4/4.970092653392e4`；
+    - 8³×16 c64 p0/p1 `ms=13.219/13.357`，inv `2.980e-7`，norm `4.970035565008e4/4.970085562997e4`；
+    - 16³×32 c128 p0/p1 `ms=223.382/222.902`，inv `6.661e-16`，norm `7.952076100393e5/7.952081965464e5`；
+  - Job `11803814`（直接核同节点）:
+    - 8³×16 c128 p0/p1 `ms=189.018/45.078`（p1 LDM 2.86×；p0 首调含 slave 冷启动开销）；
+    - 8³×16 c64 p0/p1 `ms=40.952/40.960`（p1 LDM 3.07×）；
+    - 16³×32 c128 p0/p1 `ms=785.804/786.779`（LDM 3.52×）；
+    - norm 与 LDM 输出一致（c128 打印位一致；c64 相对差 ~3e-10，符合累加顺序差异），inv 同量级。
+- 退出码: 0
+- 证据与判断: Clover 构造 LDM/DMA 内核在真实 SW 计算节点表现正确，相对同节点直接核稳定提升 2.9–3.5×；后续可合并 parity 预载/缓存、压缩 Clover apply slot 或向量化进一步优化。
+
+### S3 — 文档/技能/任务书更新
+- 操作: 更新 `cpp/qsw/AGENTS.md`（新增 `qsw_clover_make_ldm.h` 与 LDM 布局/实测）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`docs/{zh,en}/core.md`；本日志、`logs/AGENTS.md` 索引与 `logs/v20261224.txt` 任务书追加本阶段记录；监控任务续期信息更新为 `b7e12en34`。
+- 关键输出: 文档明确 Clover 构造已 LDM 化及 cap/加速数据；剩余缺口列表中移除 Clover make。
+- 退出码: 0
+- 证据与判断: 文档与实测结果一致。
+
+## 风险、限制与下一步
+- Clover 构造 LDM 当前 cap c128 Ht≤18（T≤36）；单 rank T=64（Ht=32）会回退直接核；多 rank Clover 仍 fail-closed（需 face/corner halo）。
+- LDM 输出 A/Fbuf 采用 T 存储，c64 累加精度 rel≈2e-8（相对直接核 double 累加略低但满足 c64 精度；如需 bit 级可改用 double 累加缓冲）。
+- 仍未 LDM/SIMD 化：Gauss 生成输出、MG transfer/coarse dslash；多 rank Stout/Clover、完整 multigrid、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

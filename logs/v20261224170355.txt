@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 17:03:55 +0800
+批次: 2026-12-24-pyqsw-qsw-clover-mg-verify-assets
+主任务: 对齐上游 verifyCloverMultigridQsw 的 coarse transition 资产指针检查与 level 上界，并补本地/SW 回归
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 Clover-MG verify 上游契约（coarse 资产存在性/上界校验）
+摘要: `verifyCloverMultigridQsw` 在 levels<2(2) 后增加 `_MG_NUM_LEVEL_ > 1+(101-30)/4=18` 返回2，并对每个 transition 检查 `set_ptrs[30+4t+0..3]` 非空（缺失返回1），再执行原 fine preconditioned Clover 一致性检查；本地测试与 SW probes 补充 dummy coarse assets 并新增缺失返回1断言；本地 34 tests OK；SW Job `11830178` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — verify coarse 资产检查实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `verifyCloverMultigridQsw`：在 `_MG_NUM_LEVEL_ < 2` 返回 2 后增加 `> 1 + (101-30)/4 = 18` 返回 2（防越界读取 set_ptrs），并遍历 `transition=0..levels-2` 检查 `set_ptrs[30+4*t+0..3]` 四个 coarse transition 资产槽非空，缺失返回 1；随后执行既有 fine preconditioned Clover operator 一致性检查（保留返回0）。
+  - `pyqsw/testing/test_qsw.py` `test_native_clover_multigrid_lifecycle`：levels=2 场景设置 `sp[30:34]=rhs.ctypes.data` 作为 coarse 资产占位，并新增 `sp_missing` 断言 verify 返回 1。
+  - 更新临时探针 `probe_qsw_clover_mg.py`/`probe_upstream_legacy_mg_contract.py` 在 levels>1 时填充 `sp[30:34]` 非零（与上游 `test_legacy_mg.py` identity-state 构造一致），本地复验通过。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建无警告；全量 `Ran 34 tests OK`（qsw 26）；`probe_qsw_clover_mg.py` c128/c64 verify=0/verify1=2/maxdiff0；`probe_upstream_legacy_mg_contract.py` c64/c128 levels1 verify=2、levels=2 verify=0、err=0、warm=0。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_clover_verify_patch.tgz` 上传解包远端 `pyqsw_sw`，重建 `libpyqsw_qsw.so`（17:01，892444 bytes）；上传更新后的 `probe_upstream_legacy_mg_contract.py` 与 `probe_qsw_clover_mg.py`；提交 Job `11830178`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `UPSTREAM_LEGACY_MG c64 levels=1 verify=2 ... err=0.000e+00 warm=0.000e+00 it=1/1/1 finite=True`
+  - `UPSTREAM_LEGACY_MG c64 levels=2 verify=0 ... err=0.000e+00 warm=0.000e+00 it=1/1/1 finite=True`
+  - `UPSTREAM_LEGACY_MG c128 levels=1 verify=2 ...`
+  - `UPSTREAM_LEGACY_MG c128 levels=2 verify=0 ...`
+  - `UPSTREAM_LEGACY_MG_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11830178` DONE，SW 输出与本地一致；coarse asset presence 检查在 SW 通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保活；Monitor `bgk8h9290` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现/实测一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- verify 目前仍只做 coarse 资产指针存在性 + fine preconditioned 一致性，未实现上游完整 transfer/Galerkin 误差验证；Clover MG 求解仍为 fine-grid Clover BiCGStab 回退，无粗网格加速。
+- 下一步：Clover-MG coarse transfer/Galerkin verify、粗网格加速或 Strict 多 rank/stencil builder 优化。

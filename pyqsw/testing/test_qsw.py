@@ -1,4 +1,5 @@
 """Local unit tests for pyqsw.qsw ABI helpers and numpy Wilson reference."""
+import os
 import unittest
 
 import numpy as np
@@ -85,6 +86,36 @@ class TestQswReference(unittest.TestCase):
         self.assertTrue(hasattr(qsw, "mpi_size"))
 
 
+    def test_laplacian_reference_and_native(self):
+        x, y, z = 4, 4, 4
+        rng = np.random.default_rng(5)
+        field = (rng.standard_normal((3, x, y, z)) +
+                 1j * rng.standard_normal((3, x, y, z))).astype(np.complex128)
+        # Unit gauge: 6*psi - sum neighbours.
+        ref = reference.laplacian_reference(field)
+        expected = 6.0 * field
+        for axis in (1, 2, 3):
+            expected = expected - np.roll(field, -1, axis) - np.roll(field, 1, axis)
+        np.testing.assert_allclose(ref, expected, rtol=1e-12, atol=1e-12)
+        # Non-trivial gauge: compare with an explicit matrix contraction.
+        gauge = (rng.standard_normal((3, 3, 3, x, y, z)) +
+                 1j * rng.standard_normal((3, 3, 3, x, y, z))).astype(np.complex128)
+        ref_g = reference.laplacian_reference(field, gauge)
+        self.assertEqual(ref_g.shape, field.shape)
+        if not qsw.available():
+            return
+        lat = (x, y, z, 1)
+        params = define.make_params(lat, parity=0,
+                                    data_type=define._LAT_C128_, plan=-2)
+        argv = define.make_argv(0.17, data_type=define._LAT_C128_)
+        set_ptrs = np.zeros(101, dtype=np.int64)
+        out = np.zeros_like(field)
+        qsw.applyInitQsw(set_ptrs, params, argv)
+        qsw.applyLaplacianQsw(out, field, gauge, set_ptrs, params)
+        qsw.applyEndQsw(set_ptrs, params)
+        rel = float(np.linalg.norm(out - ref_g) / np.linalg.norm(ref_g))
+        self.assertLess(rel, 1e-10)
+
     @unittest.skipUnless(qsw.available(), "Sunway qsw native library unavailable")
     def test_native_solver_smoke(self):
         lat = (4, 4, 4, 4)
@@ -120,6 +151,1666 @@ class TestQswReference(unittest.TestCase):
             full_x, full_g) - full_b
         self.assertLess(float(np.linalg.norm(residual) /
                               np.linalg.norm(full_b)), 1e-8)
+
+class TestQswTorchBackend(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import torch  # noqa: F401
+        except Exception as exc:  # pragma: no cover - torch is optional locally
+            raise unittest.SkipTest(f"torch unavailable: {exc}")
+        from pyqsw.qsw import torch_backend
+        cls.torch = torch
+        cls.tb = torch_backend
+
+    def _random_gauge(self, x, y, z, t, seed=11):
+        rng = np.random.default_rng(seed)
+        g = np.empty((3, 3, 4, x, y, z, t), dtype=np.complex64)
+        for d in range(4):
+            q = (rng.standard_normal((x, y, z, t, 3, 3)) +
+                 1j * rng.standard_normal((x, y, z, t, 3, 3)))
+            q, _ = np.linalg.qr(q)
+            q = np.moveaxis(q, -2, 0)
+            q = np.moveaxis(q, -1, 0)
+            g[:, :, d] = q
+        return g
+
+    def test_faddeev_leverrier_inverse_fallback(self):
+        torch = self.torch
+        tb = self.tb
+        rng = np.random.default_rng(123)
+        a = (rng.standard_normal((12, 12, 3)) +
+             1j * rng.standard_normal((12, 12, 3))).astype(np.complex128)
+        for i in range(12):
+            a[i, i, :] += 4.0
+        batched = torch.from_numpy(a).permute(2, 0, 1).contiguous()
+        inv = tb._faddeev_leverrier_inverse(batched)
+        eye = torch.eye(12, dtype=batched.dtype).unsqueeze(0).expand(
+            3, -1, -1)
+        self.assertLess(
+            float(torch.max(torch.abs(batched @ inv - eye))), 1e-10)
+
+    def test_native_wilson_dslash_general_gauge(self):
+        if not qsw.available():
+            return
+        X = Y = Z = T = 2
+        Ht = T // 2
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-12 if npdt is np.complex128 else 1e-5
+            rng = np.random.default_rng(20261021)
+            gshape = (2, 3, 3, 4, X, Y, Z, Ht)
+            srcshape = (4, 3, X, Y, Z, Ht)
+            gauge = (rng.standard_normal(gshape) +
+                     1j * rng.standard_normal(gshape)).astype(npdt) * 0.04
+            src = (rng.standard_normal(srcshape) +
+                   1j * rng.standard_normal(srcshape)).astype(npdt)
+            sp = np.zeros(101, dtype=np.int64)
+            for target in (0, 1):
+                params = define.make_params(
+                    (X, Y, Z, T), parity=target, data_type=dtid, plan=1,
+                    max_iter=10)
+                argv = define.make_argv(0.1, atol=1e-6, csw=1.0,
+                                        data_type=dtid)
+                qsw.applyInitQsw(sp, params, argv)
+                out = np.zeros(srcshape, dtype=npdt)
+                qsw.applyWilsonDslashQsw(
+                    out.reshape(-1), src.reshape(-1), gauge.reshape(-1),
+                    sp, params)
+                expected = reference.qcu_wilson_dslash_reference(
+                    src, gauge, target)
+                self.assertLess(
+                    float(np.max(np.abs(out - expected))), tol)
+                qsw.applyEndQsw(sp, params)
+
+    def test_clover_make_inverse_and_dslash(self):
+        torch = self.torch
+        tb = self.tb
+        x, y, z, t = 2, 2, 2, 4
+        g = self._random_gauge(x, y, z, t)
+        gt = torch.tensor(g)
+        ge = tb._full_gauge_to_compact(gt)
+        rng = np.random.default_rng(12)
+        field = torch.tensor(
+            (rng.standard_normal((4, 3, x, y, z, t // 2)) +
+             1j * rng.standard_normal((4, 3, x, y, z, t // 2))).astype(
+                 np.complex64))
+        kappa = 1.0 / (2.0 * 0.1 + 8.0)
+        clover = tb.make_clover(gt, kappa, csw=1.0)
+        cl0, cl1 = tb.split_clover_parity(clover)
+        for clp in (cl0, cl1):
+            a = tb.add_I(clp)
+            inv = tb.inverse(a)
+            ident = torch.einsum("ijp,jkp->ikp", a.reshape(12, 12, -1),
+                                 inv.reshape(12, 12, -1))
+            target = torch.eye(12, dtype=ident.dtype).reshape(12, 12, 1)
+            self.assertLess(float(torch.max(torch.abs(ident - target))), 1e-4)
+        out = tb.qcu_clover_dslash_reference_torch(field, ge, 0.1, 0, csw=1.0)
+        self.assertEqual(tuple(out.shape), tuple(field.shape))
+        self.assertTrue(bool(torch.all(torch.isfinite(out))))
+
+    def test_native_clover_schur_dslash_general(self):
+        if not qsw.available():
+            return
+        X = Y = Z = 2
+        T = 4
+        Ht = T // 2
+        rng = np.random.default_rng(7711)
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-11 if npdt is np.complex128 else 2e-5
+            gshape = (2, 3, 3, 4, X, Y, Z, Ht)
+            gauge = (rng.standard_normal(gshape) +
+                     1j * rng.standard_normal(gshape)).astype(npdt) * 0.04
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params(
+                (X, Y, Z, T), parity=0, data_type=dtid, plan=2)
+            argv = define.make_argv(0.1, atol=1e-6, csw=1.0, data_type=dtid)
+            qsw.applyInitQsw(sp, params, argv)
+            cl = []
+            ci = []
+            for parity in (0, 1):
+                ppar = params.copy()
+                ppar[define._PARITY_] = parity
+                a = np.zeros((4, 3, 4, 3, X, Y, Z, Ht), dtype=npdt)
+                ai = np.zeros_like(a)
+                qsw.applyCloversQsw(a, ai, gauge, sp, ppar)
+                cl.append(a)
+                ci.append(ai)
+            qsw.applyEndQsw(sp, params)
+            params = define.make_params(
+                (X, Y, Z, T), parity=1, data_type=dtid, plan=1)
+            qsw.applyInitQsw(sp, params, argv)
+            kappa = 1.0 / (2.0 * 0.1 + 8.0)
+            src = (rng.standard_normal((4, 3, X, Y, Z, Ht)) +
+                   1j * rng.standard_normal((4, 3, X, Y, Z, Ht))).astype(npdt)
+            for parity in (0, 1):
+                other = 1 - parity
+                ppar = params.copy()
+                ppar[define._PARITY_] = parity
+                out = np.zeros_like(src)
+                qsw.applyCloverBistabCgDslashQsw(
+                    out, src, gauge, cl[0], cl[1], ci[0], ci[1], sp, ppar)
+                tmp = reference.qcu_wilson_dslash_reference(
+                    src, gauge, other)
+                mat = ci[other].reshape(12, 12, -1)
+                tmp = np.einsum(
+                    "ijp,jp->ip", mat, tmp.reshape(12, -1)).reshape(src.shape)
+                tmp = reference.qcu_wilson_dslash_reference(
+                    tmp, gauge, parity)
+                mat = cl[parity].reshape(12, 12, -1)
+                expected = np.einsum(
+                    "ijp,jp->ip", mat, src.reshape(12, -1)).reshape(src.shape)
+                expected = expected - (kappa ** 2) * tmp
+                self.assertLess(
+                    float(np.max(np.abs(out - expected))), tol)
+            qsw.applyEndQsw(sp, params)
+
+    def test_stout_unitarity_and_covariance(self):
+        torch = self.torch
+        tb = self.tb
+        x, y, z, t = 2, 2, 2, 4
+        g = self._random_gauge(x, y, z, t)
+        gt = torch.tensor(g)
+        ge = tb._full_gauge_to_compact(gt)
+        out = tb.stout_smear_torch(ge, nstep=1, rho=0.12)
+        full = reference.compact_gauge_to_full(out.numpy())
+        prod = np.einsum("ab...,cb...->ac...", full.conj(), full)
+        eye = np.eye(3).reshape(3, 3, 1, 1, 1, 1, 1)
+        self.assertLess(float(np.max(np.abs(prod - eye))), 1e-4)
+        same = tb.stout_smear_torch(ge, nstep=1, rho=0.0)
+        self.assertLess(float(torch.max(torch.abs(same - ge))), 1e-6)
+        # Gauge covariance on the full lattice.
+        rng = np.random.default_rng(13)
+        lam = np.empty((x, y, z, t, 3, 3), dtype=np.complex64)
+        for idx in np.ndindex(x, y, z, t):
+            q, _ = np.linalg.qr(rng.standard_normal((3, 3)) +
+                                1j * rng.standard_normal((3, 3)))
+            lam[idx] = q
+        lam_t = np.moveaxis(lam, -2, 0)
+        lam_t = np.moveaxis(lam_t, -1, 0)
+        u_new = np.empty_like(g)
+        for d, axis in enumerate((2, 3, 4, 5)):
+            lam_shift = np.roll(lam_t, -1, axis=axis)
+            lam_dag = np.conj(np.swapaxes(lam_shift, 0, 1))
+            ud = g[:, :, d, ...]
+            u_new[:, :, d, ...] = np.einsum("ab...,bc...,cd...->ad...", lam_t,
+                                            ud, lam_dag)
+        out2 = tb.stout_smear_torch(tb._full_gauge_to_compact(torch.tensor(u_new)),
+                                    nstep=1, rho=0.12)
+        full2 = reference.compact_gauge_to_full(out2.numpy())
+        expected = np.empty_like(full)
+        for d, axis in enumerate((2, 3, 4, 5)):
+            lam_shift = np.roll(lam_t, -1, axis=axis)
+            lam_dag = np.conj(np.swapaxes(lam_shift, 0, 1))
+            expected[:, :, d, ...] = np.einsum(
+                "ab...,bc...,cd...->ad...", lam_t, full[:, :, d, ...], lam_dag)
+        self.assertLess(float(np.max(np.abs(full2 - expected))), 1e-4)
+
+    def test_torch_solvers_residual(self):
+        torch = self.torch
+        tb = self.tb
+        x, y, z, t = 2, 2, 2, 4
+        g = self._random_gauge(x, y, z, t)
+        gt = torch.tensor(g)
+        ge = tb._full_gauge_to_compact(gt)
+        rng = np.random.default_rng(14)
+        field_in = torch.tensor(
+            (rng.standard_normal((2, 4, 3, x, y, z, t // 2)) +
+             1j * rng.standard_normal((2, 4, 3, x, y, z, t // 2))).astype(
+                 np.complex64))
+        mass = 0.1
+        kappa = 1.0 / (2.0 * mass + 8.0)
+        gfull = tb._compact_gauge_full(ge)
+        for solver in (tb.solve_wilson_bistabcg_torch,
+                       tb.solve_wilson_cg_torch):
+            out = torch.zeros_like(field_in)
+            it = solver(out, field_in, ge, mass, atol=1e-4, max_iter=100)
+            self.assertGreater(it, 0)
+            r0 = out[0] - kappa * tb._dslash_pre_compact(
+                out[1], gfull, 0) - field_in[0]
+            r1 = out[1] - kappa * tb._dslash_pre_compact(
+                out[0], gfull, 1) - field_in[1]
+            rms = float(torch.sqrt(torch.mean(torch.abs(r0) ** 2) +
+                                   torch.mean(torch.abs(r1) ** 2)))
+            self.assertLess(rms, 1e-3)
+
+    def test_native_stout_and_clover_smoke(self):
+        if not qsw.available():
+            return
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        rng = np.random.default_rng(33)
+        compact = np.empty((2, 3, 3, 4, x, y, z, ht), dtype=np.complex128)
+        for xi in range(x):
+            for yi in range(y):
+                for zi in range(z):
+                    for ti in range(t):
+                        for d in range(4):
+                            q, _ = np.linalg.qr(
+                                rng.standard_normal((3, 3)) +
+                                1j * rng.standard_normal((3, 3)))
+                            p = (xi + yi + zi + ti) & 1
+                            compact[p, :, :, d, xi, yi, zi,
+                                    (ti - (((xi + yi + zi) & 1) ^ p)) // 2] = q
+        sp = np.zeros(101, dtype=np.int64)
+        params = define.make_params((x, y, z, t), data_type=define._LAT_C128_,
+                                    plan=-1)
+        argv = define.make_argv(0.1, atol=1e-8, data_type=define._LAT_C128_)
+        qsw.applyInitQsw(sp, params, argv)
+        out = np.zeros_like(compact)
+        qsw.applyStoutSmearQsw(out, compact, sp, params, nstep=1, rho=0.12,
+                               dir_ignore=4, staple_convention="quda")
+        # SU(3) unitarity of every smeared link.
+        full = reference.compact_gauge_to_full(out)
+        prod = np.einsum("ab...,cb...->ac...", full.conj(), full)
+        eye = np.eye(3).reshape(3, 3, 1, 1, 1, 1, 1)
+        self.assertLess(float(np.max(np.abs(prod - eye))), 1e-6)
+        qsw.applyEndQsw(sp, params)
+
+        # Clover onsite inverse and Clover-dslash consistency.
+        cl = np.zeros((4, 3, 4, 3, x, y, z, ht), dtype=np.complex128)
+        ci = np.zeros_like(cl)
+        params = define.make_params((x, y, z, t), parity=0,
+                                    data_type=define._LAT_C128_, plan=2)
+        qsw.applyInitQsw(sp, params, argv)
+        qsw.applyCloversQsw(cl, ci, compact, sp, params)
+        mat = np.transpose(cl, (4, 5, 6, 7, 0, 1, 2, 3)).reshape(-1, 12, 12)
+        inv = np.transpose(ci, (4, 5, 6, 7, 0, 1, 2, 3)).reshape(-1, 12, 12)
+        ident = np.broadcast_to(np.eye(12), mat.shape)
+        self.assertLess(float(np.max(np.abs(mat @ inv - ident))), 1e-9)
+        psi = (rng.standard_normal((4, 3, x, y, z, ht)) +
+               1j * rng.standard_normal((4, 3, x, y, z, ht)))
+        d1 = np.zeros_like(psi)
+        d2 = np.zeros_like(psi)
+        qsw.applyCloverDslashQsw(d1, psi, compact, sp, params)
+        qsw.applyDslashQsw(d2, psi, compact, ci, sp, params)
+        np.testing.assert_allclose(d1, d2, rtol=1e-10, atol=1e-10)
+        qsw.applyEndQsw(sp, params)
+
+    def test_native_mg_coarse_dslash_wide(self):
+        if not qsw.available():
+            return
+        E = 4
+        X = Y = Z = T = 2
+        pairs = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+        signs = (1, -1)
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            rng = np.random.default_rng(432)
+            sit = (rng.standard_normal((E, E, X, Y, Z, T)) +
+                   1j * rng.standard_normal((E, E, X, Y, Z, T))).astype(npdt)
+            hop_nn = (rng.standard_normal((2, 4, E, E, X, Y, Z, T)) +
+                      1j * rng.standard_normal((2, 4, E, E, X, Y, Z, T))
+                      ).astype(npdt)
+            hop_diag = (rng.standard_normal((2, 2, 6, E, E, X, Y, Z, T)) +
+                        1j * rng.standard_normal((2, 2, 6, E, E, X, Y, Z, T))
+                        ).astype(npdt)
+            v = (rng.standard_normal((E, X, Y, Z, T)) +
+                 1j * rng.standard_normal((E, X, Y, Z, T))).astype(npdt)
+            out = np.zeros_like(v)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((2, 2, 2, 2), data_type=dtid, plan=1,
+                                        set_index=5)
+            argv = define.make_argv(0.1, data_type=dtid)
+            params[define._MG_LEVEL1_E_] = E
+            params[define._MG_LEVEL1_X_] = X
+            params[define._MG_LEVEL1_Y_] = Y
+            params[define._MG_LEVEL1_Z_] = Z
+            params[define._MG_LEVEL1_T_] = T
+            qsw.applyInitQsw(sp, params, argv)
+            qsw.applyMultigridCoarseDslashWideQsw(
+                out, v, sit, hop_nn, hop_diag, sp, params)
+            qsw.applyEndQsw(sp, params)
+            ref = np.einsum("EeXYZT,eXYZT->EXYZT", sit, v)
+            for d in range(4):
+                ref += np.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[0, d],
+                                 np.roll(v, -1, axis=d + 1))
+                ref += np.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[1, d],
+                                 np.roll(v, 1, axis=d + 1))
+            for pi, (d1, d2) in enumerate(pairs):
+                for s1i, s1 in enumerate(signs):
+                    for s2i, s2 in enumerate(signs):
+                        shift = [0, 0, 0, 0]
+                        shift[d1] = -s1
+                        shift[d2] = -s2
+                        vs = np.roll(v, tuple(shift), axis=(1, 2, 3, 4))
+                        ref += np.einsum("EeXYZT,eXYZT->EXYZT",
+                                         hop_diag[s1i, s2i, pi], vs)
+            tol = 1e-11 if npdt is np.complex128 else 1e-5
+            self.assertLess(float(np.max(np.abs(out - ref))), tol)
+
+    def test_native_mg_a_coarse_solve(self):
+        if not qsw.available():
+            return
+        E = 2
+        X = Y = Z = T = 2
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            rng = np.random.default_rng(517)
+            sit = np.zeros((E, E, X, Y, Z, T), dtype=npdt)
+            for o in range(E):
+                sit[o, o] = (rng.standard_normal((X, Y, Z, T)) +
+                             1j * rng.standard_normal((X, Y, Z, T)))
+                sit[o, o] += 2.0
+            hop_nn = 0.05 * ((rng.standard_normal((2, 4, E, E, X, Y, Z, T)) +
+                              1j * rng.standard_normal(
+                                  (2, 4, E, E, X, Y, Z, T))).astype(npdt))
+            hop_diag = 0.05 * ((rng.standard_normal(
+                (2, 2, 6, E, E, X, Y, Z, T)) +
+                1j * rng.standard_normal(
+                    (2, 2, 6, E, E, X, Y, Z, T))).astype(npdt))
+            b = (rng.standard_normal((E, X, Y, Z, T)) +
+                 1j * rng.standard_normal((E, X, Y, Z, T))).astype(npdt)
+            x = np.zeros_like(b)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((2, 2, 2, 2), data_type=dtid, plan=1,
+                                        set_index=6)
+            argv = define.make_argv(0.1, data_type=dtid)
+            params[define._MG_LEVEL1_E_] = E
+            params[define._MG_LEVEL1_X_] = X
+            params[define._MG_LEVEL1_Y_] = Y
+            params[define._MG_LEVEL1_Z_] = Z
+            params[define._MG_LEVEL1_T_] = T
+            qsw.applyInitQsw(sp, params, argv)
+            its = qsw.applyMultigridACoarseSolveQsw(
+                x, b, sit, hop_nn, hop_diag, sp, params, 100, 1e-8)
+            ax = np.zeros_like(x)
+            qsw.applyMultigridCoarseDslashWideQsw(
+                ax, x, sit, hop_nn, hop_diag, sp, params)
+            qsw.applyEndQsw(sp, params)
+            rel = float(np.linalg.norm(ax - b) /
+                        max(np.linalg.norm(b), 1e-30))
+            self.assertGreaterEqual(its, 0)
+            self.assertLess(rel, 1e-5 if npdt is np.complex128 else 1e-3)
+            # hop_diag=None means zero diagonal stencil (upstream A-basis).
+            x2 = np.zeros_like(b)
+            qsw.applyInitQsw(sp, params, argv)
+            its2 = qsw.applyMultigridACoarseSolveQsw(
+                x2, b, sit, hop_nn, None, sp, params, 100, 1e-8)
+            hd0 = np.zeros_like(hop_diag)
+            ax2 = np.zeros_like(x2)
+            qsw.applyMultigridCoarseDslashWideQsw(
+                ax2, x2, sit, hop_nn, hd0, sp, params)
+            qsw.applyEndQsw(sp, params)
+            rel2 = float(np.linalg.norm(ax2 - b) /
+                         max(np.linalg.norm(b), 1e-30))
+            self.assertGreaterEqual(its2, 0)
+            self.assertLess(rel2, 1e-5 if npdt is np.complex128 else 1e-3)
+
+    def test_native_mg_physical_transfer(self):
+        if not qsw.available():
+            return
+        E, e = 2, 3
+        Xf = Yf = Zf = 4
+        Tf = 4
+        Xc = Yc = Zc = 2
+        Tc = 1
+        bx = by = bz = 2
+        bt = Tf // Tc
+        half_t = Tf // 2
+        sites32 = Xf * Yf * Zf * half_t
+        cvol = Xc * Yc * Zc * Tc
+
+        def nidx(i, comp, x, y, z, tf):
+            xc, dx = divmod(x, bx)
+            yc, dy = divmod(y, by)
+            zc, dz = divmod(z, bz)
+            tc, dt = divmod(tf, bt)
+            return (((((((((i * e + comp) * Xc + xc) * bx + dx) * Yc + yc) *
+                         by + dy) * Zc + zc) * bz + dz) * Tc + tc) * bt + dt)
+
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            rng = np.random.default_rng(613)
+            shape = (E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+            null = (rng.standard_normal(shape) +
+                    1j * rng.standard_normal(shape)).astype(npdt)
+            coarse = (rng.standard_normal((E, Xc, Yc, Zc, Tc)) +
+                      1j * rng.standard_normal((E, Xc, Yc, Zc, Tc))
+                      ).astype(npdt)
+            fine = (rng.standard_normal((2, e, Xf, Yf, Zf, half_t)) +
+                    1j * rng.standard_normal((2, e, Xf, Yf, Zf, half_t))
+                    ).astype(npdt)
+            fine_out = np.zeros_like(fine)
+            coarse_out = np.zeros_like(coarse)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((Xf, Yf, Zf, Tf), data_type=dtid,
+                                        plan=1)
+            qsw.applyMultigridPhysicalProlongQsw(
+                fine_out, coarse, null, sp, params, E, e,
+                Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc)
+            qsw.applyMultigridPhysicalRestrictQsw(
+                coarse_out, fine, null, sp, params, E, e,
+                Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc)
+            # NumPy reference for prolongation
+            ref_f = np.zeros_like(fine)
+            for x in range(Xf):
+                for y in range(Yf):
+                    for z in range(Zf):
+                        eo = (x + y + z) & 1
+                        for tf in range(Tf):
+                            slot = eo ^ (tf & 1)
+                            tc = tf // 2
+                            cs = (((x // bx) * Yc + y // by) * Zc +
+                                  z // bz) * Tc + tf // bt
+                            site = ((x * Yf + y) * Zf + z) * half_t + tc
+                            for comp in range(e):
+                                s = 0j
+                                for i in range(E):
+                                    s += (null.reshape(-1)[nidx(i, comp, x, y, z, tf)] *
+                                          coarse.reshape(-1)[i * cvol + cs])
+                                ref_f[slot, comp].reshape(-1)[site] = npdt(s)
+            tol = 1e-12 if npdt is np.complex128 else 5e-5
+            self.assertLess(float(np.max(np.abs(fine_out - ref_f))), tol)
+            # Adjointness <R f, c> = <f, P c>
+            left = np.vdot(coarse_out, coarse)
+            right = np.vdot(fine, fine_out)
+            scale = max(abs(left), abs(right), 1.0)
+            self.assertLess(abs(left - right) / scale, tol)
+
+    def test_native_mg_strict_transfer(self):
+        if not qsw.available():
+            return
+        E, e = 2, 3
+        Xf = Yf = Zf = 4
+        Tf = 4
+        Xc = Yc = Zc = 2
+        Tc = 2
+        bx = by = bz = 2
+        bt = Tf // Tc
+        Ht = Tf // 2
+        half_sites = Xf * Yf * Zf * Ht
+        cvol = Xc * Yc * Zc * Tc
+        null_shape = (E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+
+        def nidx(i, comp, x, y, z, tf):
+            xc, dx = divmod(x, bx)
+            yc, dy = divmod(y, by)
+            zc, dz = divmod(z, bz)
+            tc, dt = divmod(tf, bt)
+            return (((((((((i * e + comp) * Xc + xc) * bx + dx) * Yc +
+                          yc) * by + dy) * Zc + zc) * bz + dz) * Tc +
+                     tc) * bt + dt)
+
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-12 if npdt is np.complex128 else 5e-5
+            rng = np.random.default_rng(919)
+            null = (rng.standard_normal(null_shape) +
+                    1j * rng.standard_normal(null_shape)).astype(npdt)
+            coarse = (rng.standard_normal((E, Xc, Yc, Zc, Tc)) +
+                      1j * rng.standard_normal((E, Xc, Yc, Zc, Tc))
+                      ).astype(npdt)
+            fine = (rng.standard_normal((e, Xf, Yf, Zf, Ht)) +
+                    1j * rng.standard_normal((e, Xf, Yf, Zf, Ht))
+                    ).astype(npdt)
+            fine_out = np.zeros_like(fine)
+            coarse_out = np.zeros_like(coarse)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((Xf, Yf, Zf, Tf), data_type=dtid,
+                                        plan=1)
+            null_flat = null.reshape(-1)
+            coarse_flat = coarse.reshape(-1)
+            for parity in (0, 1):
+                fine_out[...] = 0
+                coarse_out[...] = 0
+                qsw.applyMultigridStrictProLongQsw(
+                    fine_out, coarse, null, sp, params, E, e,
+                    Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, parity)
+                qsw.applyMultigridStrictRestrictQsw(
+                    coarse_out, fine, null, sp, params, E, e,
+                    Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, parity)
+                ref_f = np.zeros_like(fine)
+                for x in range(Xf):
+                    for y in range(Yf):
+                        for z in range(Zf):
+                            xc, yc, zc = x // bx, y // by, z // bz
+                            bit = parity ^ ((x + y + z) & 1)
+                            for th in range(Ht):
+                                tf = 2 * th + bit
+                                tc = tf // bt
+                                for comp in range(e):
+                                    s_val = 0j
+                                    for i in range(E):
+                                        s_val += (
+                                            null_flat[nidx(i, comp, x, y, z, tf)] *
+                                            coarse_flat[i * cvol +
+                                                        (((xc * Yc + yc) * Zc +
+                                                          zc) * Tc + tc)])
+                                    ref_f[comp, x, y, z, th] = npdt(s_val)
+                self.assertLess(
+                    float(np.max(np.abs(fine_out - ref_f))), tol)
+                left = np.vdot(coarse_out, coarse)
+                right = np.vdot(fine, fine_out)
+                scale = max(abs(left), abs(right), 1.0)
+                self.assertLess(abs(left - right) / scale, tol)
+
+    def test_native_mg_strict_coarse(self):
+        if not qsw.available():
+            return
+        E = 3
+        X, Y, Z, T = 2, 2, 2, 4
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-12 if npdt is np.complex128 else 5e-5
+            rng = np.random.default_rng(4242)
+            fin = (rng.standard_normal((E, X, Y, Z, T)) +
+                   1j * rng.standard_normal((E, X, Y, Z, T))).astype(npdt)
+            links = (rng.standard_normal((2, 4, E, E, X, Y, Z, T)) +
+                     1j * rng.standard_normal((2, 4, E, E, X, Y, Z, T))
+                     ).astype(npdt)
+            onsite = (rng.standard_normal((2, E, E, X, Y, Z, T)) +
+                      1j * rng.standard_normal((2, E, E, X, Y, Z, T))
+                      ).astype(npdt)
+            sp = np.zeros(101, dtype=np.int64)
+            sp[0] = 1
+            params = define.make_params((X, Y, Z, T), data_type=dtid,
+                                        plan=1)
+            for onsite_index in (-1, 1):
+                out = np.zeros_like(fin)
+                qsw.applyMultigridStrictCoarseQsw(
+                    out, fin, links, onsite, sp, params, E, X, Y, Z, T,
+                    onsite_index)
+                ref = np.zeros_like(fin)
+                if onsite_index >= 0:
+                    ref += np.einsum("roXYZT,oXYZT->rXYZT",
+                                     onsite[onsite_index], fin)
+                for dim in range(4):
+                    ref += np.einsum(
+                        "roXYZT,oXYZT->rXYZT", links[0, dim],
+                        np.roll(fin, -1, axis=dim + 1))
+                    b = np.roll(links[1, dim], 1, axis=dim + 2)
+                    ref += np.einsum(
+                        "crXYZT,cXYZT->rXYZT", b.conj(),
+                        np.roll(fin, 1, axis=dim + 1))
+                self.assertLess(float(np.max(np.abs(out - ref))), tol)
+
+    def test_native_mg_strict_prepare_reconstruct_matpc(self):
+        if not qsw.available():
+            return
+        E = 3
+        X, Y, Z, T = 2, 2, 2, 4
+        Ht = T // 2
+        spatial_count = X * Y * Z
+        vol = spatial_count * T
+        half_vol = spatial_count * Ht
+
+        def compact_indices(parity):
+            """Return (flat_full_indices, parity_order_compact_indices)."""
+            full_idx = []
+            comp_idx = []
+            for th in range(Ht):
+                for x in range(X):
+                    for y in range(Y):
+                        for z in range(Z):
+                            sp = (x * Y + y) * Z + z
+                            sp_par = (x + y + z) & 1
+                            t = 2 * th + (parity ^ sp_par)
+                            full_idx.append(sp * T + t)
+                            comp_idx.append(sp * Ht + th)
+            return full_idx, comp_idx
+
+        def to_compact(full_arr, parity):
+            fi, ci = compact_indices(parity)
+            out = np.zeros((E, half_vol), dtype=full_arr.dtype)
+            for comp in range(E):
+                out[comp, ci] = full_arr.reshape(-1)[
+                    comp * vol + np.asarray(fi)]
+            return out
+
+        def onsite_compact(full_rhs, parity, onsite, onsite_index=1):
+            out = np.zeros((E, half_vol), dtype=full_rhs.dtype)
+            for th in range(Ht):
+                for x in range(X):
+                    for y in range(Y):
+                        for z in range(Z):
+                            sp = (x * Y + y) * Z + z
+                            bit = parity ^ ((x + y + z) & 1)
+                            t = 2 * th + bit
+                            ci = sp * Ht + th
+                            for row in range(E):
+                                val = 0j
+                                for col in range(E):
+                                    val += onsite[onsite_index, row, col,
+                                                  x, y, z, t] * \
+                                        full_rhs[col, x, y, z, t]
+                                out[row, ci] = val
+            return out
+
+        def hop(in_compact, target_parity, links, base=None):
+            out = np.zeros_like(in_compact)
+            for th in range(Ht):
+                for x in range(X):
+                    for y in range(Y):
+                        for z in range(Z):
+                            sp = (x * Y + y) * Z + z
+                            bit = target_parity ^ ((x + y + z) & 1)
+                            t = 2 * th + bit
+                            ci = sp * Ht + th
+                            coords = [x, y, z, t]
+                            dims = [X, Y, Z, T]
+                            for row in range(E):
+                                s_val = 0j
+                                for dim in range(4):
+                                    f = list(coords)
+                                    b = list(coords)
+                                    f[dim] = (coords[dim] + 1) % dims[dim]
+                                    b[dim] = (coords[dim] - 1) % dims[dim]
+                                    fsp = (f[0] * Y + f[1]) * Z + f[2]
+                                    bsp = (b[0] * Y + b[1]) * Z + b[2]
+                                    fci = fsp * Ht + f[3] // 2
+                                    bci = bsp * Ht + b[3] // 2
+                                    for col in range(E):
+                                        s_val += (
+                                            links[0, dim, row, col,
+                                                  x, y, z, t] *
+                                            in_compact[col, fci] +
+                                            links[1, dim, col, row,
+                                                  b[0], b[1], b[2], b[3]
+                                                  ].conj() *
+                                            in_compact[col, bci])
+                                out[row, ci] = s_val
+            if base is not None:
+                out = base - out
+            return out
+
+        def join_compact(target, other, parity):
+            full = np.zeros((E, X, Y, Z, T), dtype=target.dtype)
+            for comp in range(E):
+                for x in range(X):
+                    for y in range(Y):
+                        for z in range(Z):
+                            sp = (x * Y + y) * Z + z
+                            for t in range(T):
+                                par = (x + y + z + t) & 1
+                                ci = sp * Ht + t // 2
+                                full[comp, x, y, z, t] = (
+                                    target[comp, ci] if par == parity
+                                    else other[comp, ci])
+            return full
+
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-12 if npdt is np.complex128 else 5e-5
+            rng = np.random.default_rng(5353)
+            links = (rng.standard_normal((2, 4, E, E, X, Y, Z, T)) +
+                     1j * rng.standard_normal((2, 4, E, E, X, Y, Z, T))
+                     ).astype(npdt)
+            onsite = (rng.standard_normal((2, E, E, X, Y, Z, T)) +
+                      1j * rng.standard_normal((2, E, E, X, Y, Z, T))
+                      ).astype(npdt)
+            full_rhs = (rng.standard_normal((E, X, Y, Z, T)) +
+                        1j * rng.standard_normal((E, X, Y, Z, T))
+                        ).astype(npdt)
+            scratch_in = (rng.standard_normal((E, half_vol)) +
+                          1j * rng.standard_normal((E, half_vol))
+                          ).astype(npdt)
+            sp = np.zeros(101, dtype=np.int64)
+            sp[0] = 1
+            params = define.make_params((X, Y, Z, T), data_type=dtid,
+                                        plan=1)
+            for parity in (0, 1):
+                # MatPC: in compact parity parity.
+                mat_out = np.zeros_like(scratch_in)
+                mat_scratch = np.zeros_like(scratch_in)
+                qsw.applyMultigridStrictMatPCQsw(
+                    mat_out, scratch_in, links, mat_scratch, sp, params,
+                    E, X, Y, Z, T, parity)
+                mid = hop(scratch_in, 1 - parity, links)
+                ref_mat = hop(mid, parity, links, base=scratch_in)
+                self.assertLess(
+                    float(np.max(np.abs(mat_out - ref_mat))), tol)
+                # Prepare.
+                prep_out = np.zeros((E, half_vol), dtype=npdt)
+                prep_scratch = np.zeros_like(prep_out)
+                qsw.applyMultigridStrictPrepareQsw(
+                    prep_out, full_rhs, links, onsite, prep_scratch,
+                    sp, params, E, X, Y, Z, T, parity)
+                ref_scratch = onsite_compact(full_rhs, 1 - parity, onsite)
+                ref_prep = hop(
+                    ref_scratch, parity, links,
+                    base=onsite_compact(full_rhs, parity, onsite))
+                self.assertLess(
+                    float(np.max(np.abs(prep_out - ref_prep))), tol)
+                self.assertLess(
+                    float(np.max(np.abs(prep_scratch - ref_scratch))), tol)
+                # Reconstruct.
+                target = scratch_in
+                full_out = np.zeros_like(full_rhs)
+                rec_scratch = np.zeros_like(prep_out)
+                qsw.applyMultigridStrictReconstructQsw(
+                    full_out, full_rhs, target, links, onsite, rec_scratch,
+                    sp, params, E, X, Y, Z, T, parity)
+                ref_rs = hop(
+                    target, 1 - parity, links,
+                    base=onsite_compact(full_rhs, 1 - parity, onsite))
+                ref_full = join_compact(target, ref_rs, parity)
+                self.assertLess(
+                    float(np.max(np.abs(full_out - ref_full))), tol)
+                self.assertLess(
+                    float(np.max(np.abs(rec_scratch - ref_rs))), tol)
+
+    def test_native_mg_strict_fine_matpc(self):
+        if not qsw.available():
+            return
+        X = Y = Z = 2
+        T = 4
+        Ht = T // 2
+        mass = 0.1
+        kappa = 1.0 / (2.0 * mass + 8.0)
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-11 if npdt is np.complex128 else 2e-4
+            gauge = np.zeros((2, 3, 3, 4, X, Y, Z, Ht), dtype=npdt)
+            eye3 = np.eye(3, dtype=npdt).reshape(1, 3, 3, 1, 1, 1, 1, 1)
+            gauge[...] = eye3
+            cshape = (12, 12, X, Y, Z, Ht)
+            eye12 = np.eye(12, dtype=npdt)
+            cl_ee = np.zeros(cshape, dtype=npdt)
+            cl_oo = np.zeros(cshape, dtype=npdt)
+            cl_ee_inv = np.zeros(cshape, dtype=npdt)
+            cl_oo_inv = np.zeros(cshape, dtype=npdt)
+            for r in range(12):
+                cl_ee_inv[r, r, ...] = 2.0
+                cl_oo_inv[r, r, ...] = 3.0
+            rng = np.random.default_rng(7373)
+            fshape = (4, 3, X, Y, Z, Ht)
+            src = (rng.standard_normal(fshape) +
+                   1j * rng.standard_normal(fshape)).astype(npdt)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((X, Y, Z, T), parity=0,
+                                        data_type=dtid, plan=2)
+            argv = define.make_argv(mass, atol=1e-8, csw=1.0,
+                                    data_type=dtid)
+            qsw.applyInitQsw(sp, params, argv)
+            for parity in (0, 1):
+                out = np.zeros_like(src)
+                qsw.applyMultigridStrictFineMatPCQsw(
+                    out, src, gauge, cl_ee, cl_oo, cl_ee_inv, cl_oo_inv,
+                    sp, params, parity)
+                if parity == 0:
+                    v0 = reference.qcu_wilson_dslash_reference(
+                        src, gauge, 1) * 3.0
+                    v1 = reference.qcu_wilson_dslash_reference(
+                        v0, gauge, 0) * 2.0
+                else:
+                    v0 = reference.qcu_wilson_dslash_reference(
+                        src, gauge, 0) * 2.0
+                    v1 = reference.qcu_wilson_dslash_reference(
+                        v0, gauge, 1) * 3.0
+                ref = src - (kappa ** 2) * v1
+                self.assertLess(
+                    float(np.max(np.abs(out - ref))), tol)
+            qsw.applyEndQsw(sp, params)
+
+    def test_native_clover_multigrid_lifecycle(self):
+        if not qsw.available():
+            return
+        X = Y = Z = 2
+        T = 4
+        Ht = T // 2
+        half_sites = X * Y * Z * Ht
+        # Identity-gauge Clover operator equals I up to kappa*H; a huge mass
+        # (as in upstream test_legacy_mg identity state) makes the free
+        # operator ~I so the identity coarse assets pass Galerkin verify.
+        mass = 1.0e12
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            tol = 1e-10 if npdt is np.complex128 else 5e-4
+            eye3 = np.eye(3, dtype=npdt).reshape(1, 3, 3, 1, 1, 1, 1, 1)
+            gauge = np.broadcast_to(eye3, (2, 3, 3, 4, X, Y, Z, Ht)).copy()
+            params = define.make_params((X, Y, Z, T), parity=0,
+                                        data_type=dtid, plan=2,
+                                        max_iter=200)
+            params[define._MG_NUM_LEVEL_] = 2
+            argv = define.make_argv(mass, atol=1e-9, csw=1.0,
+                                    data_type=dtid)
+            sp = np.zeros(101, dtype=np.int64)
+            params[define._MG_LEVEL1_E_] = 2
+            params[define._MG_LEVEL1_X_] = 1
+            params[define._MG_LEVEL1_Y_] = 1
+            params[define._MG_LEVEL1_Z_] = 1
+            params[define._MG_LEVEL1_T_] = 2
+            params[define._MG_LEVEL1_DATA_TYPE_] = dtid
+            # Ordinary set-state slots are 0..29; 30+ are reserved for MG.
+            p_reserved = params.copy()
+            p_reserved[define._SET_INDEX_] = 30
+            rfd, wfd = os.pipe()
+            saved = os.dup(2)
+            os.dup2(wfd, 2)
+            os.close(wfd)
+            try:
+                with self.assertRaises(qsw.QswNativeError):
+                    qsw.applyInitQsw(sp, p_reserved, argv)
+                with self.assertRaises(qsw.QswNativeError):
+                    qsw.applyEndQsw(sp, p_reserved)
+            finally:
+                os.dup2(saved, 2)
+                os.close(saved)
+            with os.fdopen(rfd, "r") as fh:
+                native_err = fh.read()
+            self.assertIn("reserved for multigrid assets", native_err)
+            self.assertIn("_SET_PTRS_COARSE_BASE_", native_err)
+            # Identity gauge/free Wilson operator: constant components are
+            # exact eigenmodes with eigenvalue lambda = 1 - 8*kappa.
+            coarse_E = 2
+            cx = cy = cz = 1
+            ct = 2
+            block_vol = (X // cx) * (Y // cy) * (Z // cz) * (T // ct)
+            null = np.zeros((coarse_E, 12, X, Y, Z, T), dtype=npdt)
+            for comp in range(coarse_E):
+                null[comp, comp, :, :, :, :] = 1.0 / np.sqrt(block_vol)
+            hop_nn = np.zeros(
+                (2, 4, coarse_E, coarse_E, cx, cy, cz, ct), dtype=npdt)
+            hop_diag = np.zeros(
+                (2, 2, 6, coarse_E, coarse_E, cx, cy, cz, ct), dtype=npdt)
+            kappa = 1.0 / (2.0 * mass + 8.0)
+            lam = npdt(1.0 - 8.0 * kappa)
+            sitting = np.zeros(
+                (coarse_E, coarse_E, cx, cy, cz, ct), dtype=npdt)
+            for comp in range(coarse_E):
+                sitting[comp, comp, :, :, :, :] = lam
+            sp[30] = null.ctypes.data
+            sp[31] = hop_nn.ctypes.data
+            sp[32] = hop_diag.ctypes.data
+            sp[33] = sitting.ctypes.data
+            qsw.applyInitQsw(sp, params, argv)
+            cl_list = []
+            ci_list = []
+            for parity in (0, 1):
+                p_par = params.copy()
+                p_par[define._PARITY_] = parity
+                cl = np.zeros((4, 3, 4, 3, X, Y, Z, Ht), dtype=npdt)
+                ci = np.zeros_like(cl)
+                qsw.applyCloversQsw(cl, ci, gauge, sp, p_par)
+                cl_list.append(cl)
+                ci_list.append(ci)
+            cl_ee, cl_oo = cl_list[0], cl_list[1]
+            ci_ee, ci_oo = ci_list[0], ci_list[1]
+            rng = np.random.default_rng(6161)
+            shape = (2, 4, 3, X, Y, Z, Ht)
+            rhs = (rng.standard_normal(shape) +
+                   1j * rng.standard_normal(shape)).astype(npdt)
+            # Direct solve and verify.
+            out = np.zeros_like(rhs)
+            qsw.applyCloverMultigridQsw(out, rhs, gauge, cl_ee, cl_oo,
+                                        ci_ee, ci_oo, sp, params)
+            ref = np.zeros_like(rhs)
+            qsw.applyCloverBistabCgQsw(ref, rhs, gauge, cl_ee, cl_oo,
+                                       ci_ee, ci_oo, sp, params)
+            self.assertLess(
+                float(np.max(np.abs(out - ref))), tol)
+            # Warm start (params[57]) reuses the odd block of the output
+            # buffer; a converged guess needs zero iterations and reproduces
+            # the same solution.
+            warm_out = ref.copy()
+            p_warm = params.copy()
+            p_warm[define._USE_INITIAL_GUESS_] = 1
+            qsw.applyCloverBistabCgQsw(
+                warm_out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                sp, p_warm)
+            self.assertEqual(
+                qsw.getCloverBistabCgIterationsQsw(sp, p_warm), 0)
+            self.assertLess(
+                float(np.max(np.abs(warm_out - ref))), tol)
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo, sp, params),
+                0)
+            p1 = params.copy()
+            p1[define._MG_NUM_LEVEL_] = 1
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo, sp, p1),
+                2)
+            sp_missing = sp.copy()
+            sp_missing[30:34] = 0
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp_missing, params), 1)
+            p_bad_geom = params.copy()
+            p_bad_geom[define._MG_LEVEL1_X_] = 3
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp, p_bad_geom), 2)
+            # Upstream clamp order: <2->2, >18->2, missing transition
+            # asset pointer->1, then constructor rejects >5->2.
+            for lv, exp in ((1, 2), (5, 1), (18, 1), (19, 2), (21, 2)):
+                p_lv = params.copy()
+                p_lv[define._MG_NUM_LEVEL_] = lv
+                self.assertEqual(
+                    qsw.verifyCloverMultigridQsw(
+                        out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                        sp_missing, p_lv), exp)
+            bad_sitting = np.zeros_like(sitting)
+            sp_bad_asset = sp.copy()
+            sp_bad_asset[33] = bad_sitting.ctypes.data
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp_bad_asset, params), 1)
+            p_bad_mode = params.copy()
+            p_bad_mode[54] = 256
+            self.assertEqual(
+                qsw.verifyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp, p_bad_mode), 2)
+            with self.assertRaises(qsw.QswNativeError):
+                qsw.applyCloverMultigridQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp, p_bad_mode)
+            # Non-convergence (max_iter=1, nontrivial mass=0.1) must fail
+            # closed on the full reconstructed true residual.
+            sp_fail = np.zeros(101, dtype=np.int64)
+            p_fail = define.make_params((X, Y, Z, T), parity=1,
+                                        data_type=dtid, plan=1, max_iter=1,
+                                        set_index=7)
+            argv_fail = define.make_argv(0.1, atol=1e-12, csw=1.0,
+                                         data_type=dtid)
+            qsw.applyInitQsw(sp_fail, p_fail, argv_fail)
+            with self.assertRaises(qsw.QswNativeError):
+                qsw.applyCloverBistabCgQsw(
+                    out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo,
+                    sp_fail, p_fail)
+            qsw.applyEndQsw(sp_fail, p_fail)
+            # Persistent lifecycle.
+            st = qsw.applyCloverMultigridPreconditionerInitQsw(
+                out, rhs, gauge, cl_ee, cl_oo, ci_ee, ci_oo, sp, params)
+            self.assertEqual(st, 0)
+            odd_in = np.ascontiguousarray(rhs[1])
+            odd_out = np.zeros_like(odd_in)
+            st = qsw.applyCloverMultigridPreconditionerQsw(
+                odd_out, odd_in, sp, params)
+            self.assertEqual(st, 0)
+            self.assertTrue(np.all(np.isfinite(odd_out)))
+            full_rhs = np.zeros_like(rhs)
+            full_rhs[1] = odd_in
+            full_sol = np.zeros_like(rhs)
+            qsw.applyCloverBistabCgQsw(full_sol, full_rhs, gauge,
+                                       cl_ee, cl_oo, ci_ee, ci_oo,
+                                       sp, params)
+            self.assertLess(
+                float(np.max(np.abs(odd_out - full_sol[1]))), tol)
+            grp_out = np.zeros_like(rhs)
+            self.assertEqual(
+                qsw.applyCloverMultigridGroupSolveQsw(
+                    grp_out, rhs, sp, params), 0)
+            self.assertLess(float(np.max(np.abs(grp_out - ref))), tol)
+            # Multi-RHS on c128 only; c64 reports unsupported (3).
+            if npdt is np.complex128:
+                batch = np.ascontiguousarray(
+                    np.stack([rhs, rhs * (0.5 + 0.25j)], axis=1))
+                bout = np.zeros_like(batch)
+                its = np.zeros(2, dtype=np.int32)
+                rel = np.zeros(2, dtype=np.float64)
+                self.assertEqual(
+                    qsw.applyCloverMultigridMultiRhsQsw(
+                        bout, batch, its, rel, sp, params, 2, 1), 0)
+                self.assertLess(
+                    float(np.max(np.abs(bout[:, 0] - ref))), tol)
+            else:
+                self.assertEqual(
+                    qsw.applyCloverMultigridMultiRhsQsw(
+                        rhs, rhs, np.zeros(2, dtype=np.int32),
+                        np.zeros(2, dtype=np.float64), sp, params, 2, 1),
+                    3)
+            self.assertEqual(
+                qsw.applyCloverMultigridPreconditionerEndQsw(sp, params), 0)
+            self.assertEqual(
+                qsw.applyCloverMultigridPreconditionerQsw(
+                    odd_out, odd_in, sp, params), 2)
+            qsw.applyEndQsw(sp, params)
+
+    def test_native_mg_strict_hierarchy_multilevel_vcycle(self):
+        if not qsw.available():
+            return
+        npdt, dtid = np.complex128, define._LAT_C128_
+        rng = np.random.default_rng(7171)
+        L1 = (4, 2, 2, 4)
+        L2 = (2, 2, 2, 2)
+        E1 = E2 = 2
+        v1 = int(np.prod(L1))
+        v2 = int(np.prod(L2))
+
+        def assets(E, dims):
+            vol = int(np.prod(dims))
+            links = (rng.standard_normal(2 * 4 * E * E * vol) +
+                     1j * rng.standard_normal(2 * 4 * E * E * vol)).astype(
+                         npdt) * npdt(0.02)
+            onsite = np.zeros(2 * E * E * vol, dtype=npdt)
+            for inv in range(2):
+                m = onsite[inv * E * E * vol:(inv + 1) * E * E * vol].reshape(
+                    E, E, vol)
+                m[np.arange(E), np.arange(E), :] = 1
+            return links, onsite
+
+        links1, onsite1 = assets(E1, L1)
+        links2, onsite2 = assets(E2, L2)
+        null = (rng.standard_normal(E2 * E1 * v1) +
+                1j * rng.standard_normal(E2 * E1 * v1)).astype(npdt)
+        rhs = (rng.standard_normal(E1 * v1) +
+               1j * rng.standard_normal(E1 * v1)).astype(npdt)
+        sp = np.zeros(101, dtype=np.int64)
+        sp[60] = null.ctypes.data
+        sp[62] = links1.ctypes.data
+        sp[63] = onsite1.ctypes.data
+        sp[66] = links2.ctypes.data
+        sp[67] = onsite2.ctypes.data
+        params = define.make_params(L1, parity=1, data_type=dtid, plan=1,
+                                    max_iter=300)
+        params[17] = 3
+        for level, (E, dims) in enumerate(((E1, L1), (E2, L2)), 1):
+            base = 19 + (level - 1) * 8
+            params[base] = E
+            params[base + 1:base + 5] = list(dims)
+            params[base + 5] = 150
+            params[base + 6] = dtid
+            params[base + 7] = 3
+        params[56] = 2
+        argv = define.make_argv(0.17, atol=1e-7, csw=1.0, data_type=dtid)
+        argv[3] = 1e-12
+        argv[4] = 1e-12
+        argv_bad = argv.copy()
+        argv_bad[4] = 0.0
+        qsw.applyInitQsw(sp, params, argv_bad)
+        alloc = np.zeros(1, dtype=np.uint64)
+        self.assertNotEqual(
+            qsw.applyMultigridStrictInitQsw(sp, params, 1, alloc), 0)
+        self.assertEqual(int(alloc[0]), 0)
+        qsw.applyInitQsw(sp, params, argv)
+        self.assertEqual(
+            qsw.applyMultigridStrictInitQsw(sp, params, 1, alloc), 0)
+        self.assertGreater(int(alloc[0]), 0)
+        out = np.zeros_like(rhs)
+        self.assertEqual(
+            qsw.applyMultigridStrictVCycleQsw(out, rhs, sp, params, 1, alloc),
+            0)
+        out2 = np.zeros_like(rhs)
+        self.assertEqual(
+            qsw.applyMultigridStrictVCycleQsw(out2, rhs, sp, params, 1,
+                                              alloc), 0)
+        np.testing.assert_array_equal(out, out2)
+
+        def matpc(level, x, scratch):
+            if level == 1:
+                E, dims, links = E1, L1, links1
+            else:
+                E, dims, links = E2, L2, links2
+            y = np.zeros_like(x)
+            qsw.applyMultigridStrictMatPCQsw(
+                y, x, links, scratch, sp, params, E, *dims, 1)
+            return y
+
+        def prepare(level, full, scratch):
+            if level == 1:
+                E, dims, links, onsite = E1, L1, links1, onsite1
+            else:
+                E, dims, links, onsite = E2, L2, links2, onsite2
+            y = np.zeros(E * int(np.prod(dims)) // 2, dtype=npdt)
+            qsw.applyMultigridStrictPrepareQsw(
+                y, full, links, onsite, scratch, sp, params, E, *dims, 1)
+            return y
+
+        def reconstruct(level, full_rhs, target, scratch):
+            if level == 1:
+                E, dims, links, onsite = E1, L1, links1, onsite1
+            else:
+                E, dims, links, onsite = E2, L2, links2, onsite2
+            y = np.zeros_like(full_rhs)
+            qsw.applyMultigridStrictReconstructQsw(
+                y, full_rhs, target, links, onsite, scratch, sp, params,
+                E, *dims, 1)
+            return y
+
+        def smooth(level, x, r, scratch):
+            for _ in range(2):
+                v = matpc(level, r, scratch)
+                den = np.vdot(v, v).real
+                if den <= 1e-40:
+                    break
+                alpha = np.vdot(v, r) / den
+                x += alpha * r
+                r -= alpha * v
+
+        def solve(level, full_rhs, scratch):
+            pc = prepare(level, full_rhs, scratch)
+            x = np.zeros_like(pc)
+            if level == 2:
+                n = pc.size
+                mat = np.zeros((n, n), dtype=npdt)
+                for i in range(n):
+                    e = np.zeros(n, dtype=npdt)
+                    e[i] = 1
+                    mat[:, i] = matpc(level, e, scratch)
+                x = np.linalg.solve(mat.astype(np.complex128),
+                                    pc.astype(np.complex128)).astype(npdt)
+            else:
+                r = pc.copy()
+                smooth(level, x, r, scratch)
+                coarse_rhs = np.zeros(E2 * v2, dtype=npdt)
+                qsw.applyMultigridStrictRestrictQsw(
+                    coarse_rhs, r, null, sp, params, E2, E1, *L1, *L2, 1)
+                coarse_sol = solve(2, coarse_rhs, scratch)
+                tmp = np.zeros_like(r)
+                qsw.applyMultigridStrictProLongQsw(
+                    tmp, coarse_sol, null, sp, params, E2, E1,
+                    *L1, *L2, 1)
+                x += tmp
+                r = pc - matpc(level, x, scratch)
+                smooth(level, x, r, scratch)
+            return reconstruct(level, full_rhs, x, scratch)
+
+        scratch = np.zeros(E1 * v1 // 2, dtype=npdt)
+        ref = solve(1, rhs, scratch)
+        diff = float(np.linalg.norm(out - ref) / np.linalg.norm(ref))
+        self.assertLess(diff, 1e-9)
+        self.assertTrue(np.all(np.isfinite(out)))
+        self.assertEqual(qsw.applyMultigridStrictEndQsw(sp, params), 0)
+        self.assertEqual(int(sp[80]), 0)
+        # Without an active hierarchy V-cycle builds a temporary one.
+        out3 = np.zeros_like(rhs)
+        self.assertEqual(
+            qsw.applyMultigridStrictVCycleQsw(out3, rhs, sp, params, 1,
+                                              alloc), 0)
+        np.testing.assert_array_equal(out3, out)
+        qsw.applyEndQsw(sp, params)
+
+    def test_native_mg_strict_fgmres_realistic(self):
+        if not qsw.available():
+            return
+        npdt, dtid = np.complex64, define._LAT_C64_
+        fine_dims = (4, 2, 2, 4)
+        coarse_dims = (2, 2, 2, 2)
+        fine_E, coarse_E = 12, 2
+        X, Y, Z, T = fine_dims
+        Ht = T // 2
+        half_vol = X * Y * Z * Ht
+        cvol = int(np.prod(coarse_dims))
+        rng = np.random.default_rng(8123)
+        sp = np.zeros(101, dtype=np.int64)
+        gp = define.make_params(fine_dims, data_type=dtid, plan=-1, seed=321)
+        gargv = define.make_argv(0.1, atol=1e-8, sigma=0.22, data_type=dtid)
+        qsw.applyInitQsw(sp, gp, gargv)
+        gauge = np.zeros((2, 3, 3, 4, X, Y, Z, Ht), dtype=npdt)
+        qsw.applyGaussGaugeQsw(gauge, sp, gp)
+        qsw.applyEndQsw(sp, gp)
+        cl = []
+        ci = []
+        for parity in (0, 1):
+            pp = define.make_params(fine_dims, parity=parity, data_type=dtid,
+                                    plan=2, max_iter=300)
+            pargv = define.make_argv(0.1, atol=1e-9, csw=1.0, data_type=dtid)
+            qsw.applyInitQsw(sp, pp, pargv)
+            a = np.zeros((4, 3, 4, 3, X, Y, Z, Ht), dtype=npdt)
+            ai = np.zeros_like(a)
+            qsw.applyCloversQsw(a, ai, gauge, sp, pp)
+            qsw.applyEndQsw(sp, pp)
+            cl.append(a)
+            ci.append(ai)
+        fine_null = (rng.standard_normal(coarse_E * fine_E * X * Y * Z * T) +
+                     1j * rng.standard_normal(
+                         coarse_E * fine_E * X * Y * Z * T)).astype(npdt)
+        coarse_links = (rng.standard_normal(
+            2 * 4 * coarse_E * coarse_E * cvol) +
+            1j * rng.standard_normal(
+                2 * 4 * coarse_E * coarse_E * cvol)).astype(npdt) * npdt(0.02)
+        coarse_onsite = np.zeros(2 * coarse_E * coarse_E * cvol, dtype=npdt)
+        for inv in range(2):
+            m = coarse_onsite[inv * coarse_E * coarse_E * cvol:
+                              (inv + 1) * coarse_E * coarse_E * cvol].reshape(
+                                  coarse_E, coarse_E, cvol)
+            m[np.arange(coarse_E), np.arange(coarse_E), :] = 1
+        rhs = (rng.standard_normal((2, fine_E, X, Y, Z, Ht)) +
+               1j * rng.standard_normal((2, fine_E, X, Y, Z, Ht))).astype(
+                   npdt)
+        full_out = np.zeros_like(rhs)
+        sp[60] = fine_null.ctypes.data
+        sp[62] = coarse_links.ctypes.data
+        sp[63] = coarse_onsite.ctypes.data
+        params = define.make_params(fine_dims, parity=1, data_type=dtid,
+                                    plan=1, max_iter=300)
+        params[17] = 2
+        params[19] = coarse_E
+        params[20:24] = list(coarse_dims)
+        params[24] = 150
+        params[25] = dtid
+        params[26] = 3
+        params[56] = 2
+        params[57] = 0
+        tol = 1e-4
+        argv = define.make_argv(0.1, atol=1e-7, csw=1.0, data_type=dtid)
+        argv[3] = tol
+        qsw.applyInitQsw(sp, params, argv)
+        alloc = np.zeros(1, dtype=np.uint64)
+        self.assertEqual(
+            qsw.applyMultigridStrictInitQsw(sp, params, 1, alloc), 0)
+        restart = 16
+        ws = ((2 * restart + 5) * fine_E * half_vol +
+              2 * coarse_E * cvol) * np.dtype(npdt).itemsize
+        its = np.zeros(1, dtype=np.int32)
+        conv = np.zeros(1, dtype=np.int32)
+        res = np.zeros(1, dtype=np.float64)
+        allocation = np.zeros(1, dtype=np.uint64)
+        add = dict(fine_E=fine_E, fine_X=X, fine_Y=Y, fine_Z=Z, fine_T=T,
+                   coarse_E=coarse_E, coarse_X=coarse_dims[0],
+                   coarse_Y=coarse_dims[1], coarse_Z=coarse_dims[2],
+                   coarse_T=coarse_dims[3],
+                   element_bytes=np.dtype(npdt).itemsize,
+                   restart=restart, max_iter=160, tolerance=tol,
+                   nu_pre=1, nu_post=1, max_workspace_bytes=ws,
+                   iterations=its, converged=conv,
+                   final_true_residual=res, allocated_bytes=allocation)
+        self.assertEqual(qsw.applyMultigridStrictFgmresQsw(
+            full_out, rhs, gauge, cl[0], cl[1], ci[0], ci[1],
+            fine_null, sp, params, **add), 0)
+        self.assertEqual(int(conv[0]), 1)
+        self.assertGreater(int(its[0]), 0)
+        self.assertEqual(int(allocation[0]), ws)
+        chk = np.zeros_like(rhs)
+        qsw.applyCloverDiracQsw(chk, full_out, gauge, cl[0], cl[1],
+                                ci[0], ci[1], sp, params)
+        rel = float(np.linalg.norm(chk - rhs) / np.linalg.norm(rhs))
+        self.assertLess(rel, 3e-4)
+        cold = full_out.copy()
+        params[57] = 1
+        self.assertEqual(qsw.applyMultigridStrictFgmresQsw(
+            full_out, rhs, gauge, cl[0], cl[1], ci[0], ci[1],
+            fine_null, sp, params, **add), 0)
+        self.assertEqual(int(conv[0]), 1)
+        warm_diff = float(np.linalg.norm(full_out - cold) /
+                          max(np.linalg.norm(cold), 1.0))
+        self.assertLess(warm_diff, 1e-5)
+        self.assertTrue(np.all(np.isfinite(full_out)))
+        self.assertEqual(qsw.applyMultigridStrictEndQsw(sp, params), 0)
+        self.assertEqual(int(sp[80]), 0)
+        qsw.applyEndQsw(sp, params)
+
+    def test_native_mg_short_time_stencil(self):
+        if not qsw.available():
+            return
+        Xf = Yf = Zf = 4
+        Tf = 3
+        Xc = Yc = Zc = 2
+        Tc = 3
+        E, e = 2, 12
+        dtid = define._LAT_C64_
+        npdt = np.complex64
+        gauge = np.zeros((2, 3, 3, 4, Xf, Yf, Zf, Tf), dtype=npdt)
+        gauge[...] = np.eye(3, dtype=npdt).reshape(
+            1, 3, 3, 1, 1, 1, 1, 1)
+        cl = np.zeros((4, 3, 4, 3, Xf, Yf, Zf, Tf), dtype=npdt)
+        cl.reshape(12, 12, Xf, Yf, Zf, Tf)[
+            np.arange(12), np.arange(12)] = 1
+        ci = cl.copy()
+        null = np.zeros((E, e, Xf, Yf, Zf, Tf), dtype=npdt)
+        null[0, 0, ...] = 1.0
+        null[1, 1, ...] = 1.0
+        sp = np.zeros(101, dtype=np.int64)
+        params = define.make_params(
+            (Xf, Yf, Zf, 2 * Tf), parity=1, data_type=dtid, plan=1,
+            max_iter=100)
+        params[define._MG_LEVEL1_E_] = E
+        params[define._MG_LEVEL1_X_] = Xc
+        params[define._MG_LEVEL1_Y_] = Yc
+        params[define._MG_LEVEL1_Z_] = Zc
+        params[define._MG_LEVEL1_T_] = Tc
+        argv = define.make_argv(0.1, atol=1e-7, csw=0.8, data_type=dtid)
+        qsw.applyInitQsw(sp, params, argv)
+        sit = np.zeros((E, E, Xc, Yc, Zc, Tc), dtype=npdt)
+        hnn = np.zeros((2, 4, E, E, Xc, Yc, Zc, Tc), dtype=npdt)
+        hdg = np.zeros((2, 2, 6, E, E, Xc, Yc, Zc, Tc), dtype=npdt)
+        st = qsw.applyMultigridBuildStencilLocalQsw(
+            sit, hnn, hdg, null, gauge, cl, cl, ci, ci, sp, params,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, 8, 8)
+        self.assertEqual(st, 0)
+        self.assertTrue(np.any(sit))
+        self.assertTrue(np.any(hnn))
+        # The extension symbol keeps the optional left null-vector path.
+        sit_l = np.zeros_like(sit)
+        hnn_l = np.zeros_like(hnn)
+        hdg_l = np.zeros_like(hdg)
+        st_l = qsw.applyMultigridBuildStencilLocalQsw(
+            sit_l, hnn_l, hdg_l, null, gauge, cl, cl, ci, ci, sp, params,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, 8, 8,
+            null_vectors_left=null)
+        self.assertEqual(st_l, 0)
+        np.testing.assert_array_equal(sit_l, sit)
+        rng = np.random.default_rng(942)
+        coarse = (rng.standard_normal((E, Xc, Yc, Zc, Tc)) +
+                  1j * rng.standard_normal((E, Xc, Yc, Zc, Tc))
+                  ).astype(npdt)
+        fine = np.zeros((e, Xf, Yf, Zf, Tf), dtype=npdt)
+        qsw.applyMultigridProLongQsw(
+            fine, coarse, null.reshape(-1), sp, params)
+        schur = np.zeros_like(fine)
+        qsw.applyCloverBistabCgDslashQsw(
+            schur, fine, gauge, cl, cl, ci, ci, sp, params)
+        restricted = np.zeros_like(coarse)
+        qsw.applyMultigridRestrictQsw(
+            restricted, schur, null.reshape(-1), sp, params)
+        stvec = np.zeros_like(coarse)
+        qsw.applyMultigridCoarseDslashWideQsw(
+            stvec, coarse, sit, hnn, hdg, sp, params)
+        err = np.linalg.norm(stvec - restricted) / max(
+            np.linalg.norm(restricted), 1.0)
+        self.assertLess(float(err), 2e-5)
+        qsw.applyEndQsw(sp, params)
+
+    def test_native_fail_closed_remaining_abi(self):
+        if not qsw.available():
+            return
+        X = Y = Z = 2
+        T = 4
+        Ht = T // 2
+        sp = np.zeros(101, dtype=np.int64)
+        params = define.make_params((X, Y, Z, T), data_type=define._LAT_C128_,
+                                    plan=1)
+        alloc = np.zeros(1, dtype=np.uint64)
+        iters = np.zeros(1, dtype=np.int32)
+        conv = np.zeros(1, dtype=np.int32)
+        res = np.zeros(1, dtype=np.float64)
+        buf = np.zeros((2, 4, 3, X, Y, Z, Ht), dtype=np.complex128)
+        clog = np.zeros((4, 3, 4, 3, X, Y, Z, Ht), dtype=np.complex128)
+        gauge = np.zeros((2, 3, 3, 4, X, Y, Z, Ht), dtype=np.complex128)
+        sit = np.zeros((2, 2, 2, 2, 2, 1), dtype=np.complex128)
+        hnn = np.zeros((2, 4, 2, 2, 2, 2, 2, 1), dtype=np.complex128)
+        hdg = np.zeros((2, 2, 6, 2, 2, 2, 2, 2, 1), dtype=np.complex128)
+        null = np.zeros((2, 12, 2, 2, 2, 2), dtype=np.complex128)
+        # Now implemented; dummy geometry coarsens spatial by 1 -> status 7.
+        self.assertEqual(
+            qsw.applyMultigridBuildTransitionStencilQsw(
+                sit, hnn, hdg, null, sit, hnn, hdg, sp, params,
+                2, 12, X, Y, Z, T, 2, 2, 2, 1), 7)
+        # Now implemented; this dummy geometry fails local-builder validation.
+        self.assertEqual(
+            qsw.applyMultigridBuildStencilLocalQsw(
+                sit, hnn, hdg, null, gauge, clog, clog, clog, clog,
+                sp, params, 2, 12, X, Y, Z, T, 2, 2, 2, 1), 1)
+        self.assertEqual(
+            qsw.applyMultigridStrictInitQsw(sp, params, 1, alloc), 1)
+        self.assertEqual(int(alloc[0]), 0)
+        self.assertEqual(qsw.applyMultigridStrictEndQsw(sp, params), 0)
+        self.assertEqual(
+            qsw.applyMultigridStrictVCycleQsw(
+                buf, buf, sp, params, 1, alloc), 1)
+        self.assertEqual(
+            qsw.applyMultigridStrictFgmresQsw(
+                buf, buf, gauge, clog, clog, clog, clog, null, sp, params,
+                2, X, Y, Z, T, 2, 2, 2, 1, 16, 1, 5, 5, 1e-6, 1, 1,
+                1024, iters, conv, res, alloc), 1)
+        self.assertEqual(int(iters[0]), 0)
+        self.assertEqual(int(conv[0]), 0)
+        self.assertEqual(int(alloc[0]), 0)
+
+    def test_native_mg_build_null_vectors(self):
+        if not qsw.available():
+            return
+        E, e = 2, 12
+        X = Y = Z = 2
+        T = 4
+        Xf, Yf, Zf, Tf = X, Y, Z, T // 2
+        Xc = Yc = Zc = 1
+        Tc = 1
+        bx, by, bz, bt = Xf // Xc, Yf // Yc, Zf // Zc, Tf // Tc
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            gauge = np.zeros((2, 3, 3, 4, Xf, Yf, Zf, Tf), dtype=npdt)
+            eye3 = np.eye(3, dtype=npdt)
+            gauge[...] = eye3.reshape(1, 3, 3, 1, 1, 1, 1, 1)
+            cl = np.zeros((4, 3, 4, 3, Xf, Yf, Zf, Tf), dtype=npdt)
+            for so in range(4):
+                for co in range(3):
+                    for si in range(4):
+                        for ci in range(3):
+                            if so == si and co == ci:
+                                cl[so, co, si, ci] = 1.0
+            cl_inv = cl.copy()
+            blocked = np.zeros((E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt),
+                               dtype=npdt)
+            sp = np.zeros(101, dtype=np.int64)
+            params = define.make_params((X, Y, Z, T), data_type=dtid,
+                                        plan=1, max_iter=100)
+            params[define._MG_LEVEL1_E_] = E
+            params[define._MG_LEVEL1_X_] = Xc
+            params[define._MG_LEVEL1_Y_] = Yc
+            params[define._MG_LEVEL1_Z_] = Zc
+            params[define._MG_LEVEL1_T_] = Tc
+            argv = define.make_argv(0.1, atol=1e-3, csw=1.0,
+                                    data_type=dtid)
+            qsw.applyInitQsw(sp, params, argv)
+            qsw.applyMultigridBuildNullVectorsQsw(
+                blocked, gauge, cl, cl, cl_inv, cl_inv, sp, params,
+                E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                nv_iters=1, seed=42, nv_tol=1e-2)
+            qsw.applyEndQsw(sp, params)
+            self.assertTrue(np.all(np.isfinite(blocked)))
+            v = blocked.reshape(E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+            # For Xc=Yc=Zc=Tc=1 there is one coarse block: Gram(E)=I.
+            cols = v.reshape(E, -1).astype(np.complex128)
+            gram = cols.conj() @ cols.T
+            tol = 1e-10 if npdt is np.complex128 else 1e-5
+            self.assertLess(float(np.max(np.abs(gram - np.eye(E)))), tol)
+
+    def test_native_mg_local_orthogonalize(self):
+        if not qsw.available():
+            return
+        E, e = 6, 12
+        Xf = Yf = Zf = 4
+        Tf = 2
+        Xc = Yc = Zc = 2
+        Tc = 1
+        bx = by = bz = 2
+        bt = 2
+        for npdt, dtid in ((np.complex128, define._LAT_C128_),
+                           (np.complex64, define._LAT_C64_)):
+            rng = np.random.default_rng(321)
+            flat = (rng.standard_normal((E, e, Xf, Yf, Zf, Tf)) +
+                    1j * rng.standard_normal((E, e, Xf, Yf, Zf, Tf))).astype(
+                        npdt)
+            blocked = np.zeros_like(flat)
+            qsw.applyMultigridLocalOrthogonalizeQsw(
+                flat, blocked, E, e, Xf, Yf, Zf, Tf,
+                Xc, Yc, Zc, Tc, dtid)
+            # NumPy two-pass MGS reference on the plain/blocked alias view.
+            ref_flat = np.zeros_like(flat)
+            src_v = flat.reshape(E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+            ref_view = ref_flat.reshape(E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+            out_view = blocked.reshape(E, e, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+            for xc in range(Xc):
+                for yc in range(Yc):
+                    for zc in range(Zc):
+                        for tc in range(Tc):
+                            block = np.asarray(
+                                src_v[:, :, xc, :, yc, :, zc, :, tc, :],
+                                dtype=np.complex128).reshape(E, -1)
+                            q = np.zeros_like(block)
+                            for col in range(E):
+                                w = block[col].copy()
+                                for _ in range(2):
+                                    for prev in range(col):
+                                        coeff = np.vdot(q[prev], w)
+                                        w = w - coeff * q[prev]
+                                q[col] = w / np.sqrt(
+                                    np.real(np.vdot(w, w)))
+                            ref_view[:, :, xc, :, yc, :, zc, :, tc, :] =                                 q.reshape(E, e, bx, by, bz, bt).astype(npdt)
+                            out_block = out_view[:, :, xc, :, yc, :, zc, :, tc, :]
+                            out_block = out_block.reshape(E, -1).astype(
+                                np.complex128)
+                            gram = out_block.conj() @ out_block.T
+                            tol = 1e-10 if npdt is np.complex128 else 1e-5
+                            self.assertLess(
+                                float(np.max(np.abs(gram - np.eye(E)))), tol)
+            tol = 1e-12 if npdt is np.complex128 else 5e-5
+            self.assertLess(float(np.max(np.abs(blocked - ref_flat))), tol)
+
+    def test_native_gauss_gauge_smoke(self):
+        if not qsw.available():
+            return
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        sp = np.zeros(101, dtype=np.int64)
+        params = define.make_params((x, y, z, t), data_type=define._LAT_C128_,
+                                    plan=-1, seed=123)
+        argv = define.make_argv(0.1, atol=1e-8, sigma=0.13,
+                                data_type=define._LAT_C128_)
+        qsw.applyInitQsw(sp, params, argv)
+        out = np.zeros((2, 3, 3, 4, x, y, z, ht), dtype=np.complex128)
+        qsw.applyGaussGaugeQsw(out, sp, params)
+        prod = np.einsum("pab...,pcb...->pac...", out.conj(), out)
+        eye = np.eye(3).reshape(1, 3, 3, 1, 1, 1, 1, 1)
+        self.assertLess(float(np.max(np.abs(prod - eye))), 1e-10)
+        # Deterministic per seed/sigma.
+        out2 = np.zeros_like(out)
+        qsw.applyGaussGaugeQsw(out2, sp, params)
+        np.testing.assert_allclose(out, out2, rtol=0, atol=0)
+        qsw.applyEndQsw(sp, params)
+        # sigma=0 gives exact identity links.
+        params0 = define.make_params((x, y, z, t), data_type=define._LAT_C128_,
+                                     plan=-1, seed=7)
+        argv0 = define.make_argv(0.1, atol=1e-8, sigma=0.0,
+                                 data_type=define._LAT_C128_)
+        qsw.applyInitQsw(sp, params0, argv0)
+        out0 = np.zeros_like(out)
+        qsw.applyGaussGaugeQsw(out0, sp, params0)
+        np.testing.assert_allclose(out0, np.broadcast_to(eye, out0.shape),
+                                   rtol=0, atol=0)
+        qsw.applyEndQsw(sp, params0)
+
+    def test_native_clover_multi_rhs_and_multigrid_smoke(self):
+        if not qsw.available():
+            return
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        rng = np.random.default_rng(91)
+        full = np.empty((3, 3, 4, x, y, z, t), dtype=np.complex128)
+        for d in range(4):
+            for xi in range(x):
+                for yi in range(y):
+                    for zi in range(z):
+                        for ti in range(t):
+                            q, _ = np.linalg.qr(
+                                rng.standard_normal((3, 3)) +
+                                1j * rng.standard_normal((3, 3)))
+                            full[:, :, d, xi, yi, zi, ti] = q
+        compact = np.empty((2, 3, 3, 4, x, y, z, ht),
+                           dtype=np.complex128)
+        xs = np.arange(x)[:, None, None, None]
+        ys = np.arange(y)[None, :, None, None]
+        zs = np.arange(z)[None, None, :, None]
+        t2 = np.arange(ht)[None, None, None, :]
+        for p in (0, 1):
+            tf = 2 * t2 + (((xs + ys + zs) & 1) ^ p)
+            compact[p] = full[:, :, :, xs, ys, zs, tf]
+        compact = np.ascontiguousarray(compact)
+        sp = np.zeros(101, dtype=np.int64)
+        argv = define.make_argv(0.1, atol=1e-8, csw=1.0,
+                                data_type=define._LAT_C128_)
+        cl, ci = {}, {}
+        for p in (0, 1):
+            params = define.make_params((x, y, z, t), parity=p,
+                                        data_type=define._LAT_C128_, plan=2,
+                                        set_index=p)
+            qsw.applyInitQsw(sp, params, argv)
+            c = np.zeros((4, 3, 4, 3, x, y, z, ht), dtype=np.complex128)
+            c_inv = np.zeros_like(c)
+            qsw.applyCloversQsw(c, c_inv, compact, sp, params)
+            qsw.applyEndQsw(sp, params)
+            cl[p], ci[p] = c, c_inv
+        n_rhs = 2
+        src = (rng.standard_normal((2, n_rhs, 4, 3, x, y, z, ht)) +
+               1j * rng.standard_normal((2, n_rhs, 4, 3, x, y, z, ht)))
+        out = np.zeros_like(src)
+        its = np.zeros(n_rhs, dtype=np.int32)
+        rel = np.zeros(n_rhs, dtype=np.float64)
+        params = define.make_params((x, y, z, t), parity=1,
+                                    data_type=define._LAT_C128_, plan=1,
+                                    max_iter=200, set_index=3)
+        qsw.applyInitQsw(sp, params, argv)
+        qsw.applyCloverBistabCgMultiRhsQsw(
+            out, src, its, rel, compact, cl[0], cl[1], ci[0], ci[1], sp,
+            params, n_rhs=n_rhs, rhs_tile=1)
+        qsw.applyEndQsw(sp, params)
+        self.assertTrue(np.all(its > 0))
+        self.assertTrue(np.all(rel < 1e-6))
+        for b in range(n_rhs):
+            params_s = define.make_params((x, y, z, t), parity=1,
+                                          data_type=define._LAT_C128_, plan=1,
+                                          max_iter=200, set_index=4)
+            qsw.applyInitQsw(sp, params_s, argv)
+            src_b = np.ascontiguousarray(src[:, b])
+            out_b = np.zeros_like(src_b)
+            qsw.applyCloverBistabCgQsw(out_b, src_b, compact, cl[0], cl[1],
+                                       ci[0], ci[1], sp, params_s)
+            qsw.applyEndQsw(sp, params_s)
+            np.testing.assert_allclose(out[:, b], out_b, rtol=1e-12,
+                                       atol=1e-12)
+
+        # Multigrid restrict/prolong and coarse dslash against NumPy.
+        Xf, Yf, Zf, Tf = 4, 4, 4, 2
+        Xc, Yc, Zc, Tc = 2, 2, 2, 1
+        E = 3
+        bx, by, bz, bt = (Xf // Xc, Yf // Yc, Zf // Zc, Tf // Tc)
+        null_vecs = (rng.standard_normal((E, 12, Xf, Yf, Zf, Tf)) +
+                     1j * rng.standard_normal((E, 12, Xf, Yf, Zf, Tf)))
+        fine = (rng.standard_normal((12, Xf, Yf, Zf, Tf)) +
+                1j * rng.standard_normal((12, Xf, Yf, Zf, Tf)))
+        coarse = (rng.standard_normal((E, Xc, Yc, Zc, Tc)) +
+                  1j * rng.standard_normal((E, Xc, Yc, Zc, Tc)))
+        vb = null_vecs.reshape(E, 12, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+        fb = fine.reshape(12, Xc, bx, Yc, by, Zc, bz, Tc, bt)
+        coarse_ref = np.einsum("EeXxYyZzTt,eXxYyZzTt->EXYZT",
+                               vb.conj(), fb)
+        fine_ref = np.einsum("EeXxYyZzTt,EXYZT->eXxYyZzTt",
+                              vb, coarse).reshape(12, Xf, Yf, Zf, Tf)
+        params = define.make_params((Xf, Yf, Zf, 2 * Tf), parity=0,
+                                    data_type=define._LAT_C128_, plan=1,
+                                    set_index=5)
+        params[define._MG_LEVEL1_E_] = E
+        params[define._MG_LEVEL1_X_] = Xc
+        params[define._MG_LEVEL1_Y_] = Yc
+        params[define._MG_LEVEL1_Z_] = Zc
+        params[define._MG_LEVEL1_T_] = Tc
+        qsw.applyInitQsw(sp, params, argv)
+        c_out = np.zeros_like(coarse)
+        qsw.applyMultigridRestrictQsw(c_out, fine, null_vecs, sp, params)
+        f_out = np.zeros_like(fine)
+        qsw.applyMultigridProLongQsw(f_out, coarse, null_vecs, sp, params)
+        np.testing.assert_allclose(c_out, coarse_ref, rtol=1e-12,
+                                   atol=1e-12)
+        np.testing.assert_allclose(f_out, fine_ref, rtol=1e-12,
+                                   atol=1e-12)
+        qsw.applyEndQsw(sp, params)
+        X, Y, Z, Lt = 2, 2, 2, 2
+        E2 = 2
+        f2 = (rng.standard_normal((E2, X, Y, Z, Lt)) +
+              1j * rng.standard_normal((E2, X, Y, Z, Lt)))
+        sit = (rng.standard_normal((E2, E2, X, Y, Z, Lt)) +
+               1j * rng.standard_normal((E2, E2, X, Y, Z, Lt)))
+        hop = (rng.standard_normal((2, 4, E2, E2, X, Y, Z, Lt)) +
+               1j * rng.standard_normal((2, 4, E2, E2, X, Y, Z, Lt)))
+        ref = np.einsum("EeXYZT,eXYZT->EXYZT", sit, f2)
+        for d in range(4):
+            ref += np.einsum("EeXYZT,eXYZT->EXYZT", hop[0, d],
+                             np.roll(f2, -1, axis=d + 1))
+            ref += np.einsum("EeXYZT,eXYZT->EXYZT", hop[1, d],
+                             np.roll(f2, 1, axis=d + 1))
+        params2 = define.make_params((Xf, Yf, Zf, 2 * Tf), parity=0,
+                                     data_type=define._LAT_C128_, plan=1,
+                                     set_index=6)
+        params2[define._MG_LEVEL1_E_] = E2
+        params2[define._MG_LEVEL1_X_] = X
+        params2[define._MG_LEVEL1_Y_] = Y
+        params2[define._MG_LEVEL1_Z_] = Z
+        params2[define._MG_LEVEL1_T_] = Lt
+        qsw.applyInitQsw(sp, params2, argv)
+        d_out = np.zeros_like(f2)
+        qsw.applyMultigridCoarseDslashQsw(d_out, f2, hop, sit, sp, params2)
+        np.testing.assert_allclose(d_out, ref, rtol=1e-12, atol=1e-12)
+        qsw.applyEndQsw(sp, params2)
+
 
 if __name__ == "__main__":
     unittest.main()

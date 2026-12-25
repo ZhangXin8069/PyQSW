@@ -1,0 +1,81 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 20:32:42 +0800
+批次: 2026-12-24-pyqsw-qsw-base-mg-multirank-abi
+主任务: 对齐上游 test_multigrid：修正 Clover Schur dslash 语义、stencil builder 23 参数 ABI/window、base MG coarse/wide MPI halo 与多 rank null builder
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：逐项跑通上游 KUPL `test_multigrid.py` 与 `test_strict.py` 契约
+摘要: `applyCloverBistabCgDslashQsw` 由 M_sym 改为上游 Schur `S_p`；builder C ABI 23 参数并新增 `qswBuildStencilLocalWithLeft` 扩展、window 按 min(fine,3*block+2) 夹取；base MG resolve 解禁 MPI，coarse dslash/wide 新增 4D extended ghost + boundary 修正，null-vector builder 支持多 rank。上游 `test_multigrid.py` 本地 1/2/4 rank PASS，SW Job `11842538`（1-rank）与 `11842392`（2-rank）PASS；本地 36 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Clover Schur dslash 与 stencil ABI/window 对齐
+- 操作:
+  - `applyCloverBistabCgDslashQsw` 重写为上游 `apply_schur`：
+    `out = clover[p]*in - κ² H_{p,1-p}(clover_inv[1-p]*(H_{1-p,p} in))`，
+    不乘 A_p^{-1}；`pyqsw/qsw/qsw.py` docstring 更新；新增
+    `test_native_clover_schur_dslash_general`（c64/c128 非酉 gauge，两 parity）。
+  - `applyMultigridBuildStencilLocalQsw` 改回 KUPL 23 参数签名，CUDA 尾部
+    `null_vectors_left` 移至新符号 `qswBuildStencilLocalWithLeft`；`qsw_abi.h`
+    更新；Python wrapper 按 `null_vectors_left` 动态选择。
+  - builder window 校验改为 `required_window = max_dim min(fine[dim],
+    3*block[dim]+2)`，删除 `3*block+2 > fine` 拒绝；校验 Xf/Yf/Zf/Tf 与
+    params 物理 dims/2 一致，geometry/grid 不合法返回 INVALID。
+- 退出码: 0
+- 证据与判断: 短时间 Tf=3/Tc=3 builder Galerkin error 由 6.5e-3 降至 0；
+  KUPL 直接 ctypes 23 参数调用不再因第 24 槽垃圾（0x9e）段错误；本地全量
+  36 tests OK（qsw 28）。
+
+### S2 — base MG 多 rank halo/全局求解
+- 操作:
+  - `resolve_mg_state` 移除 `b.mpi_mode` UNSUPPORTED；restrict/prolong rank-local。
+  - 新增 `build_mg_full_halo`：`[E,X,Y,Z,T]` component-major 4-pass
+    x→y→z→t extended ghost 交换（`qsw_comm_for_rank`，tag 3300+d*4+{0,1}）。
+  - 新增 `mg_coarse_dslash_mpi_correct` 与 `mg_coarse_wide_mpi_correct`：
+    在单 rank LDM/scalar 结果上对 boundary 输出补 true-neighbor 修正
+    （窄核 8 hops，宽核 33 shifts/24 diag 映射）；修复窄核其他维未转
+    extended(+1) 坐标的 bug。
+  - `applyMultigridBuildNullVectorsQsw` 解除 `b.mpi_mode` 拒绝（多 rank 全局
+    Clover 求解 + 局部 CGS2）。
+- 退出码: 0
+- 证据与判断: 本地上游 `test_multigrid.py` Qsw 适配版本地 1/2/4 rank PASS
+  （2-rank restrict=8.799e-8/coarse=9.988e-8/coarse_wide=2.088e-7/null_gram=7.153e-7）；
+  上游 `test_strict.py` 2 rank 与 `test_legacy_mg.py` 2 rank 复验 PASS。
+
+### S3 — SW 计算节点实测
+- 操作:
+  - 打包 `qsw_mg_multirank_fix_patch.tgz`（`qsw_host.c`、`qsw_abi.h`、
+    `qsw.py`）上传解包重建 `libpyqsw_qsw.so`（20:29 BUILD_RC=0）；上传
+    `probe/upstream_test_multigrid_qsw_sw.py` 与更新 `probe/fakempi.py`。
+  - 提交 Job `11842538`（`-n 1 -cgsp 64`）与 `11842392`（`-n 2 -cgsp 64`）。
+- 关键输出:
+  - `11842538` DONE：`status=PASS ranks=1 ... short_time_stencil=9.271e+01
+    null_gram=4.172e-07 ...`。
+  - `11842392` DONE：`status=PASS ranks=2 gaussian_c64=3.228e-06
+    gaussian_c128=7.272e-13 restrict=1.257e-08 prolong=4.202e-08
+    coarse=6.147e-08 coarse_wide=1.296e-07 orthogonalize=7.153e-07
+    null_gram=4.768e-07 null_deterministic=0.000e+00 null_galerkin=0.000e+00`。
+  - 追加 Job `11844656`（`-n 4 -cgsp 64`）DONE：`status=PASS ranks=4
+    global_sites=1024 gaussian_c64=4.612e-06 gaussian_c128=1.108e-12
+    restrict=1.257e-08 prolong=4.202e-08 coarse=6.125e-08
+    coarse_wide=1.283e-07 orthogonalize=7.153e-07 null_gram=4.172e-07`。
+- 追加: 最新构建库（20:29）复验上游 strict 2-rank Job `11842832` DONE：
+  `status=PASS ranks=2 c64_max=9.614e-08 c128_max=3.247e-16 fine_c64=2.614e-09
+  fgmres_c64=1/1.198e-06 fgmres_c128=1/6.246e-14 vcycle_c64=6.376e-08
+  vcycle_c128=9.125e-14`，与旧构建数值一致。
+- 退出码: 0
+- 证据与判断: SW 单 rank 与 2-rank base MG/null/builder 全通过；23 参数 ABI
+  在真实 ctypes 调用下验证；最新库 strict 2-rank 无回归。
+
+### S4 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、
+  `docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/SKILL.md` 与
+  `skills/pyqsw-env-switp/references/environment-facts.md`；本日志、
+  `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `b266ii7x6` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- local stencil builder 仍仅单 rank、仍为全格点 per-(probe,block) 4 spawn
+  （未移植上游 window/patch 优化，大粗网格性能差）；base MG coarse/wide
+  boundary 修正为 host 标量循环；多 rank Clover-MG verify Galerkin 仍跳过；
+  Clover-MG 粗层加速与本地 BlendingSystem 仍待续。

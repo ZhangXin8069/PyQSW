@@ -1,0 +1,28 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:18:07 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-fine-matpc-mpi
+主任务: 验证 applyMultigridStrictFineMatPCQsw 在 SW-MPI 多 rank（grid (2,1,1,1)）下的正确性（相对全局单 rank NumPy reference）
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：确认 Strict fine MATPC 是否已具备多 rank halo 支持并补充实测证据
+摘要: 2-rank `bsub -n 2 -cgsp 64` 作业 `11834072` 通过：各 rank 用 identity gauge + 标量 Clover inverse（even=2, odd=3）运行 parity 0/1 FineMatPC，并与全局 reference.qcu_wilson_dslash_reference 的 rank-local 切片比较；c128 err≤1.831e-15、c64 err≤9.541e-7、finite=True，确认该入口的 spawn_dslash MPI halo 路径在 x 分域两 rank 下正确。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 2-rank StrictFineMatPC 探针与结果
+- 操作:
+  - 新增本地/远端 `data/tmp/probe_qsw_strict_finempi.py`：global dims `(4,2,2,4)`、grid `(2,1,1,1)`、local dims `(2,2,2,4)`，2 ranks；每 rank 构造 identity gauge 局部切片、scalar Clover inverse 2I/3I，生成确定性全局随机 source compact parity 场的 rank 本地切片；调用 `applyMultigridStrictFineMatPCQsw` parity0/1，与在全局 `(4,2,2,4)` 上以 `reference.qcu_wilson_dslash_reference` 计算的 `src - κ²·(inv_even H_eo inv_odd H_oe src)` 全局结果再做 rank-local 切片比较。
+  - 首次 Job `11833809` 因探针误把 wrapper（成功返回 None）当 status 检查而 AssertionError；修正探针后重新提交。
+- 退出码: 0
+- 证据与判断: SW 节点 Job `11834072`（`-n 2 -cgsp 64 -share_size 2048`）DONE：
+  - `STRICT_FINEMPI c128 rank=0/1 parity=0/1 err=9.155e-16/1.790e-15 (rank0), 1.256e-15/1.831e-15 (rank1)`；
+  - `STRICT_FINEMPI c64 rank=0/1 parity=0/1 err=7.191e-7/9.541e-7 (rank0), 7.539e-7/7.539e-7 (rank1)`；
+  - 全部 finite=True，`STRICT_FINEMPI_DONE rank=0/1`；误差达 c128 机器精度、c64 单精度舍入水平。
+
+### S2 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保活；Monitor `beentsh6g` 运行中。
+- 退出码: 0
+- 证据与判断: 文档记录 FineMatPC 多 rank 实测支持（`spawn_dslash` MPI halo + 本地 Clover apply；phase 要求全 +1 的全局周期边界），未提交/推送。
+
+## 风险、限制与下一步
+- 本次仅验证 grid `(2,1,1,1)` 2 rank x-分域（非平凡 halo 交换）；更多 rank/网格与 y/z/t 分域可按同一探针扩展；Strict 层级 Init/VCycle/Fgmres 本身仍单 rank（依赖的 Prepare/MatPC/Transfer/Coarse 单 rank）。
+- Clover-MG 求解仍 fine-grid 回退；builder patch/window 局部化待续。

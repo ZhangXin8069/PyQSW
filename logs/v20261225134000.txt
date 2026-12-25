@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:40:00 +0800
+批次: 2026-12-25-pyqsw-corr7-boundary
+主任务: 48核组 CORR_ATOL=7e-5 容差边界测试
+触发原因: 5e-5已通过且残差3.59e-9；探测更高容差是否仍在5e-9内并节省迭代
+摘要: Job11900975（48CG grid(6,1,1,8)默认first1e-4，CORR_ATOL=7e-5）：solve **6.402s**、total13.914s（clover_s2.729s离群）、rel **4.018e-9**（<5e-9，余量1.24×）、iter **685**；round2 443it/3.515s：dslash2.563(p1=0.549,mpi=0.375,p2=1.636)、msym_clover0.459、other0.493。相比5e-5（Job11900138 solve6.450/it693/rel3.589e-9）仅省8it/~0.7%，残差余量变薄；推荐使用5e-5，7e-5仅作边界记录。另观察setup clover_s在0.54–2.73s间波动（Job11900710/11900975离群），需重复测量。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- `export PROD_GRID=6,1,1,8 ... PYQSW_CLOVER_MIXED_CORR_ATOL=7e-5`；`bsub -N 8 -np 6`。
+- round2 `its=443 total=3.515 msym_dslash=2.563 msym_clover=0.460 other=0.493 dslash_spawns=1774 p1=0.537 mpi=0.389 p2=1.635`。
+- `PROD_RESULT solve_s=6.402 total_s=13.914 rel=4.018e-09 iter=685 finite=True`。

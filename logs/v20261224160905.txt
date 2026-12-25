@@ -1,0 +1,33 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:09:05 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-fgmres-deep
+主任务: 验证真正右预条件 FGMRES 在 3 层 Strict-MG hierarchy（level1→level2 递归粗层预条件）下的正确性
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：验证多层递归 V-cycle 被 Fgmres 预条件路径整合
+摘要: 新增 `probe_strict_fgmres_deep.py`（fine (4,4,2,4) E=12、level1 (4,2,2,4) E=4、level2 (2,2,2,2) E=2，num_levels=3，真实 Gauss gauge/Clover，restart=12/max_iter=250/tol=1e-8），本地与 SW Job `11827030` 均通过：c128 158 it、res=4.130e-7、全场 Clover Dirac rel=7.302e-9、warm its=0 diff=0、finite=True；本地 32 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 3-level FGMRES 本地验证
+- 操作: 创建 `data/tmp/probe_strict_fgmres_deep.py`：fine (4,4,2,4) E=12、level1 (4,2,2,4) E=4（null12 在 `sp[60]`，links1/onsite1 在 `sp[62/63]`）、level2 (2,2,2,2) E=2（links2/onsite2 在 `sp[66/67]`）；随机 fine_null 与随机 coarse links×0.02/identity onsite；真实 Gauss gauge sigma=0.2 + Clover csw=1/mass=0.1；c128 restart=12/max_iter=250/tol=1e-8，并对 Clover Dirac 全场残差交叉验证及 warm start 检查。
+- 退出码: 0
+- 证据与判断: 本地 `STRICT_FGMRES_DEEP c128 st=0 its=158 conv=1 res=4.130e-07 full_rel=7.302e-09 finite=True ms=245.3`；warm `its=0 conv=1 diff=0`；验证 Fgmres 预条件内递归调用 3 层 StrictVCycle 路径正确。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `probe_strict_fgmres_deep.py` 到远端 `pyqsw_sw/probe/`，提交 Job `11827030`（`-n 1 -cgsp 64 -share_size 2048`，`PYTHONPATH=$PWD:$PYTHONPATH`）；远端库为已重建的 true-FGMRES `libpyqsw_qsw.so`。
+- 关键输出:
+  - `STRICT_FGMRES_DEEP_START`
+  - `STRICT_FGMRES_DEEP c128 st=0 its=158 conv=1 res=4.130e-07 full_rel=7.302e-09 finite=True ms=656.3`
+  - `STRICT_FGMRES_DEEP_WARM its=0 conv=1 res=4.130e-07 diff=0.000e+00`
+  - `STRICT_FGMRES_DEEP_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs -l 11827030` 状态 DONE；SW 结果与本地数值逐项一致（仅墙钟不同），3 层递归预条件 true-FGMRES 在 SW 节点通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、本日志、`logs/AGENTS.md`、`logs/v20261224.txt`；75946.sw 保持保活；Monitor `b64ncbn0b` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与验证结果一致；尚未提交/推送/发布。
+
+## 风险、限制与下一步
+- Fgmres 预条件每次调用 VCycle 仍临时分配 V-cycle 工作区；3 层随机 coarse 资产收敛 158 it；Clover MG 仍无粗层加速；Strict 层级仍单 rank。
+- 下一步：Clover MG 粗层加速/coarse 校验、persistent hierarchy 工作区优化、Strict 多 rank 或本地参考工作流。

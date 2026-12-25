@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-25 20:45 (v20261225204500)
+阶段: 本地 C harness 验证流式 ortho + 本地回归/文档/形式检查
+================================================================================
+1) 流式 ortho kernel 本地 C harness 验证:
+   - 用 gcc 编译 cpp/qsw/src/qsw_mg_ortho_ldm.h（stub LDM 池/qsw_acc 运算），
+     几何 E=4,e=12,Xf=Yf=Zf=4,Tf=2,Xc=Yc=Zc=2,Tc=1（8 coarse blocks，K=192）；
+   - 结果: error=0；block Gram maxerr=1.332e-15（c128）；
+     输出范数 sqrt(32)=5.656854；in-place (flat==blocked) 与 out-of-place
+     maxdiff=0.000e+00。证明单列 LDM 流式两遍 MGS 索引/归一化/原地安全正确。
+
+2) 本地回归与检查:
+   - `python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum
+     pyqsw.testing.test_qsw`: Ran 37 tests, OK (skipped=1 native smoke，无 SW 库自动跳过)。
+   - `git diff --check`、form-audit --strict、form-data-tracking-check --quiet 均通过。
+   - `sphinx -W` 构建 docs/en 与 docs/zh 均通过。
+   - 公开产物凭据扫描（JMS-）无命中；submodule 固定提交未改动。
+   - 注: 本地 import PyQCD 仅在子模块内生成 __pycache__（被忽略）；子模块内
+     refer/huangcl/_0xxx/code_ratio_P0.py 的修改时间早于本会话（12/23），本会话未改动。
+
+3) 待办（受阻于 SW screen SSH 断联）:
+   - 20:12 断联前远端库已在 20:11 重编完成（含 S-basis、ortho 单列流式、
+     E20 tagged contract/demux 扩展），Job11926114（L8 E20 S-basis 探针）输出
+     待恢复后读取；
+   - 恢复 screen 登录后依次：读 Job11926114 结果 → 复测 L8 S-basis/E20 exact →
+     L24 E4/block4/nv3 干净环境 MG 收敛与 timing → 按 CUDA best_mg 配置 E20/4^4
+     验证与优化。

@@ -1,0 +1,65 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 23:36:00 +0800
+批次: 2026-12-24-pyqsw-qsw-prod-perf-opt
+主任务: SW qsw 真实生产场景（L24/L32/L48）LIME 规范场实测与 SW 特性内核优化（z-tile/span hop/halo phase1/compact Clover）
+触发原因: 用户新指令：使用 SW `~/data` 的 L24（首先）、L32（进阶）、L48（生产）真实 LIME 规范场实测，单节点满血性能须显著超越 stab88（AC9R 八卡），不足则继续推进移植与 SW 特性优化
+摘要: 固定 stab88 AC9R 协议（c128、stout 1×0.125 dir_ignore=4、mass=-0.277、csw=1.160920226、atol=5e-9、t_boundary=-1、12 point/wall 源）基线；L24 6-rank 实测初始 solver 约 0.203 s/iter（300 it 60.94 s，真残差 3.480274e-5 未达 5e-9，预计 ~700 it/源 ~142 s/源）；通过新增 z-tile LDM dslash、span 专用 hop、多 rank tiled phase1/2 与 compact block-diag Clover 路径，L24 dslash 33.56→8.99 ms（3.73×）、Dirac 96.89→48.10 ms（2.01×）、每迭代 0.203→约0.087 s（约2.3×），10 it 真残差与优化前逐位一致 1.953134e-2；2-rank x-split ABI 全部 PASS；仍远慢于 AC9R（L24 best mixed total 47.49 s），下一步继续算法级加速与 L24/L32/L48 全量生产实测。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — AC9R stab88 基线与 L24 生产探针初始实测
+- 操作:
+  - 读取 `refer/git-rep/PyQCU/docs/PyQCU_final_measurements_20261223.xlsx`（stab88）point 行并固定 T7/T8 协议：L24 2r grid `(1,1,1,2)`、L32 4r `(1,1,1,4)`、L48 8r `(2,1,1,4)`；12 源（L48 为 4 源 temporary compromise）；c128、stout 1×0.125 dir_ignore=4、mass=-0.277、csw=1.160920226、atol=5e-9、边界 (1,1,1,-1)。
+  - 关键 AC9R 基线（point）：L24 QUDA mixed total 88.03 s / solve 25.302 s（2.109 s/源，690-695 it）、QCU mixed batch4 total 47.492 s / setup 0.556 s / solve 38.771 s（3.231 s/源，618-744 it）、QCU best_mg total 63.441 s（3.093 s/源，45-49 it）、QUDA best_mg total 440.312 s；L32 QUDA mixed total 137.44 s（3.691 s/源），QCU mixed batch4 total 88.033 s（6.458 s/源，878-976 it）、best_mg 103.817 s（5.181 s/源，69-80 it）；L48 point 4 源 compromise：QUDA mixed total 275.611 s（87.518 s 总 solve）、QCU mixed batch1 total 108.701 s（103.344 s solve / 4 源）、best_mg total 239.482 s / 104.731 s solve。
+  - 新建 `data/tmp/probe_qsw_prod_bench.py`：读取在线 `lime_data/` 对应 LIME slab（L24 487M、L32 1.2G、L48 5.7G 已复制到在线 `lime_data/`），`full_to_compact` 后实时 Stout、Clover make/inv、按 12 spin-color component 生成 t=0 point/wall RHS 并逐源调用 `applyCloverBistabCgQsw`，打印 `PROD_LOAD/STOUT/CLOVER/SOURCE/RESULT` 与全场真残差。
+  - SW Job `11849513`（L24 `-n 6 -cgsp 64 -share_size 8192`，grid `(3,1,1,2)`，local `(8,24,24,32)`，12 源）首源 >2.5 min 未完成，`bkill`；诊断 Job `11849570`（`PROD_NSRC=1 PROD_MAX_ITER=10`）与 `11849674`（`PROD_MAX_ITER=300`）。
+- 关键输出:
+  - 初始 L24（c128，6 rank）：LIME load 7.599 s、Stout 2.854 s、Clover make+inv 5.339 s；10 it source 2.166-2.175 s、真残差 `1.953134e-02`；300 it source 60.941-60.950 s、真残差 `3.480274e-05`（未达 5e-9）→ ~0.203 s/iter，按同迭代尺度估算 ~700 it/源 ≈142 s/源，12 源约 28 min，远慢于 AC9R 47.5 s 总耗时（约 44× 单源差距）。
+  - 组件 profile Job `11850226`（L24 6 rank，旧库）：`PROF_DSLASH ms=33.562`、`PROF_DIRAC ms=96.885`、`PROF_DSLASH_CLOVER ms=48.156`；每 BiCGStab 迭代 4 dslash + 4 Clover apply + 向量/点积，旧每 iter 约 203 ms。
+- 退出码: 0（探针成功；首跑由 `bkill` 提前终止）
+- 证据与判断: L24 生产初始瓶颈为 dslash（~66%）与 Clover apply（~29%）；与 AC9R GPU 差距巨大，必须同时做 SW 内核优化与算法级加速。
+
+### S2 — z-tile LDM dslash 与 span 专用 hop（单 rank）
+- 操作:
+  - 新增 `cpp/qsw/src/qsw_dslash_ldm_tiled.h`：沿 z 方向一次处理 TZ 个连续空间站点（compact layout `[12][HS]` 中 z/t2 连续），LDM 三缓冲承载 `[12][span]` 输出、源与 `[9][span]` gauge（span=TZ*Ht ≤ max_span=32768/(12*elem)）；x/y/z/t 四方向均改为大段 strided DMA（gauge 前后两方向各 6 行重建 9 行，保留 general gauge 回退）。
+  - 新增 `cpp/qsw/src/qsw_hop_ldm_span.h`：对 4 方向 × dagger 生成编译期特化 hop，展开 3×3 矩阵乘、gamma 与所有循环，hoist gauge/source 加载，`gamma_c128/c64` 标记 `always_inline`，形成可向量化 span hop；`qsw_dslash_slave` 单 rank 分支在 tz≥2 时优先使用。
+  - 本地 tiny 检查与 SW 单 rank 基准 `probe_qsw_ldm_bench.py`（Job `11850919`/`11851648`/`11852024`）。
+- 关键输出:
+  - tiny dslash 参考误差 `3.139e-16`（与旧 `3.143e-16` 一致）；8³×16 c128 dslash：旧 `1.651 ms` → z-tile 首版 `1.418 ms` → span 特化 `0.874 ms`（约 1.89×；相对最初直接核约 10×）。
+  - 4⁴ c128 Clover BiCG 11 it `17.458 ms→16.732 ms`，Wilson BiCG 12 it `14.667→13.816 ms`。
+- 退出码: 0
+- 证据与判断: 大段 DMA 与去除函数调用/内层分支后单 rank dslash 接近 DMA 上限；多 rank production 路径仍需同样优化。
+
+### S3 — 多 rank z-tile dslash 与 LDM halo phase1
+- 操作:
+  - 新增 `cpp/qsw/src/qsw_dslash_ldm_tiled_mr.h`：phase2 多 rank z-tile，空间 x/y 局部邻居走连续 span；rank 边界 forward 从 `recv_fwd[d]` 原始源面加载 span，backward 直接叠加 `recv_bwd[d]` 预计算贡献；z 方向支持局部移位、世界周期 wrap 与 rank 边界（`recv_fwd/recv_bwd`）；时间方向保留 compact parity 折叠 + Gt 边界 `recv_fwd[3]` raw 源 hop / `recv_bwd[3]` 预计算时间反向投影叠加。
+  - 新增 `cpp/qsw/src/qsw_dslash_halo_phase1.h`：对 Gy=Gz=1（x/time 切分，生产布局）替换旧标量全网格 phase1：x 低面 raw 源连续 DMA pack、x 高面反向 hop 用 LDM span hop、时间低面 t2=0 raw 源 strided gather、时间高面 t2=Ht-1 反向 hop 的 LDM 计算；其余网格保持旧标量 fallback。
+  - 重建 SW `libpyqsw_qsw.so`（22:43/22:55/23:05 BUILD_RC=0）；验证：x-split 2 rank ABI Job `11852841` PASS（c128 dslash 1.55e-16、bistab 9.28e-15；c64 dslash 8.20e-8、bistab 9.86e-07）；time-split 2 rank Job `11852975` 中 dslash/schur/normal/bistab/cg/reconstruct 全 PASS（c128 dslash 1.55e-16/bistab 6.77e-15，c64 dslash 8.13e-8/bistab 7.03e-7；仅 Laplacian=1.0 因既有 ABI 不支持 grid[3]>1 限制）；L24 6 rank 10 it Job `11853072` 真残差仍为 `1.953134e-02`（与 baseline 逐位一致）。
+- 关键输出:
+  - L24 6 rank 组件 profile：z-tile 后 `PROF_DSLASH 28.913 ms / PROF_DIRAC 87.868 ms / PROF_DSLASH_CLOVER 43.456 ms`；加入 phase1 LDM（Job `11852840`）后 `PROF_DSLASH 8.989 ms / PROF_DIRAC 48.102 ms / PROF_DSLASH_CLOVER 23.477 ms`，即 dslash 33.56→8.99 ms（3.73×），Dirac 96.89→48.10 ms（2.01×）。
+  - L24 10 it source 时间：`2.166 s → 1.297 s`（约 1.67×）；每 iter 约 0.130 s（含固定开销）。
+- 退出码: 0
+- 证据与判断: 旧 phase1 标量全网格扫描是 L24 多 rank dslash 的主要附加瓶颈（约 13 ms）；LDM phase1 后多 rank 与单 rank 内核算力接近，真残差不退化。
+
+### S4 — Clover apply LDM 优化与 6×6 block-diag compact 路径
+- 操作:
+  - 重构 `DEFINE_CLOVER_APPLY_LDM_RUN`：行主循环改为可向量化 row/col/s 循环、全面检查 `ns` 个站点 block-diag、mode1/2 在所有行乘积完成后统一更新（修复 mode1 就地写 lV 覆盖后续行输入的别名 bug）；新增 `DEFINE_CLOVER_APPLY_COMPACT_LDM_RUN`（72 行紧凑 2×6×6 布局，max_sites 14→28）。
+  - `qsw_internal.h` 的 `QswCloverApplyArgs` 增加 `compact` 字段；`qsw_host.c` 新增 `pack_clover_blockdiag`（扫描所有站点 off-diag 6×6 为 0 才启用紧凑路径，否则自动回退 dense 144 行）、`spawn_clover_apply_ex`，在 `applyCloverBistabCgQsw` 内按源打包 `clover_ee_inv/clover_oo_inv` 并在 msym/重构/热启动使用 compact 路径，结束时释放。
+  - 修复 compact/dense LDM lOut 与 lV 在 +4096 偏移重叠的问题（改 +8192），修复 mode1 别名后重建（23:31）；ABI Job `11853724`（该 build 的 earlier stage）曾 PASS；修正后 Job `11854373` 10 it 真残差恢复 `1.953134e-02`。
+- 关键输出:
+  - 1 it Job `11854447`：`PROD_SOURCE s=0.519 iters=1`；10 it Job `11854373`：`s=1.299 iters=10`，差分 9 it≈0.780 s → 约 0.087 s/iter（较旧 0.203 s/iter 约 2.33×），固定开销约 0.43 s（含每次调用 pack inverse/dense prepare+真残差检查）。
+  - `PROF_DIRAC` 为 dense 路径不计 compact；compact 正确性由 ABI 与 L24 10 it 真残差逐位一致确认。
+- 退出码: 0
+- 证据与判断: compact Clover 正确生效后显著降低迭代时间；固定开销 pack 可在 multi-RHS/持久缓存中摊销；L24 300 it Job `11854520` 提交中。
+
+### S5 — 文档/日志/任务书与监控
+- 操作: 更新本日志、`logs/AGENTS.md`、`logs/v20261224.txt`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；Monitor 过期重派 `bvemoshn4` 运行中；screen 保活继续。
+- 退出码: 0
+- 证据与判断: 未提交/推送/发布；保留 SW 完整生产实测与后续算法加速作为下一步。
+
+## 风险、限制与下一步
+- 仍远慢于 stab88 AC9R 8 卡：L24 约 0.087 s/iter×~700 it≈61 s/源，12 源约 12 min+setup，而 AC9R best mixed total 47.5 s；需继续算法级加速（真实 Clover MG/低成本 coarse-grid 预条件、混合精度 c64 Krylov+c128 残差、多 RHS 共享/批处理）及进一步 LDM/SIMD 优化。
+- Clover compact 打包目前每个 `applyCloverBistabCgQsw` 调用都执行（固定 ~0.3-0.4 s），后续将移入 multi-RHS/缓存。
+- L24 300 it 与 12 源 full production 实测待完成；L32/L48 待测。
+- 多 rank Gy/Gz>1 仍用旧标量 phase1；Laplacian 不支持 time grid 的已有 ABI 限制保持。

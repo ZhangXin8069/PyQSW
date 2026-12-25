@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-25 19:40 (v20261225194000)
+阶段: L8 c128 全链路 MG——null builder + tagged stencil + FGMRES
+================================================================================
+测试 (Job 11921498, 单 rank, L8 c128, 8^3x16, E4, e12, coarse4^4,
+Gauss gauge sigma=0.7 c128, Clover csw=1.0 mass=0.1 atol=1e-12):
+- GAUGE128 norm=3.135347e+02。
+- NULL128 nv_iters=2 seed42 nv_tol1e-2 (argv atol=1e-12 验证 override):
+  norm=3.200000e+01 max=2.890965e-01；时间 0.220s；块 GRAM maxerr=1.998e-15。
+- STENCIL128 rc=0 s=0.316；SIT norm=2.939221e+01 max=9.592115e-01；
+  HNN norm=1.216137e+00 max=3.015155e-02；HDG norm=4.451745e-01 max=5.874664e-03。
+- 精确 Galerkin 相对差：seed701 1.048e-12，seed702 8.790e-13（max 1.048e-12，
+  double 精度量级）。
+- FGMRES128 tol=1e-8 restart20 max_iter80 nu_pre1 nu_post1 coarse max50 tol1e-4：
+  st=0 its=7 conv=1 fres=7.825e-07 true_rel(Dirac)=2.972891e-09 s=0.119。
+结论: c128 全链路（含 null builder/tagged stencil/33 点粗算子/粗 BiCGStab/
+      二层 FGMRES）数值 PASS，精确 Galerkin 达 1e-12。

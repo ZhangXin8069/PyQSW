@@ -1,0 +1,31 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 10:15:00 +0800
+批次: 2026-12-25-pyqsw-qsw-mrhs-batchdslash-profile
+主任务: 多 RHS 批量 Clover/dslash/lockstep 混合实现验证、L24 profiling 与 SIMD 优化决策
+触发原因: 用户 08:58 指出 qsw mrhs/混合进度太慢；任务书 §4.E M1–M8
+摘要: 实现并验证 batch c64 Clover apply/vec-dot/lockstep Clover BiCGStab、mixed multi-RHS、batch dslash phase1/phase2 与批量 halo；小格点 Job11888656 PASS，L24 2源 tile2 Job11888716 true_rel2.68e-9/1.16e-9 但 solve68.612s（34.31s/源），对比串行 dslash Job11887739 71.349s 仅-3.8%，仍慢于单源混合29.93s。关键 profiling Job11889067（单源 mixed L24，754it，solve29.420s，rel2.613e-9）：c64轮次 dslash 占63–64%（23.4ms/it）、Clover apply 23–24%（8.7ms/it）、vec/dot/other13%；asm 检查 hop_span 无 SIMD 指令（仅 scalar fmuls/fmuld，-ftree-vectorize 无变化），确认计算/标量化为主瓶颈；simd.h（shared_include/simd.h）floatv8 可用（simd_probe 编译 RC=0），下一步实现 floatv8 SoA 多 RHS SIMD 内核（M1 SIMD）与单 RHS 空间 SIMD 评估。同时记录计算节点主存实测（share_size2048→MemTotal2046MiB；文档每核组16GB，理论单节点约96GiB）与监控更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 多 RHS 批量实现与验证
+- 新增 `QswVecBatchArgs`/`QswDotBatchArgs`/`QswVec2DotBatchArgs`/`QswDot2BatchArgs`，从核 `qsw_vec_batch_slave`/`qsw_dot_batch_slave`/`qsw_vec2_dot_batch_slave`/`qsw_dot2_batch_slave`（批量点积仅1次 MPI Allreduce）。
+- `QswCloverApplyArgs` 增加 `n_rhs/rhs_stride`；从核 `clover_apply_compact_sm_c64_batch`（site-major Clover 逆一次 DMA 装载供 B RHS 复用、native float 6×6）；host `spawn_clover_apply_batch`（n_rhs=1回落单源）。
+- 新增 c64 lockstep multi-RHS BiCGStab `clover_mrhs_c64_solve`（per-RHS active/done mask、批量 M_sym/vec/dot）与混合驱动 `clover_mrhs_mixed_impl`（tile 默认4/上限8/输入16，c64 批量往返 + 逐源 c128 真残差校验/精化，支持 `PYQSW_MRHS_DEBUG`）。
+- 小格点 Job11887580（`probe_qsw_mg_mrhs.py`，PYQSW_CLOVER_MIXED=1，n_rhs3/tile2）：MRHS its=[9,9,9] rel=7.639e-11/3.767e-11/1.170e-10，maxdiff vs 单源混合7.531e-10，time_s=0.0298 PASS。
+- L24 2源 tile2 Job11887739（串行 dslash）：its=[757,785]，true_rel=2.680e-9/1.163e-9，solve_s=71.349s（per_src35.675s），total_s=88.758s；修复 n_rhs=1 tile fallback 后正常完成。
+
+### S2 — Batch c64 dslash（phase1/phase2 + 批量 halo）
+- `QswDslashArgs` 增加 `n_rhs/rhs_stride`；`qsw_dslash_halo_phase1.h` 增加 B 循环（每 gauge chunk 只装载/重建一次，halo 缓冲 `[n_rhs][12][face_sites]`）；新增 `qsw_dslash_batch_ldm.h` (`dslash_batch_p2_c64`) 支持 Gy=Gz=1 生产网格，gauge 一次装载复用 B RHS，LDM `(12B+21)*span*8 <=225024B`；host `spawn_dslash_batch_c64` 批量 MPI halo 交换（每方向1条消息），n_rhs=1/unsupported回落单源。
+- 小格点首跑发现 z 周期 source stride 误用 span 而非 Ht（导致 true residual1.9e-3），修复后 Job11888656 PASS（its=[9,9,9]，rel同上，time_s=0.0280）；另修复 n_rhs=1 时 batch dslash 返回 invalid（tile尾块）问题。
+- L24 2源 tile2 Job11888716（batch dslash）：true_rel=2.680e-9/1.163e-9，solve_s=68.612s（per_src34.306s），total_s=86.748s；较串行 dslash -3.8%，仍慢于单源混合29.93s。说明当前瓶颈不是 gauge 带宽复用而是逐 RHS 标量计算/DMA 延迟。
+
+### S3 — L24 单源 mixed profiling（Job11889067）
+- 配置：6 rank grid(3,1,1,2)，PROD_NSRC=1，PYQSW_CLOVER_MIXED=1，PYQSW_CLOVER_PROF=1，max_iter2000；load7.589s，Stout2.879s，Clover3.490s，solve29.420s（754it），max_rel_res2.613e-9，total45.723s。
+- c64 第1轮 its=245 total9.060s：msym_dslash=5.72s（63%）、msym_clover=2.12s（23%）、other(vec/dot/spawn)=1.22s（13%）。
+- c64 修正轮 its=509 total18.609s：msym_dslash=11.85s（64%）、msym_clover=4.41s（24%）、other=2.35s（13%）。
+- 结论：dslash 计算主导；`qsw_hop_span.s` 汇编仅 scalar fmuls1536/fmuld1536/fadds936/faddd936，无向量指令；显式加 `-ftree-vectorize` 无变化。`simd.h` 位于 `/usr/sw/swgcc/swgcc710-tools-SEA-1307/shared_include/simd.h`，slave `floatv8`/`simd_load/store/simd_set_floatv8` 可用（simd_probe.c 编译 RC=0）。下一步实现 floatv8 SoA 多 RHS SIMD 内核（M1 SIMD）并评估单 RHS 空间 SIMD。
+
+### S4 — 节点主存实测与监控
+- Job11887524（-n1 -cgsp64 -share_size2048）：MemTotal=2,095,512kB≈2046MiB，free total2046/used418/avail1432，swap0；文档每核组16GB、share_size通常≤15000MB，6核组理论约96GiB（未满配实测）。
+- 会话 Monitor 于10:00到期后重派 `b1d6rkqe4`（100s）；独立守护进程 PID35685 存活；SW screens 保持 Attached。

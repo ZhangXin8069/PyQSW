@@ -1,0 +1,32 @@
+================================================================================
+时间: 2026-12-25 20:40 (v20261225204000)
+阶段: PyQCD einsum 本地逐 API/数值比对 + SW screen SSH 断联记录
+================================================================================
+1) PyQCD einsum vs PyQSW einsum 本地比对（CPU/numpy，无 SW 依赖）:
+   环境: PYQCD_EINSUM_AUTOTUNE=0, PYQCD_EINSUM_CACHE=0, PYQCD_EINSUM_PROFILE=0,
+   PYQCD_EINSUM_MIXED_PRECISION=double, PYQSW_EINSUM_CACHE=0（关闭本地 profile
+   表冲突与 PyQCD mixed 精度降档）。
+   脚本: data/tmp/l8_einsum_parity.py。
+   覆盖: 15 个方程（2/3/4 算子链、trace/transpose/dot/matvec/inner/outer/
+   ellipsis/重复指标等）× 4 dtype（float32/float64/complex64/complex128）×
+   4 optimize（greedy/optimal/dp/None）=240 次 contract 数值比较；
+   另有 16 组 contract_path 路径与 contraction_list 比较、contract_expression、
+   shared_intermediates 计数、shape_only、format_const_einsum_str、
+   query_specialization。
+   结果: EINSUM_PARITY total=278 pass=278 fail=0。
+   说明: query_specialization 中 PyQSW 的 specialize_enabled 默认 False（SW port
+   有意关闭专用路径缺省，上游 PyQCD 默认 True，已在 pyqsw/einsum/AGENTS.md 记录），
+   其余字段全部一致；数值路径在关闭 PyQCD mixed 降档后与 PyQSW 纯 Python 路径
+   逐项一致。
+
+2) SW screen 连接中断（阻塞远端验证）:
+   - 2026-12-25 20:12:33/35 两个本地 screen（1997.sw/75946.sw）内 SSH 同时被远端
+     重置（Connection reset by peer），两屏回到本地 shell；keepalive 此后 gate
+     failed rc=4 无法注入 ls。
+   - 使用历史提供的 JMS 凭据按原顺序与反序重试登录，均返回 Permission denied
+     （两次口令均被拒）；未找到更新的有效凭据，按安全边界不继续探测本地秘密。
+   - 中断前已完成 20:11 远端重编（含 S-basis wide MG + ortho 单列流式 + E20
+     tagged contract/demux 扩展），并提交 L8 E20 探针 Job 11926114；其远端输出
+     当前无法读取。L24 重测尚未提交。
+   - 需要用户重新建立 1997.sw/75946.sw 的远端 SSH 登录（或提供新的有效登录
+     凭据/恢复 screen 前台），恢复后可继续 L8 E20 验证、L24 MG 实测及后续比对。

@@ -1,0 +1,43 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 11:58:04 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-wide-dslash
+主任务: 移植 PyQCU applyMultigridCoarseDslashWideQcu（33-point coarse multigrid 算子）到 pyqsw.qsw 的 SW 从核 LDM/DMA 内核，补 Python 绑定/测试并完成 SW 计算节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：继续补齐完整 multigrid ABI（在 local-orthogonalize 后实现 legacy 33-tensor coarse 算子）
+摘要: 新增 `applyMultigridCoarseDslashWideQsw`（兼容别名 `...Qcu`）：布局 sit `[E,E,X,Y,Z,T]`、hop_nn `[2,4,E,E,X,Y,Z,T]`、hop_diag `[2,2,6,E,E,X,Y,Z,T]`，按 PyQCU/torch 口径 `out[j,c]=Σ_e sit*in + 8 nn + 24 diag`（pair=(01,02,03,12,13,23)，s1/s2=±1，shift c+s1 e_d1+s2 e_d2）；新增 `qsw_mg_coarse_wide_ldm.h` c128/c64 模板，按空间 (x,y,z) 块分配 64 从核，LDM 驻留 center/neigh/matrix/outrow，cap `(3*E+1)*T*elem<=96KiB`（E=24,T=32 c128 约18.9KiB fits）；本地 23 tests OK（qsw 15）；SW 节点 Job `11811291` rel c128=4.822e-16、c64=1.064e-7，finite=True。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — MG 33-point coarse wide Dslash 实现
+- 目标: 提供 legacy MG coarse 33-tensor 算子入口，支撑 BuildNullVectors/Strict 等上层链路。
+- 操作:
+  - `qsw_internal.h`：新增 `QswMgCoarseWideArgs`（dtype,E,X,Y,Z,T, in/sitting/hop_nn/hop_diag/out,error）。
+  - 新增模板 `cpp/qsw/src/qsw_mg_coarse_wide_ldm.h`（c128/c64）：`MGW_NAME`/`MGW_ACC_NAME`；每空间 `(x,y,z)` 块加载 center E*T 一次；每输出 `eo` 清 outrow，按 onsit(0), nn(8, pm×dir), diag(24, s1i×s2i×pair) 调用累加器：以 `qsw_dma_rows_get(mat, base+start*elem, vol, E,T,elem)` 搬 33 个 stencil 矩阵（E 行×T），空间邻居用 E 行×T DMA 搬入 neigh，纯时间/混合 shift 在 LDM 内按 `ts=(t+shift)%T` 折叠；全部在 LDM 完成乘加并最后 `qsw_dma_rows_put` 写回 `[E][vol]`。LDM 行 `(3E+1)*T`（center/neigh/mat/outrow）。
+  - `qsw_slave.c`：新增 `mgw_shift_coords` 坐标移位 helper（spatial ±1 wrap、temporal 记 dt），c128/c64 模板 include 与 `qsw_mg_coarse_wide_slave` dispatch。
+  - `qsw_host.c`/`qsw_abi.h`：新增 `applyMultigridCoarseDslashWideQsw` ABI（`resolve_mg_state` 校验、E/X/Y/Z/T>0、cap check、spawn/join）；前向声明 `resolve_mg_state`。
+  - Python：`qsw.py` 签名 `(_LL,)*7`、`_clover_call` 包装、别名 `applyMultigridCoarseDslashWideQcu`；`__init__.py` 导出。
+  - 测试：`test_native_mg_coarse_dslash_wide`（E=4, X=Y=Z=T=2, c128/c64, NumPy einsum+numpy.roll 参考逐元素对比；覆盖 temporal 与 spatial+temporal diag shift）。本地全量 23 tests OK（qsw 15）。
+- 关键输出:
+  - 本地 `test_qsw` 15 tests OK；全量 23 tests OK（默认无 SW 库 skip 1）。
+- 退出码: 0
+- 证据与判断: 布局/shift 符号与上游 `apply_stencil` 一致，本地 NumPy 参考全部通过；LDM 节省显存访问重复并函数化参数校验。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `qsw_mgwide_patch.tgz`（qsw_abi.h、qsw_internal.h、qsw_host.c、qsw_slave.c、qsw_mg_coarse_wide_ldm.h、qsw.py、__init__.py）上传并解包到远端 pyqsw_sw；`make.sh` 重建 libpyqsw_qsw.so（built）；上传 `probe_qsw_mg_wide.py` 提交 Job `11811291`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_WIDE c128 rel=4.822e-16 finite=True`
+  - `MG_WIDE c64 rel=1.064e-07 finite=True`
+  - `MG_WIDE_DONE`
+- 退出码: 0
+- 证据与判断: SW 从核 LDM 模板在真实计算节点数值与 CPU NumPy 参考一致，c128 近机器精度、c64 符合单精度。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志、`logs/AGENTS.md` 与 `logs/v20261224.txt` 追加；Monitor `bgtn7bypz` 持续运行。
+- 关键输出: 文档记录 ABI、布局/位移约定、LDM cap、本地 23 tests 与 SW Job `11811291`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- `applyMultigridCoarseDslashWideQsw` 目前单 rank（`resolve_mg_state` 仍拒绝 mpi）；cap 超限返回 MEMORY；大 K 或高性能场景可进一步增加 SIMD/融合邻居缓存。
+- 其余完整 multigrid API（ACoarseSolve、BuildNullVectors、BuildTransitionStencil、BuildStencilLocal、Strict 系列）仍待移植；BlendingSystem 本地只读引用与保密边界保持。
+- 改动保留在工作树，未执行 git add/commit/push/tag/发布。

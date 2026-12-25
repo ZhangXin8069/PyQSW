@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 15:25:00 +0800
+批次: 2026-12-25-pyqsw-tgc-24cg-validate
+主任务: phase1 time gauge缓存在24核组(Ht8,Ft2304)验证
+触发原因: TGC在48CG验证后，确认不同Ht/span(192)下缓存正确与加速
+摘要: Job11906976 24CG grid(6,1,1,4)+corr5+融合+TGC：solve **8.375s**、total16.094s、rel3.504e-9、it690，与TGC前Job11903946（8.511s/rel3.504e-9/it690）逐位一致且solve -1.6%；round2 447it/4.850s：p1=0.528、mpi=0.572、p2=3.089、msym_clover0、other0.665。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11906976 round2 `its=447 total=4.850 msym_dslash=4.192 msym_clover=0.000 other=0.658 dslash_spawns=1790 p1=0.528 mpi=0.572 p2=3.092`；
+  `PROD_RESULT solve_s=8.375 total_s=16.094 rel=3.504e-09 iter=690 finite=True`。

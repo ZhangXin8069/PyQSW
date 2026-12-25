@@ -1,5 +1,13 @@
 """Torch reference backend for parity-compressed Wilson hopping.
 
+Synchronization status (2026-12-25, see logs/v20261225.txt): this module
+currently implements only a basic torch-qcu subset (Wilson dslash/Schur/
+BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout).  Upstream
+torch-qcu distributed rollout/context, multigrid/Strict-Galerkin, mixed and
+block Krylov solvers, GMRES/CA-GCR/CACG/two-stage/Lanczos, Wuppertal smear
+and matul/einsum tooling are not yet synchronized; a per-API synchronization
+matrix and reference coverage tests are tracked in the taskbook.
+
 Used as the ``torch-qsw`` baseline in the same SWPyTorch environment.  The
 operator is mathematically identical to ``cpp/qsw``; only the execution engine
 differs (torch eager ops vs the SW slave-core kernel).
@@ -81,7 +89,7 @@ def full_fermion_to_compact(full: torch.Tensor, parity: int) -> torch.Tensor:
 
 
 def wilson_hopping_full(src: torch.Tensor, gauge_full: torch.Tensor,
-                        phase=(1, 1, 1, 1)) -> torch.Tensor:
+                        phase=(1, 1, 1, 1), dagger: bool = False) -> torch.Tensor:
     dtype = torch.promote_types(src.dtype, gauge_full.dtype)
     src = src.to(dtype)
     gauge = gauge_full.to(dtype)
@@ -93,8 +101,12 @@ def wilson_hopping_full(src: torch.Tensor, gauge_full: torch.Tensor,
         ward = -4 + d
         u_mu = gauge[:, :, d, ...]
         u_dag_mu = u_dag[:, :, d, ...]
-        i_minus = eye - gamma[d]
-        i_plus = eye + gamma[d]
+        if dagger:
+            i_minus = eye + gamma[d]
+            i_plus = eye - gamma[d]
+        else:
+            i_minus = eye - gamma[d]
+            i_plus = eye + gamma[d]
         if phase[d] < 0:
             u_mu = u_mu.clone()
             sel = [slice(None)] * u_mu.ndim
@@ -127,3 +139,483 @@ def qcu_wilson_dslash_torch(field_compact: torch.Tensor, gauge_eo: torch.Tensor,
     gauge_full = compact_gauge_to_full(gauge_eo)
     hop_full = wilson_hopping_full(src_full, gauge_full, boundary_phase)
     return full_fermion_to_compact(hop_full, target)
+
+def laplacian_torch(field: torch.Tensor, gauge: torch.Tensor | None = None,
+                    boundary_phase=(1, 1, 1, 1)) -> torch.Tensor:
+    """Torch reference for the 3D colour Laplacian on ``[3,X,Y,Z]``."""
+    if field.ndim != 4 or field.shape[0] != 3:
+        raise ValueError(f"expected [3,X,Y,Z] field, got {tuple(field.shape)}")
+    dtype = field.dtype
+    phase = tuple(int(v) for v in boundary_phase)
+    if len(phase) != 4 or any(v not in (-1, 1) for v in phase):
+        raise ValueError("boundary_phase must contain four +/-1 entries")
+    _, x, y, z = field.shape
+    eye = torch.eye(3, dtype=dtype, device=field.device)
+    out = 6.0 * field
+    for d in range(3):
+        axis = 1 + d
+        if gauge is None:
+            u_mu = eye.reshape(3, 3, 1, 1, 1).expand(3, 3, x, y, z).to(dtype)
+        else:
+            if tuple(gauge.shape) != (3, 3, 3, x, y, z):
+                raise ValueError(
+                    f"expected gauge [3,3,3,{x},{y},{z}], got {tuple(gauge.shape)}")
+            u_mu = gauge[:, :, d, ...].to(dtype)
+        u_dag = torch.conj(u_mu.transpose(0, 1))
+        g_axis = axis + 1
+        f_plus = torch.roll(field, shifts=-1, dims=axis)
+        if phase[d] < 0:
+            idx = [slice(None)] * 4
+            idx[axis] = -1
+            f_plus = f_plus.clone()
+            f_plus[tuple(idx)] = -f_plus[tuple(idx)]
+        term_f = torch.einsum("rc...,c...->r...", u_mu, f_plus)
+        u_dag_minus = torch.roll(u_dag, shifts=1, dims=g_axis)
+        f_minus = torch.roll(field, shifts=1, dims=axis)
+        if phase[d] < 0:
+            idx = [slice(None)] * 4
+            idx[axis] = 0
+            f_minus = f_minus.clone()
+            f_minus[tuple(idx)] = -f_minus[tuple(idx)]
+        term_b = torch.einsum("rc...,c...->r...", u_dag_minus, f_minus)
+        out = out - term_f - term_b
+    return out
+
+# ---------------------------------------------------------------------------
+# Compact-parity Wilson helpers and torch solvers
+# ---------------------------------------------------------------------------
+
+
+def _full_gauge_to_compact(gauge_full: torch.Tensor) -> torch.Tensor:
+    if gauge_full.ndim != 7 or gauge_full.shape[:3] != (3, 3, 4):
+        raise ValueError(f"expected [3,3,4,X,Y,Z,T] gauge, got {tuple(gauge_full.shape)}")
+    c0, c1, d, x, y, z, t = gauge_full.shape
+    if t % 2:
+        raise ValueError(f"time extent must be even, got {t}")
+    ht = t // 2
+    out = torch.empty((2, 3, 3, 4, x, y, z, ht), dtype=gauge_full.dtype,
+                      device=gauge_full.device)
+    flat = gauge_full.reshape(3, 3, 4, -1)
+    for p in (0, 1):
+        idx = _full_indices(x, y, z, t, p, gauge_full.device).reshape(-1)
+        out[p] = flat[:, :, :, idx].reshape(3, 3, 4, x, y, z, ht)
+    return out
+
+
+def _compact_gauge_full(gauge_eo: torch.Tensor) -> torch.Tensor:
+    g = gauge_eo
+    if g.ndim != 8 or g.shape[0] != 2 or tuple(g.shape[1:4]) != (3, 3, 4):
+        raise ValueError(
+            "expected [2,3,3,4,X,Y,Z,T/2] gauge, got " + str(tuple(g.shape)))
+    return compact_gauge_to_full(g)
+
+
+def _dslash_pre_compact(field: torch.Tensor, gauge_full: torch.Tensor,
+                        target: int, phase=(1, 1, 1, 1),
+                        dagger: bool = False) -> torch.Tensor:
+    src_full = compact_fermion_to_full(field, 1 - target)
+    hop = wilson_hopping_full(src_full, gauge_full, phase, dagger=dagger)
+    return full_fermion_to_compact(hop, target)
+
+
+def wilson_schur_apply_torch(field_o: torch.Tensor, gauge_eo: torch.Tensor,
+                             mass: float, *, dagger: bool = False,
+                             phase=(1, 1, 1, 1),
+                             gauge_full: torch.Tensor | None = None) -> torch.Tensor:
+    """Apply the odd parity Schur operator S or S^dagger to a compact field."""
+    g = _compact_gauge_full(gauge_eo) if gauge_full is None else gauge_full
+    kappa = 1.0 / (2.0 * float(mass) + 8.0)
+    if dagger:
+        # S^dag = I - kappa^2 * A^dag B^dag (applied to odd flat field)
+        bd = _dslash_pre_compact(field_o, g, 0, phase, dagger=True)
+        ad = _dslash_pre_compact(bd, g, 1, phase, dagger=True)
+        return field_o - (kappa * kappa) * ad
+    a = _dslash_pre_compact(field_o, g, 0, phase, dagger=False)
+    b = _dslash_pre_compact(a, g, 1, phase, dagger=False)
+    return field_o - (kappa * kappa) * b
+
+
+def _vdot(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    return torch.sum(torch.conj(a) * b)
+
+
+def _solve_wilson_torch(field_out, field_in, gauge_eo, mass, *,
+                        atol=1e-6, max_iter=200, phase=(1, 1, 1, 1),
+                        mode="bicgstab"):
+    if field_in.ndim != 7 or field_in.shape[0] != 2 or field_in.shape[1:3] != (4, 3):
+        raise ValueError(
+            "expected [2,4,3,X,Y,Z,T/2] whole-field compact input, got "
+            + str(tuple(field_in.shape)))
+    if tuple(field_out.shape) != tuple(field_in.shape):
+        raise ValueError("field_out shape must match field_in")
+    gfull = _compact_gauge_full(gauge_eo)
+    mass = float(mass)
+    kappa = 1.0 / (2.0 * mass + 8.0)
+    phase = tuple(int(v) for v in phase)
+    if max_iter <= 0 or atol <= 0:
+        raise ValueError("max_iter and atol must be positive")
+    b_e = field_in[0].contiguous()
+    b_o = field_in[1].contiguous()
+    b__o = b_o + kappa * _dslash_pre_compact(b_e, gfull, 1, phase)
+    zero = torch.zeros_like(b_o)
+
+    def schur(v):
+        return wilson_schur_apply_torch(v, gauge_eo, mass, dagger=False,
+                                         phase=phase, gauge_full=gfull)
+
+    def schur_dag(v):
+        return wilson_schur_apply_torch(v, gauge_eo, mass, dagger=True,
+                                         phase=phase, gauge_full=gfull)
+
+    iterations = 0
+    atol2 = atol * atol
+    if mode == "bicgstab":
+        x = zero.clone()
+        r = b__o.clone()
+        rt = r.clone()
+        p = zero.clone()
+        v = zero.clone()
+        s = zero.clone()
+        t = zero.clone()
+        rho_prev = 1.0 + 0j
+        alpha = 1.0 + 0j
+        omega = 1.0 + 0j
+        for it in range(max_iter):
+            rho = complex(_vdot(rt, r).item())
+            if it == 0:
+                beta = 0.0 + 0j
+            else:
+                beta = (rho / rho_prev) * (alpha / omega)
+            rho_prev = rho
+            p = r + beta * (p - omega * v)
+            v = schur(p)
+            den = complex(_vdot(rt, v).item())
+            if den == 0:
+                break
+            alpha = rho / den
+            s = r - alpha * v
+            t = schur(s)
+            ts = complex(_vdot(t, s).item())
+            tt = complex(_vdot(t, t).item())
+            if tt == 0:
+                break
+            omega = ts / tt
+            r = s - omega * t
+            x = x + alpha * p + omega * s
+            iterations = it + 1
+            if float(torch.real(_vdot(r, r)).item()) <= atol2:
+                break
+    elif mode == "cg":
+        b_cg = schur_dag(b__o)
+        x = zero.clone()
+        r = b_cg.clone()
+        p = r.clone()
+        v = zero.clone()
+        sp = zero.clone()
+        rho = complex(_vdot(r, r).item())
+        for it in range(max_iter):
+            rho_prev = rho
+            sp = schur(p)
+            v = schur_dag(sp)
+            pv = complex(_vdot(p, v).item())
+            if pv == 0:
+                break
+            alpha = rho / pv
+            r = r - alpha * v
+            x = x + alpha * p
+            norm2 = complex(_vdot(r, r).item())
+            iterations = it + 1
+            if float(norm2.real) <= atol2:
+                rho = norm2
+                break
+            if rho_prev == 0:
+                break
+            beta = norm2 / rho_prev
+            p = r + beta * p
+            rho = norm2
+    else:
+        raise ValueError(f"unknown solver mode {mode!r}")
+
+    field_out[0] = b_e + kappa * _dslash_pre_compact(x, gfull, 0, phase)
+    field_out[1] = x
+    return iterations
+
+
+def solve_wilson_bistabcg_torch(field_out: torch.Tensor, field_in: torch.Tensor,
+                                gauge_eo: torch.Tensor, mass: float, *,
+                                atol=1e-6, max_iter=200,
+                                phase=(1, 1, 1, 1)) -> int:
+    """Torch reference for the odd-Schur Wilson BiCGStab solver."""
+    return _solve_wilson_torch(field_out, field_in, gauge_eo, mass, atol=atol,
+                               max_iter=max_iter, phase=phase, mode="bicgstab")
+
+
+def solve_wilson_cg_torch(field_out: torch.Tensor, field_in: torch.Tensor,
+                          gauge_eo: torch.Tensor, mass: float, *,
+                          atol=1e-6, max_iter=200,
+                          phase=(1, 1, 1, 1)) -> int:
+    """Torch reference for the odd-Schur normal-equation Wilson CG solver."""
+    return _solve_wilson_torch(field_out, field_in, gauge_eo, mass, atol=atol,
+                               max_iter=max_iter, phase=phase, mode="cg")
+
+
+# ---------------------------------------------------------------------------
+# Clover term (full-lattice reference matching pyqcu.torch.dslash)
+# ---------------------------------------------------------------------------
+
+
+def _sigma_torch(mu: int, nu: int, dtype, device) -> torch.Tensor:
+    g = _gamma(device, dtype)
+    return torch.einsum("ab,bc->ac", g[mu], g[nu])
+
+
+def make_clover(U: torch.Tensor, kappa: float, u_0: float = 1.0,
+                csw: float = 1.0) -> torch.Tensor:
+    """Full-lattice Clover term T (without I) for gauge [3,3,4,X,Y,Z,T]."""
+    if U.ndim != 7 or tuple(U.shape[:3]) != (3, 3, 4):
+        raise ValueError(
+            "expected [3,3,4,X,Y,Z,T] full gauge, got " + str(tuple(U.shape)))
+    if float(u_0) == 0.0:
+        raise ValueError("u_0 must be nonzero")
+    dtype = U.dtype
+    device = U.device
+    U_dag = U.permute(1, 0, 2, 3, 4, 5, 6).conj()
+    shape = (4, 3, 4, 3, U.shape[3], U.shape[4], U.shape[5], U.shape[6])
+    clover = torch.zeros(shape, dtype=dtype, device=device)
+    factor = -0.125 * (float(kappa) / float(u_0)) * float(csw)
+    pairs = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+    for mu, nu in pairs:
+        U_mu = U[:, :, mu, ...]
+        U_nu = U[:, :, nu, ...]
+        U_dag_mu = U_dag[:, :, mu, ...]
+        U_dag_nu = U_dag[:, :, nu, ...]
+        w_mu = mu - 4
+        w_nu = nu - 4
+        # U1 = U_mu(x) U_nu(x+mu) U_mu^dag(x+nu) U_nu^dag(x)
+        t1 = torch.einsum("ab...,bc...->ac...", U_mu, torch.roll(U_nu, -1, w_mu))
+        t2 = torch.einsum("ab...,bc...->ac...", t1, torch.roll(U_dag_mu, -1, w_nu))
+        F = torch.einsum("ab...,bc...->ac...", t2, U_dag_nu)
+        # U2 = U_nu(x) U_mu^dag(x-mu+nu) U_nu^dag(x-mu) U_mu(x-mu)
+        t1 = torch.einsum(
+            "ab...,bc...->ac...", U_nu,
+            torch.roll(torch.roll(U_dag_mu, 1, w_mu), -1, w_nu))
+        t2 = torch.einsum("ab...,bc...->ac...", t1, torch.roll(U_dag_nu, 1, w_mu))
+        F = F + torch.einsum("ab...,bc...->ac...", t2, torch.roll(U_mu, 1, w_mu))
+        # U3 = U_mu^dag(x-mu) U_nu^dag(x-mu-nu) U_mu(x-mu-nu) U_nu(x-nu)
+        t1 = torch.einsum(
+            "ab...,bc...->ac...", torch.roll(U_dag_mu, 1, w_mu),
+            torch.roll(torch.roll(U_dag_nu, 1, w_mu), 1, w_nu))
+        t2 = torch.einsum(
+            "ab...,bc...->ac...", t1,
+            torch.roll(torch.roll(U_mu, 1, w_mu), 1, w_nu))
+        F = F + torch.einsum("ab...,bc...->ac...", t2, torch.roll(U_nu, 1, w_nu))
+        # U4 = U_nu^dag(x-nu) U_mu(x-nu) U_nu(x-nu+mu) U_mu^dag(x)
+        t1 = torch.einsum(
+            "ab...,bc...->ac...", torch.roll(U_dag_nu, 1, w_nu),
+            torch.roll(U_mu, 1, w_nu))
+        t2 = torch.einsum(
+            "ab...,bc...->ac...", t1,
+            torch.roll(torch.roll(U_nu, -1, w_mu), 1, w_nu))
+        F = F + torch.einsum("ab...,bc...->ac...", t2, U_dag_mu)
+        F = F - F.permute(1, 0, 2, 3, 4, 5).conj()
+        sigma = _sigma_torch(mu, nu, dtype, device)
+        clover = clover + factor * torch.einsum("Ss,Ccxyzt->SCscxyzt", sigma, F)
+    return clover
+
+
+def add_I(clover_term: torch.Tensor) -> torch.Tensor:
+    shape = clover_term.shape
+    flat = clover_term.reshape(12, 12, -1)
+    eye = torch.eye(12, dtype=flat.dtype, device=flat.device).unsqueeze(-1)
+    return (flat + eye).reshape(shape)
+
+
+def cut_I(clover_term: torch.Tensor) -> torch.Tensor:
+    shape = clover_term.shape
+    flat = clover_term.reshape(12, 12, -1)
+    eye = torch.eye(12, dtype=flat.dtype, device=flat.device).unsqueeze(-1)
+    return (flat - eye).reshape(shape).contiguous()
+
+
+def _faddeev_leverrier_inverse(mats: torch.Tensor) -> torch.Tensor:
+    """Fallback 12x12 batched inverse using Faddeev-LeVerrier + matmul.
+
+    Some SWPyTorch builds are compiled without LAPACK, so ``torch.linalg.inv``
+    raises at runtime.  This Cayley-Hamilton/Faddeev-LeVerrier recurrence uses
+    only matrix multiplication, elementwise ops and reductions, avoiding
+    pivoting/indexing primitives that are fragile on SWPyTorch host fallback.
+    """
+    n = mats.shape[0]
+    dim = mats.shape[1]
+    eye = torch.eye(dim, dtype=mats.dtype, device=mats.device).unsqueeze(0)
+    B = eye.expand(n, dim, dim).clone()
+    ck = None
+    for k in range(1, dim + 1):
+        AB = torch.matmul(mats, B)
+        tr = torch.sum(AB * eye, dim=(1, 2))
+        ck = -tr / float(k)
+        if k < dim:
+            B = AB + ck.view(n, 1, 1) * eye
+    return -B / ck.view(n, 1, 1)
+
+
+def inverse(clover_term: torch.Tensor) -> torch.Tensor:
+    shape = clover_term.shape
+    flat = clover_term.reshape(12, 12, -1)
+    batched = flat.permute(2, 0, 1).contiguous()
+    try:
+        inv = torch.linalg.inv(batched).permute(1, 2, 0)
+    except RuntimeError:
+        inv = _faddeev_leverrier_inverse(batched).permute(1, 2, 0)
+    return inv.reshape(shape).contiguous()
+
+
+def give_clover(src: torch.Tensor, clover_term: torch.Tensor) -> torch.Tensor:
+    return torch.einsum("SCscxyzt,scxyzt->SCxyzt", clover_term, src)
+
+
+def split_clover_parity(clover_full: torch.Tensor):
+    """Split full [4,3,4,3,X,Y,Z,T] Clover into two compact parity blocks."""
+    c = clover_full
+    if c.ndim != 8 or tuple(c.shape[:4]) != (4, 3, 4, 3):
+        raise ValueError(
+            "expected [4,3,4,3,X,Y,Z,T] Clover, got " + str(tuple(c.shape)))
+    _, _, _, _, x, y, z, t = c.shape
+    ht = t // 2
+    parts = []
+    flat = c.reshape(4, 3, 4, 3, -1)
+    for p in (0, 1):
+        idx = _full_indices(x, y, z, t, p, c.device).reshape(-1)
+        parts.append(
+            flat[..., idx].reshape(4, 3, 4, 3, x, y, z, ht).contiguous())
+    return parts[0], parts[1]
+
+
+def qcu_clover_dslash_reference_torch(field_compact: torch.Tensor,
+                                      gauge_eo: torch.Tensor, mass: float,
+                                      parity: int = 0, csw: float = 1.0,
+                                      phase=(1, 1, 1, 1)) -> torch.Tensor:
+    """Torch Clover-dslash reference: A_parity^{-1} H psi_compact."""
+    gfull = _compact_gauge_full(gauge_eo)
+    hopping = qcu_wilson_dslash_torch(field_compact, gauge_eo, parity, phase)
+    kappa = 1.0 / (2.0 * float(mass) + 8.0)
+    clover_full = make_clover(gfull, kappa, csw=csw)
+    cl_over_0, cl_over_1 = split_clover_parity(clover_full)
+    cl_over = cl_over_0 if int(parity) == 0 else cl_over_1
+    onsite_inv = inverse(add_I(cl_over))
+    return give_clover(hopping, onsite_inv)
+
+
+# ---------------------------------------------------------------------------
+# Stout smearing (torch reference, single rank; full-lattice and compact APIs)
+# ---------------------------------------------------------------------------
+
+
+def _stout_su3_project_exp(Q: torch.Tensor, U: torch.Tensor) -> torch.Tensor:
+    eye = torch.eye(3, dtype=U.dtype, device=U.device)
+    rhoQ = Q
+    M = torch.einsum("abDxyzt,cbDxyzt->acDxyzt", rhoQ, U.conj())
+    H = 0.5j * (torch.einsum("abDxyzt->baDxyzt", M.conj()) - M)
+    H = H - (1.0 / 3.0) * torch.einsum(
+        "aaDxyzt,bc->bcDxyzt", H, eye)
+    c0 = torch.einsum("abDxyzt,bcDxyzt,caDxyzt->Dxyzt", H, H, H).real / 3.0
+    c1 = torch.einsum("abDxyzt,baDxyzt->Dxyzt", H, H).real / 2.0
+    small_q = c1 < torch.tensor(1e-12, dtype=c1.dtype, device=c1.device)
+    c1 = torch.clamp(c1, min=1e-15)
+    parity = c0 < 0
+    c0 = torch.abs(c0)
+    c0_max = 2.0 * (c1 / 3.0) ** 1.5
+    ratio = torch.clamp(c0 / c0_max, -1.0 + 1e-15, 1.0 - 1e-15)
+    theta = torch.arccos(ratio)
+    u = (c1 / 3.0) ** 0.5 * torch.cos(theta / 3.0)
+    w = c1 ** 0.5 * torch.sin(theta / 3.0)
+    u_sq = u * u
+    w_sq = w * w
+    e_iu = torch.exp(-1j * u)
+    e_2iu = torch.exp(2j * u)
+    cos_w = torch.cos(w)
+    sinc_w = 1.0 - w_sq / 6.0 * (
+        1.0 - w_sq / 20.0 * (1.0 - w_sq / 42.0 * (1.0 - w_sq / 72.0)))
+    large = torch.abs(w) > 0.05
+    if bool(large.any()):
+        w_large = w[large]
+        sinc_w[large] = torch.sin(w_large) / w_large
+    denom = 1.0 / (9.0 * u_sq - w_sq + 1e-15)
+    f0 = ((u_sq - w_sq) * e_2iu +
+          e_iu * (8.0 * u_sq * cos_w + 2j * u * (3.0 * u_sq + w_sq) * sinc_w)) * denom
+    f1 = (2.0 * u * e_2iu -
+          e_iu * (2.0 * u * cos_w - 1j * (3.0 * u_sq - w_sq) * sinc_w)) * denom
+    f2 = (e_2iu - e_iu * (cos_w + 3j * u * sinc_w)) * denom
+    if bool(small_q.any()):
+        zero_c = torch.zeros_like(f0)
+        f0 = torch.where(small_q, zero_c + 1.0, f0)
+        f1 = torch.where(small_q, zero_c + (0.0 + 1j), f1)
+        f2 = torch.where(small_q, zero_c - 0.5, f2)
+        parity = parity & ~small_q
+    if parity.any():
+        f0 = torch.where(parity, f0.conj(), f0)
+        f1 = torch.where(parity, -f1.conj(), f1)
+        f2 = torch.where(parity, f2.conj(), f2)
+    f0m = torch.einsum("Dxyzt,ab->abDxyzt", f0, eye)
+    f1m = torch.einsum("Dxyzt,abDxyzt->abDxyzt", f1, H)
+    f2m = torch.einsum("Dxyzt,abDxyzt,bcDxyzt->acDxyzt", f2, H, H)
+    return torch.einsum("abDxyzt,bcDxyzt->acDxyzt", f0m + f1m + f2m, U)
+
+
+def stout_smear_full(U: torch.Tensor, nstep: int = 1, rho: float = 0.12,
+                     dir_ignore: int = 4,
+                     staple_convention: str = "quda") -> torch.Tensor:
+    """Torch reference for stout smearing on full [3,3,4,X,Y,Z,T] gauge."""
+    if staple_convention not in ("quda", "legacy"):
+        raise ValueError("staple_convention must be 'quda' or 'legacy'")
+    if dir_ignore < 0 or dir_ignore > 3:
+        dir_ignore = 4
+    legacy = staple_convention == "legacy"
+    mu_list = list(range(4)) if dir_ignore == 4 else [m for m in range(4) if m != dir_ignore]
+    U = U.clone()
+    for _ in range(int(nstep)):
+        U_keep = None if dir_ignore == 4 else U.clone()
+        Q = torch.zeros_like(U)
+        for mu in mu_list:
+            Q_mu = torch.zeros_like(Q[:, :, mu, ...])
+            for nu in range(4):
+                if mu == nu or nu == dir_ignore:
+                    continue
+                U_mu = U[:, :, mu, ...]
+                U_nu = U[:, :, nu, ...]
+                if legacy:
+                    U_nu_conj = U[:, :, nu, ...].transpose(0, 1).conj()
+                else:
+                    U_nu_conj = U[:, :, nu, ...].conj()
+                w_mu = mu - 4
+                w_nu = nu - 4
+                Q_mu = Q_mu + torch.einsum(
+                    "ab...,bc...,dc...->ad...",
+                    U_nu,
+                    torch.roll(U_mu, -1, w_nu),
+                    torch.roll(U_nu_conj, -1, w_mu),
+                )
+                Q_mu = Q_mu + torch.einsum(
+                    "ba...,bc...,cd...->ad...",
+                    torch.roll(U_nu_conj, 1, w_nu),
+                    torch.roll(U_mu, 1, w_nu),
+                    torch.roll(torch.roll(U_nu, 1, w_nu), -1, w_mu),
+                )
+            Q[:, :, mu, ...] = Q_mu
+        Q = float(rho) * Q
+        U = _stout_su3_project_exp(Q, U)
+        if U_keep is not None:
+            U = U.clone()
+            U[:, :, dir_ignore, ...] = U_keep[:, :, dir_ignore, ...]
+    return U
+
+
+def stout_smear_torch(gauge_eo: torch.Tensor, nstep: int = 1, rho: float = 0.12,
+                      dir_ignore: int = 4,
+                      staple_convention: str = "quda") -> torch.Tensor:
+    """Torch reference for stout smearing on compact [2,3,3,4,X,Y,Z,T/2] gauge."""
+    full = _compact_gauge_full(gauge_eo)
+    out = stout_smear_full(full, nstep=nstep, rho=rho,
+                           dir_ignore=dir_ignore,
+                           staple_convention=staple_convention)
+    return _full_gauge_to_compact(out)

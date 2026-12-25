@@ -1,0 +1,14 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:05:00 +0800
+批次: 2026-12-25-pyqsw-norm-check-skip
+主任务: vec2dot norm Allreduce周期化（PYQSW_NORM_CHECK=8）A/B
+触发原因: 96CG显示other固定~0.48s不随rank下降（每iter 7次spawn+5次Allreduce延迟主导）；BiCGStab每iter两次vec2dot的norm仅用于收敛判断，尝试每8步才做全局reduction
+摘要: host新增g_skip_norm_reduce与PYQSW_NORM_CHECK(默认1保持兼容)；c64 BiCGStab的sv/r两步vec2_dot在非检查步跳过MPI_Allreduce（本地输出仍更新），仅每N步及最终外环c128 fail-closed检查。Job11902581 48CG+corr5+NCHK8：solve6.410s/it696/rel3.129e-9(<5e-9)，round2 448it/3.553s：dslash2.597(p1.554,mpi.384,p2 1.660)、clover0.464、other0.489（基线Job11900710 other0.515/round2 total3.600）；小幅收益~1-2%，默认保持1、env opt-in。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11902581 `PROD_GRID=6,1,1,8 ... PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5 PYQSW_NORM_CHECK=8`：
+  round2 `its=448 total=3.553 msym_dslash=2.599 msym_clover=0.464 other=0.489 dslash_spawns=1794 p1=0.544 mpi=0.390 p2=1.662`；
+  `PROD_RESULT solve_s=6.410 total_s=12.470 rel=3.129e-09 iter=696 finite=True`。
+- 基线Job11900710：other=0.515、round2 total3.600、solve6.486、rel3.589e-9/it693。other -5%，round2 -1.3%，残差仍<5e-9；因收益小且改变停止点，默认保持check_every=1。

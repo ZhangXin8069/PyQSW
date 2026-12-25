@@ -1,0 +1,98 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 08:43:04 +0800
+批次: 2026-12-24-pyqsw-qsw-ldm-swmpi-resources
+主任务: 推进 sw-qsw 高带宽高资源利用率：LDM/DMA 从核内核、cuda-qcu 经验（SU(3) 6-complex gauge/块对角 Clover）、SW-MPI node-local/global rank 通信、核组间与跨节点实测，以及 multi-RHS/MG 基础入口和 L24 真实 gauge 生产配置记录
+触发原因: 用户连续指令：sw-qsw 算子应为高性能高带宽算子并充分利用 LDM 与 cuda-qcu 经验；充分利用 SW 计算节点资源；使用 SW-MPI 实现核组间通信与跨节点通信并划分 local-rank/global-rank；在 ~/data 提供真实物理 L24 gauge（LIME）作为生产场景配置；要求同步更新文档日志任务书与技能并保持 100s 永久监控器
+摘要: 实现 96KiB/从核 LDM 池 + CRTS strided DMA 高带宽内核（Wilson dslash 单/多 rank、向量、点积、Clover apply，含 SU(3) 6-complex gauge 还原与 6x6 block-diagonal 快路径）；8³×16 c128 dslash 8.84ms→1.651ms（约 5.35×）；新增 multi-RHS Clover 求解与 MG restrict/prolong/coarse dslash；建立 SW-MPI node-local communicator 与 local/global rank API 及 halo 路由；4/6 rank 单节点与 2 rank 跨节点实测全部通过；本地 12 tests OK、form/数据边界/Sphinx -W/diff 检查通过；独立 Monitor 持续续期。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — LDM/DMA 高带宽内核（cuda-qcu 经验落地）
+- 目标: 让 `cpp/qsw` 核心算子使用从核私有 LDM 与 DMA 分块搬运，替代直接主存访问，并复用 cuda-qcu 的带宽优化设计。
+- 操作:
+  - 在 `qsw_slave.c` 声明 `__thread_local unsigned char qsw_ldm_pool[3*32768]`（96 KiB/从核，三 32KiB aligned 缓冲）；新增 `qsw_dma_rows_get/put` 封装：按分量主序 host 张量 `[nrows][row_stride]` 与 LDM `[nrows][len]` 用 `CRTS_dma_get/put_stride`（contiguous 用 `CRTS_dma_get/put`）搬运，检查 `INT_MAX` 边界并 error fail-closed。
+  - Wilson dslash：新增空间 `(x,y,z)` 块 LDM 内核（块含全部 `Ht=T/2` t2 sites）；输出 `12*Ht`、源 `12*Ht`、gauge 块驻留 LDM；空间邻居/时间折叠（`tf=t2+b`、`tb=t2-(1-b)`）全部在 LDM 完成；对 SU(3) gauge 采用 cuda-qcu `get_u` 思想只 DMA 前 6 个矩阵元，LDM 内 cofactor 还原第三行 `U6=conj(U1*U5-U2*U4)` 等（gauge 带宽降为 2/3）。单 rank 与多 rank phase2 均路由到 LDM 内核；phase1 send 打包保留原直接核。
+  - 向量更新 `qsw_vec_slave`（mode 0–4）和共轭点积 `qsw_dot_slave` 改为按 32KiB LDM chunk DMA 搬入/计算/写回，支持向量 out 与输入 alias；标量系数保持 double 精度。
+  - Clover apply `qsw_clover_apply_slave` 改为按 site tile 将 144 slot 矩阵 + 12 分量向量 DMA 入 LDM 并计算 mode 0/1/2；扫描 tile 矩阵 6x6 off-diagonal block，全零（make_clover 生成矩阵）走块对角 6x6 快路径，任意外部稠密矩阵自动回落 12x12。
+  - 修复: 多 rank LDM phase2 最初在 spatial backward 分支与末尾重复累加 `recv_bwd`，导致 x 切分 rel≈0.175；删除重复块后 x/t 切分 rel≈2e-16（Job 11800251）。发现并记录: 6-complex gauge 还原要求真实 det=1 的 SU(3) gauge；普通 QR det≠1 unitary 会得到 rel≈1 的错误，测试/探针需归一化 det 或使用真实 LIME gauge。
+- 关键输出:
+  - Job `11798901`（LDM 未压缩单 rank）：8³×16 c128 dslash 8.84ms→1.724ms；4⁴ Wilson BiCG 12 it 14.665ms；Clover BiCG 11 it 17.019ms；
+  - Job `11799274`（LDM + 6-complex gauge + Clover block 快路径）：tiny SU(3) dslash rel=3.143e-16；8³×16 c128 dslash **1.651ms**（~5.35×）；Wilson BiCG 12 it 15.138ms；Clover BiCG 11 it 16.978ms。
+- 退出码: 0
+- 证据与判断: LDM+DMA 大幅降低直接主存访问开销；单/多 rank 数值回归与旧实现一致；SU3 前提已记录并调整探针。
+
+### S2 — multi-RHS 与 MG 基础入口
+- 操作: host 新增 `applyCloverBistabCgMultiRhsQsw`（planar compact 批量布局：parity0 n_rhs 向量 + parity1 n_rhs 向量；逐 RHS 调单解、写 iterations_out/relative_out，relative 用 `applyCloverDiracQsw` 计算真残差）、`applyMultigridRestrictQsw`/`applyMultigridProLongQsw`/`applyMultigridCoarseDslashQsw`（null_vecs `[E,12,Xf,Yf,Zf,Tf]`、fine `[12,...]`、coarse `[E,...]`；对照 NumPy）；Python 包装/别名与 define MG 常量；本地测试 12 项。
+- 关键输出: Job `11798478`（SW 单 rank）：MRHS its=[8,8,8] rel=[1.647e-9,1.905e-9,1.357e-9] 与单解 maxdiff=0 time=0.03784s；MG restrict rel=6.209e-16、prolong rel=9.227e-17、coarse dslash rel=2.628e-16。
+- 退出码: 0
+
+### S3 — SW-MPI local-rank/global-rank 与核组间/跨节点通信
+- 目标: 在 `cpp/qsw` host 中明确区分 node-local rank 与 global MPI rank，使用 SW-MPI 同时服务核组间（同节点）与跨节点通信，并验证全节点/跨节点资源使用。
+- 操作:
+  - dlopen libmpi 增加可选符号 `MPI_Comm_split`、`MPI_Comm_split_type`、`MPI_Comm_free`、`MPI_Get_processor_name`、`MPI_Allgather`；`ensure_mpi()` 中 `init_local_comm()` 用 `MPI_Get_processor_name` 节点名 FNV hash 作 color + `key=global_rank` 调 `MPI_Comm_split` 建立 node-local communicator，`MPI_Allgather` 生成 global->local 映射（失败回退 `MPI_COMM_TYPE_SHARED`/self）。
+  - `qsw_comm_for_rank` 路由 halo：同节点 peer 使用 local communicator + local rank；跨节点 peer 使用 `MPI_COMM_WORLD` + global rank；全局点积 Allreduce/barrier 仍走 `MPI_COMM_WORLD`；`spawn_dslash` 4 方向与 `spawn_laplacian` 3 方向 halo 均改用该路由。
+  - 新增 C ABI/Python helper：`getMpiGlobalRankQsw/getMpiGlobalSizeQsw/getMpiLocalRankQsw/getMpiLocalSizeQsw` 与 `mpi_global_rank()/mpi_global_size()/mpi_local_rank()/mpi_local_size()`；`mpi_rank()/mpi_size()` 仍为 global；更新 `_NODE_RANK/_NODE_SIZE_` 仍为 global rank/size（PyQCU 约定）。
+- 关键输出:
+  - Job `11799764`（4 rank 单节点）：各 rank `global=0..3/4, local=0..3/4`，Gauss 幺正误差 5.0e-14–1.9e-13；
+  - Job `11800251`（2 rank 单节点 LDM MR）：x 切分 c128 rel=2.185e-16/2.112e-16、c64=9.635e-8，BiCG 30 it rel=8.814e-11 51.66ms，CG 57 it rel=8.340e-11 80.20ms；t 切分 c128 rel=2.08–2.12e-16，BiCG 30 it rel=7.012e-11 56.71ms，CG 45 it rel=2.220e-10 69.57ms；
+  - 跨节点启动方式：`bsub -o log -q q_sw_expr -shared -akernel -N 2 -np 1 -cgsp 64 -share_size 2048 python3 script.py`（`-N 2` 与 `-n` 互斥，`-np` 每节点 MPE 数）；Job `11800451` basic hostname probe 在 `vn021505`/`vn021509` 各 1 task；
+  - Job `11800593`（2 节点 qsw MPI debug）：global=0(vn021505)/1(vn021509)，local 均=0/1，DONE；
+  - Job `11800657`（2 节点跨节点 dslash/solver）：x 切分 c128 rel=2.15–2.19e-16、c64=9.635e-8，BiCG 30 it rel=8.814e-11 84.20ms、CG 57 it rel=8.340e-11 80.13ms；t 切分 c128 rel=2.08–2.12e-16，BiCG 30 it rel=7.012e-11 80.90ms、CG 45 it rel=2.220e-10 70.15ms；
+  - Job `11800720`（6 rank 单节点全 6 核组，grid (2,1,1,3)）：所有 rank `global=local=0..5/6`，dslash p0/p1 rel=2.126e-16/2.117e-16，BiCG 33 it rel=5.150e-11 143.61ms，CG 55 it rel=9.616e-11 97.03ms，6 rank 全部 DONE。
+- 退出码: 0
+- 证据与判断: 单节点多 rank 使用 local communicator/local rank；跨节点自动回退 COMM_WORLD/global rank；4/6 rank 单节点与 2 rank 跨节点均通过数值回归，证明 SW-MPI 核组间/跨节点通信可用。
+
+### S4 — 文档、注释、技能、任务书与监控
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、根 `AGENTS.md`、`docs/{en,zh}/{overview,core}.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`logs/v20261224.txt` 与 `logs/AGENTS.md`；补充 LDM/DMA、6-complex gauge、Clover 6x6、local/global rank、跨节点启动、multi-RHS/MG、L24 生产配置与临时问题说明。
+- 关键输出: 本地 20 tests OK（test_qsw 12 项）；`git diff --check` PASS；form 审计 PASS；data tracking check exit 0；Sphinx en/zh -W exit 0。
+- 用户提供生产配置: 真实物理 L24 gauge（LIME 格式），实际发现于 `~/Downloads/beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`（486MB；当前 `~/data` 仅 `tmp/`，未见该文件）；已在任务书记录，后续生产实测使用；二进制不入库/不公开上传。
+- 保活与监控: 两个 screen 会话持续保活（20s keepalive 日志注入 ls；75946 清理缓冲/1997 从全屏恢复后持续成功）；独立 Monitor 100s 轮询已持续运行并在 30min 到期后立即续期为 task `b6526nz1l`（不停止）。
+- 退出码: 0
+
+## 验证与证据
+- 本地：20 tests OK（含 12 项 qsw）、`python3 -m pyqsw --json` preview 0.1.0、`git diff --check` 通过、form 审计 wrapper PASS、`form-data-tracking-check.sh` exit 0、Sphinx en/zh `-W` exit 0；子库状态未改（PyQCD 69aa7d9、PyQCU 404fc2d9）。
+- 远端：Job `11798478`（multi-RHS/MG）、`11798901`/`11799274`（LDM 单 rank）、`11799764`（4 rank local/global+Gauss）、`11800451`（2 节点 basic）、`11800593`（2 节点 local/global）、`11800657`（2 节点 LDM dslash/solver）、`11800720`（6 rank 单节点全核组）全部 DONE/PASS；`11800251`（2 rank 单节点 LDM MR）DONE；此前失败的 `11799827` 已定位并修复（重复 recv_bwd 累加），`11800527` 为未上传脚本的探针启动失败。
+- 结果: LDM/DMA 高带宽内核、multi-RHS/MG 基础、SW-MPI local/global rank 及核组间/跨节点通信均已实现并实测通过。
+
+## 变更与产物
+- 主要修改（工作树，未自动提交）：`cpp/qsw/src/{qsw_slave.c,qsw_host.c,qsw_internal.h}`、`cpp/qsw/include/qsw_abi.h`、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/{qsw.py,__init__.py,define.py,AGENTS.md}`、`pyqsw/testing/test_qsw.py`、`AGENTS.md`、`docs/{en,zh}/{overview.md,core.md}`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`logs/v20261224.txt`、本日志与 `logs/AGENTS.md`。
+- 未改动：`refer/git-rep/*` 子库、`refer/` 保密资料；未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- LDM 化仍有缺口：Stout、Clover make/inverse、Laplacian、Gauss、MG transfer/coarse dslash 尚未全部 LDM/SIMD 化；Clover apply DMA 仍搬 144 slot（可进一步按 6x6/36-complex 压缩）；SU3 6-complex 还原要求 det=1 gauge；多 rank Stout/Clover 与完整 multigrid 待实现。
+- 资源/跨节点：已验证 4/6 rank 单节点与 2 rank 跨节点（`-N 2 -np 1`）；更大规模（多节点 6 rank/节点×多节点、large-shared `-mpecg 6` 单进程 384 从核）和真实 L24 gauge 生产基准待实测；L24 gauge 实际路径与用户提到的 ~/data 不一致，待确认/迁移。
+- torch-qsw 新算子 SW 基线仍待定位 malloc 问题；下一步优先：把 Stout/Laplacian/Clover make+inv/MG 做 LDM/DMA+SIMD 优化并用 L24 真实 gauge 做生产 benchmark，随后推进 BlendingSystem 本地复现。
+
+### S5 — 真实物理 L24 gauge 生产场景实测
+- 配置：用户提供的远端 `~/data/beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`
+  （登录节点 `$HOME` 为 `/home/export/base/shisuan/switp`，目录实际 487MiB，509748592 bytes；
+  LIME dims `24 24 24 64`，precision D，payload offset 140376，ildg 509607936 bytes）。
+  计算节点作业 HOME 为 `/home/export/online1/mdt00/shisuan/switp` 且无法访问 base 家目录，
+  已将文件复制到在线计算可访问的
+  `/home/export/online1/mdt00/shisuan/switp/pyqsw_sw_test_20261223/lime_data/`（不提交/不入库）。
+- 运行：Job `11801421`，SW 计算节点 6 rank 单节点全 6 核组，grid `(3,1,1,2)`，
+  local lattice `(8,24,24,32)`，phase `(1,1,1,-1)`，mass=0.05，c128；
+  `probe_qsw_l24.py` 用 memmap 读取本地 rank slab 并转 compact gauge + qsw Wilson dslash/BiCGStab。
+- 关键输出（全部 6 rank）：
+  - `L24_START global=0..5/6 local=0..5/6 coord=(cx,0,0,ct)`；
+  - 加载 LIME slab + 转 compact：`load_s=7.47–7.56s`，unitary_err=`4.45e-16–8.88e-16`；
+  - 本地 Wilson dslash 单次 `ms=46.78`（各 rank 46.776–46.788ms，finite=True）；
+  - Wilson BiCGStab mass=0.05：`iters=15`，`ms=3194.0`，6 rank 全局真残差
+    `rel=2.156e-11`，全部 `L24_DONE`。
+- 退出码: 0
+- 证据与判断: 真实物理 L24 gauge 在 SW 6 rank/384 从核配置上完成端到端 LIME 读取、
+  compact 转换、Wilson dslash 与 BiCGStab 求解，数值与保真度通过；可作为后续生产基准配置。
+
+### S6 — 追加 LDM 化：单 rank Laplacian 与 Clover 逆
+- 操作:
+  - Laplacian 单 rank 新增 z-line 块 LDM 内核：每从核处理一个 `(x,y)` z-line（长度
+    `Z`），输出/源各 `3*Z`、gauge line `9*Z` 驻留 LDM，z 方向在 LDM 内循环移位，
+    x/y 方向源与 gauge line 用 DMA gather 搬入 LDM；多 rank halo path 仍沿用原内核。
+  - Clover inverse 新增 LDM tile 内核：按 site tile 用 strided DMA 搬 144 slot 矩阵入
+    LDM，在局部 double 精度完成 12×12 部分主元 Gauss-Jordan 后 DMA 写回。
+- 关键输出: SW Job `11801903`（单 rank）：`LDM_LAPLACIAN rel=1.596e-16`；
+  `LDM_CLOVER_INV p=0/1 err=0.000e+00`（unit gauge）`make_inv_s=0.0020`；
+  `LDM_CLOVER_SOLVE iters=10 rel=1.436e-08 ms=15.5`。
+- 退出码: 0
+- 证据与判断: LDM Laplacian/Clover inverse 与参考一致；Clover make 仍未 LDM 化（后续项）。

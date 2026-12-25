@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 16:15:00 +0800
+批次: 2026-12-25-pyqsw-funroll-loops
+主任务: slave编译加 -funroll-loops A/B（48CG融合+TGC+corr5）
+触发原因: 检查编译器循环展开对 dslash/clover/向量内核影响
+摘要: make.sh slave(qsw_slave.c/qsw_hop_span.c)加 -funroll-loops；Job11909852 48CG+TGC融合+corr5：solve **6.088s**（前6.095s），round2 3.355s（前3.368s），other0.482 vs0.513(-6%)，p1 0.477、mpi0.398、p2 1.994 vs1.970，rel3.589e-9/it693逐位一致。收益小幅正向，保留该编译选项。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11909852 round2 `its=451 total=3.355 msym_dslash=2.873 msym_clover=0.000 other=0.482 dslash_spawns=1806 p1=0.477 mpi=0.398 p2=1.994`；
+  `PROD_RESULT solve_s=6.088 total_s=11.676 load_s=3.666 stout_s=1.072 clover_s=0.548 max_rel_res=3.589e-09 iter=693 finite=True`。

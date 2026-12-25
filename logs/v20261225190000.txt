@@ -1,0 +1,12 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 19:00:00 +0800
+批次: 2026-12-25-pyqsw-mg-null-builder-and-porting-directive
+主任务: MG inverse-iteration null builder首次L24测试；用户新指令：逐功能移植PyQCU/PyQCD并以L8数值比对（kupl/torch参考），更正random-null结论
+触发原因: 用户指出cuda-qcu MG有显著加速、SW架构适配MG；要求逐一功能抄pyqcu/pyqcd并数值比对
+摘要: 新增probe_qsw_mg_l24_v2.py调用applyMultigridBuildNullVectorsQsw（E4,nv_iters1,nv_tol1e-2,nv_maxiter250）；Job11918797单节点6ranks完成setup，null_s含在total；MG 20it FGMRES solve5.995s、total35.086s、mg_res1.863e-2、dirac_rel1.737e-2、conv0。说明E4/nv1仍远未达预期，需按L8逐组件与torch/kupl对齐；同时已将逐功能移植+L8数值比对总纲和MG审计清单写入logs/v20261225.txt及docs/skills/comments。phase1 full-Ht DMA fast path仅本地草稿已回退，未上传/未改变远程已验证库。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11918797: `MG_NULL rank=... s=... nv_iters=1 tol=1.0e-02`; `MG_STENCIL st=0 s=...`; `MG_FGMRES_PROF its=20 coarse_its=87 pre=0.493 restrict=0.062 coarse=4.223 prolong=0.234 post=0 mat=0.439 ortho=0.228`；`MG_RESULT its=20 conv=0 mg_res=1.863e-02 dirac_rel=1.737e-02 solve_s=5.995 total_s=35.086 finite=True`。
+- 对照Job11902970 random E8 80it dirac_rel=2.422e-3；两者均不能代表CUDA-qcu MG算法，需要L8逐功能对齐。

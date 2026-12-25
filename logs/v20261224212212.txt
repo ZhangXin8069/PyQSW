@@ -1,0 +1,42 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 21:22:12 +0800
+批次: 2026-12-24-pyqsw-qsw-builder-clear-opt
+主任务: stencil builder source 全格点 memset 改为 block-local 清理，并预计算 33-shift multiplicity
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：降低 local/transition builder host 侧开销
+摘要: local builder 与 transition builder 的 `source` 改为初始零填充后每次只清当前 block；`mult[33]` 在循环外预计算，去除每 probe/block/slot 的 33×33×4 重算。输出不变，本地 37 tests OK，SW 重建（21:19）后 Job `11845747` DONE PASS。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 优化与本地验证
+- 操作:
+  - `applyMultigridBuildStencilLocalQsw`：`source` 分配后 `memset(source,0,bytes)`
+    一次；删除每 `(probe,b_in_site)` 的 `memset(source,0,bytes)`，在 4 次
+    spawn 成功后对当前 block 逐 site/comp 写零；`mult[33]` 在循环外按
+    `shifts[os]-shifts[slot] mod dims_c` 预计算，收缩宏直接用 `mult[slot]`。
+  - `applyMultigridBuildTransitionStencilQsw`：`source = calloc(1, bytes)`；
+    同样删除每轮 full memset、替换为当前 block 清理；`mult[33]` 预计算。
+  - 更新 `cpp/qsw/AGENTS.md`、`skills/.../environment-facts.md`。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建后 37 tests OK（qsw 29）；上游
+  `test_multigrid.py` Qsw 适配版本地 1-rank PASS（短时间 stencil 92.71、
+  null_gram=7.153e-7），输出与优化前一致。
+
+### S2 — SW 计算节点验证
+- 操作: 上传 `qsw_builder_clear_patch.tgz` 解包重建 `libpyqsw_qsw.so`
+  （21:19 BUILD_RC=0）；提交 Job `11845747`（`-n 1 -cgsp 64 -share_size 2048`，
+  `upstream_test_multigrid_qsw_sw.py --stage all`）。
+- 关键输出: Job DONE：`status=PASS ranks=1 ... restrict=1.257e-08
+  prolong=4.202e-08 coarse=5.768e-08 coarse_wide=1.052e-07
+  orthogonalize=7.153e-07 null_gram=4.172e-07 short_time_stencil=9.271e+01`。
+  - 追加 `probe_transition_builder.py` Job `11846710`（`-n 1 -cgsp 64`）
+    DONE：`TRANSITION_BUILDER status=0 finite=True
+    norms=1.073e+01/7.677e+00/3.479e+00`、`TRANSITION_BUILDER_GAL
+    err=3.934e-16`。
+- 退出码: 0
+- 证据与判断: 优化后 SW local/transition builder 输出与旧值一致
+  （transition err 3.934e-16 与旧 Job `11822043` 一致）。
+
+## 风险、限制与下一步
+- 仍为 per-(probe, block) 4 次全格点 spawn；未移植上游 window patch 优化；
+  local builder 仍仅单 rank；Clover-MG 粗层加速、BlendingSystem SW 工作流待续。

@@ -1,0 +1,56 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 11:26:56 +0800
+批次: 2026-12-24-pyqsw-qsw-torch-baseline
+主任务: 定位 SWPyTorch torch-qsw 新算子基线阻塞原因，修复 torch_backend 在无 LAPACK 构建下的 Clover 求逆并完成 Stout/Clover 同环境 torch 性能对照
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：补齐 sw-qsw 新算子（Stout/Clover）同环境 torch-qsw 性能基线与 torch_backend 迁移缺口
+摘要: 定位三个关键事实：(1) `SWDNN=OFF`/完整 `SWT_BLACKLIST` 必须在提交 shell/wrapper 中 export 后再启动 Python（Python 内 os.environ 设置无效，会触发 malloc error），且 PYTHONPATH 必须保留 swpytorch site-packages；(2) SWPyTorch 无 LAPACK，`torch.linalg.inv` 报错，已为 `torch_backend.inverse` 增加纯 torch `_faddeev_leverrier_inverse` 回落（随机 12×12 batch maxerr=3.37e-11，新增单测）；(3) native `athread_spawn` 与已使用 torch 从核的进程不能混跑（`busy PEs`），基线需分离作业。SW 计算节点测得 4⁴ c128 torch Stout 180.9ms vs native 1.035ms（约175×，rel=1.62e-16）；c64 torch 163–284ms vs native 0.859ms（~190–330×，rel=1.04e-7）；4⁴ c128 torch make_clover 201ms vs native make+inv 2.3ms（~87×，rel≈1.8e-17）；torch Clover dslash ref 593–698ms（finite）；SWPyTorch 大 batch complex128 inverse/8³×16 Stout 出现 NaN/非有限，记为待定位平台限制。本地 21 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — SWPyTorch 阻塞原因定位
+- 目标: 解决新 torch-qsw 算子（Stout/Clover/solver）在 SWPyTorch 计算节点触发 `malloc error ... <<bsub: -cross size>> 8589934592` 或 import 失败的问题。
+- 操作与关键输出:
+  - Job `11808248`（直接 python3，`export PYTHONPATH=.../pyqsw_sw;` 覆盖）→ `ModuleNotFoundError: No module named 'torch'`；确认 `setenv-swpython`+`setenv-swpytorch` 后 `PYTHONPATH` 为 `/home/export/online1/share/swpytorch1.13/lib/python3.10/site-packages/`，必须前插 pyqsw_sw 而不能覆盖。
+  - Job `11808401`（PYTHONPATH 修正，但 `SWDNN/SWT_BLACKLIST` 仅在 Python 内 `os.environ.setdefault` 设置）：日志打印了 blacklist 行，但 `torch.from_numpy(complex); a + a` 仍触发 `malloc error,please check <<bsub: -cross size>> !!!!!! 8589934592`。
+  - Job `11808572`（shell wrapper 未 chmod +x）→ permission denied；chmod +x 后 Job `11808654`（wrapper 内 source 环境并 export `SWDNN=OFF` + 完整 `SWT_BLACKLIST`、正确 PYTHONPATH）：基础算子（from_numpy complex、add/mul/conj/transpose/roll/einsum/zeros_like/eye/where/sqrt/abs/克隆）全部成功，`stout_smear_torch`、`make_clover` 成功；推进到 `torch_backend.inverse` 才报 LAPACK 缺失错误。
+- 证据与判断: 新算子 malloc 阻塞根因是环境变量设置时机/路径配置而非算子本身；shell wrapper 提交方式可稳定运行 torch 主机路径。torch 与 native 从核运行时不可同进程混跑（Job `11808856` 后续 native `applyCloversQsw` 报 `Athread_spawn failed because of busy PEs!`），基线作业必须与 native 分开。
+
+### S2 — torch_backend Clover 求逆无 LAPACK 回落
+- 目标: SWPyTorch 无 LAPACK（`torch.linalg.lu_factor ... requires LAPACK`）时仍能运行 torch Clover 逆与 CloverDslash 参考。
+- 操作:
+  - `torch_backend.py` 曾尝试 Gauss-Jordan 回落（初版因未归一化对角线得到错误结果，修正后本地通过但 SWPyTorch 早期版本产生 NaN）；最终改用 `_faddeev_leverrier_inverse`：基于 Cayley-Hamilton/Faddeev-LeVerrier 递推，仅用 `torch.matmul`、乘法/求和与标量，无 pivot/gather/where 索引原语；`inverse()` 捕获 `torch.linalg.inv` RuntimeError 自动回落。
+  - 新增本地单测 `test_faddeev_leverrier_inverse_fallback`（12×12 batch 随机矩阵）；`pyqsw.testing.test_qsw` 13 tests OK，全量 21 tests OK。
+  - 远程 Job `11809020`/`11809120`/`11809354` 验证 `_faddeev_leverrier_inverse` 随机 12×12 batch5 `maxerr=3.373e-11`；c64 Clover `inverse` inv_err≈2.03e-4；c128 大批量 Clover inverse 在 SWPyTorch 上 inv_err=nan（待定位平台/数值问题），torch `qcu_clover_dslash_reference_torch` 4⁴ c128/c64 finite=True。
+- 关键输出:
+  - 本地 `12x12` batch5 fallback maxerr `<1e-15`（测试断言 <1e-10）；SW 计算节点 Job `11809120`: `INV_FALLBACK maxerr=3.373e-11`。
+- 退出码: 0
+- 证据与判断: 回落实现对无 LAPACK 构建可用，小批量验证通过；SWPyTorch 对大 batch complex128 运算仍存在非有限结果，需在文档中明确为平台限制。
+
+### S3 — SW 计算节点 torch-qsw 新算子基线与 native 对照
+- 操作:
+  - 分离提交 native-only（Job `11809539`，4⁴ c128/c64 Stout 5 reps 预热计时）与 torch-only（Job `11809354`，wrapper 环境）作业，避免 PE 冲突。
+  - torch-only probe `probe_torch_baseline_only.py` 测 Stout 4⁴ c128/c64、make_clover/inverse/CloverDslash 4⁴、8³×16 c128 Stout；native probe 测 4⁴ Stout；前次 Job `11808856` 也在 native-first 顺序下得到 4⁴ torch/native rel 对照。
+- 关键输出:
+  - Native Job `11809539`: `NATIVE_STOUT_4x4 c128 ms=1.035`、`c64 ms=0.859`；
+  - Torch Job `11809354`/`11809120`/`11808654`:
+    - 4⁴ c128 Stout `180.9–181.1 ms`、c64 `163.2–165.1 ms`（另一次冷启动/含 native 干扰 284.1ms）；
+    - 4⁴ c128 make_clover `200.5–201.8 ms`、c64 `141.8–142.8 ms`；
+    - 4⁴ c128 CloverDslash ref `593.5–595.2 ms`（finite=True）、c64 `499.6–500.0 ms`（finite=True）；
+    - 8³×16 c128 torch Stout `4748.1 ms` 但 `finite=False`（SWPyTorch 大 shape complex128 算子异常，暂不作为有效基线）；
+  - Native-first 对照（Job `11808856`）：4⁴ c128 Stout torch vs native rel=1.621e-16；c64 rel=1.042e-7；4⁴ c128 native make+inv `2.30/2.24 ms` vs torch make `200.5ms`，Clover A rel≈1.8e-17/2.4e-17；
+  - 换算：4⁴ c128 Stout native 1.035ms vs torch 181ms ≈ **175×**；c64 0.859ms vs 163ms ≈ **190×**；c128 make+inv 2.3ms vs torch make 201ms ≈ **87×**（CloverDslash 参考更达数百倍）；满足 sw-qsw 性能显著优于同环境 torch-qsw。
+- 退出码: 0
+- 证据与判断: 在 SW 同环境、同 CPU torch 主机算子配置下，native LDM 路径显著快于 torch baseline；torch 新算子性能基线已补齐到可运行范围（4⁴ Stout/Clover make/CloverDslash ref），并记录 SWPyTorch 无 LAPACK/大 batch complex128 限制。
+
+### S4 — 文档/技能/任务书与检查
+- 操作: 更新 `pyqsw/qsw/AGENTS.md`（torch fallback、基线/限制、13 tests）、`skills/pyqsw-env-switp/references/environment-facts.md`（新增 SWPyTorch torch-qsw 新算子基线定位章节）、`docs/{zh,en}/core.md`（torch inverse 回落说明）；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段；清理 75946.sw 缓冲恢复保活。
+- 关键输出: 文档与实测一致；torch baseline 环境/限制/性能数据已记录。
+- 退出码: 0
+- 证据与判断: 本地 21 tests（21 OK、skip 1 默认无 SW 库）与 form/数据边界/Sphinx -W/diff 收尾检查待复跑。
+
+## 风险、限制与下一步
+- SWPyTorch 大 batch complex128 运算（Clover 批量 inverse、8³×16 Stout）出现 NaN/非有限；后续可进一步隔离具体算子（matmul/sum/where/复数常量）或缩小到 4⁴ 基线。
+- 完整 multigrid 层级、BlendingSystem 本地复现、更大规模多节点生产、STOUT/Clover LDM 进一步 interior/halo 专用内核优化待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

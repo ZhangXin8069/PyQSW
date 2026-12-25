@@ -1,0 +1,14 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:25:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l24-48cg-corr5
+主任务: 48核组(6,1,1,8)+CORR_ATOL=5e-5生产mixed单源实测（当前最佳）
+触发原因: 24CG上CORR_ATOL=5e-5已验证<5e-9且提速，应用到48CG当前最佳组合
+摘要: Job11900138（8节点×6 MPE grid(6,1,1,8)）默认first=1e-4 + PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5：solve **6.450s**、total **11.879s**、rel **3.589e-9**（<5e-9）、iter **693**（round2 451it/3.662s）。round2 profile: dslash2.629(p1=0.550,mpi=0.413,p2=1.663), clover0.518, other0.515, spawns1806。相对默认corr1e-5 48CG Job11899120 solve7.081s提升8.9%；相对6核组单节点29.420s为4.56×；相对24CG默认10.263s为1.59×。远程env已重置。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 48CG corr5 结果
+- `export PROD_GRID=6,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_SIMD=0 PYQSW_CLOVER_PROF=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`；`bsub -N 8 -np 6 ...`。
+- round2: `its=451 total=3.662 msym_dslash=2.629 msym_clover=0.518 other=0.515 dslash_spawns=1806 p1=0.550 mpi=0.413 p2=1.663`。
+- `PROD_RESULT solve_s=6.450 total_s=11.879 load_s=3.109 stout_s=1.150 clover_s=0.868 max_rel_res=3.589e-09 iter=693 finite=True`。

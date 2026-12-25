@@ -1,0 +1,59 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 09:27:48 +0800
+批次: 2026-12-24-pyqsw-qsw-stout-ldm
+主任务: 为 sw-qsw 单 rank Stout 涂抹算子实现 LDM/DMA 高带宽从核内核，并完成 SW 计算节点正确性与同节点直接核性能对照，同时更新文档/任务书/技能
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控推进：落实“sw-qsw 算子应为高性能高带宽算子，需要充分利用 LDM 与 cuda-qcu 实现经验”的后续缺口
+摘要: 新增 `cpp/qsw/src/qsw_stout_ldm.h` 模板化 Stout LDM 内核（c128/c64）；每从核空间块 72 行 gauge 一次 strided DMA 入 LDM，staple/邻块矩阵驻留 LDM，投影与 SU(3) 指数在 LDM 内完成，按 parity 两次 DMA 写回；h>cap/多 rank 回退直接核。SW 计算节点实测 c128 8³×16 75.865ms→32.901ms（2.31×）、16³×32 1365.265ms→525.338ms（2.60×）、c64 8³×16 65.500ms→27.601ms（2.37×）；与纯 NumPy 参考 rel c128≈1.2e-14、c64≈8.6e-8，in-place/nstep2/幺正通过；文档/技能/任务书同步更新，100s 独立 Monitor 已续期 b7e12en34。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — Stout LDM/DMA 从核内核实现
+- 目标: 将 Stout 涂抹从直接主存标量读写内核改为高带宽 LDM/DMA 内核，同时保持 QUDA/legacy staple 约定、`dir_ignore`、c64/c128、多步 ping-pong 与 in-place 语义。
+- 操作:
+  - 新增内部模板头 `cpp/qsw/src/qsw_stout_ldm.h`（非独立头文件，c128/c64 各 include 一次），定义 `stout_ldm_c128/stout_ldm_c64`。
+  - LDM 布局（以 `STOUT_LDM_T` 计，每行 Ht 个 t2）: `C` 72 行中心 gauge（2 parity × 4 dir × 9 matrix 元 × Ht）、`S` 18 行当前输出 μ 的 staple/更新结果、`W` 最多 54 行（6 个 9×Ht 邻块矩阵）；总 144 行，要求 `144*Ht*elem <= 96 KiB`（c128 Ht≤42、c64 Ht≤85），超限 fail-closed 后回退直接核。
+  - 每空间块 `(x,y,z)` 由 `qsw_dma_rows_get(C, in + base, HS, 72, Ht, elem)` 一次 strided DMA 搬入全部 gauge；邻块 `stout_ldm_fetch` 以 `qsw_dma_rows_get(dst, gauge+start, 4*HS, 9, Ht, elem)` 搬入一个 dir/parity 的 9 行矩阵并在两个 parity 间复用；时间方向全部从中心 C 块按 compact parity 的 t2 折叠读取。
+  - 对每个输出 μ：归零 S；对每个 ν≠μ,ν≠ignored 计算 forward `Uν Uμ(x+ν) Uν(x+μ)^†/conj` 与 backward `Uν(x-ν)^†/conj Uμ(x-ν) Uν(x-ν+μ)`，三矩阵乘与投影/SU(3) 指数均使用 LDM 内数据，S 原地覆盖为更新后 link；每 parity 一次 `qsw_dma_rows_put(out + ..., S+p*9*Ht, 4*HS, 9, Ht, elem)` 写回。`mu == ignored` 逐位拷贝保留。
+  - 路由：`qsw_stout_slave` 在 `!any_grid && cap_ok` 时调用 `stout_ldm_c128/c64`，否则保留原直接核（供大数据/未来多 rank 使用）。
+  - 修复/验证: 首版模板调用 `st_neighbour` 漏传 `Ht` 参数导致编译错误，已补全全部调用；本地 stub 库构建通过并对照 torch/NumPy 验证。
+- 关键输出:
+  - 本地 stub + local NumPy/torch 对照: c128 quda/legacy/ignored 与 torch 参考 max≈4e-16（rel≈1.8e-16），c64 max≈2e-7（rel≈9.5e-8）；2^3×2、4×2×2×8、ignored 0/3/4、quda/legacy 全部一致。
+- 退出码: 0
+- 证据与判断: 数学口径与原直接核/CUDA 参考一致；LDM 内核只依赖已有 `qsw_dma_rows_get/put` 与 `st_*` 辅助，不改变 C ABI。
+
+### S2 — 本地单元/回归
+- 操作: 编译 `data/tmp/qsw_stub_full/libqsw_local.dylib`（clang stub CRTS/DMA memcpy）；运行 `pyqsw.testing.test_placeholder/test_einsum/test_qsw` 与带 `PYQSW_QSW_LIB` 的 native smoke。
+- 关键输出: 本地 20 tests OK（默认无 SW 库 skip 1）；stub 下 tiny native Stout 走 LDM 路径，幺正误差 <1e-6（c128 测试）。
+- 退出码: 0
+- 证据与判断: 新模板头纳入编译且不影响既有 Wilson/Clover/Gauss/Laplacian/MG 回归。
+
+### S3 — SW 计算节点正确性、LDM 性能与直接核同节点对照
+- 目标: 在实际 SW 计算节点验证 Stout LDM 数值正确性、in-place/nstep2、幺正性，并量化相对同节点直接核的加速。
+- 操作:
+  - 打包上传 `qsw_stout_ldm_patch.tgz`（`qsw_slave.c` + `qsw_stout_ldm.h`）至远端 `pyqsw_sw_test_20261223/pyqsw_sw/cpp/qsw/src`；源码环境 `setenv-swpython`+`setenv-swpytorch` 执行 `make.sh` 构建 `libpyqsw_qsw.so`（RC=0）。
+  - 为对照构建 `libpyqsw_qsw_direct.so`：复制 `qsw_slave.c` 到 `/tmp`，用 sed 将 Stout 路由条件改为 `if (0 && !any_grid && cap_ok)`，重新编译 slave.o 并与同一 host.o 链接（RC=0）。
+  - 上传纯 NumPy 参考+性能探针 `probe_qsw_stout_ldm.py`（不依赖 torch）；提交 Job `11803140`（LDM 库）与 Job `11803177`（`PYQSW_QSW_LIB=.../libpyqsw_qsw_direct.so` 直接核），均 `-n 1 -cgsp 64 -share_size 2048`。
+- 关键输出:
+  - Job `11803140`（LDM）:
+    - c128 quda/legacy/dir_ignore: `max≈7.3–8.1e-14, rel≈1.2–1.5e-14`；c64: `max≈1.8–1.9e-7, rel≈7.2–8.6e-8`；
+    - `inplace_rel=0.0`、`nstep2_ok=True`、幺正误差 c128 `2.9e-13`、c64 `1.8e-7`；
+    - `STOUT_BENCH 8x8x8x16 c128 ms=32.901`；`16x16x16x32 c128 ms=525.338`；`8x8x8x16 c64 ms=27.601`；
+  - Job `11803177`（直接核同节点）:
+    - 正确性与 LDM 结果一致（相同参考误差）；
+    - `8x8x8x16 c128 ms=75.865`（LDM 2.31×）；`16x16x16x32 c128 ms=1365.265`（LDM 2.60×）；`8x8x8x16 c64 ms=65.500`（LDM 2.37×）。
+- 退出码: 0
+- 证据与判断: Stout LDM/DMA 内核在真实 SW 计算节点通过正确性/幺正/多步/in-place 验证，且相对同节点直接核稳定取得 2.3–2.6× 加速；带宽优化有效，但邻块矩阵按输出方向重复 fetch 与标量 SU(3) 指数仍有进一步优化空间。
+
+### S4 — 文档/技能/任务书与监控保活
+- 操作: 更新 `cpp/qsw/AGENTS.md`（新增 `qsw_stout_ldm.h` 与 Stout LDM 布局/实测）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`docs/{zh,en}/{core.md,overview.md}`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 任务书追加本阶段记录。清理 1997.sw 屏幕中残留 `ls\r` 并把 1997.sw 恢复为正常提示符（20s 保活重新 `inject ls`）。100s 独立 Monitor 到期后立即续期为任务 `b7e12en34`。
+- 关键输出: 文档不再标注“Stout 仍是直接核”；skills 记录 Stout LDM 布局、cap、Job `11803140`/`11803177` 实测数据。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；任务要求同步更新日志/文档/任务书/skills/监控/保活已落实。
+
+## 风险、限制与下一步
+- 当前 Stout LDM 为单 rank；多 rank Stout 仍 fail-closed 返回 UNSUPPORTED（需 face/corner halo 或扩展 LDM 邻块解析）。
+- Stout LDM 邻块矩阵按输出方向/ν 流式 DMA，存在 ~10× gauge 读放大；后续可按空间块缓存/邻块复用或批量加载并 SIMD 化 SU(3) 指数，c64 可改用单精度数学函数。
+- 仍未 LDM/SIMD 化：Clover make、Gauss 输出、MG transfer/coarse dslash；多 rank Clover、完整 multigrid、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

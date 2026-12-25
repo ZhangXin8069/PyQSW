@@ -1,0 +1,41 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:21:17 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-persistent-ctx
+主任务: 将 Strict hierarchy V-cycle/FGMRES 预条件工作区改为 Init 阶段一次性分配的持久 ctx，消除每次 VCycle 调用 malloc/free 并在 SW 复验
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续优化 Strict-MG 生命周期/性能与工作区管理
+摘要: `QswStrictHierarchy` 增 `vctx`、`QswStrictVcycleCtx` 增 `mem/bytes`，新增 `strict_vcycle_ctx_build/free`；Init 一次性构建全部层级工作区并计入 `allocated_bytes=4096+ctx->bytes`，End 释放 ctx；VCycle 复用持久 ctx 无 per-call 分配，Fgmres 预条件随之复用；本地全部探针数值不变；SW 重建后 Job `11827263`/`11827314`/`11827356` 数值一致（real c128 162.7ms、deep c128 658.8ms、warm its=0 diff=0）；本地 32 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 持久 V-cycle 上下文实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c`：`QswStrictHierarchy` 增加 `void *vctx`；`QswStrictVcycleCtx` 增加 `void *mem; unsigned long long bytes;`；新增 `strict_vcycle_ctx_free` 与 `strict_vcycle_ctx_build`（校验层级参数/每层 links/onsite/null、初始化 tol/smoother、单次计算总元素并 malloc 分区 9 个 compact 向量及子层 full_rhs/correction）。
+  - `applyMultigridStrictInitQsw` 在参数/资产预校验后调用 `strict_vcycle_ctx_build`，`allocated_bytes=4096+ctx->bytes`，保存 `h->vctx`；失败释放 ctx。
+  - `applyMultigridStrictEndQsw` 先 `strict_vcycle_ctx_free(h->vctx)` 再释放 hierarchy；dtype 不匹配仍 invalid 并保留槽位。
+  - `applyMultigridStrictVCycleQsw` 删除 per-call calloc/malloc/free，校验 hierarchy/start_level/parity 后直接调用 `strict_vcycle_recurse` 使用持久 ctx；Fgmres 预条件内 `StrictVCycle(start_level)` 自动复用该持久工作区（仍符合 Fgmres workspace 账本预算仅计入 fine/coarse 向量）。
+- 退出码: 0
+- 证据与判断: 本地四个探针全部通过且数值不变：
+  - 2-level VCycle c64 rel=1.124e-4、c128 rel=3.455e-12；identity Fgmres warm res c64=4.871e-7/c128=4.510e-14。
+  - 3-level VCycle deep c64 diff=1.267e-8、c128=1.514e-15。
+  - 真实 Clover FGMRES real c64 26 it full_rel=7.304e-5、c128 59 it/6.560e-10（本地 13.7/37.6ms）。
+  - 3-level FGMRES deep c128 158 it full_rel=7.302e-9（本地 246.8ms）。
+  - 本地全量 32 tests OK（qsw 24）。
+
+### S2 — SW 计算节点重建与复验
+- 操作: 打包 `data/tmp/qsw_strict_persist_patch.tgz`（host 源码）上传解包远端 `pyqsw_sw`；`nohup bash cpp/qsw/make.sh >/tmp/make_persist.log 2>&1 &` 重建成功（`built .../libpyqsw_qsw.so` 16:16）；依次提交单节点作业（-n 1 -cgsp 64 -share_size 2048）：
+  - Job `11827263` `probe_strict_hierarchy.py` -> DONE：`VCYCLE c64 rel=1.123e-4`、`c128 3.455e-12`、`FGMREs warm res c64=4.871e-7/c128=4.510e-14`、warm=0。
+  - Job `11827314` `probe_strict_fgmres_real.py` -> DONE：`c64 26 it full_rel=7.304e-5 65.0ms`、`c128 59 it full_rel=6.560e-10 162.7ms`、warm its=0 diff=0（改造前 Job `11826847` 64.4/163.4ms，差异为噪声；改进在生命周期/无每次分配）。
+  - Job `11827356` `probe_strict_fgmres_deep.py` -> DONE：`c128 158 it res=4.130e-7 full_rel=7.302e-9 warm its=0 diff=0 658.8ms`。
+- 退出码: 0
+- 证据与判断: 持久 ctx 化后端与本地探针数值逐项一致，3 层递归预条件在 SW 正常运行。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保活正常；Monitor `b64ncbn0b` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；未提交/推送/发布；改动保留工作树。
+
+## 风险、限制与下一步
+- 持久 ctx 在 Init 捕获层几何/资产/最粗层 atol/smoother 步数，调用顺序必须 `applyInitQsw → StrictInit → VCycle/FGMRES → StrictEnd → applyEndQsw`（与上游一致）。
+- 仍有限制：Clover MG 为 fine-grid 回退无粗层加速；Strict 层级单 rank（MPI 网格 fail-closed）；stencil builder per-block 计算成本较高。
+- 下一步：Clover MG 粗层加速/coarse 资产校验、Strict 多 rank、stencil builder 优化或本地参考 workflow。

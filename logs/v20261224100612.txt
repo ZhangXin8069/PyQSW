@@ -1,0 +1,54 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 10:06:12 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-coarse-ldm
+主任务: 为 sw-qsw MG coarse dslash 实现 LDM/DMA 高带宽从核内核，并完成 SW 计算节点正确性与同节点直接核性能对照
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：Gauss LDM 化后继续补齐 MG coarse dslash 的直接主存缺口
+摘要: 新增 `cpp/qsw/src/qsw_mg_coarse_dslash_ldm.h` 模板化 c128/c64 内核；空间块中心 spinor E 行×T 一次 DMA 入 LDM，sitting/hopping 与空间邻块 spinor 以 E 行×T DMA 搬入，时间 ±1 在 LDM 中心行内折叠，输出按 E_out 行 T 连续 DMA 写回；cap (5*E+1)*T*elem<=96KiB，超限回退直接核。SW 计算节点实测 E=8 8³×8 c128 35.097→7.714ms（4.55×）、c64 33.225→6.146ms（5.41×）、E=24 4³×16 c128 66.383→8.195ms（8.10×）、E=16 8³×8 c128 126.484→19.869ms（6.37×）；本地/远端 NumPy 参考 rel c128≈2.5e-16、c64≈9.8e-8，norm/first/last 与直接核一致。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — MG coarse dslash LDM/DMA 内核实现
+- 目标: 将 coarse-grid multigrid Dslash（sitting + 4 方向 hopping）从按 site 标量主存读写改为 LDM/DMA 分块内核。
+- 操作:
+  - 新增内部模板头 `cpp/qsw/src/qsw_mg_coarse_dslash_ldm.h`（c128/c64 各 include 一次），定义 `mg_coarse_dslash_ldm_c128/c64`。
+  - 布局: `fermion [E][X,Y,Z,T]`（T 连续）、`sitting [E_out][E_in][vol]`、`hopping [2][4][E_out][E_in][vol]`。
+  - LDM 按 `(x,y,z)` 空间块处理所有 T 时间: 中心 spinor 用 `qsw_dma_rows_get(center, fin+base, vol, E, T, elem)` 一次搬入 E 行×T；对每个 E_out，sitting 复用 hop0 缓冲搬入 E 行×T，逐 t 累加；对每方向加载 hopping 两矩阵（2×E 行×T），空间方向 ±x/±y/±z 的邻块 spinor 同样以 E 行×T strided DMA 搬入，时间方向 ±1 通过中心行 LDM 内索引 `tf=(t+1)%T`/`tb=(t-1+T)%T` 折叠；结果 outrow T 值用一次 contiguous DMA 写回。总 LDM 行 `(5*E+1)*T`，cap `(5*E+1)*T*elem<=96KiB`（E=24,T=32 c128≈62KiB），超限回退原 `mg_coarse_dslash_run`。
+  - 路由: `qsw_mg_coarse_dslash_slave` 在 cap_ok 时调用 LDM 内核，否则直接核；本地 stub 构建通过。
+  - 本地验证（含奇数时间/空间、4 种规模、c128/c64）: 相对 NumPy `sitting + roll hopping` 参考 rel c128≈2.0–2.7e-16、c64≈8.4–8.8e-8。
+- 关键输出:
+  - 本地 c128 (4,2,2,2,2) rel=2.661e-16；(3,4,2,2,3) rel=2.245e-16；(4,8,8,8,16) rel=2.427e-16；c64 rel≈8.4–8.8e-8。
+- 退出码: 0
+- 证据与判断: LDM 内核数值/布局与直接核一致，支持任意正整数 coarse dims，cap 内覆盖 E=24,T=32 c128 生产规模入口。
+
+### S2 — SW 计算节点性能与直接核对照
+- 操作:
+  - 上传 `qsw_mgcd_ldm_patch.tgz`（`qsw_slave.c` + 5 个模板头），远端 `make.sh` 重建 `libpyqsw_qsw.so`（RC=0）。
+  - 编译 `libpyqsw_qsw_mgcd_direct.so`：`build_mgcd_direct.sh` 用 sed 在 `qsw_mg_coarse_dslash_slave` 范围内将 `cap_ok` 路由条件置 0（注: `build_mgcd_variants.sh` 中 python3 指向 sw_64 二进制无法在登录 x86 节点运行，已改用纯 bash/sed 脚本完成）。
+  - 上传 `probe_qsw_mg_coarse_ldm.py`；提交 Job `11804993`（LDM）与 `11805079`（直接核），均 `-n 1 -cgsp 64 -share_size 4096`。
+- 关键输出:
+  - Job `11804993`（LDM）:
+    - `MG_COARSE_CHECK c128 rel=2.494e-16`；`c64 rel=9.767e-08`；
+    - `E=8 8x8x8x8 c128 ms=7.714 norm=9431708.6366970725`；
+    - `E=8 8x8x8x8 c64 ms=6.146 norm=9412005.8781877551`；
+    - `E=24 4x4x4x16 c128 ms=8.195 norm=21114805.837925065`；
+    - `E=16 8x8x8x8 c128 ms=19.869 norm=37988467.069899425`；
+  - Job `11805079`（直接核同节点）:
+    - `E=8 8x8x8x8 c128 ms=35.097`（LDM 4.55×）；`c64 ms=33.225`（LDM 5.41×）；
+    - `E=24 4x4x4x16 c128 ms=66.383`（LDM 8.10×）；
+    - `E=16 8x8x8x8 c128 ms=126.484`（LDM 6.37×）；
+    - c128 norm/first/last 与 LDM 打印位一致；c64 first/last 一致，norm 差异仅末位（浮点累加顺序不同），check rel 都在 c64 容差内。
+- 退出码: 0
+- 证据与判断: LDM/DMA 在 coarse dslash 上稳定提升 4.5–8.1×，是当前 LDM 化算子中加速比最高的；coarse 规模小（如测试 2^4 E=4）仍能正确运行但并行粒度低，LDM 优势随 E/空间规模增大。
+
+### S3 — 文档/技能/任务书与监控保活
+- 操作: 更新 `cpp/qsw/AGENTS.md`（新增 `qsw_mg_coarse_dslash_ldm.h` 与实测）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、`docs/{zh,en}/core.md`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录；Monitor 到期后立即续期为 `bncsq889x`；清理 75946.sw 缓冲后 20s keepalive 恢复 `inject ls`（1997.sw 持续注入）。
+- 关键输出: 文档 LDM 覆盖列表加入 MG coarse dslash 并记录 cap/加速；剩余待 LDM 项仅 MG restrict/prolong transfer（及多 rank Stout/Clover）。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；监控与 screen 保活恢复。
+
+## 风险、限制与下一步
+- MG restrict/prolong 仍是直接主存读写（restrict 需对 fine 子块做多分量收缩，布局非连续；后续可按 coarse block 分块 + DMA 优化）。
+- 多 rank Stout/Clover 仍 fail-closed；完整 multigrid 层级、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

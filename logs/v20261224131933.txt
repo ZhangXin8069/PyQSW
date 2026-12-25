@@ -1,0 +1,41 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 13:19:33 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-prep
+主任务: 移植 PyQCU applyMultigridStrictMatPCQcu / StrictPrepareQcu / StrictReconstructQcu 到 pyqsw.qsw，新增 LDM/DMA 模板、测试与 SW 节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 独立监控：继续补齐 Strict multigrid ABI 链
+摘要: 新增 `applyMultigridStrictMatPCQsw`/`applyMultigridStrictPrepareQsw`/`applyMultigridStrictReconstructQsw`（均带 `...Qcu` 别名），参数沿用上游 `(out|full_out, ..., set_ptrs, params, E, X, Y, Z, T, parity)`；布局 compact parity `[E, X*Y*Z*(T/2)]`、full `[E,X,Y,Z,T]`、links `[2,4,E,E,X,Y,Z,T]`、onsite `[idx,E,E,X,Y,Z,T]`（onsite_index=1）。新增 `qsw_mg_strict_onsite_ldm.h`/`qsw_mg_strict_join_ldm.h`/`qsw_mg_strict_hop_ldm.h`（c128/c64 LDM/DMA + scalar 超限回落）。本地新增 `test_native_mg_strict_prepare_reconstruct_matpc`（NumPy 参考），全量 29 tests OK（qsw 21）；SW Job `11815963`：c128 err≤1.146e-13、c64 err≤2.158e-5，finite=True；E=8 4³×4 matpc/prep/rec c128 1.016/0.955/0.949ms、c64 0.935/0.850/0.879ms；同作业 transfer/coarse 复测一致。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Strict prepare/reconstruct/matpc 实现
+- 操作:
+  - `qsw_internal.h` 新增 `QswMgStrictOnsiteArgs`/`QswMgStrictHopArgs`/`QswMgStrictJoinArgs`。
+  - 新增 LDM 模板：`qsw_mg_strict_onsite_ldm.h`（full field E×T 驻留 LDM，逐 output row 流式 onsite 行，按 parity 选 t 并连续 DMA 写 compact 行）；`qsw_mg_strict_join_ldm.h`（按空间块加载两 compact parity E×Ht，拼 full E×T 后 DMA 写回）；`qsw_mg_strict_hop_ldm.h`（中心/邻居 compact E×Ht 与 forward/backward link 行驻留 LDM，forward links 在 q、backward links 在 q-mu 转置索引并共轭；时间维使用 `th_f=(th+bit)%Ht`、`th_b=(th+bit-1+Ht)%Ht`；base_present 时输出 base−sum）。
+  - `qsw_slave.c` 新增三个 scalar 超限回落 `strict_onsite_run`/`strict_join_run`/`strict_hop_run`、c128/c64 模板 include 与三个 slave 调度函数（cap 检查失败回落）；`qsw_host.c` 新增 extern、`strict_parity_geometry_ok`、`spawn_mg_strict_onsite/hop/join` 与三个 ABI 入口（校验正偶数几何/parity/指针，MPI 网格 fail-closed）；`qsw_abi.h` 声明。
+  - Python `qsw.py` 添加三组签名/`_STATUS_FUNCTIONS`/包装与 `...Qcu` 别名；`__init__.py` 导出；`test_qsw.py` 新增 `test_native_mg_strict_prepare_reconstruct_matpc`（c128/c64 parity 0/1，对照 NumPy onsite/hop/join 参考）；`probe_qsw_mg_strict.py` 追加 prepare/reconstruct/matpc 正确性与 E=8 4³×4 性能段。
+- 退出码: 0
+- 证据与判断: 本地全量 29 tests OK（qsw 21）；LDM 与 scalar 路径共用 compact half-site 与 link 索引约定。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_mgstrict3_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建成功；上传扩展后的 `probe_qsw_mg_strict.py`；提交 Job `11815963`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `MG_STRICT_PREP c128 p0 err=6.029e-14 finite=True`
+  - `MG_STRICT_PREP c128 p1 err=1.146e-13 finite=True`
+  - `MG_STRICT_PREP_BENCH c128 E=8 4^3x4 matpc=1.016ms prep=0.955ms rec=0.949ms`
+  - `MG_STRICT_PREP c64 p0 err=1.907e-05 finite=True`
+  - `MG_STRICT_PREP c64 p1 err=2.158e-05 finite=True`
+  - `MG_STRICT_PREP_BENCH c64 E=8 4^3x4 matpc=0.935ms prep=0.850ms rec=0.879ms`
+  - `MG_STRICT_DONE`
+  - 同作业 strict transfer/coarse 复测输出一致（c128 prolong 2.441ms/restrict 5.047ms、coarse 0.810ms）。
+- 退出码: 0
+- 证据与判断: SW 计算节点上三个新 ABI 的 LDM 路径正确且亚毫秒/毫秒级完成，有限性检查通过。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 输出清屏保活恢复，100s Monitor `b42w7l5m6` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- 三个新入口目前仅支持单 rank 周期边界，MPI 网格 fail-closed unsupported；StrictFineMatPC、StrictVCycle/FGMRES、Clover multigrid 与 stencil builder 仍待移植。
+- 下一步：继续补齐 Strict 剩余入口或 Clover multigrid/stencil builder，推进完整 MG 层级与 L24 多节点生产。

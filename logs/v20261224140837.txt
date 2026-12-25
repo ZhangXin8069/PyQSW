@@ -1,0 +1,31 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 14:08:37 +0800
+批次: 2026-12-24-pyqsw-qsw-l24-solve-node2
+主任务: 在真实 L24 gauge 上运行 2 节点 × 6 rank（12 rank）Clover 分布式求解生产实测，验证跨节点 Clover 求解器、全局点积与残差
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐真实生产 L24 求解验证
+摘要: 新建 `probe_qsw_l24_solve_node2.py`（size=12，grid `(6,1,1,2)`，local `(4,24,24,32)`，c128，mass=0.1/csw=1.0/atol=1e-6）：读取在线 L24 LIME，逐 parity 构建 Clover make+inv，然后用 `applyCloverBistabCgQsw` 解随机 full compact RHS，并用分布式 `applyCloverDiracQsw` 计算局部残差、汇总全局平方范数。Job `11818679`（`-N 2 -np 6 -cgsp 64 -share_size 8192`）12 rank：LIME load 5.402–5.755s/rank；Clover make+inv p0 1.652–2.207s、p1 1.381–1.904s；求解 its=11、1.464–1.686s/rank、finite=True；全局真残差 rel=9.666e-08，全部 DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 求解探针与提交
+- 操作: 新建 `data/tmp/probe_qsw_l24_solve_node2.py`：
+  - 校验 `mpi_size()==12`，grid `(6,1,1,2)`、local `(4,24,24,32)`，按 rank 计算 4D slab 起点并读取在线 L24 LIME；
+  - 对 p=0/1 调 `applyCloversQsw` 构建 Clover+inv（记录耗时）；随后以 `params_s`（parity=1, plan=1, max_iter=100, atol=1e-6, set_index=10, grid/node_rank/node_size）调用 `applyCloverBistabCgQsw` 解随机 full compact RHS；
+  - 调 `applyCloverDiracQsw` 算局部 `Mx-b`，把 `[||diff||², ||rhs||², its]` 存到 `l24solve_rank*.npy`；`mpi_barrier` 后 rank 0 汇总并打印 rel，随后清理文件并 `mpi_barrier/finalize`。
+- 提交: `bsub -o pyqsw_sw/probe/qsw_l24_solve_node2.log -q q_sw_expr -shared -akernel -N 2 -np 6 -cgsp 64 -share_size 8192 python3 pyqsw_sw/probe/probe_qsw_l24_solve_node2.py`
+- 退出码: 0
+
+### S2 — SW 计算节点结果
+- Job `11818679`：`L24_SOLVE_START global=0..11/12 local=0..5/6`；load 5.402–5.755s/rank；p0 Clover 1.652–2.207s、p1 1.381–1.904s；`L24_SOLVE_RANK its=11 ms=1464–1686 finite=True`；`L24_SOLVE_RESULT rel=9.666e-08 max_its=11 finite=True`；`L24_SOLVE_DONE`，DONE。
+- 退出码: 0
+- 证据与判断: 12 rank 跨两节点 Clover 求解收敛到 `atol=1e-6` 对应量的真实残差（9.67e-8），finite=True；求解/Dirac/全局汇总链路正常，验证真实生产场景下跨节点 SW-MPI 求解器。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后保活恢复；Monitor `b0kbov7ly` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- 本探针使用 mass=0.1/csw=1.0 和随机 full compact RHS；尚未在 L32/更大 rank 上跑 Clover 求解；内存限制下 L32 Clover 需进一步评估分配。
+- 下一步继续 Clover MG 粗层真加速、Stencil builder、Strict VCycle/FGMRES，或 L32 Clover/更多节点生产。

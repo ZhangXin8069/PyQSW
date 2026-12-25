@@ -1,0 +1,18 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 12:40:00 +0800
+批次: 2026-12-25-pyqsw-qsw-dslash-dma-balance-ab
+主任务: dslash phase1/phase2 负载均衡切分 A/B（负结果）与回退
+触发原因: 12:30 profiling显示p1只用到6/64 slaves、p2 96 tiles/64 slaves负载不均
+摘要: Job11897214在(6,1,1,4)同时启用phase1均衡切分(span72/36→64 slaves)与phase2均衡tz12(span96→192 tiles=3/slave)：solve13.417s/total21.039s/rel2.816e-9/it758，比原10.886s慢23%。round2 515it profile: dslash6.526(其中p1=2.475→1.20ms/spawn，原0.456ms；mpi=0.662→0.321ms不变；p2=3.394→1.644ms，原1.588ms)，clover1.152。结论：SW DMA小分块多slave并发争用/调用开销显著，p1原6个768-site大块更优；p2 span192大块也优于span96均衡。两项已回退，保留(6,1,1,4)原样最佳10.886s/18.884s。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 负结果数据
+- Job11897214 `PROD_GRID=6,1,1,4 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1`：
+  `PROD_RESULT solve_s=13.417 total_s=21.039 load_s=3.669 stout_s=2.315 clover_s=1.021 max_rel_res=2.816e-09 iter=758 finite=True`。
+- Round2: `its=515 total=8.472 msym_dslash=6.526 msym_clover=1.152 other=0.794 dslash_spawns=2064 p1=2.475 mpi=0.662 p2=3.394`。
+- 对比基线 Job11896528 round1: `dslash_spawns=974 p1=0.444(0.456ms) mpi=0.311(0.319ms) p2=1.547(1.588ms)`；新 per spawn p1=1.20ms(+163%)、mpi0.321ms(持平)、p2=1.644ms(+3.5%)。
+### S2 — 结论与回退
+- 小分块+更多slave并行在SW上反而拖慢：phase1原x面span768只有6 slaves参与、每slave大段strided DMA；改为span72让64 slaves各发5个小DMA，调用/争用开销远大于并行收益。phase2 tz12(span96)把每slave 2个192-site tile变为3个96-site tile，DMA调用+50%抵消负载均衡收益。
+- 已恢复两文件原逻辑并重新上传；后续避免盲目增加DMA调用数。下一步：降低总DMA字节/重复读(尤其source 8×重读)、优化p1大块策略(尝试更少更大chunk)、或真实低模MG降迭代数。

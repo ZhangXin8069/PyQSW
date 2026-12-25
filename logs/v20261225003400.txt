@@ -1,0 +1,31 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 00:34:00 +0800
+批次: 2026-12-25-pyqsw-qsw-l48-clover-direct-out
+主任务: L48 跨节点实测结果、multi-rank Clover make direct-output 内存优化与 L48 单节点重试
+触发原因: 任务书 100s 监控与用户 L24/L32/L48 真实生产场景对标指令
+摘要: L48 跨节点 12 rank 单源 Job `11856199` 完成：load44.203s、Stout15.246s、Clover40.081s、solve679.419s（12 rank 678.6-678.7s、895 it）、total792.001s，solver native 真残差验收通过；相对 AC9R L48 per-source solve：QCU mixed 25.836s→26.3×、QUDA mixed 21.879s→31.0×、QCU best_mg 26.183s→25.9×。为恢复单节点 L48，新增 multi-rank Clover make direct_out：extended-gauge 核在 LDM 内把 interior 直接按本地 compact 布局写回（映射 t2_local=t2_ext-b_local），避免分配 ~2.59GB clover_ext；L48 t6 Hte=9 满足 LDM 容量；同时 solver 对 half_sites>600000 跳过 compact Clover 暂存以省 2GB 内存。x/time-split 2 rank ABI（直接触发 direct_out）PASS 且数值与原路径逐位一致；L48 单节点 grid `(1,1,1,6)` Job `11857538` 已加载/Stout 成功，Clover/solver 进行中。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — L48 跨节点 12 rank 单源生产实测
+- 操作: Job `11856199`（`-N 2 -np 6 -cgsp 64 -share_size 12000`，grid `(1,1,1,12)`，local `(48,48,48,8)`，c128，point 源 t=0，PROD_NSRC=1，PROD_CHECK_RESIDUAL=0；native solver 保留全场真残差 fail-closed），保存 `qsw_prod_L48_cross12.log`。
+- 关键输出: `PROD_RESULT lat=L48 grid=(1, 1, 1, 12) ranks=12 src=point nsrc=1 load_s=44.203 stout_s=15.246 clover_s=40.081 solve_s=679.419 solve_per_source=679.419 total_s=792.001 max_rel_res=0.000e+00 iter_min=895 iter_max=895 finite=True`；各 rank source 678.61-678.74 s。
+- 对比 AC9R stab88 L48 point（4 源临时妥协）：QCU mixed batch1 solve 103.344s/4=25.836 s/源 → 本实现单源 26.3×；QUDA mixed solve 87.518/4=21.879 s/源 → 31.0×；QCU best_mg 104.731/4=26.183 s/源 → 25.9×；迭代数 895 与 AC9R 820-946 同量级。跨节点实测证实 SW-MPI 12 rank（两节点）在 L48 生产规模下可正确收敛，但仍远慢于 AC9R。
+- 退出码: 0
+
+### S2 — multi-rank Clover make direct-output 内存优化与 solver compact 阈值
+- 操作:
+  - `QswCloverMakeArgs` 增加 `direct_out/out_dims/out_half_sites`；`qsw_clover_make_ldm.h` 支持 direct_out：LDM 计算完成后把当前 interior extended 站点 `(x,y,z)` 映射到本地 `(lx=x-1,ly=y-1,lz=z-1)`、`b_loc=((lx+ly+lz)&1)^outp`、`t2_local=t2_ext-b_loc`，在 LDM pool 尾部 `(333*Ht*elem 向上64B对齐)` 构造 `144*outHt` 本地块后用 `qsw_dma_rows_put` 直接写入调用者本地 clover；host `spawn_clover_make` MPI 路径在 `aligned_used + 144*Htl*csize <= QSW_LDM_POOL_BYTES` 时走 direct_out，完全避免分配并 memset/extract 扩展 `clover_ext`（L48 t6 约2.59GB）。
+  - 直接核 `clog_make_run` 对 direct_out 返回 error2 fail-closed（host 仅当 LDM 容量满足时启用 direct_out）。
+  - solver `applyCloverBistabCgQsw` 对 `half_sites > 600000` 跳过 compact Clover inverse 打包（L48 单节点节省约2GB临时内存；L24/L32 不受影响）。
+  - 重建 SW `libpyqsw_qsw.so`（00:29 BUILD_RC=0）。
+- 关键输出:
+  - x-split 2 rank ABI Job `11857460`（lattice 4⁴×8, grid (2,1,1,1)，触发 direct_out path）PASS：c128 dslash 1.5518e-16/schur 1.6712e-16/bistab 9.2798e-15/cg 1.2474e-14/reconstruct 8.7766e-17/laplacian 1.5856e-16；c64 全部 PASS；与旧输出一致。
+  - time-split 2 rank ABI Job `11857263` 的 dslash/schur/normal/bistab/cg/reconstruct 全 PASS（Laplacian=1.0 既有时间网格 ABI 限制）。
+- 退出码: 0
+- 证据与判断: direct_out 正确复用 LDM 并消除大块堆分配；L48 单节点重试内存峰值显著下降。
+
+### S3 — L48 单节点重试（grid (1,1,1,6)）
+- 操作: Job `11857538`（`-n 6 -cgsp 64 -share_size 14000`，grid `(1,1,1,6)`，local `(48,48,48,16)`，Ht8，PROD_NSRC=1，PROD_CHECK_RESIDUAL=0）。
+- 结果: `PROD_RESULT lat=L48 grid=(1, 1, 1, 6) ranks=6 src=point nsrc=1 load_s=93.156 stout_s=25.298 clover_s=40.748 solve_s=1456.591 solve_per_source=1456.591 total_s=1641.820 max_rel_res=0.000e+00 iter_min=977 iter_max=977 finite=True`；各 rank source 1454.77-1455.02s。load/Stout/Clover p0+p1（direct_out，各~20.2s/rank）均成功，不再 OOM；native solver 真残差通过。相对跨节点12rank 679.419s/895it 慢约2.1×（每 rank 体积2×+跳过 compact Clover+时间切分差异）。

@@ -1,0 +1,27 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 08:45:00 +0800
+批次: 2026-12-25-pyqsw-qsw-resume-mg-opt-validated
+主任务: SW screen 恢复后重建验证 contraction/Demux/FGMRES/粗层优化与 L24 E8 调参
+触发原因: 用户恢复 SW screen；任务书 L24 优先门禁与持续监控
+摘要: 两路 SW SSH screen 恢复（08:29 可见 top，已发 q 回 prompt）；上传 resume_upload.tgz 并 SW 重建成功（零 warning，LDM static251656B）。小格点单/2-rank MG 通过（Jobs11884133/11884233；c128 13it rel6.619e-11/7.357e-11，diff2.715e-9/2.871e-9）。L24 E2 Job11884322 profiling：MG_STENCIL st=0 **2.47s/rank**（旧5.06s/13.27s；tag0.272 fill0.322 apply1.07 contract0.530 demux0.106 compact=1/1），solve1it0.478s，total24.72s。L24 E8 tuned Job11884438（coarse_max_iter=5, tol=0.1, nu_pre=1, nu_post=0）：STENCIL **10.11s/rank**（旧31.36s；fill1.29 apply4.25 contract3.55 demux0.53 tag0.28），solve20it **5.64s**（旧21.35s，0.282s/it），dirac_rel1.167e-2（旧参数3.372e-3），total36.77s；show contraction/demux/coarse优化显著但随机 E8 收敛仍需提升，需评估 coarse/nu 以及 null 质量。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 重连、上传与构建
+- 用户恢复 screen 连接；1997.sw/75946.sw 原前台 top 经 `q` 回到 `[switp@sw_hpc_186 ~]$`；在 screen 中重新 source SWPyTorch 环境并 export PYTHONPATH/SWDNN。
+- 上传 `data/tmp/resume_upload.tgz`（sha256 9ff6e2e... 一致）到在线目录并解压；`bash make.sh`（08:33）BUILD 成功，`WARN: LDM static space >128KB [size: 251656 B]`，无编译 warning/未定义符号；生成 `libpyqsw_qsw.so` 1203991B。
+
+### S2 — 小格点/2-rank MG 回归
+- Job `11884133`（单 rank）：`MG2_NULL`/`MG2_STENCIL st=0`/`MG2_SOLVE` c128 its13 conv1 dirac_rel6.619e-11 diff2.715e-9；c64 its8 dirac_rel2.997e-7 diff1.711e-5；`MG2_DONE`。
+- Job `11884233`（2 rank x-split）：`MG2MPI_STENCIL st=0`；c128 its13 conv1 mg_res5.808e-9 dirac_rel7.357e-11 diff2.871e-9；`MG2MPI_DONE`（验证从核 demux、全局tag表、从核 coarse halo fix 与 contraction 批量输出）。
+
+### S3 — L24 E2 优化验证（Job11884322）
+- 配置：225024B LDM 库，chunked DMA≤32KiB，CONTRACT_BATCH12，PYQSW_MG_TAGGED_PROF=1，max_iter=1，coarse_max_iter=50，nu2/2。
+- 输出：`PYQSW::MG_TAGGED_PROF rank=0 E=2 ... tag=0.275 fill=0.323 apply=1.057 contract=0.533 demux=0.111 compact=1/1`；`MG_STENCIL st=0 s=2.466-2.485`；`MG_RESULT its=1 conv=0 mg_res=9.676e-2 dirac_rel9.000e-2 solve_s=0.478 total_s=24.72 finite=True`。
+- 对比：stencil 13.27→5.06→**2.47s**；contract0.97→0.53（LDM复用 schur）；demux 2.54→**0.106**（从核 LDM demux，24×）；apply/fill 稳定；tag 0.039→0.27（全局gtags构建）。
+
+### S4 — L24 E8 调参验证（Job11884438）
+- 配置：MG_E=8，max_iter20，tol1e-4，restart20，coarse_max_iter5，coarse_tol0.1，nu_pre1，nu_post0，CONTRACT_BATCH12。
+- 输出：prof `tag=0.278 fill=1.288 apply=4.25 contract=3.55 demux=0.53`；`MG_STENCIL st=0 s=10.11-10.14`（旧31.36s）；`MG_RESULT its=20 conv=0 mg_res=1.286e-2 dirac_rel1.167e-2 solve_s=5.645 total_s=36.775 finite=True`。
+- 对比：setup stencil 3.1×加速；每外层MG迭代 282ms（旧参数1.07s，3.78×），但粗层5it+nu1/0收敛变慢（20it rel1.167e-2 vs 旧参数3.372e-3）；contraction E8 15→3.55s，demux10.35→0.53s。下一步：测 coarse_max_iter=1/2、nu_pre/nu_post 组合与 null 质量（平滑逆迭代/批处理），目标降低迭代/总耗至 L24 门禁。

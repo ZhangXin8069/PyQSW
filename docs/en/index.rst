@@ -50,3 +50,9 @@ follow the repository conventions of PyQCU.
    :caption: Supplement
 
    supplement
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Synchronization
+
+   synchronization

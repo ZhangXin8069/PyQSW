@@ -1,0 +1,16 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 13:35:00 +0800
+批次: 2026-12-25-pyqsw-clover-register-tiling
+主任务: c64 site-major Clover apply 寄存器分块优化（列扫描复用source）与48核组A/B
+触发原因: clover msym占round2约0.52s（~14%）；原内层按row重读source六次，改为每block按col扫描、source每列仅载入一次并累加6行
+摘要: qsw_slave.c clover_apply_compact_sm_c64改为2个6x6 block列扫描+寄存器累加，保持每行col0..5求和顺序不变；Job11900710（48核组+CORR_ATOL=5e-5）round2 msym_clover 0.518→0.468s(-9.7%)，total3.662→3.600s，solve6.486s/rel3.589e-9/it693与Job11900138逐位一致；load_s离群4.581导致total12.984。保留该优化。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Clover apply寄存器分块
+- 改动：每site分blk0/1（6x6），按col0..5读取一次source x（mode2取lS否则lV），对row0..5用A[site][blk*36+row*6+col]累加；block完成后应用mode1/2并写回lV；与旧行扫描求和顺序相同。
+- Job11900710 `PROD_GRID=6,1,1,8 ... PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`：
+  round2 `its=451 total=3.600 msym_dslash=2.622 msym_clover=0.468 other=0.510 dslash_spawns=1806 p1=0.546 mpi=0.412 p2=1.662`；
+  `PROD_RESULT solve_s=6.486 total_s=12.984 load_s=4.581 stout_s=1.075 clover_s=0.540 max_rel_res=3.589e-09 iter=693 finite=True`。
+- 对比Job11900138：msym_clover0.518→0.468s（-9.7%），round2 total3.662→3.600s；残差/迭代逐位一致。

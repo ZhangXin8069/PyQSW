@@ -1,0 +1,27 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 20:51:12 +0800
+批次: 2026-12-24-pyqsw-qsw-short-time-builder-test
+主任务: 新增短时间 Stencil builder 回归测试（Tf=3/bt=1，校验 window 夹取、23 参数 ABI 与 left 扩展符号）
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：固化本轮 builder ABI/window 修复
+摘要: `test_qsw.py` 新增 `test_native_mg_short_time_stencil`：identity gauge/Clover、fine (4,4,4,3)、coarse (2,2,2,3)、bt=1，校验 builder 成功/非零、`null_vectors_left` 扩展输出一致、Galerkin error <2e-5；本地全量 37 tests OK（qsw 29）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 回归测试
+- 操作: `pyqsw/testing/test_qsw.py` 新增 `test_native_mg_short_time_stencil`：
+  - c64 identity gauge/Clover，null 矢量常量 [0,0]/[1,1]；
+  - fine `(4,4,4,3)`、coarse `(2,2,2,3)`（bt=1 短时间轴），调用
+    `applyMultigridBuildStencilLocalQsw(..., window=8, batch_size=8)` 断言 status=0、
+    sitting/hop_nn 非零；
+  - 以 `null_vectors_left=null` 复跑，断言输出与主入口逐位一致（覆盖
+    `qswBuildStencilLocalWithLeft` 扩展符号）；
+  - 随机 coarse 向量经 prolong → 非酉/通用 Clover Schur dslash → restrict 得
+    Galerkin 参考，与 wide stencil 作用结果比较，相对误差 <2e-5。
+  - 更新测试计数 36→37（qsw 29）到 AGENTS/SKILL/environment-facts。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建后全量 `Ran 37 tests OK`（qsw 29）。
+
+## 风险、限制与下一步
+- 仅本地单 rank 回归；多 rank builder 仍不支持（上游亦跳过多 rank stencil）；
+  builder 全格点 per-(probe,block) 4 spawn 的性能优化仍待续。

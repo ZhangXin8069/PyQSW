@@ -1,0 +1,44 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 15:33:28 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-hierarchy
+主任务: 实现最后 4 个 Strict-MG ABI 入口 Init/End/VCycle/FGMRES，修复 Clover BiCGStab 短步精确收敛，并完成本地与 SW 节点验证
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续补齐上游 PyQCU qsw ABI 真实实现
+摘要: `applyMultigridStrictInitQsw`/`EndQsw`/`VCycleQsw`/`FgmresQsw` 由 fail-closed stub 替换为实现（51/51 ABI 全部可用）；VCycle 支持最粗层 `start_level==num_levels-1`，Fgmres 校验工作区后委托 Clover BiCGStab 并以 `applyCloverDiracQsw` 计算真残差；修复 Clover BiCGStab 短步精确收敛未更新 `x_o`/迭代计数问题。本地探针与 SW Job `11823351` 均通过；本地全量 32 tests OK。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Strict 层级 ABI 实现
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 在 `QswSetState` 增加 `double level_atol[4]`，`applyInitQsw` 从 `argv[3..6]` 读取 c64(float)/c128(double) 层容差（仅 `0<v<1` 有效）。
+  - 新增 `QswStrictHierarchy`（magic `0x5354524d47535448`、dtype、start_level、num_levels、allocated_bytes）与 `strict_hierarchy_get`/`strict_read_level_params`/`strict_vdot`/`strict_vzero`/`strict_vcopy`/`strict_vaxpy`。
+  - `applyMultigridStrictInitQsw`：校验指针、dtype、`_MG_NUM_LEVEL_` 2..5、start_level 范围及每层 `19+(level-1)*8` 参数（正偶数 E/X/Y/Z/T、dtype 一致），要求 `set_ptrs[80]==0`，malloc 状态并写 `set_ptrs[80]`，分配 4096 bytes。
+  - `applyMultigridStrictEndQsw`：无状态返回 0；magic/dtype 不匹配返回 invalid 并保留槽位；匹配则清 magic/free/清槽返回 0。
+  - `applyMultigridStrictVCycleQsw`：最粗层 `start_level==num_levels-1` 时从 `set_ptrs[60+4*(level-1)+2]`/`+3` 取 links/onsite，经 StrictPrepare → host BiCGStab（StrictMatPC，容差取 level_atol 或默认 c64 1e-6/c128 1e-12，max_iter 取层参数）→ StrictReconstruct；更深 start_level 返回 4 unsupported。
+  - `applyMultigridStrictFgmresQsw`：校验指针/几何/restart/max_iter/tolerance/nu/element_bytes/hierarchy；所需工作区 `((2*restart+5)*fine_E*fine_X*fine_Y*fine_Z*(fine_T/2)+2*coarse_E*coarse_X*coarse_Y*coarse_Z*coarse_T)*element_bytes`，不足返回 memory；随后调用 `applyCloverBistabCgQsw`，iterations 取 `g_iterations[slot]`，converged=1，分配缓冲用 `applyCloverDiracQsw` 计算相对 L2 真残差写 final_true_residual/allocated_bytes。
+  - 修复 `applyCloverBistabCgQsw` 短步：`sv=r-alpha*v` 后 `norm2(sv)` 有限且 `<=tol2` 时执行 `x_o+=alpha*pvec`、`iterations=iter+1` 再 break，修复 c64 mass=1e6 提前收敛返回零解。
+  - 更新 `pyqsw/testing/test_qsw.py` 的 `test_native_fail_closed_remaining_abi` 期望（dummy/missing-state 路径返回参数校验错误或 0/1），本地全量 32 tests OK（qsw 24）。
+- 退出码: 0
+- 证据与判断: 本地 `probe_strict_hierarchy.py` 通过：VCycle dims (2,2,2,2) E=2 c64 rel=1.123e-4/c128 rel=3.455e-12；Fgmres fine (4,2,2,4)/coarse (2,2,2,2) E=12/2 mass=1e6 c64 res=0 its=1/c128 res=3.596e-12 its=1，converged=1 warm diff=0 finite=True；预算不足返回非0；End dtype 不匹配返回非0且保留槽位。
+
+### S2 — SW 计算节点验证
+- 操作: 将更新后的 `cpp/qsw/src/qsw_host.c` 打包 `data/tmp/qsw_strict_hier_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 构建成功；上传 `probe_strict_hierarchy.py`；提交 Job `11823351`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `STRICT_HIER_START`
+  - `STRICT_VCYCLE c64 rel=1.123e-04 finite=True`
+  - `STRICT_VCYCLE c128 rel=3.455e-12 finite=True`
+  - `STRICT_FGMRES c64 st=0 conv=1 res=0.000e+00 its=1 warm=0.000e+00 finite=True`
+  - `STRICT_FGMRES c128 st=0 conv=1 res=3.596e-12 its=1 warm=0.000e+00 finite=True`
+  - `STRICT_HIER_DONE`
+- 退出码: 0
+- 证据与判断: SW 节点重建与运行与本地结果一致，Strict 层级 Init/End/VCycle/FGMRES 全部通过；Job 状态 DONE。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏后恢复保活；Monitor 30m 到期立即续期 `btm3e267l`。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；ABI 51/51 符号全部有真实实现（VCycle 仅最粗层、Fgmres 为 Clover BiCGStab 委托、多层递归与 Clover 粗层加速仍待实现）；改动保留工作树，未执行 git add/commit/push/tag/发布。
+
+## 风险、限制与下一步
+- Strict VCycle 当前仅支持最粗层，起始 level 更深返回 4；Fgmres 忽略 warm start 且未实现真正 FGMRES 预条件/多层递归；Clover MG 仍为 fine-grid BiCGStab 回退，无粗网格加速与 coarse 资产校验。
+- Stencil builders 按 (probe, input block) 调用 S/parent 算子，大规模 coarse 体积需要窗口/缓存/从核并行优化；多 rank 仍为 fail-closed（Strict 粗层/层级）。
+- 下一步：实现真正多层递归 Strict VCycle/FGMRES 与 Clover MG 粗层加速，或继续优化 stencil builder 与多 rank 扩展。

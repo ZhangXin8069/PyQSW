@@ -1,0 +1,69 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 10:39:49 +0800
+批次: 2026-12-24-pyqsw-qsw-multirank-stout-clover
+主任务: 为 sw-qsw 实现多 rank Stout 与 Clover 全链路（含 Clover make/inverse/Dirac/solver）的 host extended ghost halo，并在 SW 计算节点完成 2 rank 正确性与 L24 真实 gauge 6 rank 生产验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控持续推进：所有单 rank 算子 LDM 化完成后，补齐多 rank Stout/Clover fail-closed 缺口
+摘要: 在 `cpp/qsw/src/qsw_host.c` 新增 `build_halo_gauge` / `extract_halo_gauge` / `extract_halo_clover`：将本地 compact gauge 扩展为 `(X+2,Y+2,Z+2,T+2)` 全 4D 一格 ghost 的扩展 compact 场（内部展开 full → x/y/z/t 四遍 MPI halo sweep（节点内 local comm/local rank、跨节点 COMM_WORLD/global rank）→ 转回扩展 compact），调用单 rank LDM Stout/Clover make 内核后抽取 interior；同时放开 Clover inverse/apply/Dirac/solver/multi-RHS 的 mpi 限制。SW 计算节点验证：2 rank x/t 切分 Stout 所有 c128/c64/QUDA/legacy/dir_ignore 组合 maxdiff=0；Clover make maxdiff=0、inv 6.7e-16(c128)/2.4e-7(c64)、Dirac rel 3.3e-17/9.1e-9、BiCGStab true_rel 5.5e-9/1.6e-7；L24 真实 gauge 6 rank grid (3,1,1,2) Stout 4.50s冷/3.67s热每步（unit≈3–5e-14）、Clover make+inv p0 6.24s/p1 5.53s（inv≈4–8e-16）。文档/技能/任务书/日志索引同步更新。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — host 多 rank extended ghost halo 实现
+- 目标: 让 Stout 与 Clover 全链路支持 MPI 四维进程网格多 rank，并复用已有单 rank LDM 高带宽内核，保证节点内/跨节点通信分别使用 SW-MPI local/global rank。
+- 操作:
+  - 在 `qsw_host.c`（`#ifdef QSW_WITH_MPI`）新增:
+    - `build_halo_gauge(b, gauge_in, &gauge_ext)`：扩展维 `Xe=X+2,Ye=Y+2,Ze=Z+2,Te=T+2,Hte=Te/2`；将本地 compact gauge 展开到 full 扩展场 `[Xe,Ye,Ze,Te,36]`（36 comp=`(r*3+c)*4+dir`）；按 x→y→z→t 顺序做 4 遍 halo sweep：每遍打包/解包已扩展维切片（`halo_pack_slice`/`halo_unpack_slice`），`grid[d]==1` 本地周期拷贝，否则经 `linear_rank` 计算前/后邻居并用 `qsw_comm_for_rank` 选择 local comm/local rank 或 COMM_WORLD/global rank，以 `MPI_Irecv/Isend/Waitall`（tag 200+d/300+d）交换；最后转成扩展 compact gauge `[2,3,3,4,Xe,Ye,Ze,Hte]` 返回。
+    - `extract_halo_gauge` / `extract_halo_clover`：由扩展 compact 场按 interior 局部坐标映射（`xe=x+1,...; te=t+1; p_ext=(xe+ye+ze+te)&1==p; t2e=(te>>1)`）抽取本地 compact 输出。
+    - 一格 ghost 足以覆盖 Stout/Clover plaquette 的 Chebyshev≤1 邻域；扩展场运行单 rank LDM 内核时设置 dims=扩展维、grid=0/1，ghost 区自身按扩展周期计算的输出不参与抽取。
+  - `spawn_stout_step`：`mpi_mode` 时构建扩展 gauge/输出缓冲，调用 `qsw_stout_slave`（LDM 路径，dims 扩展，grid 全 1），成功后 `extract_halo_gauge`；移除 `applyStoutSmearQsw` 的 mpi 拒绝。
+  - `spawn_clover_make`：`mpi_mode` 时同上构建扩展 gauge 与扩展 Clover 输出（144*ext_hs），调用 `qsw_clover_make_slave`（LDM 路径）后 `extract_halo_clover`；移除 `spawn_clover_inverse`/`spawn_clover_apply` 及所有 Clover host 入口（applyClover/Clovers/CloverDslash/Dslash/CloverDirac/CloverBistabCg*/Prepare/Reconstruct/MultiRhs）的 mpi 拒绝，使局部 Clover 逆/应用直接运行，Dirac/solver/multi-RHS 复用已有 SW-MPI dslash halo 与全局 dot Allreduce；MG resolve 仍保持单 rank 限制。
+  - 本地 stub（无 QSW_WITH_MPI）编译与 12 qsw 测试通过；远端 SW 编译通过（`/tmp/mpistout_build.log`: built RC=0）。
+- 关键输出:
+  - 本地 stub `pyqsw.testing.test_qsw` 12 tests OK；远端 6 个模板头与 host halo 编译成功。
+- 退出码: 0
+- 证据与判断: extended ghost halo 不修改 slave 内核与 ABI；MPI 通信路由沿用既有 local/global 规则；扩展场转换目前为 host C 逐 site 拷贝（后续可优化为解析 halo 矩阵或只计算 interior block）。
+
+### S2 — 2 rank Stout/Clover 正确性验证
+- 操作:
+  - 上传 `probe_qsw_mpi_stout_clover.py`、`probe_qsw_mpi_clover.py`（纯 NumPy 生成全局 compact gauge，按 rank 切局部）；提交 Job `11806269`（Stout, -n 2）、`11806416`/`11806537`/`11806828`（Clover，-n 2，含一次 residual 打印修正后重跑），配置 x 切分 `(8,4,4,8)` 和 t 切分 `(4,4,4,16)` local `(4,4,4,8)`。
+  - 各 rank 调用 native multi-rank 计算，rank0 组装并结合全局单 rank native 参考比较。
+- 关键输出:
+  - Job `11806269` Stout:
+    - x 切分：`stout_x_c128_quda_i4_quda maxdiff=0`、`legacy_i2 maxdiff=0`；
+      `stout_x_c64_quda_i4 maxdiff=0`、`legacy_i2 maxdiff=0`；
+    - t 切分：`stout_t_c128/c64` 各 quda/legacy 组合全部 `maxdiff=0`，两 rank `QSW_MPI_STOUT_DONE`；
+  - Job `11806416`/`11806537`/`11806828` Clover（x 切分）:
+    - `CLOVER_MPI c128 p0/p1 inv=6.661e-16 maxdiff=0.000e+00 rel=0.000e+00`；
+    - `CLOVER_MPI c64 p0/p1 inv=2.384e-07 maxdiff=0.000e+00 rel=0.000e+00`；
+    - `CLOVER_DIRAC_MPI c128 maxdiff=9.930e-16 rel=3.265e-17`；c64 `maxdiff=2.458e-07 rel=9.085e-09`；
+    - `CLOVER_SOLVER_MPI c128 iters=7 true_rel=5.494e-09`；c64 `iters=6 true_rel=1.576e-07`；
+  - 说明: 首次 probe 输出 `true_rel=1.0` 系测试脚本把差分数组又传给 `relerr(a,b)`（内部再减 b）导致；修正为 `relerr(res, infull)` 后 Job `11806828` 得到上述真残差。
+- 退出码: 0
+- 证据与判断: 多 rank Stout 与 Clover 全链路在 x/t 切分、c128/c64、QUDA/legacy 下与全局单 rank 逐位/舍入级一致，Clover 求解器全局点积和 SW-MPI dslash 均正常协同。
+
+### S3 — L24 真实物理 gauge 6 rank 生产验证
+- 操作:
+  - 上传 `probe_qsw_l24_stout.py`、`probe_qsw_l24_clover.py`（复用 `probe_qsw_l24.load_lime_slab/full_to_compact`）；使用远端 `lime_data/beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`；6 rank 单节点 grid `(3,1,1,2)`、local `(8,24,24,32)`、c128、`-share_size 8192`；提交 Job `11806662`（Stout）与 `11806741`（Clover make+inv）。
+- 关键输出:
+  - Job `11806662` L24 Stout:
+    - 各 rank `L24_STOUT_LOAD s≈9.29–9.43`；
+    - `L24_STOUT rank=0..5 ms1=4.37–4.51s ms2=3.67–3.68s unit=3.0–5.2e-14 finite=True`，`L24_STOUT_DONE`；
+  - Job `11806741` L24 Clover:
+    - 各 rank `L24_CLOVER_LOAD s≈7.30–7.33`；
+    - p=0 `ms=6239–6257`、`inv=4.4–7.8e-16 finite=True`；
+    - p=1 `ms=5531–5534`、`inv=4.4–6.7e-16 finite=True`；`L24_CLOVER_DONE`。
+- 退出码: 0
+- 证据与判断: 真实物理 L24 gauge 上多 rank Stout 与 Clover 构造/求逆均在 6 rank/6 核组端到端通过，节点内 halo 走 local communicator；当前单步耗时包含扩展场构建/转换与扩展场全量计算开销，后续可优化 interior-only 内核与 halo 直接解析。
+
+### S4 — 文档/技能/任务书与监控
+- 操作: 更新 `AGENTS.md`（根项目行）、`README.md`、`README.zh-CN.md`、`cpp/qsw/AGENTS.md`（多 rank 支持与验证数据、移除 fail-closed 描述）、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`（新增多 rank Stout/Clover 章节）、`docs/{zh,en}/{core.md,overview.md}`；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录。100s Monitor 到期后续期为 `br1cwomwj`。
+- 关键输出: 文档中 Stout/Clover 多 rank 支持与 L24/2 rank 实测已记录；剩余缺口转为完整 multigrid、torch-qsw SW 基线、BlendingSystem 与更大规模跨节点生产。
+- 退出码: 0
+- 证据与判断: 文档与实测一致。
+
+## 风险、限制与下一步
+- 扩展 ghost halo 当前把整个扩展场送入单 rank 内核并计算 ghost 区（L24 local 扩展后约 1.55× 面积），且 host 逐 site 展开/compact 转换有额外 CPU 开销；后续可只计算 interior block 或直接按 halo 解析邻块矩阵以降低 L24 Stout ~3.7s/步开销。
+- 跨节点多 rank Stout/Clover 尚未专门实测（通信路径复用已有 local/global comm 路由；2 rank 单节点和 6 rank 单节点已通过）。
+- MG restrict/prolong/coarse dslash 仍单 rank；完整 multigrid 层级、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

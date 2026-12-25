@@ -1,0 +1,17 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 11:10:00 +0800
+批次: 2026-12-25-pyqsw-qsw-simd-soa-null-smooth-experiments
+主任务: 空间-SoA floatv8 SIMD mixed 路径实现验证与 A/B、MR null smoothing 试验及默认回退
+触发原因: 用户指出 qsw mrhs/混合进度太慢；任务书 §4.E M1–M8 与 A1 null 优化
+摘要: 实现完整 c64 空间-SoA SIMD mixed 路径（qsw_simd_v8.h/qsw_simd_soa.h/qsw_simd_soa_ldm.h：floatv8 hop、SoA dslash phase1/phase2、SoA Clover apply、SoA vec/dot、clover_bistabcg_soa_c64_impl、mixed 驱动 hook）。SU(3) 小格点 Job11891180 PASS（dot 逐位一致/clover maxd0/dslash rel1.97e-9/mixed true_rel3.415e-10、simd_vs_old diff1.164e-10），修正非对齐 simd_load 导致的 CPE UNALIGN（加对齐闸门+标量尾）。L24 6rank 单源 mixed SIMD Job11891797 数值正确（max_rel_res2.841e-9、755it）但 solve40.888s 慢于旧29.420s：dslash5.62s≈旧5.72s、clover2.19s≈旧2.12s（gauge 9行/带宽受限，SIMD 计算收益被流量抵消）、SoA vec/dot 标量实现19ms/it 为旧4.98ms/it 的4×（需优化）。已将 SIMD 路径改为 opt-in（PYQSW_CLOVER_SIMD=1），默认恢复旧 c64 混合29.4s。另在 tagged builder 加 MR null smoothing（PYQSW_MG_NULL_SMOOTH=steps，10步耗1.86s）实测 L24 E8 20it mg_res仍1.286e-2（S 近恒等/10步不足，未改善收敛）；保留 opt-in。监控 Task 重派 bb4r9f58w。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 空间-SoA SIMD mixed 路径与小格点验证
+- 新增 `qsw_simd_v8.h`（floatv8 complex helpers/qsw_v8 RHS-lane类型）、`qsw_simd_soa.h`（`qsw_hsp64_soa` 8空间站点 SIMD hop，标量尾与对齐闸门）、`qsw_simd_soa_ldm.h`（SoA c64 Clover apply、dslash phase1/phase2、SoA scalar vec/dot内核）；host 新增 SoA cache（gauge/clover inverse planes）、SoA spawn/vec/dot wrappers 与 `clover_bistabcg_soa_c64_impl`，mixed_impl 默认仅当 `PYQSW_CLOVER_SIMD=1` 启用。
+- 小格点 8^3×16 SU(3) Job11891180：c128 ref solve0.0487s rel3.525e-8；mixed_simd true_rel3.415e-10 maxdiff_ref3.462e-7；SIMD_DBG dot逐位相等、clover maxd=0、dslash rel1.97e-9；simd_vs_old maxdiff1.164e-10 PASS。首次 L24 MPI 触发 CPE UNALIGN（时间边界 obase+1 非32B对齐），加对齐检查（非对齐调用走标量尾）并用对齐 simd_load/store 后修复。
+- L24 Job11891797（对齐后）：solve40.888s（755it，rel2.841e-9）；round1 its240 total12.437s：dslash5.616（旧5.72@245it）、clover2.193（旧2.12）、vec1.892+other2.737（旧other1.22）→ dslash/clover与旧持平（9行gauge/带宽受限），SoA vec/dot标量内核极慢4×；判定该实现不优于旧路径，默认回退旧混合路径，SIMD opt-in保留作后续优化基础。
+### S2 — MR null smoothing（builder opt-in）
+- `applyMultigridBuildStencilTaggedQsw` 新增 env `PYQSW_MG_NULL_SMOOTH=steps`：对 E 个 null 列做 MR 迭代 x=S^{-1}b（每步1次S apply+2 dot），再 local orthonormalize；10步 L24 E8 耗时1.86s（PROF smooth=1.86）。
+- Job11892237（MG_E8 max_iter20 coarse5/tol0.1 nu1/0 smooth10）：stencil11.75s（含smooth）、FGMRES solve4.876s、mg_res1.286e-2/dirac_rel1.170e-2，与无smooth基线1.286e-2/1.167e-2基本一致（S近恒等，10步MR未提取低模）；保留 opt-in，后续考虑多级粗化/真低模求解。

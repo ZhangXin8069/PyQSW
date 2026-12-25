@@ -1,0 +1,50 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 10:50:13 +0800
+批次: 2026-12-24-pyqsw-qsw-halo-opt
+主任务: 优化多 rank Stout/Clover extended ghost halo：仅计算 interior 空间块并加速 host 扩展场转换/抽取，复验 2 rank 正确性与 L24 2×/6 rank 性能
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：多 rank Stout/Clover 已完成但 L24 Stout 3.67s/步与 Clover 6.24s 中 host 转换/ghost 计算占比高，需要提高高带宽路径利用率
+摘要: 为 `QswStoutArgs`/`QswCloverMakeArgs` 增加 `box_lo[3]`/`box_ext[3]`，多 rank host 设置 interior 区域，LDM Stout/Clover make 内核只遍历 interior 空间块；host 新增内联 `halo_copy_cplx` 替代逐元素 memcpy，并将 `extract_halo_gauge`/`extract_halo_clover` 改为按 `(x,y,z)` 连续 t2 内循环（`t2e=t2+bit`）。SW 计算节点复验：2 rank Clover make maxdiff=0、Dirac rel≈3.3e-17/9.1e-9、solver true_rel≈5.5e-9/1.6e-7 与优化前一致；L24 真实 gauge 6 rank grid `(3,1,1,2)` Stout 4.50s冷/3.67s热 → 2.98s冷/2.14s热（热步 1.71×），Clover make+inv p0 6.24s→3.62s、p1 5.53s→2.92s（≈1.7–1.9×），inv≈4–8e-16、unit≈3–5e-14 保持不变。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+
+### S1 — interior box 与 host halo 转换优化
+- 目标: 降低多 rank Stout/Clover extended ghost halo 中 ghost 区多余计算和 host 逐元素 memcpy 转换开销，同时不改变数值与接口。
+- 操作:
+  - `qsw_internal.h`：`QswStoutArgs`/`QswCloverMakeArgs` 增加 `box_lo[3]`/`box_ext[3]`（默认全零表示全格计算）；host `spawn_stout_step`/`spawn_clover_make` 的 mpi 分支设置 `box_lo=(1,1,1)`、`box_ext=(b->dims[0..2])`（interior 区域）。
+  - `qsw_stout_ldm.h`/`qsw_clover_make_ldm.h`：解析 box 范围并校验边界；`nblk=nbx*nby*nbz`；blk 解码时加 `bx0/by0/bz0` 偏移；全维 `X/Y/Z/Ht` 仍用于邻居寻址、DMA stride 与中心块 base；单 rank（box_ext=0）路径不变。
+  - `qsw_host.c`：新增 `halo_copy_cplx`（csize=16 两个 8-byte 拷贝，csize=8 一个 8-byte 拷贝），替换 `build_halo_gauge`/`extract_halo_gauge`/`extract_halo_clover` 中所有逐元素 `memcpy(..., csize)` 调用；`extract_halo_gauge` 改为外层 `(p,x,y,z,comp)`、内层 `t2=0..Ht-1` 连续源/目标拷贝（利用局部 t=2*t2+bit => 扩展 t2e=t2+bit，`t2e` 连续），`extract_halo_clover` 同理按 `(x,y,z,slot,t2)` 连续 t2 内循环。
+- 关键输出:
+  - 本地 stub 编译通过、`test_qsw` 12 tests OK；远端 `make.sh` 构建成功（`/tmp/haloopt_build.log` built）。
+- 退出码: 0
+- 证据与判断: box 只跳过 ghost 空间块计算，不改变 interior 结果；转换循环等价性由 2 rank 与 L24 复验确认。
+
+### S2 — 2 rank 复验与 L24 性能
+- 操作:
+  - 提交 2 rank Clover 探针 Job `11807464`（x 切分 c128/c64，含 make/inv/Dirac/BiCGStab）；
+  - 提交 L24 6 rank 生产探针 Job `11807344`（Stout）与 `11807549`（Clover make+inv），grid `(3,1,1,2)`、local `(8,24,24,32)`、c128、`-share_size 8192`，与优化前 Job `11806662`/`11806741` 对比。
+- 关键输出:
+  - Job `11807464`（优化后 2 rank）:
+    - `CLOVER_MPI c128 p0/p1 inv=6.661e-16 maxdiff=0`；c64 p0/p1 `inv=2.384e-07 maxdiff=0`；
+    - `CLOVER_DIRAC_MPI c128 rel=3.265e-17`；c64 `rel=9.085e-09`；
+    - `CLOVER_SOLVER_MPI c128 iters=7 true_rel=5.494e-09`；c64 `iters=6 true_rel=1.576e-07`；
+  - Job `11807344`（优化后 L24 Stout）:
+    - load≈7.43–7.57s；`ms1=2.84–2.99s ms2=2.14–2.15s`，unitarity 3.0–5.2e-14、finite；
+    - 对比优化前 Job `11806662` `ms1≈4.37–4.51s ms2≈3.67–3.68s`（热步 1.71×）；
+  - Job `11807549`（优化后 L24 Clover）:
+    - load≈7.64–7.69s；p0 `ms=3.62–3.67s`、p1 `ms=2.92–2.92s`，inv≈4.4–7.8e-16、finite；
+    - 对比优化前 Job `11806741` p0≈6.24–6.26s、p1≈5.53s（1.7–1.9×）。
+- 退出码: 0
+- 证据与判断: interior box 与转换优化保持所有正确性指标不变并显著降低多 rank Stout/Clover 单步开销；L24 6 rank/6 核组生产路径可重复运行。
+
+### S3 — 文档/技能/任务书与保活
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`（记录 box 字段、转换优化与前后耗时）；本日志与 `logs/AGENTS.md` 索引；`logs/v20261224.txt` 追加本阶段记录；清理 75946.sw 缓冲后 20s keepalive 恢复 `inject ls`。
+- 关键输出: 文档与实测一致，多 rank Stout/Clover 优化项登记；Monitor `br1cwomwj` 持续运行。
+- 退出码: 0
+- 证据与判断: 监控与保活正常。
+
+## 风险、限制与下一步
+- 扩展场转换仍在 host C 标量循环（可进一步用从核并行/直接解析 halo 矩阵）；L24 Stout 2.14s/热步仍包含 halo 扩展/转换与扩展场布局开销，后续可做 interior-only 直接读 halo 的专用多 rank LDM 内核。
+- 跨节点多节点 Stout/Clover 尚未专门实测；MG restrict/prolong/coarse dslash 仍单 rank；完整 multigrid、torch-qsw 新算子 SW 基线、BlendingSystem 复现待续。
+- 改动保留在本地工作树，未执行 git add/commit/push/tag/发布。

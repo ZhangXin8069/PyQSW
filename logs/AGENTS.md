@@ -177,3 +177,886 @@
 - 关键内容: 提交 fc44498（113 files），创建 stab1（follow dev0）并推 GitLab/Gitee，GitHub 镜像同步；PyPI 发布 pyqsw-0.1.0.tar.gz（866633 bytes，sha256 650fcf69…）并干净安装复验；RTD 英文/中文构建 36903649/36903650 success，16 页 HTTP 200。
 - 验证: 提交前本地 13 tests OK（skip 1）、form 审计 PASS、数据边界/大文件/diff/Sphinx -W 通过；推送后四端 hash 一致、PyPI JSON/安装通过、RTD 16 页 200。
 - 批次状态: complete
+## 2026-12-24-pyqsw-qsw-clover-stout-gauss - general - 2026-12-24 07:47:42 +0800
+- 主任务: 继续推进 pyqsw.qsw 的 cuda-qcu/torch-qcu 迁移：补充 3D Laplacian、Stout、Gauss、Clover 与 torch 参考并完成 SW 计算节点实测
+- 日志文件: logs/v20261224074742.txt
+- 文件大小: 11242 bytes
+- 触发原因: 0.1.0 发布后按任务书继续推进 cuda-qcu/torch-qcu 迁移
+- 关键内容: Laplacian 单/多 rank（Job 11795765/11795574，c128 rel≈1.1e-16）；Stout 单 rank（从核 libm 链接 -lm -lm_slave；Job 11796968 4⁴ c128 ~1.68ms/step）；Clover 单 rank 全链路（A=I+T、求逆、Dslash、Dirac、BiCGStab 7 it 真残差 6.7e-9 ~18.55ms）；Gauss 单/多 rank（Job 11797197/11797374，2 rank 与全局单 rank maxdiff=0）；torch backend 补齐 Wilson/Clover 求解器、Clover 构造与 Stout 参考；本地 19 tests OK，form/数据边界/Sphinx -W/diff 检查通过；改动未自动提交/推送。
+- 验证: path, size, required sections, conflict markers；本地 19 tests OK（stub），form audit PASS，data tracking exit 0，Sphinx en/zh -W exit 0，diff check PASS；远端 Job 11795574/11795765/11796968/11797197/11797374 DONE。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-ldm-swmpi-resources - general - 2026-12-24 08:43:04 +0800
+- 主任务: 推进 sw-qsw 高带宽高资源利用率：LDM/DMA 从核内核、cuda-qcu 经验、SW-MPI local/global rank 核组间与跨节点通信、multi-RHS/MG 基础入口
+- 日志文件: logs/v20261224084304.txt
+- 文件大小: 13481 bytes
+- 触发原因: 用户要求 sw-qsw 算子高性能高带宽并充分利用 LDM/cuda-qcu 经验、充分利用 SW 计算节点资源、使用 SW-MPI 实现核组间通信与跨节点通信并划分 local/global rank，同时更新任务书/文档/日志/技能与永久监控
+- 关键内容: 96KiB/从核 LDM 池+CRTS DMA 实现 Wilson dslash 单/多 rank、向量、点积、Clover apply（SU3 6-complex gauge 还原、Clover 6x6 block-diag 快路径）；8³×16 c128 dslash 8.84ms→1.651ms（约5.35×）；新增 multi-RHS Clover 求解与 MG restrict/prolong/coarse dslash；建立 SW-MPI node-local communicator 与 local/global rank API 及 halo 路由；4/6 rank 单节点与 2 rank 跨节点实测全部通过（6 rank 全核组 global=local=0..5/6）；本地 test_qsw 12 tests OK；更新文档/AGENTS/skills/任务书与 L24 生产配置记录；Monitor 续期 b6526nz1l。
+- 验证: path, size, required sections, conflict markers；本地 19 tests OK（qsw 12）、form audit PASS、data tracking exit 0、Sphinx -W exit 0、diff PASS；远端 Job 11798478/11798901/11799274/11799764/11800251/11800451/11800593/11800657/11800720 均 DONE。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-stout-ldm - general - 2026-12-24 09:27:48 +0800
+- 主任务: 为 sw-qsw 单 rank Stout 涂抹实现 LDM/DMA 高带宽从核内核并完成 SW 计算节点正确性与同节点直接核性能对照
+- 日志文件: logs/v20261224092748.txt
+- 文件大小: 7253 bytes
+- 触发原因: 任务书 100s 监控与用户高性能高带宽 LDM/cuda-qcu 经验要求
+- 关键内容: 新增 qsw_stout_ldm.h 模板化 c128/c64 LDM 内核（中心 gauge 72 行一次 strided DMA、staple/邻块矩阵驻留 LDM、投影/指数 LDM 内完成）；SW Job 11803140/11803177 同节点实测 8³×16 c128 75.865ms→32.901ms（2.31×）、16³×32 c128 1365.265ms→525.338ms（2.60×）、c64 65.500ms→27.601ms（2.37×），与 NumPy 参考 rel c128≈1.2e-14/c64≈8.7e-8，in-place/nstep2/幺正通过；更新文档/技能/任务书，Monitor 续期 b7e12en34，1997.sw 恢复保活。
+- 验证: 本地 20 tests OK（skip 1）、stub native 回归通过；远端 Job 11803140/11803177 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-clover-make-ldm - general - 2026-12-24 09:40:19 +0800
+- 主任务: 为 sw-qsw 单 rank Clover 构造实现 LDM/DMA 高带宽从核内核并完成 SW 计算节点正确性与同节点直接核性能对照
+- 日志文件: logs/v20261224094019.txt
+- 文件大小: 6422 bytes
+- 触发原因: 任务书 100s 监控与 sw-qsw 高带宽 LDM 化推进
+- 关键内容: 新增 qsw_clover_make_ldm.h 模板化 c128/c64 LDM 内核（中心 gauge 72 行一次 DMA、plaquette 邻块去重预载 W≤12 矩阵、F 累加/F-F†/sigma⊗F/144 行 A 驻留 LDM、一次 DMA 写回，总 333 行，cap c128 Ht≤18/c64 Ht≤36）；SW Job 11803697/11803814 同节点实测 16³×32 c128 785.804/786.779ms→223.382/222.902ms（3.52×）、8³×16 c128 p1 45.078→15.743ms（2.86×）、c64 p1 40.960→13.357ms（3.07×），inv c128≈6.7e-16/c64≈3e-7；本地 torch 对照 rel c128≈2e-17/c64≈2e-8；更新文档/技能/任务书，监控 b7e12en34。
+- 验证: 本地 20 tests OK（skip 1，待最终回归）、stub native 通过；远端 Job 11803697/11803814 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-gauss-ldm - general - 2026-12-24 09:52:20 +0800
+- 主任务: 为 sw-qsw Gauss SU(3) 规范场生成实现 LDM/DMA 输出内核并完成 SW 计算节点直接核对照与 2 rank 一致性验证
+- 日志文件: logs/v20261224095220.txt
+- 文件大小: 5410 bytes
+- 触发原因: 任务书 100s 监控与 sw-qsw 高带宽 LDM 化推进
+- 关键内容: 新增 qsw_gauss_ldm.h（模板化 c128/c64；空间块 LDM 内生成 72 行 link 后一次 strided DMA 写回，cap c128 Ht≤85/c64 Ht≤170，支持多 rank）；Job 11804225/11804332/11804380 实测 8³×16 c128 27.703→16.261ms（1.70×）、c64 27.321→16.030ms（1.70×）、16³×32 c128 440.578→248.329ms（1.77×）；输出与直接核打印位一致，2 rank x2/t2 拼装 maxdiff=0；更新文档/技能/任务书，75946 清除缓冲恢复保活，Monitor b7e12en34。
+- 验证: 本地 20 tests OK（skip 1，最终回归待跑）、stub Gauss 确定性/幺正通过；远端 Job 11804225/11804332/11804380 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-coarse-ldm - general - 2026-12-24 10:06:12 +0800
+- 主任务: 为 sw-qsw MG coarse dslash 实现 LDM/DMA 高带宽从核内核并完成 SW 计算节点正确性与同节点直接核性能对照
+- 日志文件: logs/v20261224100612.txt
+- 文件大小: 5629 bytes
+- 触发原因: 任务书 100s 监控与 sw-qsw 高带宽 LDM 化推进
+- 关键内容: 新增 qsw_mg_coarse_dslash_ldm.h（模板化 c128/c64；空间块中心 spinor、sitting/hopping 与邻块 spinor E 行×T DMA 入 LDM，时间 ±1 在 LDM 折叠，cap (5E+1)*T*elem<=96KiB）；SW Job 11804993/11805079 同节点实测 E=8 8³×8 c128 35.097→7.714ms（4.55×）、c64 33.225→6.146ms（5.41×）、E=24 4³×16 c128 66.383→8.195ms（8.10×）、E=16 8³×8 c128 126.484→19.869ms（6.37×）；NumPy 参考 rel c128≈2.5e-16/c64≈9.8e-8，norm/first/last 与直接核一致；更新文档/技能/任务书，Monitor 续期 bncsq889x，75946 清理恢复保活。
+- 验证: 本地 20 tests OK（skip 1，最终回归待跑）、stub MG coarse 多尺寸/c128/c64 通过；远端 Job 11804993/11805079 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-transfer-ldm - general - 2026-12-24 10:16:31 +0800
+- 主任务: 为 sw-qsw MG restrict/prolong transfer 实现 LDM/DMA 高带宽从核内核并完成 SW 计算节点正确性与同节点直接核性能对照
+- 日志文件: logs/v20261224101631.txt
+- 文件大小: 6810 bytes
+- 触发原因: 任务书 100s 监控与 sw-qsw 高带宽 LDM 化收尾（MG restrict/prolong）
+- 关键内容: 新增 qsw_mg_transfer_ldm.h（模板化 c128/c64；restrict 按 coarse 空间块 gather fine 12 分量×Tf、逐 eo 流式 null 12×Tf、double qsw_acc 累加后连续写回；prolong 按 fine 空间块加载 coarse E×Tc 与逐 e_idx null E×Tf 后写回；cap 检查超限回退）；SW Job 11805608/11805740 同节点实测 c128 8³×8→4³×4 E=4 restrict 3.120→0.917ms（3.40×）/prolong 6.976→1.237ms（5.64×），E=24 8³×16→4³×8 restrict 33.531→2.488ms（13.48×）/prolong 39.584→3.422ms（11.57×）；rel c128≈5.8e-16/8.9e-17、c64≈1.6e-7/5.7e-8，checksum 与直接核一致；现有单 rank 算子全部 LDM/DMA 化；更新文档/技能/任务书，75946 清理恢复保活，Monitor bncsq889x。
+- 验证: 本地 20 tests OK（skip 1，待最终回归）、stub MG transfer 多配置/c128/c64 通过；远端 Job 11805608/11805740 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-multirank-stout-clover - general - 2026-12-24 10:39:49 +0800
+- 主任务: 为 sw-qsw 实现多 rank Stout 与 Clover 全链路 host extended ghost halo，并在 SW 计算节点完成 2 rank 正确性与 L24 真实 gauge 6 rank 生产验证
+- 日志文件: logs/v20261224103949.txt
+- 文件大小: 8458 bytes
+- 触发原因: 任务书 100s 监控与多 rank Stout/Clover fail-closed 缺口补齐
+- 关键内容: 新增 qsw_host.c build_halo_gauge/extract_halo_gauge/extract_halo_clover（(X+2,Y+2,Z+2,T+2) 一格 ghost，x/y/z/t 四遍 MPI halo sweep，local/global comm 路由），复用单 rank LDM Stout/Clover make 内核，放开 Clover inverse/apply/Dirac/solver/multiRhs mpi；2 rank x/t 验证 Stout maxdiff=0、Clover make maxdiff=0、Dirac rel≤9.1e-9、solver true_rel 5.5e-9(c128)/1.6e-7(c64)（Job 11806269/11806416/11806537/11806828）；L24 6 rank grid (3,1,1,2) Stout 4.50s冷/3.67s热每步（unit≈3–5e-14）、Clover make+inv p0 6.24s/p1 5.53s（inv≈4–8e-16）（Job 11806662/11806741）；同步文档/README/AGENTS/skills/任务书，Monitor 续期 br1cwomwj。
+- 验证: 本地 20 tests OK（stub native 路径待最终回归）、远端 SW 编译通过；Job 11806269/11806416/11806537/11806828/11806662/11806741 DONE；form/数据边界/大文件/diff/Sphinx -W 待收尾复跑。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-halo-opt - general - 2026-12-24 10:50:13 +0800
+- 主任务: 优化多 rank Stout/Clover extended ghost halo（interior-only LDM 遍历 + 内联/连续 t2 host 转换），复验 2 rank 正确性与 L24 6 rank 性能
+- 日志文件: logs/v20261224105013.txt
+- 文件大小: 5252 bytes
+- 触发原因: 任务书 100s 监控与 L24 多 rank Stout/Clover 性能优化
+- 关键内容: 新增 QswStoutArgs/QswCloverMakeArgs box_lo/box_ext，LDM 内核仅遍历 interior 空间块；host halo_copy_cplx 替代逐元素 memcpy，extract_halo_gauge/clover 连续 t2 内循环（t2e=t2+bit）；2 rank Clover 复验 maxdiff=0、Dirac rel≤9.1e-9、solver true_rel 5.5e-9/1.6e-7；L24 6 rank Stout 4.50/3.67s→2.98/2.14s（1.71×）、Clover make+inv p0 6.24→3.62s/p1 5.53→2.92s（1.7–1.9×），inv/unit 不变；Job 11807344/11807549/11807464；更新文档/技能/任务书，75946 清理恢复保活，Monitor br1cwomwj。
+- 验证: 本地 20 tests OK（stub native，待最终复跑）；远端构建与 Job 11807344/11807549/11807464 DONE；form/数据边界/大文件/diff/Sphinx -W 检查见收尾步骤。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-multinode-stout-clover - general - 2026-12-24 10:56:15 +0800
+- 主任务: 使用 2 节点 `-N 2 -np 1` 验证多 rank Stout/Clover extended halo 跨节点 SW-MPI 通信（local/global rank 路由）
+- 日志文件: logs/v20261224105615.txt
+- 文件大小: 3455 bytes
+- 触发原因: 任务书 100s 监控与跨节点 Stout/Clover 实测
+- 关键内容: Job 11807755（Stout）与 11807835（Clover）两节点 local=0/1、global=0/1；Stout 全组合 maxdiff=0；Clover make maxdiff=0、inv 6.7e-16/2.4e-7、Dirac rel 3.3e-17/9.1e-9、solver true_rel 5.5e-9/1.6e-7 与单节点一致；更新文档/技能/任务书，75946 清理恢复保活，Monitor br1cwomwj。
+- 验证: 远端 Job 11807755/11807835 DONE；本地 20 tests OK 与 form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-torch-baseline - general - 2026-12-24 11:26:56 +0800
+- 主任务: 定位并修复 SWPyTorch torch-qsw 新算子基线阻塞（环境变量时机/PYTHONPATH/无 LAPACK/PE 冲突），完成 Stout/Clover 同环境 torch 基线与 native 对照
+- 日志文件: logs/v20261224112656.txt
+- 文件大小: 7681 bytes
+- 触发原因: 任务书 100s 监控与 torch-qsw 新算子 SW 同环境基线补齐
+- 关键内容: env SWDNN/SWT_BLACKLIST 需在 shell wrapper export 后再启动 Python；PYTHONPATH 保留 swpytorch site-packages；SWPyTorch 无 LAPACK，torch_backend.inverse 增加 Faddeev-LeVerrier 回落（SW maxerr 3.37e-11，新增单测，全量 21 tests OK）；native 与 torch 从核进程不能混跑（busy PEs）；4⁴ c128 torch Stout 181ms vs native 1.035ms（~175×，rel1.6e-16）、c64 163ms vs 0.859ms（~190×）、make_clover 201ms vs native make+inv 2.3ms（~87×）；8³×16 torch Stout 4.75s finite=False 记为 SWPyTorch 大 batch complex128 限制；Job 11808401/11808654/11809020/11809120/11809354/11809539；更新文档/技能/任务书，75946 恢复保活，Monitor bvmo7psx4。
+- 验证: 本地 21 tests OK（skip1 默认无 SW 库）；远端作业结果如上；form/数据边界/大文件/diff/Sphinx -W 待收尾复跑。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-multinode-np3 - general - 2026-12-24 11:32:06 +0800
+- 主任务: 使用 2 节点 × 3 rank（`-N 2 -np 3 -cgsp 64`）验证多 rank Stout/Clover 同节点 local comm 与跨节点 global comm 混合路由
+- 日志文件: logs/v20261224113206.txt
+- 文件大小: 2880 bytes
+- 触发原因: 任务书 100s 监控与跨节点混合通信实测
+- 关键内容: Job 11809929 grid (3,1,1,2) local (4,4,4,4) global dense (12,4,4,8)；6 rank 分两节点 local=0..2/3、global=0..5/6；Stout 与 Clover make p0/p1 c128/c64 全部 maxdiff=0；更新文档/技能/任务书，Monitor bgtn7bypz。
+- 验证: 远端 Job 11809929 DONE；本地 21 tests OK 与 form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-ortho - general - 2026-12-24 11:47:19 +0800
+- 主任务: 移植 PyQCU applyMultigridLocalOrthogonalizeQcu 到 pyqsw.qsw（SW 从核 LDM 块局部 CGS2），补 Python 绑定/测试与 SW 计算节点验证
+- 日志文件: logs/v20261224114719.txt
+- 文件大小: 5271 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 补全推进
+- 关键内容: 新增 QswMgOrthoArgs、qsw_mg_ortho_ldm.h（c128/c64，64 从核 LDM Q[E*K]+W[K]，两遍 MGS，cap (E+1)*K*elem<=96KiB）、host ABI applyMultigridLocalOrthogonalizeQsw 与 Python 别名 Qcu；本地 NumPy 参考测试，全量 22 tests OK（qsw 14）；SW Job 11810672 Gram 误差 c128=1.554e-15/c64=1.148e-8；更新文档/技能/任务书，Monitor bgtn7bypz。
+- 验证: 本地 22 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11810672 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-wide-dslash - general - 2026-12-24 11:58:04 +0800
+- 主任务: 移植 PyQCU applyMultigridCoarseDslashWideQcu 33-point coarse MG 算子到 pyqsw.qsw SW 从核 LDM/DMA，补 Python 绑定/测试并完成 SW 节点验证
+- 日志文件: logs/v20261224115804.txt
+- 文件大小: 4609 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 补齐
+- 关键内容: 新增 QswMgCoarseWideArgs、qsw_mg_coarse_wide_ldm.h（c128/c64，center/neigh/mat/outrow LDM，8 nn +24 diag shift，cap (3E+1)*T*elem<=96KiB）、host ABI applyMultigridCoarseDslashWideQsw 与 Python Qcu 别名；本地 NumPy 参考测试，全量 23 tests OK（qsw 15）；SW Job 11811291 rel c128=4.822e-16、c64=1.064e-7；更新文档/技能/任务书，Monitor bgtn7bypz。
+- 验证: 本地 23 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11811291 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-acoarse-solve - general - 2026-12-24 12:08:11 +0800
+- 主任务: 移植 applyMultigridACoarseSolveQcu（coarse A BiCGStab）到 pyqsw.qsw，复用 SW LDM wide Dslash，补绑定/测试与 SW 节点验证
+- 日志文件: logs/v20261224120811.txt
+- 文件大小: 3970 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 链补齐
+- 关键内容: QswMgCoarseWideArgs diag_zero / wide 允许空 hop_diag；host wide_vecc 向量算术与 BiCGStab、返回迭代数；Python Qsw/Qcu 包装；本地 test_native_mg_a_coarse_solve，全量 24 tests OK（qsw 16）；SW Job 11811913 c128 diag/nodiag 20 it rel=5.543e-9/1.680e-9、c64 21 it rel=4.058e-7/1.991e-7；更新文档/技能/任务书，Monitor bdybu6q8y。
+- 验证: 本地 24 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11811913 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-physical-transfer - general - 2026-12-24 12:23:15 +0800
+- 主任务: 移植 applyMultigridPhysicalProlongQcu/RestrictQcu 到 pyqsw.qsw，补绑定/测试与 SW 节点验证
+- 日志文件: logs/v20261224122315.txt
+- 文件大小: 4061 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 补齐
+- 关键内容: physical_null_index/physical_transfer_common 与 host prolong/restrict（blocked null/fine physical/coarse 布局，double qsw_acc）；Python Qsw/Qcu 包装与测试（NumPy reference + 互伴随）；全量 25 tests OK（qsw 17）；SW Job 11812710 c128 adj=1.713e-16/c64 2.056e-7；probe SIGFPE 定位为 bt=2 误设（应为 Tf/Tc=4）修正后通过；更新文档/技能/任务书，Monitor bdybu6q8y。
+- 验证: 本地 25 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11812710 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-mg-build-null - general - 2026-12-24 12:35:18 +0800
+- 主任务: 移植 applyMultigridBuildNullVectorsQcu 到 pyqsw.qsw，复用 Clover 求解器与 local CGS2，补绑定/测试与 SW 节点验证
+- 日志文件: logs/v20261224123518.txt
+- 文件大小: 4156 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 补齐
+- 关键内容: host `applyMultigridBuildNullVectorsQsw`（确定性高斯列 + 多轮 odd-Schur Clover 求解 + local CGS2，nv_iters=0 随机正交，校验几何/e=12/mpi/cap）；Python 包装与 Qcu 别名；本地 test_native_mg_build_null_vectors，全量 26 tests OK（qsw 18）；SW Job 11813343 c128 gram=6.661e-16/c64 6.148e-9 finite=True；更新文档/技能/任务书，Monitor bbowem7t4。
+- 验证: 本地 26 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11813343 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-transfer - general - 2026-12-24 12:56:20 +0800
+- 主任务: 移植 applyMultigridStrictRestrictQcu/ProLongQcu 到 pyqsw.qsw，新增 LDM/DMA 内核并补绑定、测试与 SW 节点验证
+- 日志文件: logs/v20261224125620.txt
+- 文件大小: 4983 bytes
+- 触发原因: 任务书 100s 监控与完整 multigrid ABI 链补齐
+- 关键内容: QswMgStrictTransferArgs；qsw_mg_strict_transfer_ldm.h（c128/c64 LDM/DMA strict parity transfer + scalar 超限回落）；host ABI 与 Python 包装/Qcu 别名；本地 test_native_mg_strict_transfer（NumPy 参考+互伴随），全量 27 tests OK（qsw 19）；SW Job 11814566 c128 prolong=3.972e-15/restrict=4.278e-14/adj=1.331e-14、c64 prolong≤2.861e-6/restrict≤1.919e-5/adj≤4.031e-6，8³×8→4³×4 E=8 e=12 c128 prolong 2.388ms/restrict 5.015ms；更新文档/技能/任务书，Monitor bbowem7t4。
+- 验证: 本地 27 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11814566 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-coarse - general - 2026-12-24 13:06:01 +0800
+- 主任务: 移植 applyMultigridStrictCoarseQcu 到 pyqsw.qsw，新增 LDM/DMA 粗网格 hopping 内核、测试与 SW 节点验证
+- 日志文件: logs/v20261224130601.txt
+- 文件大小: 5159 bytes
+- 触发原因: 任务书 100s 监控与 Strict multigrid ABI 链补齐
+- 关键内容: QswMgStrictCoarseArgs；qsw_mg_strict_coarse_ldm.h（c128/c64 LDM 路径 + scalar 回落，backward link q-mu 转置共轭）；host ABI 与 Python 包装/Qcu 别名；test_native_mg_strict_coarse，全量 28 tests OK（qsw 20）；SW Job 11815078 c128 err≤2.842e-14/c64 err≤7.689e-6 finite=True，E=8 4³×4 c128 0.811ms/c64 0.739ms；更新文档/技能/任务书，Monitor 续期 b42w7l5m6。
+- 验证: 本地 28 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11815078 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-prep - general - 2026-12-24 13:19:33 +0800
+- 主任务: 移植 applyMultigridStrictMatPC/Prepare/ReconstructQcu 到 pyqsw.qsw，新增 LDM/DMA 模板、测试与 SW 节点验证
+- 日志文件: logs/v20261224131933.txt
+- 文件大小: 4593 bytes
+- 触发原因: 任务书 100s 监控与 Strict multigrid ABI 链补齐
+- 关键内容: QswMgStrictOnsite/Hop/JoinArgs；qsw_mg_strict_onsite_ldm.h/join_ldm.h/hop_ldm.h（c128/c64 LDM/DMA + scalar 回落，compact parity half-site + backward link q-mu 转置共轭）；host 三 ABI + Python 包装/Qcu 别名；test_native_mg_strict_prepare_reconstruct_matpc，全量 29 tests OK（qsw 21）；SW Job 11815963 c128 err≤1.146e-13/c64 err≤2.158e-5，E=8 4³×4 matpc/prep/rec c128 1.016/0.955/0.949ms、c64 0.935/0.850/0.879ms；更新文档/技能/任务书，Monitor b42w7l5m6 运行中。
+- 验证: 本地 29 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11815963 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-finematpc - general - 2026-12-24 13:28:58 +0800
+- 主任务: 移植 applyMultigridStrictFineMatPCQcu 到 pyqsw.qsw，复用 LDM dslash/Clover apply，补绑定、测试与 SW 节点验证
+- 日志文件: logs/v20261224132858.txt
+- 文件大小: 3972 bytes
+- 触发原因: 任务书 100s 监控与 Strict multigrid ABI 链补齐
+- 关键内容: host applyMultigridStrictFineMatPCQsw（parity 0/1 奇偶 hop+Clover inverse 序列，out=in-κ²vec1，平凡边界相位校验）；Python 签名/Qcu 别名；test_native_mg_strict_fine_matpc（2I/3I 逆矩阵 + reference dslash），全量 30 tests OK（qsw 22）；SW Job 11816561 c128 err=1.776e-15/c64=1.198e-6 finite=True，8³×16 c128 3.512ms/c64 2.719ms；更新文档/技能/任务书，Monitor b42w7l5m6。
+- 验证: 本地 30 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11816561 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-l24-node2 - general - 2026-12-24 13:34:49 +0800
+- 主任务: 真实 L24 gauge 上 2 节点 × 6 rank（12 rank）Stout 与 Clover make+inv 生产实测
+- 日志文件: logs/v20261224133449.txt
+- 文件大小: 3988 bytes
+- 触发原因: 任务书 100s 监控与真实生产多节点实测
+- 关键内容: probe_qsw_l24_node2.py（size12 grid (6,1,1,2)/local (4,24,24,32)，stout/clover 模式）；Job 11816844 Stout 12 rank/2 nodes：global0..11/local0..5，load6.05–6.29s，冷1.82–1.96s/热1.13–1.24s，unit 3–5e-14；Job 11816942 Clover：p0 2.096–2.143s/p1 1.404–1.421s，inv 5.5e-16–7.8e-16；较 6 rank 单节点约 1.7–2.1×；更新文档/技能/任务书，Monitor 续期 bssbtyl9f。
+- 验证: 远端 Job 11816844/11816942 全部 DONE finite；本地无代码改动；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-mg-physical-ldm - general - 2026-12-24 13:45:46 +0800
+- 主任务: 将 applyMultigridPhysicalProlong/RestrictQsw 切换为复用 Strict-MG parity LDM/DMA 内核并在 SW 节点验证
+- 日志文件: logs/v20261224134546.txt
+- 文件大小: 3629 bytes
+- 触发原因: 任务书 100s 监控与算子 LDM/DMA 高带宽要求
+- 关键内容: spawn_mg_strict_transfer 原型；physical prolong 逐 parity 写 slot p；restrict 双 parity 写 coarse_out/tmp 后 vec_add_scaled 合并；size overflow 检查；test_native_mg_physical_transfer 通过，全量 30 tests OK；SW Job 11817465 c128 adj=2.084e-15/c64 adj=6.981e-6，8³×8→4³×4 c128 prolong 2.050ms/restrict 4.663ms、c64 1.792/4.474ms；更新文档/技能/任务书，Monitor bssbtyl9f。
+- 验证: 本地 30 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11817465 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg - general - 2026-12-24 13:56:44 +0800
+- 主任务: 补齐 applyCloverMultigrid/verify/PreconditionerInit/Preconditioner/GroupSolve/MultiRhs/End 入口到 pyqsw.qsw，补测试与 SW 节点验证
+- 日志文件: logs/v20261224135644.txt
+- 文件大小: 4593 bytes
+- 触发原因: 任务书 100s 监控与 Clover MG ABI 链补齐
+- 关键内容: 静态 32 槽 persistent 表 + full compact 缓冲；7 个 ABI 与 Python/Qcu 包装；当前委托 LDM Clover BiCGStab（明确未做粗层加速）；verify 检查 fine preconditioned Clover S v consistency；本地 test_native_clover_multigrid_lifecycle，全量 31 tests OK（qsw 23）；SW Job 11818042 4⁴ c128 17.869ms/c64 14.783ms，maxdiff=0/verify=0/precond=0/group=0，c64 MultiRhs=3；更新文档/技能/任务书，Monitor bssbtyl9f。
+- 验证: 本地 31 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11818042 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-l32-node2 - general - 2026-12-24 14:01:56 +0800
+- 主任务: 真实 L32 gauge 2 节点 × 4 rank（8 rank）Stout 生产实测
+- 日志文件: logs/v20261224140156.txt
+- 文件大小: 3278 bytes
+- 触发原因: 任务书 100s 监控与真实生产场景扩展到 L32
+- 关键内容: 复制 1.2GB L32 LIME 到在线 lime_data；probe_qsw_l32_node2.py（grid (4,1,1,2)/local (8,32,32,32)）；Job 11818255 global0..7/8 local0..3/4，load 16.468–17.127s，Stout 冷4473–5117ms/热3963–3974ms，unit≤6.55e-14 finite=True；更新文档/技能/任务书，Monitor 续期 b0kbov7ly。
+- 验证: 远端 Job 11818255 DONE finite；本地无代码改动；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-l24-solve-node2 - general - 2026-12-24 14:08:37 +0800
+- 主任务: 真实 L24 gauge 2 节点 × 6 rank（12 rank）Clover 分布式求解生产实测
+- 日志文件: logs/v20261224140837.txt
+- 文件大小: 3255 bytes
+- 触发原因: 任务书 100s 监控与真实生产 L24 求解验证
+- 关键内容: probe_qsw_l24_solve_node2.py；Job 11818679 global0..11/12 local0..5/6，load 5.402–5.755s，Clover make+inv p0 1.652–2.207s/p1 1.381–1.904s，applyCloverBistabCgQsw 11 it、1.464–1.686s/rank，全局真残差 rel=9.666e-8 finite=True；更新文档/技能/任务书，Monitor b0kbov7ly。
+- 验证: 远端 Job 11818679 DONE finite；本地无代码改动；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-abi-failclosed - general - 2026-12-24 14:19:23 +0800
+- 主任务: 导出剩余 6 个上游 ABI 符号为 fail-closed stub，完成 51/51 ABI 表面覆盖并验证
+- 日志文件: logs/v20261224141923.txt
+- 文件大小: 3770 bytes
+- 触发原因: 任务书 100s 监控与 ABI 符号面补齐
+- 关键内容: BuildTransition/BuildStencilLocal/StrictInit/StrictVCycle/StrictFgmres 返回4并初始化输出，StrictEnd返回0；Python 签名/别名/导出；全量 32 tests OK（qsw 24）；SW Job 11819301 输出 FAILCLOSED_STATUS 与 FAILCLOSED_OUTS 符合约定；更新文档/技能/任务书，Monitor b0kbov7ly。
+- 验证: 本地 32 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11819301 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify - general - 2026-12-24 14:28:00 +0800
+- 主任务: 对齐 Clover MG verify 单层语义并复验（_MG_NUM_LEVEL_<2 返回 2）
+- 日志文件: logs/v20261224142800.txt
+- 文件大小: 2921 bytes
+- 触发原因: 任务书 100s 监控与 upstream legacy MG 测试契约对齐
+- 关键内容: verifyCloverMultigridQsw 增加 levels<2 返回2；测试/探针增加 levels=1 verify=2 断言；本地 32 tests OK（qsw 24）；SW Job 11819722 c128/c64 verify=0/verify1=2，solve maxdiff=0，ms=17.839/14.895；更新文档/技能/任务书，Monitor b0kbov7ly。
+- 验证: 本地 32 tests OK（stub native，无 SW skip1）；远端 make.sh 构建成功、Job 11819722 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-legacy-mg-contract - general - 2026-12-24 14:32:42 +0800
+- 主任务: 按 upstream legacy MG identity-state 契约复验 Clover MG 入口（levels1/2、verify2/0、source不变、warm）
+- 日志文件: logs/v20261224143242.txt
+- 文件大小: 3088 bytes
+- 触发原因: 任务书 100s 监控与公开参考测试契约对齐
+- 关键内容: probe_upstream_legacy_mg_contract.py；本地与 SW Job 11820039 c64/c128 levels1/2 全部 err=0 warm=0 verify=2/0 finite=True；更新 skill/env facts/pyqsw AGENTS/任务书，Monitor 续期 b9dj3yv99。
+- 验证: 本地 stub 通过；远端 Job 11820039 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-stencil-local - general - 2026-12-24 14:57:32 +0800
+- 主任务: 实现 applyMultigridBuildStencilLocalQsw 本地 33-point Galerkin stencil builder 并 SW 验证
+- 日志文件: logs/v20261224145732.txt
+- 文件大小: 4292 bytes
+- 触发原因: 任务书 100s 监控与剩余 ABI 功能补齐
+- 关键内容: builder 逐 probe/输入块 localized source + LDM dslash/Clover apply S·V + 33-shift Galerkin 收缩；方向映射对齐 coarse wide；本地与 SW Job 11821419 Galerkin 误差≤5.405e-16 status=0 finite；本地 32 tests OK；更新文档/技能/任务书，Monitor b9dj3yv99。
+- 验证: 本地 stub 32 tests OK、probe Galerkin 5.4e-16；远端 make.sh 构建成功、Job 11821419 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-stencil-transition - general - 2026-12-24 15:08:12 +0800
+- 主任务: 实现 applyMultigridBuildTransitionStencilQsw transition Galerkin stencil builder 并验证
+- 日志文件: logs/v20261224150812.txt
+- 文件大小: 3913 bytes
+- 触发原因: 任务书 100s 监控与剩余 ABI 功能补齐
+- 关键内容: localized parent 源 + qsw_mg_coarse_wide_slave LDM 应用 + 33-shift 收缩；coarsen factor<2 返回7；本地/SW Job 11822043 4^4→2^4 E=2,e=2 随机 parent 算子 Galerkin 误差 3.934e-16；本地 32 tests OK；剩余4个Strict fail-closed；更新文档/技能/任务书，Monitor bf5isyopg。
+- 验证: 本地 stub 32 tests OK、probe Galerkin 5.77e-16；远端 make.sh 构建成功、Job 11822043 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-hierarchy - general - 2026-12-24 15:33:28 +0800
+- 主任务: 实现最后 4 个 Strict-MG ABI 入口 Init/End/VCycle/FGMRES 并修复 Clover BiCGStab 短步精确收敛
+- 日志文件: logs/v20261224153328.txt
+- 文件大小: 5299 bytes
+- 触发原因: 任务书 100s 监控与 51/51 ABI 真实实现补齐
+- 关键内容: QswStrictHierarchy(set_ptrs[80])/level_atol[4]；Init/End 生命周期、最粗层 VCycle(Prepare+BiCGStab(MatPC)+Reconstruct)、Fgmres 工作区校验+Clover BiCGStab 委托+Dirac 真残差；修复短步未更新 x_o/迭代；本地 probe 与 SW Job 11823351 通过（VCycle c64 1.123e-4/c128 3.455e-12；FGMRES c64 res=0/c128 3.596e-12 its=1 warm0 converged1）；本地 32 tests OK；更新文档/技能/任务书，Monitor 续期 btm3e267l。
+- 验证: 本地 stub 32 tests OK、probe 通过；远端 make.sh 构建成功、Job 11823351 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-deep-vcycle - general - 2026-12-24 15:50:59 +0800
+- 主任务: 将 Strict-MG V-cycle 扩展为任意合法 start_level 的多层递归 V-cycle 并验证
+- 日志文件: logs/v20261224155059.txt
+- 文件大小: 3894 bytes
+- 触发原因: 任务书 100s 监控与 Strict-MG 真实算法补齐
+- 关键内容: Init 增加 parity/逐层 assets 校验；VCycle 每层 9 个 compact 缓冲+子层 full/correction，非最粗层 Prepare+平滑+Restrict+递归+Prolong+残差平滑+Reconstruct，最粗层 BiCGStab；3-level probe 对照 NumPy 稠密最粗层参考：本地 c64 diff=1.267e-8/c128=1.514e-15，SW Job 11826225 c64=1.052e-8/c128=1.516e-15；本地 32 tests OK；更新文档/技能/任务书，Monitor btm3e267l。
+- 验证: 本地 stub 32 tests OK、deep probe/原 2-level probe 通过；远端 make.sh 构建成功、Job 11826225 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-fgmres-real - general - 2026-12-24 16:05:24 +0800
+- 主任务: 将 applyMultigridStrictFgmresQsw 改为真正右预条件 FGMRES（fine raw 内核+递归粗层 V-cycle 预条件+warm start）并验证
+- 日志文件: logs/v20261224160524.txt
+- 文件大小: 4841 bytes
+- 触发原因: 任务书 100s 监控与 Strict-MG 真实算法补齐
+- 关键内容: strict_fine_matpc/prepare/reconstruct/smooth_raw 复用 LDM dslash/Clover apply；Fgmres Arnoldi+复 Givens+back solve+params[57] warm start；预条件 fine smooth→restrict→递归 StrictVCycle(start)→prolong→smooth；真实 Gauss gauge/Clover probe 本地与 SW Job 11826847 一致：c64 26 it full_rel=7.304e-5、c128 59 it full_rel=6.560e-10，warm 0 it diff0；本地 32 tests OK；更新文档/技能/任务书，Monitor 续期 b64ncbn0b。
+- 验证: 本地 stub 32 tests OK、原 probe 与 real probe 通过；远端 make.sh 构建成功、Job 11826847 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-fgmres-deep - general - 2026-12-24 16:09:05 +0800
+- 主任务: 验证 3 层 Strict-MG hierarchy 下 true-FGMRES 递归粗层预条件
+- 日志文件: logs/v20261224160905.txt
+- 文件大小: 2953 bytes
+- 触发原因: 任务书 100s 监控与多层 FGMRES 预条件整合验证
+- 关键内容: probe_strict_fgmres_deep.py（fine (4,4,2,4) E12→level1 (4,2,2,4) E4→level2 (2,2,2,2) E2，真实 Gauss/Clover，restart12/max_iter250/tol1e-8）：本地与 SW Job 11827030 c128 158 it res=4.130e-7 full_rel=7.302e-9 warm its=0 diff0 finite；本地 32 tests OK；更新文档/技能/任务书。
+- 验证: 本地 stub 32 tests OK、deep Fgmres probe 通过；Job 11827030 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-persistent-ctx - general - 2026-12-24 16:21:17 +0800
+- 主任务: Strict hierarchy Init 持久 V-cycle 工作区，消除每次 VCycle 调用分配并在 SW 复验
+- 日志文件: logs/v20261224162117.txt
+- 文件大小: 4462 bytes
+- 触发原因: 任务书 100s 监控与 Strict-MG 工作区/性能优化
+- 关键内容: QswStrictHierarchy.vctx + QswStrictVcycleCtx.mem/bytes；strict_vcycle_ctx_build/free；Init alloc=4096+ctx bytes；VCycle 复用 ctx 无 per-call malloc，Fgmres 预条件复用；本地 4 探针数值不变、32 tests OK；SW 重建 Job 11827263/11827314/11827356 数值一致（real c128 162.7ms、deep c128 658.8ms、warm its=0 diff0）；更新文档/技能/任务书。
+- 验证: 本地 stub 32 tests OK、四探针通过；远端 make.sh 构建成功、Job DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-tests - general - 2026-12-24 16:24:37 +0800
+- 主任务: 为多层递归 Strict V-cycle 与 true-FGMRES 新增永久本地回归测试
+- 日志文件: logs/v20261224162437.txt
+- 文件大小: 2561 bytes
+- 触发原因: 任务书 100s 监控与测试覆盖固化
+- 关键内容: test_qsw.py 新增 test_native_mg_strict_hierarchy_multilevel_vcycle（3-level VCycle 对照 NumPy 同递推稠密最粗层解 <1e-9）与 test_native_mg_strict_fgmres_realistic（真实 Gauss/Clover c64 FGMRES 全场残差<3e-4+warm<1e-5）；本地全量 34 tests OK（qsw 26）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK；远端等价探针 Jobs 11827263/11827314/11827356 已 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-offload - general - 2026-12-24 16:41:06 +0800
+- 主任务: Strict hierarchy/FGMRES 大向量（n>=32768）64 从核 LDM/DMA 卸载 + vec mode5 + SW 大格验证
+- 日志文件: logs/v20261224164106.txt
+- 文件大小: 4601 bytes
+- 触发原因: 任务书 100s 监控与 Strict-MG/FGMRES 向量性能优化
+- 关键内容: QSW_STRICT_OFFLOAD_MIN=32768；strict_vdot/vector helpers 走 dot_op/vec_op（qsw_dot_slave/qsw_vec_slave）否则 host；qsw_vec_slave 新增 mode5 out=alpha*a；SW Job 11828603（3-level VCycle n=32768 rel=2.291e-7）与 11828709（FGMRES n=49152 c64 1.979e-8/c128 1.104e-16 its=1）DONE；本地 34 tests OK；更新文档/技能/任务书，Monitor 续期 bgk8h9290。
+- 验证: 本地大探针与 34 tests OK；远端 make.sh 构建成功（16:37）、Job 11828603/11828709 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-temp-ctx - general - 2026-12-24 16:52:31 +0800
+- 主任务: StrictVCycle 未 Init 时临时 ctx 回退（对齐上游）+ const 修正 + 回归/SW 验证
+- 日志文件: logs/v20261224165231.txt
+- 文件大小: 3036 bytes
+- 触发原因: 任务书 100s 监控与 Strict-MG 生命周期细节补齐
+- 关键内容: set_ptrs[80]==0 时 VCycle 临时 build/run/free ctx 不写槽位，返回 alloc=4096+ctx->bytes；非空槽 magic/dtype 不匹配仍 fail-closed；QswStrictVcycleCtx.s 改 const；test_qsw 增加临时路径逐位一致断言；本地 34 tests OK；SW Job 11829378 DONE；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、无编译警告；远端 make.sh 成功（16:50）、Job 11829378 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-assets - general - 2026-12-24 17:03:55 +0800
+- 主任务: Clover-MG verify 对齐上游：level 上界 + coarse transition 资产指针存在性检查
+- 日志文件: logs/v20261224170355.txt
+- 文件大小: 3523 bytes
+- 触发原因: 任务书 100s 监控与 Clover-MG verify 契约补齐
+- 关键内容: verifyCloverMultigridQsw levels<2->2、>18->2、每 transition set_ptrs[30+4t+0..3] 缺失->1，再 fine 一致性检查；测试/探针补 sp[30:34] 与 missing->1 断言；本地 34 tests OK；SW Job 11830178 DONE（verify 2/0）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、探针通过；远端 make.sh 成功（17:01）、Job 11830178 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-geom - general - 2026-12-24 17:15:52 +0800
+- 主任务: verifyCloverMultigridQsw 增加 coarse level 几何/dtype 校验（整除、正、dtype 一致）
+- 日志文件: logs/v20261224171552.txt
+- 文件大小: 3264 bytes
+- 触发原因: 任务书 100s 监控与 Clover-MG verify 上游构造期校验对齐
+- 关键内容: verify 逐 coarse level 校验 params base=19+8*(lev-1) E/dims>0、整除 parent、dtype 一致（否则2）；test/probe 补合法 level1 参数与 bad-geom->2 断言；本地 34 tests OK；SW Job 11830778 DONE（verify=0/verify1=2 maxdiff=0）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、探针通过；远端 make.sh 成功（17:13）、Job 11830778 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-levelcap - general - 2026-12-24 17:26:26 +0800
+- 主任务: verifyCloverMultigridQsw 增加 _MG_NUM_LEVEL_>5->2 上界，并扩展 probe 断言
+- 日志文件: logs/v20261224172626.txt
+- 文件大小: 2755 bytes
+- 触发原因: 任务书 100s 监控与 Clover-MG verify 上游构造期 level 2..5 限制对齐
+- 关键内容: verify 增加 >5->2；test_qsw 与 probe_qsw_clover_mg 增加 levels=6->2、missing coarse asset->1 断言；本地 34 tests OK；SW 重建（17:24）Job 11831344 DONE（verify=0/verify1=2 maxdiff=0）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、探针通过；远端 make.sh 成功、Job 11831344 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-galerkin - general - 2026-12-24 17:43:32 +0800
+- 主任务: 实现 verifyCloverMultigridQsw 真实 legacy transfer 投影与 Galerkin 误差校验并 SW 验证
+- 日志文件: logs/v20261224174332.txt
+- 文件大小: 5251 bytes
+- 触发原因: 任务书 100s 监控与 Clover-MG verify 核心校验补齐
+- 关键内容: verify_spawn_coarse_wide/full<->canonical/fine_full_apply/prolong/restrict/verify_galerkin_checks；每 transition seed 投影误差(c64 2e-3/c128 1e-8)与 Galerkin 误差(c64 5e-2/c128 1e-6)失败->1；test/probe 改为 mass=1e12+真实 coarse assets+bad-sitting->1；本地 34 tests OK；SW 重建（17:40）Job 11832154/11832201 DONE；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、两探针通过；远端 make.sh 成功、Jobs 11832154/11832201 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-builder-contract-typed - general - 2026-12-24 17:56:10 +0800
+- 主任务: local 33-point stencil builder 收缩 typed 直访优化并 SW 回归
+- 日志文件: logs/v20261224175610.txt
+- 文件大小: 3640 bytes
+- 触发原因: 任务书 100s 监控与 stencil builder 性能优化
+- 关键内容: QSW_BUILDER_CONTRACT(c128/c64) 一次 dtype 分支 typed 指针直访收缩（去掉逐元素 wide_vecc 调度）；本地 34 tests OK、probe worst=5.346e-16；SW 重建（17:53）Job 11832803 DONE worst=5.405e-16（与旧 11821419 一致）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11832803 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-transition-contract-typed - general - 2026-12-24 18:03:16 +0800
+- 主任务: transition builder 33-shift Galerkin 收缩 typed 直访优化并 SW 回归
+- 日志文件: logs/v20261224180316.txt
+- 文件大小: 2728 bytes
+- 触发原因: 任务书 100s 监控与 stencil builder 性能优化
+- 关键内容: QSW_TRANSITION_CONTRACT(c128/c64) 一次 dtype 分支 typed 指针直访收缩；本地 34 tests OK、probe err=5.771e-16；SW 重建（18:01）Job 11833139 DONE err=3.934e-16（与旧 11822043 一致）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11833139 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-mpi-guard - general - 2026-12-24 18:06:45 +0800
+- 主任务: verifyCloverMultigridQsw Galerkin 检查增加 MPI 守护（多 rank 暂跳过标量循环）
+- 日志文件: logs/v20261224180645.txt
+- 文件大小: 1853 bytes
+- 触发原因: 任务书 100s 监控与防止新校验回退 MPI verify 行为
+- 关键内容: verify_galerkin_checks 入口 mpi_mode 返回0（保留 fine consistency+dot_op 全局归约）；本地 34 tests OK；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK；单 rank SW 行为不变（该分支仅 MPI 多 rank 生效）。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-fine-matpc-mpi - general - 2026-12-24 18:18:07 +0800
+- 主任务: 2-rank SW-MPI 验证 applyMultigridStrictFineMatPCQsw（grid (2,1,1,1)）
+- 日志文件: logs/v20261224181807.txt
+- 文件大小: 2865 bytes
+- 触发原因: 任务书 100s 监控与多 rank Strict 能力验证
+- 关键内容: probe_qsw_strict_finempi.py；首次 11833809 因探针 None 状态断言失败修正；Job 11834072 DONE：c128 rank0/1 parity0/1 err=9.155e-16/1.790e-15/1.256e-15/1.831e-15，c64 7.191e-7/9.541e-7/7.539e-7/7.539e-7 finite=True；更新文档/技能/任务书。
+- 验证: 远端 Job 11834072 DONE（-n 2 -cgsp 64），与全局 reference slice 对照；本地无代码改动，已有 34 tests OK。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-mg-verify-order-mode - general - 2026-12-24 18:27:23 +0800
+- 主任务: 修正 Clover-MG verify level clamp 顺序并增加 mode/require-correction 失败语义
+- 日志文件: logs/v20261224182723.txt
+- 文件大小: 4546 bytes
+- 触发原因: 任务书 100s 监控与 upstream test_failure_modes/test_legacy_mg 契约对齐
+- 关键内容: verify <2/<18->2、transition指针缺失->1、>5->2、几何2、Galerkin单rank；clover_mg_mode_valid accepted 0x00FF00FF/互斥；apply非法mode打印mode bits=256返回invalid，require-correction fail-closed，null pointer打印；test/probe 加 levels 5/18/19/21 与 invalid mode 断言；本地 34 tests OK；SW Job 11834675 DONE；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功（18:25）、Job 11834675 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-reserved-slots - general - 2026-12-24 18:34:05 +0800
+- 主任务: 普通状态槽限制 0..29（30+ 为 MG 资产保留），Init/End 拒绝保留槽
+- 日志文件: logs/v20261224183405.txt
+- 文件大小: 2538 bytes
+- 触发原因: 任务书 100s 监控与 upstream test_failure_modes reserved slot 契约对齐
+- 关键内容: slot_index 仅接受 0..29；applyEndQsw slot<0 返回 invalid；test/probe 增加 _SET_INDEX_=30 抛 QswNativeError 断言；本地 34 tests OK；SW 重建（18:32）Job 11835071 DONE（verify=0/verify1=2 maxdiff=0）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11835071 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-null-guards - general - 2026-12-24 18:40:44 +0800
+- 主任务: ABI 空指针 fail-closed：Init/End set_ptrs/params、Strict Init/VCycle allocated_bytes 非空
+- 日志文件: logs/v20261224184044.txt
+- 文件大小: 2445 bytes
+- 触发原因: 任务书 100s 监控与 upstream failure-mode 空指针契约对齐
+- 关键内容: applyInit/End 空指针返回 invalid；Strict Init/VCycle 要求 allocated_bytes 非空；本地 34 tests OK；SW 重建（18:38）Job 11835418 DONE（STRICT_HIER 数值不变）；更新文档/技能/任务书，Monitor bbu97sczx。
+- 验证: 本地 stub 34 tests OK；远端 make.sh 成功、Job 11835418 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-strict-tol-docstrings - general - 2026-12-24 18:49:03 +0800
+- 主任务: Strict 最粗层容差必须有限正（无默认回退）+ 清理 5 个 wrapper 过期 stub docstring
+- 日志文件: logs/v20261224184903.txt
+- 文件大小: 3708 bytes
+- 触发原因: 任务书 100s 监控与 StrictInit failure-mode 契约/接口文档对齐
+- 关键内容: strict_vcycle_ctx_build 要求 argv 层 atol>0 有限否则 invalid；test 加零容差 Init 失败断言；qsw.py 5 个 docstring 更新；本地 34 tests OK；SW Job 11835974 DONE（STRICT_DEEP c64 1.052e-8/c128 1.516e-15）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK；远端 make.sh 成功（18:46）、Job 11835974 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+
+## 2026-12-24-pyqsw-qsw-clover-true-residual - general - 2026-12-24 19:00:35 +0800
+- 主任务: applyCloverBistabCgQsw 重构后全场真残差验收 fail-closed（对齐 upstream true residual 契约）
+- 日志文件: logs/v20261224190035.txt
+- 文件大小: 3372 bytes
+- 触发原因: 任务书 100s 监控与 upstream test_failure_modes 非收敛 fail-closed
+- 关键内容: 重构后 full M x-b 真残差 dot_op 验收，阈值 max(atol,2048ε/128ε)*max(||b||,1)，超限打印 true residual 返回 internal；test/probe 新增 mass0.1/max_iter1 非收敛断言；本地 34 tests OK；SW 重建（18:58）Job 11836658 DONE（收敛不变、非收敛正确报错）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11836658 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-clover-warm-start - general - 2026-12-24 19:14:07 +0800
+- 主任务: applyCloverBistabCgQsw 支持 params[57] odd 块 warm start 与 0 迭代跳过
+- 日志文件: logs/v20261224191407.txt
+- 文件大小: 3806 bytes
+- 触发原因: 任务书 100s 监控与上游 _USE_INITIAL_GUESS_ 契约对齐
+- 关键内容: params[57] 从 fermion_out odd 块取 x_o，warm 残差 r=rhs_sym-M_sym x_o，初值已收敛 0 迭代；define.py 新增 _USE_INITIAL_GUESS_=57；test/probe 新增 warm 断言；本地 34 tests OK；SW 重建（19:10）Job 11837623 DONE（c128/c64 cold_iters=1 warm_iters=0 warm_err=0）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11837623 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-slot-diagnostics - general - 2026-12-24 19:22:16 +0800
+- 主任务: 普通 Init/End 对越界/保留槽与空指针输出 upstream 兼容 stderr 诊断并 fail-closed
+- 日志文件: logs/v20261224192216.txt
+- 文件大小: 3481 bytes
+- 触发原因: 任务书 100s 监控与 upstream test_failure_modes reserved-slot 诊断契约
+- 关键内容: ordinary_slot_or_report 打印 reserved for multigrid assets/outside set_ptrs/pointer is null；test 用 pipe+dup2 捕获 native stderr 断言；本地 34 tests OK；SW 重建（19:20）Job 11838331 DONE（c128/c64 均出现保留槽诊断，其余通过）；更新文档/技能/任务书。
+- 验证: 本地 stub 34 tests OK、probe 通过；远端 make.sh 成功、Job 11838331 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-strict-multirank-general-gauge - general - 2026-12-24 20:00:17 +0800
+- 主任务: Strict-MG 多 rank halo/全局归约 + LDM dslash 非酉 gauge 9 行回退
+- 日志文件: logs/v20261224200017.txt
+- 文件大小: 5449 bytes
+- 触发原因: 任务书 100s 监控与上游 test_strict.py 多 rank/非酉 gauge 契约
+- 关键内容: Strict coarse/matpc/prepare/reconstruct 多 rank face halo+周期修正、strict_vdot MPI Allreduce、VCycle/FGMRES 多 rank；LDM dslash gauge_recon 正交检查+9行回退；修复 high-face compact 打包与发送方向 swap；本地 1/2/4-rank 上游 strict 全通过、上流 legacy 2-rank；新增 general-gauge 测试，本地 35 tests OK；SW 重建（19:55）Job 11840638 2-rank PASS（c64 9.614e-8/c128 3.247e-16）、11840717 回归 DONE；更新文档/技能/任务书。
+- 验证: 本地 MPI 1/2/4-rank 与 SW 2-rank 上游 strict 全通过；本地 35 tests OK；SW 单 rank 回归 DONE；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-base-mg-multirank-abi - general - 2026-12-24 20:32:42 +0800
+- 主任务: Clover Schur dslash S_p、stencil builder 23 参数 ABI/window、base MG MPI halo 与多 rank null builder
+- 日志文件: logs/v20261224203242.txt
+- 文件大小: 5278 bytes
+- 触发原因: 任务书 100s 监控与上游 KUPL test_multigrid.py 契约对齐
+- 关键内容: applyCloverBistabCgDslash 改 S_p；builder 23 参数 ABI + qswBuildStencilLocalWithLeft + window 夹取；resolve_mg_state 解禁 MPI，coarse dslash/wide 4D ghost halo 修正、null builder 多 rank；本地 test_multigrid 1/2/4-rank 与 strict/legacy 2-rank PASS，36 tests OK；SW Job 11842538(1-rank)/11842392(2-rank) PASS；更新文档/技能/任务书。
+- 验证: 本地 MPI 1/2/4-rank test_multigrid PASS；SW 单/双 rank test_multigrid PASS；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-clover-verify-distributed - general - 2026-12-24 20:47:50 +0800
+- 主任务: verifyCloverMultigridQsw 多 rank Galerkin 分布式校验（coarse-wide MPI halo + fine spawn_dslash MPI）
+- 日志文件: logs/v20261224204750.txt
+- 文件大小: 3049 bytes
+- 触发原因: 任务书 100s 监控与 Clover-MG verify 多 rank 契约补全
+- 关键内容: 移除 verify_galerkin_checks mpi_mode return0；verify_spawn_coarse_wide 在 MPI 下用 build_mg_full_halo + mg_coarse_wide_mpi_correct；本地 test_legacy_mg 2-rank PASS、本地 36 tests OK；SW 重建（20:44）后 Job 11843482 DONE PASS（levels2 verify=0/levels1 verify=2）；更新文档/技能/任务书。
+- 验证: 本地 2-rank legacy MG verify PASS；SW 2-rank legacy MG verify PASS；本地 36 tests OK；form/数据边界/diff/Sphinx -W 见收尾检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-short-time-builder-test - general - 2026-12-24 20:51:12 +0800
+- 主任务: 新增短时间 Stencil builder 回归测试（Tf=3/bt=1、window 夹取、23 参数 ABI 与 left 扩展）
+- 日志文件: logs/v20261224205112.txt
+- 文件大小: 1753 bytes
+- 触发原因: 任务书 100s 监控与固化 builder ABI/window 修复
+- 关键内容: test_native_mg_short_time_stencil 覆盖 fine (4,4,4,3)/coarse (2,2,2,3)、null_vectors_left 扩展一致与 Galerkin error<2e-5；本地 37 tests OK（qsw 29）；更新文档计数。
+- 验证: 本地 stub 37 tests OK；form/数据边界/diff 检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-builder-clear-opt - general - 2026-12-24 21:22:12 +0800
+- 主任务: local/transition stencil builder block-local source 清理与 33-shift multiplicity 预计算
+- 日志文件: logs/v20261224212212.txt
+- 文件大小: 2602 bytes
+- 触发原因: 任务书 100s 监控与 builder host 开销优化
+- 关键内容: source 初始零填充/当前 block 清理替代 full memset；mult[33] 循环外预计算；输出不变；本地 37 tests OK、上游 test_multigrid 1-rank PASS；SW 重建（21:19）后 Job 11845747 DONE（short_time_stencil=92.71、数值与旧 Job 11842538 一致）。
+- 验证: 本地 37 tests OK；SW Job 11845747 PASS；form/数据边界/diff 检查。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-prod-perf-opt - general - 2026-12-24 23:36:00 +0800
+- 主任务: SW qsw 真实生产场景 L24/LIME 实测与 z-tile/span hop/halo phase1/compact Clover 内核优化
+- 日志文件: logs/v20261224233600.txt
+- 文件大小: 10106 bytes
+- 触发原因: 用户新指令（L24/L32/L48 真实生产场景对标 stab88 AC9R 八卡性能）
+- 关键内容: AC9R stab88 基线固定；L24 6 rank 初始 solve ~0.203 s/iter（300 it 60.94s，真残差 3.48e-5）；新增 qsw_dslash_ldm_tiled.h/qsw_hop_ldm_span.h/qsw_dslash_ldm_tiled_mr.h/qsw_dslash_halo_phase1.h 与 compact Clover block-diag 路径；L24 dslash 33.56→8.99ms、Dirac 96.89→48.10ms、每 it 约0.087s（2.33×），10 it 真残差逐位一致 1.953134e-2；x-split ABI PASS；time-split dslash/Clover/A-BiCG PASS（Laplacian 既有 time-grid 限制）。
+- 验证: SW 单 rank 8³×16 dslash 0.874ms（1.89×）；L24 6 rank 真残差一致；ABI x/time PASS；待 L24 300 it/12 源 full 与 L32/L48 实测。
+- 批次状态: in-progress
+## 2026-12-24-pyqsw-qsw-prod-benchmark - general - 2026-12-24 23:57:00 +0800
+- 主任务: L24 12 源全量真实生产实测、SW DMA/计算峰值微基准与 L32/L48 生产实测
+- 日志文件: logs/v20261224235700.txt
+- 文件大小: 6174 bytes
+- 触发原因: 用户真实生产场景（L24/L32/L48，对标 stab88 AC9R 八卡）指令与任务书 100s 监控
+- 关键内容: L24 6 rank 12 point 源完成：load7.389s/stout2.820s/clover5.293s/solve597.454s（49.788s/源，650-731 it）/total615.295s/max_rel_res2.551e-9；相对 AC9R QCU mixed total47.492s 为12.96×、单源15.41×；DMA 微基准 Job 11855216：contiguous 读写28.54GB/s、只读43.61GB/s、strided23.89GB/s、double 116.85GFLOPS；L32 单源 Job 11855356 solve226.005s（877it）、total289.635s；L48 单源 Job 11855681/11856004 在 applyCloversQsw 报 status2 OOM（multi-rank 扩展 clover_ext ~2.59GB），跨节点 12 rank Job 11856199 运行中（clover p0/p1 各~20s，solver 进行中）。
+- 验证: SW Job 11854760/11854644/11855216/11855356 均 DONE；本地 37 tests OK；Sphinx -W pass；form audits errors=0。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l48-clover-direct-out - general - 2026-12-25 00:34:00 +0800
+- 主任务: L48 跨节点实测、multi-rank Clover make direct-output 内存优化与 L48 单节点重试
+- 日志文件: logs/v20261225003400.txt
+- 文件大小: 4592 bytes
+- 触发原因: 任务书 100s 监控与 L48 单节点 OOM 修复
+- 关键内容: L48 跨节点12 rank Job 11856199 完成：load44.203s/stout15.246s/clover40.081s/solve679.419s（895 it）/total792.001s；新增 QswCloverMakeArgs direct_out + LDM make 内本地 compact 映射写回（t2_local=t2_ext-b_local），消除 ~2.59GB clover_ext；solver half_sites>600000 跳过 compact 暂存；L48 单节点 grid(1,1,1,6) Job 11857538 load93.4s/stout25.4s/Clover p0+p1 各~20.2s 成功，solver 运行中；x/time-split 2 rank ABI PASS。
+- 验证: x-split Job 11857460 PASS、time-split Job 11857263 dslash/clover/solver PASS；L48 cross12 DONE；单节点 solver 待完成。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-fused-dot-l48-single - general - 2026-12-25 01:05:00 +0800
+- 主任务: L48 单节点 direct_out 实测完成、BiCGStab 融合向量-点积内核与生产库切换
+- 日志文件: logs/v20261225010500.txt
+- 文件大小: 4955 bytes
+- 触发原因: 任务书 100s 监控与持续 SW 性能优化/L48 生产实测
+- 关键内容: L48 单节点 grid(1,1,1,6) Job 11857538 完成 load93.156/stout25.298/clover40.748/solve1456.591s(977it)/total1641.820s（相对 AC9R per-source QCU mixed 56.4×/QUDA mixed 66.6×/best_mg 55.6×）；新增融合内核 qsw_vec2_dot_slave/qsw_dot2_slave 接入 Clover/Wilson BiCGStab；单 rank probe Clover BiCG 16.732→14.651ms(12.4%)、Wilson13.816→13.271ms；n1 ABI Job 11858237、2-rank x ABI Job 11858754 均 PASS；L24 单源 Job 11859116 solve49.365s（50.687→48.832s，-3.7%，699it 真残差2.434e-9）；生产库已原子切换 fused 构建。
+- 验证: SW Jobs 11857538/11858237/11858754/11859116 均 DONE；本地 37 tests OK；Sphinx -W pass；form/data/diff checks pass。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-taskbook25-optimization-plan - general - 2026-12-25 01:14:00 +0800
+- 主任务: 创建新任务书 logs/v20261225.txt，写入 sw-qsw 性能优化方案并派发 200s 永久监控器
+- 日志文件: logs/v20261225011400.txt
+- 文件大小: 7190 bytes
+- 触发原因: 用户 2026-12-25 指令整理优化方案入新任务书、同步全部文档/日志/代码注释/skills 并派发 200s 监控器
+- 关键内容: 新任务书 logs/v20261225.txt（AC9R/SW实测基线、DMA/计算 roofline、A1-A4/B1-B10 优化方案、阶段0-4路线、硬性约束）；新 200s Monitor bznblqryc；保留 100s Monitor bzpa1b90h；L48跨节点(3,1,1,4) Job 11859599 运行中；同步 docs/AGENTS/skills/代码注释；追加同步率缺口（cuda-qcu/sw-qsw、torch-qcu/torch-qsw）与 SW 利用率/skills/sw-docs 吸收缺口；写入阶段完成 push~tag 约定；100s 监控器 bzpa1b90h 已由用户停止，200s bznblqryc 运行中；追加用户硬性要求：先 L24 快速迭代达 cuda-qcu 性能后再测 L32/L48，已 bkill L48 Job 11859599。
+- 验证: 本地37 tests、Sphinx -W、form audit、data-tracking、git diff --check（收尾执行）。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-workspace9-mixed-proto - general - 2026-12-25 01:36:00 +0800
+- 主任务: L24 快速迭代：Clover solver workspace 13→9 与 c64/c128 混合精度原型
+- 日志文件: logs/v20261225013600.txt
+- 文件大小: 5961 bytes
+- 触发原因: 任务书 logs/v20261225.txt L24 优先门禁、算力节约与 A2/B5 优化
+- 关键内容: workspace 13→9 + in-place Clover mode2 重建（01:27）后 n1 Clover probe/ABI PASS；L24 10it Job 11860806 真残差逐位一致1.953134e-02、source1.095-1.105s；混合精度原型 Job 11860655：c64 527it/21.977s(41.7ms/it)、c128修正561it/23.4s、总1088it/45.378s、final rel2.005e-11（朴素两轮仅约5%收益，需可靠残差更新/c64预条件）；队列清空无L32/L48作业。
+- 验证: SW Jobs 11860450/11860452/11860655/11860806 DONE；docs/AGENTS/skills 已同步。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-c-mixed-driver - general - 2026-12-25 01:54:00 +0800
+- 主任务: 混合精度 c64/c128 驱动接入 C 库并在 L24 生产单源实测
+- 日志文件: logs/v20261225015400.txt
+- 文件大小: 9429 bytes
+- 触发原因: 任务书 logs/v20261225.txt L24 优先门禁与 A2/B5 优化
+- 关键内容: qsw_host.c 新增 opt-in PYQSW_CLOVER_MIXED C 驱动（缓存 c64 gauge/Clover<=300000 sites，first_atol=1e-4/corr_atol=1e-5 多轮 c128 真残差修正，fail-closed）；重建01:49后 n1 probe无/有env PASS；L24 6 rank单源 Job 11861904 solve34.724s（source34.14s/777 it）/total52.791s/max_rel_res2.606e-9，较 c128 49.365s 约1.42×；队列无其他作业，未跑 L32/L48。
+- 验证: SW Jobs 11861784/11861785/11861904 DONE；docs/AGENTS/skills 已同步。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-independent-monitor-daemon - general - 2026-12-25 02:54:31 +0800
+- 主任务: 为自我监控划分独立永久进程并恢复 SW screen 保活
+- 日志文件: logs/v20261225025431.txt
+- 文件大小: 3142 bytes
+- 触发原因: 用户指令“监控器不要停呀!”与“为监控划分独立永久进程”
+- 关键内容: 启动 nohup 独立守护 data/tmp/self_monitor_20261225.sh（PID33224,PPID1）每200s写心跳日志；新建会话 Monitor（后改为100s bjifxjkum，旧 b0cot57c1停止；logs/v20261225.txt）；修复 75946.sw 屏幕无效字节致 keepalive gate rc4（clear 后恢复 inject ls）；两屏 Attached。
+- 验证: 守护进程 ps PPID1 存活；keepalive 日志恢复 inject ls；200s Monitor b0cot57c1 运行中。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-clover-mg-twolevel-prototype - general - 2026-12-25 04:09:00 +0800
+- 主任务: 分布式 tagged Galerkin builder 与真两层宽 stencil Clover MG FGMRES 原型（L24 门禁）
+- 日志文件: logs/v20261225040900.txt
+- 文件大小: 5179 bytes
+- 触发原因: 任务书 logs/v20261225.txt A1 真 Clover MG 与 L24 快速迭代门禁
+- 关键内容: 新增 `applyMultigridBuildStencilTaggedQsw`（33-run tagged builder + slave fill/contract + 确定性全局 tag + Cholesky demux），单 rank/2 rank c128 与旧 builder rel ~6e-16/8.8e-16、c64 ~3e-8/4.3e-8；新增 `applyCloverWideMgFgmresQsw` 两层宽33点 MG FGMRES，小格点 c128 13it/dirac_rel6.6e-11、2 rank 13it/7.36e-11/diff2.87e-9；L24 6 rank E=2 原型 Job11870053/11870218 正确运行但 E2 收敛慢（50it rel7.84e-4），stencil13.27s/rank，需 E12 与 contraction/null 优化；队列清空仅 L24。
+- 验证: SW Jobs 11868788/11868917/11869635/11869920/11870053/11870218 DONE；本地37 tests、Sphinx/form/data/diff 收尾验证。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-ldm-max-dma-symbol-bug-mg-opt - general - 2026-12-25 05:42:00 +0800
+- 主任务: LDM 最大化利用（225024B）、swgcc 符号长度/DMA 分块/对齐修复、MG tagged builder 优化
+- 日志文件: logs/v20261225054200.txt
+- 文件大小: 6340 bytes
+- 触发原因: 用户“LDM资源要利用充分!默认使用硬件运行的最大容量!”硬性要求与 LDM/通信效率追问
+- 关键内容: 硬件 LDM 256KiB；默认池改225024B（ldmreport225088B、swld251656B、动态余量10488B；235008B 运行失败）；发现 swgcc 7.1 从核符号约27字符 bug（hop_ldm_span_c128_* 被丢），短名 qsw_hsp128/qsw_hsp64 + 拆分 qsw_hop_span.c 修复；DMA 单次>32KiB 在 L24 status3，新增 QSW_DMA_MAX_BYTES=32768 分块封装并修复动态缓冲256B对齐margin；L24 E2 Job11874812 stencil13.27→7.99→5.06s/rank（fill0.32/apply1.04/contract0.97/demux2.54/tag0.04），Clover setup5.23→3.46s，solve1it0.518s；小1/2 rank MG Jobs11874051/11874210/11874285 PASS；硬性要求写入代码注释/docs/skills/任务书。
+- 验证: SW Jobs 11874051/11874210/11874285/11874812 DONE；本地37 tests、Sphinx -W、form/data/diff 收尾验证。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-mg-e8-contract-demux-opt - general - 2026-12-25 06:05:00 +0800
+- 主任务: L24 E=8 MG 实测 + contraction LDM 复用 + 从核 demux 下沉（远端重建待恢复）
+- 日志文件: logs/v20261225060500.txt
+- 文件大小: 7860 bytes
+- 触发原因: L24 优先门禁持续迭代与监控轮询
+- 关键内容: Job11874986 E8 20it dirac_rel3.372e-3、stencil31.36s（contract15/demux10.35/apply4.5/fill1.28）、solve21.35s；本地实现 contraction 复用schur/LDM累加、从核 demux（33x33 Cholesky+多RHS）、全局tag表与host调用；本地37 tests/Sphinx/form/data/diff通过；SW SSH screens 05:56:22远端断开，待用户恢复后重建验证；未跑L32/L48。
+- 验证: 本地37 tests OK；Sphinx -W EN/ZH OK；form/data/diff pass；SW新构建待重连。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-resume-mg-opt-validated - general - 2026-12-25 08:45:00 +0800
+- 主任务: SW screen 恢复后重建验证 contraction/demux/coarse/FGMRES 优化与 L24 E8 调参
+- 日志文件: logs/v20261225084500.txt
+- 文件大小: 3595 bytes
+- 触发原因: 用户恢复 SW screen；L24 优先门禁
+- 关键内容: 重建零warning；small/2rank MG Jobs11884133/11884233 PASS；L24 E2 Job11884322 stencil 2.47s/rank（contract0.53/demux0.106/tag0.27）、solve1it0.478s；L24 E8 Job11884438 stencil10.11s/rank（旧31.36）、solve20it5.64s（0.282s/it，旧21.35s）、dirac_rel1.167e-2（旧参数3.37e-3）；仅 L24，队列清空。
+- 验证: SW Jobs 11884133/11884233/11884322/11884438 DONE；本地37 tests/Sphinx/form/data 待收尾复跑。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-mrhs-mixed-plan-and-mg-wide-profile - general - 2026-12-25 09:03:00 +0800
+- 主任务: mrhs/混合精度加速专项（M1–M8）入任务书；MG profiler/line wide kernel/监控重派同步
+- 日志文件: logs/v20261225090300.txt
+- 文件大小: 5159 bytes
+- 触发原因: 用户指出 mrhs 与混合进度太慢；要求同步文档/日志/注释/skills 与监控器
+- 关键内容: FGMRES prof coarse 63%（3.274s/20it）；line-streaming wide kernel 小格点 PASS（c128 4.7e-16/c64 1.0e-7）但 L24 coarse 3.274→3.085s，根因内层 scalar double 计算；nu_post=0 跳过冗余 matvec solve5.647→4.976s 数值一致；§4.E M1–M8 多 RHS/混合批处理方案；Monitor 重派 bzn1d2ryj（100s），独立守护 PID35685 存活。
+- 验证: SW Job11884877/11885258/11885381 DONE；旧本地测试待收尾复跑。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-mrhs-batchdslash-profile - general - 2026-12-25 10:15:00 +0800
+- 主任务: multi-RHS batch Clover/dslash/lockstep/mixed 实现验证与 L24 profiling
+- 日志文件: logs/v20261225101500.txt
+- 文件大小: 4924 bytes
+- 关键内容: 小格点 batch mixed PASS（scribable its9 rel~1e-10/maxdiff7.53e-10）；L24 2源 tile2 串行dslash solve71.349s→batchdslash 68.612s（仍慢于单源29.93s）；profiling Job11889067 single mixed solve29.420s/754it: dslash63-64%、clover23-24%、other13%；asm 无SIMD指令，simd.h floatv8可用；下一步 floatv8 SoA SIMD；MemTotal(share2048)=2046MiB，Monitor b1d6rkqe4。
+- 验证: SW Jobs 11887580/11887739/11888656/11888716/11889067 DONE；本地 tests/Sphinx/form/diff 待收尾。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-simd-soa-null-smooth-experiments - general - 2026-12-25 11:10:00 +0800
+- 主任务: 空间-SoA floatv8 SIMD mixed路径 A/B 与 MR null smoothing 试验
+- 日志文件: logs/v20261225111000.txt
+- 文件大小: 3369 bytes
+- 关键内容: SIMD SoA 数值 PASS（小格点 SU3 Job11891180；L24 Job11891797 rel2.84e-9）但 L24 solve40.89s 慢于旧29.42s（dslash/clover带宽受限持平，SoA vec/dot慢4×）；SIMD改opt-in默认回退；MR smooth10步1.86s但mg_res仍1.286e-2无改善；监控Task bb4r9f58w。
+- 验证: SW Jobs 11891180/11891797/11892237 DONE；本地 tests/Sphinx/form/data 待收尾。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-12cg-production - general - 2026-12-25 11:15:00 +0800
+- 主任务: L24 生产混合 12 核组（2节点×6）实测与核组扩展配置
+- 日志文件: logs/v20261225111500.txt
+- 文件大小: 2518 bytes
+- 关键内容: 单节点6核组硬件；bsub -N2 -np6 grid(6,1,1,2) 12核组 Job11892578 solve18.303s（6核组29.420s，1.61×）、total30.693s、rel3.105e-9、it771；load5.385/stout3.619/clover2.191；round1 dslash3.727/clover1.118、round2 dslash8.00/clover2.40。
+- 验证: Job11892578 DONE；单节点6核组无并发作业；本地语法/表单校验进行中。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-mrhs-v8-experiment - general - 2026-12-25 11:55:00 +0800
+- 主任务: RHS-lane qsw_v8 多RHS实现、小格点PASS与L24 12核组 profiling
+- 日志文件: logs/v20261225115500.txt
+- 文件大小: 3192 bytes
+- 关键内容: qsw_v8 Clover/dslash/vec-dot 实现并opt-in(PYQSW_MRHS_V8=1)；小格点Job11893470 PASS；L24 12CG batch8 profiling: 2it total1.081s (prep0.137/recon0.123/dslash0.287/clover0.024/vecdot0.510)；dslash halo/源流量×8与标量vecdot瓶颈导致远慢于单源18.303s；默认保持单源/12核组路径；halo对齐bug修复。
+- 验证: SW Jobs 11893470/11894508/11894680 DONE/EXIT预期；本地tests/Sphinx/form/data待复跑。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-24cg-scaling - general - 2026-12-25 12:05:00 +0800
+- 主任务: L24 24核组（4节点×6）生产mixed扩展验证
+- 日志文件: logs/v20261225120500.txt
+- 文件大小: 2132 bytes
+- 关键内容: bsub -N4 -np6 grid(3,1,1,8) local(8,24,24,8) Job11895282: solve12.372s/total19.602s/rel2.525e-9/it767，load4.206/stout1.365/clover1.046；相对12核组18.303s 1.48×、相对6核组29.420s 2.38×。
+- 验证: Job11895282 DONE；本地tests/Sphinx/form/data待复跑。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-24cg-topology - general - 2026-12-25 12:15:00 +0800
+- 主任务: L24 24核组拓扑比较与慢路径定位
+- 日志文件: logs/v20261225121500.txt
+- 文件大小: 2069 bytes
+- 关键内容: Job11895616 grid(3,2,1,4) solve34.710s（Gy=2 phase1回退通用dslash_c64）；Job11895721 grid(6,1,1,4) solve10.886s/total18.884s/rel2.816e-9/it758刷新24核组最佳（比(3,1,1,8) solve12.372s快12%）。
+- 验证: 两作业DONE；待同步docs/taskbook。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-dslash-phase-profile - general - 2026-12-25 12:30:00 +0800
+- 主任务: L24 24核组 dslash phase1/MPI/phase2 分项profiling
+- 日志文件: logs/v20261225123000.txt
+- 文件大小: 2103 bytes
+- 关键内容: Job11896528 grid(6,1,1,4) round1: dslash2.296s/clover0.547/other0.385; spawns974, p1=0.444s mpi=0.311s p2=1.547s；per spawn p1 0.456ms/mpi0.319ms/p2 1.588ms(67%)；p2≈21MB/spawn→13.4GB/s/rank DMA带宽受限。
+- 验证: 完整solve10.970s/rel2.816e-9/it758 PASS。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-dslash-dma-balance-ab - general - 2026-12-25 12:40:00 +0800
+- 主任务: dslash DMA切分负载均衡A/B（负结果）
+- 日志文件: logs/v20261225124000.txt
+- 文件大小: 2089 bytes
+- 关键内容: Job11897214 phase1均衡span72+phase2 tz12均衡后solve13.417s（比10.886慢23%）；p1 per spawn0.456→1.20ms，p2 1.588→1.644ms；小DMA多slave争用/调用开销大，已回退。
+- 验证: Job11897214 PASS rel2.816e-9；源已恢复待重建确认。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-dslash-hybrid-tiling - general - 2026-12-25 12:50:00 +0800
+- 主任务: phase2混合负载均衡tiling
+- 日志文件: logs/v20261225125000.txt
+- 文件大小: 1794 bytes
+- 关键内容: Job11897948 (6,1,1,4) solve10.571s/total18.726s/rel2.816e-9/it758（原10.886/18.884，快2.9%）；p2/spawn1.588→1.470ms(-7.4%)；hybrid full+half row保留。
+- 验证: Job11897948 DONE；数值与原一致。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-dslash-own-source - general - 2026-12-25 13:00:00 +0800
+- 主任务: tiled_mr own-source LDM复用
+- 日志文件: logs/v20261225130000.txt
+- 文件大小: 1891 bytes
+- 关键内容: Job11898648 (6,1,1,4) solve10.263s/total18.123s/rel2.816e-9/it758；p2/spawn1.470→1.378ms(-6.3%)；p1 0.929/mpi0.661/clover1.159/other0.756。
+- 验证: Job11898648 DONE，数值与baseline一致。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-48cg-scaling - general - 2026-12-25 13:05:00 +0800
+- 主任务: L24 48核组（8节点×6）生产mixed扩展
+- 日志文件: logs/v20261225130500.txt
+- 文件大小: 2085 bytes
+- 关键内容: Job11898802 grid(6,1,1,8) solve7.484s/total14.406s/rel2.855e-9/it766；相对24CG solve10.263s快1.37×；round2 p1=0.900/mpi0.468/p2=1.938/clover0.602；p1随核组不降。
+- 验证: Job11898802 DONE finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-phase1-span256 - general - 2026-12-25 13:10:00 +0800
+- 主任务: phase1 x面span cap256 A/B
+- 日志文件: logs/v20261225131000.txt
+- 文件大小: 1268 bytes
+- 关键内容: Job11899120 48CG round2 p1 0.900→0.643s(0.306ms/spawn)，solve7.484→7.081s(-5.4%)；数值一致。
+- 验证: Job11899120 DONE finite rel2.855e-9。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-corr-atol-sweep - general - 2026-12-25 13:15:00 +0800
+- 主任务: mixed corr_atol扫描
+- 日志文件: logs/v20261225131500.txt
+- 文件大小: 1677 bytes
+- 关键内容: Job11899222 corr1.5e-5 solve9.627s/it738/rel2.831e-9；Job11899329 corr5e-5 solve9.116s/it690/rel3.504e-9（atol5e-9通过）。
+- 验证: 两作业DONE。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-async-dma-phase1-neg - general - 2026-12-25 13:20:00 +0800
+- 主任务: phase1异步DMA批量gather负结果
+- 日志文件: logs/v20261225132000.txt
+- 文件大小: 1570 bytes
+- 关键内容: Job11899647 异步phase1 p1=0.647s(0.308ms/spawn)与同步0.643s持平；solve7.283s vs7.081s；已回退async代码。
+- 验证: Job11899647 PASS rel2.855e-9；回退重建中。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-qsw-l24-48cg-corr5 - general - 2026-12-25 13:25:00 +0800
+- 主任务: 48核组+CORR_ATOL=5e-5测试
+- 日志文件: logs/v20261225132500.txt
+- 文件大小: 1303 bytes
+- 关键内容: Job11900138 solve6.450s/total11.879s/rel3.589e-9/it693；round2 dslash2.629(p1.550/mpi.413/p2 1.663)/clover.518/other.515。
+- 验证: Job11900138 DONE finite PASS。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-clover-register-tiling - general - 2026-12-25 13:35:00 +0800
+- 主任务: Clover apply寄存器分块优化
+- 日志文件: logs/v20261225133500.txt
+- 文件大小: 1514 bytes
+- 关键内容: Job11900710 48CG+corr5 round2 msym_clover0.518→0.468s(-9.7%)，total3.662→3.600s；solve6.486s/rel3.589e-9/it693逐位一致。
+- 验证: Job11900710 DONE finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-corr7-boundary - general - 2026-12-25 13:40:00 +0800
+- 主任务: 48核组 CORR_ATOL=7e-5边界
+- 日志文件: logs/v20261225134000.txt
+- 文件大小: 1164 bytes
+- 关键内容: Job11900975 solve6.402s/it685/rel4.018e-9（<5e-9余量1.24×）；仅比5e-5省8it；推荐5e-5。
+- 验证: Job11900975 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-hop-unroll2 - general - 2026-12-25 13:50:00 +0800
+- 主任务: hop循环unroll2 A/B
+- 日志文件: logs/v20261225135000.txt
+- 文件大小: 1082 bytes
+- 关键内容: Job11901510 solve6.430s/round2 total3.589s vs3.600s，p2 1.660 vs1.662，残差3.589e-9/it693一致；收益噪声内，保留pragma。
+- 验证: Job11901510 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-corr5-nsrc2-robust - general - 2026-12-25 13:55:00 +0800
+- 主任务: 48CG corr5两源鲁棒性
+- 日志文件: logs/v20261225135500.txt
+- 文件大小: 1193 bytes
+- 关键内容: Job11901861 nsrc2 solve12.912s/6.456s每源/rel3.589e-9/it670-693/total19.433s；两源PASS；12源外推total~83s vs门禁47.492s。
+- 验证: Job11901861 DONE finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-l24-96cg-saturation - general - 2026-12-25 14:00:00 +0800
+- 主任务: L24 96核组扩展饱和
+- 日志文件: logs/v20261225140000.txt
+- 文件大小: 1548 bytes
+- 关键内容: Job11902071 16节点 solve5.995s/total10.070s/it683/rel3.351e-9；比48CG solve仅快7.6%；p1/other固定不降，p2降27%，clover降43%；48CG为最佳性价比，不再扩核组。
+- 验证: Job11902071 DONE finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-norm-check-skip - general - 2026-12-25 14:05:00 +0800
+- 主任务: vec2dot norm Allreduce周期化A/B
+- 日志文件: logs/v20261225140500.txt
+- 文件大小: 1435 bytes
+- 关键内容: Job11902581 NCHK8 solve6.410s/it696/rel3.129e-9；round2 other0.489 vs0.515(-5%)、total3.553 vs3.600；收益小，默认保持1/PYQSW_NORM_CHECK opt-in。
+- 验证: Job11902581 DONE finite PASS。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-mg-e8-convergence-80it - general - 2026-12-25 14:15:00 +0800
+- 主任务: L24 E8 MG 80迭代收敛评估
+- 日志文件: logs/v20261225141500.txt
+- 文件大小: 1533 bytes
+- 关键内容: Job11902970 单节点6 ranks：stencil11.8s、solve18.88s/80it、dirac_rel2.42e-3（conv0），coarse占64%；随机null粗空间弱，到1e-9需~400it不可行。
+- 验证: Job11902970 DONE finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-dslash-clover-fusion - general - 2026-12-25 14:25:00 +0800
+- 主任务: dslash phase2+Clover apply融合
+- 日志文件: logs/v20261225142500.txt
+- 文件大小: 1560 bytes
+- 关键内容: Job11903742 48CG+corr5 solve6.248s(-3.7%)/it693/rel3.589e-9；round2 total3.484s、msym_clover0.464→0、p2 1.662→2.015、dslash+clover3.061→2.961。
+- 验证: Job11903742 PASS finite逐位一致。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-fusion-24cg-validate - general - 2026-12-25 14:30:00 +0800
+- 主任务: 融合路径24CG容量/数值验证
+- 日志文件: logs/v20261225143000.txt
+- 文件大小: 958 bytes
+- 关键内容: Job11903946 24CG融合solve8.511s vs9.116s(-6.6%)、rel3.504e-9/it690逐位一致；LDM占用198144B/LDM池225024B通过。
+- 验证: Job11903946 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-fusion-nchk8-combined - general - 2026-12-25 14:35:00 +0800
+- 主任务: fusion+NCHK8组合测试
+- 日志文件: logs/v20261225143500.txt
+- 文件大小: 1065 bytes
+- 关键内容: Job11904121 48CG+corr5融合路径+NCHK8 solve6.208s/total12.220/rel3.129e-9/it696；round2 3.424s。
+- 验证: Job11904121 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-vec2dot-x-fusion-neg - general - 2026-12-25 14:50:00 +0800
+- 主任务: vec2dot(r)+x update融合负结果
+- 日志文件: logs/v20261225145000.txt
+- 文件大小: 1281 bytes
+- 关键内容: Job11905274 solve6.301s/other0.512 vs基线0.520/6.248s；spawn开销可忽略，已回退。
+- 验证: Job11905274 PASS rel3.589e-9/it693一致；回退源码已上传待重建。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-phase1-time-gauge-cache - general - 2026-12-25 15:15:00 +0800
+- 主任务: phase1 time high gauge缓存
+- 日志文件: logs/v20261225151500.txt
+- 文件大小: 1391 bytes
+- 关键内容: Job11906597 48CG+corr5+fusion solve6.095s(-2.4%)/it693/rel3.589e-9；p1 0.548→0.484s，round2 3.368s。
+- 验证: Job11906597 PASS finite逐位一致。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-tgc-nchk8-best - general - 2026-12-25 15:20:00 +0800
+- 主任务: TGC+fusion+NCHK8组合最佳
+- 日志文件: logs/v20261225152000.txt
+- 文件大小: 899 bytes
+- 关键内容: Job11906806 solve6.014s/total12.677s/rel3.129e-9/it696；round2 3.317s。
+- 验证: Job11906806 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-tgc-24cg-validate - general - 2026-12-25 15:25:00 +0800
+- 主任务: TGC 24CG验证
+- 日志文件: logs/v20261225152500.txt
+- 文件大小: 828 bytes
+- 关键内容: Job11906976 24CG solve8.375s vs8.511(-1.6%)/rel3.504e-9/it690逐位一致。
+- 验证: Job11906976 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-v8-vecdot-simd - general - 2026-12-25 15:40:00 +0800
+- 主任务: v8 vec/dot floatv8 SIMD化
+- 日志文件: logs/v20261225154000.txt
+- 文件大小: 1353 bytes
+- 关键内容: Job11907761小格点3RHS PASS（diff6.66e-12）；Job11907907 24CG 2it profile vecdot0.133/2it、dslash0.072、clover0.011，仍以vecdot为主，v8保持opt-in。
+- 验证: 小格点PASS；L24 maxiter2状态3为预期fail-closed。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-v8-vecdot-lowreg - general - 2026-12-25 15:50:00 +0800
+- 主任务: v8 vec_run低寄存器重写
+- 日志文件: logs/v20261225155000.txt
+- 文件大小: 1040 bytes
+- 关键内容: Job11908613小格点PASS diff6.198e-12；Job11908680 L24 24CG 2it vecdot0.133→0.126(-5%)、total0.340s。
+- 验证: 小格点PASS，L24 profile status0。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-l24-48cg-12src-production - general - 2026-12-25 16:00:00 +0800
+- 主任务: L24 48CG 12源生产门禁实测
+- 日志文件: logs/v20261225160000.txt
+- 文件大小: 1389 bytes
+- 关键内容: Job11909032 solve78.533s(6.544s/源)/total84.990s/rel4.461e-9/it638-1073/finite=True；对门禁47.492s为1.79×；12源全部fail-closed通过。
+- 验证: Job11909032 DONE。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-tol-swap-neg - general - 2026-12-25 16:05:00 +0800
+- 主任务: 容差互换负结果
+- 日志文件: logs/v20261225160500.txt
+- 文件大小: 761 bytes
+- 关键内容: Job11909380 first5e-5/corr1e-4 solve6.719s/it724 vs first1e-4/corr5e-5 solve6.095/693；更慢，保持原设置。
+- 验证: Job11909380 PASS rel2.749e-9。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-funroll-loops - general - 2026-12-25 16:15:00 +0800
+- 主任务: slave -funroll-loops编译选项A/B
+- 日志文件: logs/v20261225161500.txt
+- 文件大小: 911 bytes
+- 关键内容: Job11909852 solve6.088s/round23.355s/other0.482 vs0.513；数值逐位一致，保留。
+- 验证: Job11909852 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-tol-f15c30 - general - 2026-12-25 18:35:00 +0800
+- 主任务: first1.5e-4/corr3e-5容差A/B（负/中性）
+- 日志文件: logs/v20261225183500.txt
+- 文件大小: 884 bytes
+- 关键内容: Job11918127 solve6.164s/round2470it/rel4.680e-9边缘；不如first1e-4/corr5e-5（6.088s/451it/3.589e-9），不采用。
+- 验证: Job11918127 PASS finite。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-mg-null-builder-and-porting-directive - general - 2026-12-25 19:00:00 +0800
+- 主任务: MG inverse-iteration null初测与逐功能移植/L8比对新指令
+- 日志文件: logs/v20261225190000.txt
+- 文件大小: 1488 bytes
+- 关键内容: Job11918797 E4/nv1 null builder MG20it rel1.737e-2；用户要求按cuda-qcu/pyqcd逐一功能移植并在L8用kupl/torch数值比对；任务书新增总纲与MG逐组件审计清单。
+- 验证: Job11918797 DONE finite；phase1草稿已回退。
+- 批次状态: in-progress
+## 2026-12-25-pyqsw-l8-mg-ortho-restrict-prolong-diff - general - 2026-12-25 18:55:00 +0800
+- 主任务: L8 MG local_ortho/restrict/prolong逐功能数值比对
+- 日志文件: logs/v20261225185500.txt
+- 文件大小: 2027 bytes
+- 关键内容: Job11919377 vs pyqcu.torch L8 c64：ortho/coarse/prol norms/projections一致到c64舍入(~1e-7相对)，Gram7.15e-7 vs8.35e-7，PASS。
+- 验证: Job11919377 DONE。
+- 批次状态: in-progress
+- `v20261225190500.txt` — L8 宽 33-point 粗网格算子 `applyMultigridCoarseDslashWideQsw` 对比 torch `apply_stencil`：norm 2.3973340996e+02 vs 2.3973340943e+02 (rel 2.2e-9)，投影差 ~1.7e-7，Job 11919622，PASS。
+- `v20261225191000.txt` — L8 c128 `applyMultigridLocalOrthogonalizeQsw`/`RestrictQsw`/`ProLongQsw` 对比 torch 参考：norm/proj 在 12 位打印精度一致，Gram maxerr 1.554e-15，Job 11919927，PASS。
+- `v20261225191500.txt` — L8 基础粗 dslash `applyMultigridCoarseDslashQsw` 对比 torch `apply_stencil(hop_nn, diag=0, sit, v)`：norm 1.2410844220e+02 vs 1.2410844197e+02 (rel 1.8e-9)，Job 11920090，PASS。
+- `v20261225192000.txt` — L8 粗层 BiCGStab `applyMultigridACoarseSolveQsw` 对比 CUDA 同算法参考：it=4 一致，解范数相对差 1.64e-8，AX 1.91e-8，Job 11920312，PASS。
+- `v20261225193000.txt` — L8 null-vector 构建器+tagged 33-run stencil builder 干净环境比对：精确 Galerkin P^H S P 相对差 3.93e-7，NULL_GRAM 7.153e-7；发现并清理远程残留 PYQSW_MG_NULL_SMOOTH=10 等环境变量（曾致 12% 假差异）；builder 内 atol=nv_tol 对齐补丁。
+- `v20261225193500.txt` — L8 MG 全链路：builder atol=nv_tol 补丁验证（argv atol=1e-12 结果与1e-2逐位一致），wide FGMRES 5it true_rel7.555e-7 与 BiCG 差1.016e-6，Job 11921320，PASS。
+- `v20261225194000.txt` — L8 c128 MG 全链路 PASS：NULL Gram 1.998e-15，Galerkin 相对差 1.048e-12，FGMRES 7it true_rel2.973e-9，Job 11921498。
+- `v20261225194500.txt` — L8 MG 收敛对比（mass-0.277/csw1.1609/反周期）：BiCG 8it/rel1.55e-7；FGMRES 4it/rel1.40e-7 (E4/E8,p2q2)，Job 11921577，PASS。
+- `v20261225195000.txt` — L8 `applyMultigridPhysicalProlongQsw`/`RestrictQsw` 对比 CUDA 公式参考：c64 norm rel≤8.3e-8、adj 9.5e-7 vs1.4e-6；c128 打印精度一致、adj 1.776e-15，Job 11922699，PASS。
+- `v20261225200500.txt` — 发现并修复 wide MG FGMRES 用 MATPC 算子/粗 stencil 为 S 的错配（新增 wide_mg_* S-basis 路径）；重写 ortho kernel 为单列 LDM 流式支持 E20/4^4 block；核对 CUDA best_mg 配置 mu_pre0/mu_post20/coarse8。
+- `v20261225204000.txt` — PyQCD/PyQSW einsum 本地 278/278 逐 API 数值一致（specialize_enabled 缺省差异已记）；SW 两 screen SSH 20:12 被重置、旧凭据重连 Permission denied，远端验证受阻待用户恢复。
+- `v20261225204500.txt` — 本地 C harness 验证流式 ortho（c128 Gram 1.332e-15，in-place maxdiff0）；37 本地测试/形式/Sphinx 检查通过；SW 远端复测待 screen 恢复。
+- `v20261225205500.txt` — 离线准备 Wilson/Laplacian/Stout/Clover L8 对拍脚本与 torch-qcu 参考摘要，待 SW screen 恢复后运行。

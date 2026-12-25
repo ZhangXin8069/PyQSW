@@ -1,0 +1,26 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 11:55:00 +0800
+批次: 2026-12-25-pyqsw-qsw-mrhs-v8-experiment
+主任务: RHS-lane qsw_v8 多 RHS 共享矩阵实现、小格点正确性与 L24(12核组) profiling
+触发原因: 任务书 §4.E M1 SIMD/共享；用户指出 mrhs/混合进度慢；12核组 L24 要求
+摘要: 实现 RHS-lane qsw_v8（8 RHS打包到floatv8 lanes）：qsw_simd_v8_ldm.h（site-major Clover apply v8、dslash phase1/phase2 v8、vec/dot v8）、host spawn_dslash_v8_c64/spawn_clover_apply_v8_c64、v8 vec/dot wrappers与clover_mrhs_c64_solve_v8；mixed multi-RHS wrapper 通过 PYQSW_MRHS_V8=1 opt-in。小格点 Job11893470 PASS（3 RHS rel7.6e-11/3.8e-11/1.2e-10，maxdiff7.46e-10，time0.028s；与旧 batch 一致）。MPI halo buffer 首次 L24 触发 CPE UNALIGN，修复为64B对齐后 Job11893888 长时间运行未完成（>2.5min bkill）；短 2it profiling Job11894680/11894508/... 显示 per-2it 调用 total1.081s: prep0.137/ recon0.123/ dslash0.287/ clover0.024/ vecdot0.510；即 batch8 每外层迭代 dslash~143ms、clover12ms、vecdot255ms；clover相对旧单源3×加速，但 dslash源/MPI halo流量随RHS线性×8且vec/dot标量double循环极慢，总耗时远超单源12核组mixed(18.3s)。v8 仅保留 opt-in，不作为默认；后续若用multi-RHS需优化vec/dot SIMD、减少halo/源流量或仅批量Clover混合策略。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 实现与验证
+- `qsw_simd_v8.h` 增加 include guard；`qsw_simd_v8_ldm.h`：`clover_apply_compact_sm_v8_c64`、`dslash_v8_p1_c64`/`dslash_v8_p2_c64`（qsw_vh64 8-lane hop + qsw_c64 gauge recon）、`qsw_v8_vec_run/dot/vec2_dot/dot2_run`。
+- host：`spawn_dslash_v8_c64`（halo buffer 64B对齐修复）、`spawn_clover_apply_v8_c64`、v8 vec/dot wrappers（MPI Allreduce批量16/8/32 doubles）、`clover_mrhs_c64_solve_v8`；mixed wrapper `PYQSW_MRHS_V8=1` 时使用。
+- 小格点 Job11893470（PYQSW_MRHS_V8=1, n_rhs3/tile2）：`MRHS its=[9,9,9] rel=[7.627e-11,3.786e-11,1.166e-10] maxdiff=7.458e-10 time_s=0.028111` PASS。
+- L24 12核组 Job11893888 (n_rhs8/tile8) 启动约3min未完成（bkill）；L24 12核组 2/5it 短作业（PROD_MAX_ITER=2/5，状态3为未收敛真残差fail-closed预期）profiling：`MRHS_V8 its=2 total=1.081 prep=0.137 recon=0.123 dslash=0.287 clover=0.024 vecdot=0.510`（每rank）。推算 batch8 每iter dslash143ms/clover12ms/vecdot255ms，755it≈6min；单源12核组 mixed solve18.303s。
+
+### S2 — 根因与结论
+- v8 Clover apply相对单源约3×/RHS加速（矩阵共享8×）；但 dslash 的源旋转子读写与MPI halo流量随8 RHS线性8×，且 vec/dot 标量double循环CPU/带宽极慢（vecdot510ms/2it）；总吞吐未优于单源12核组。跨节点接口与halo带宽成为multi-RHS主瓶颈。
+- 决定：v8 路径 opt-in 保留，默认继续使用12核组单/混合路径；后续需：1) 只对Clover/矩阵密集算子批量，dslash保持分源并行或大幅减少halo（节点按t切分布局等）；2) v8 vec/dot改floatv8 SIMD并融合多操作；3) 更根本地降低迭代数（真低模MG/多级粗化）或流量（source/gauge复用）。
+
+### S3 — 后续混合容差实验（Job11894988）
+- L24 12核组 PROD_GRID=6,1,1,2，FIRST_ATOL=1e-4/CORR_ATOL=1e-4：
+  round0 245it/5.523s（dslash3.73/clover1.12/other0.67），round1 416it/9.264s
+  （dslash6.32/clover1.90/other1.04），但一轮修正后残差仍>5e-9，触发第3轮；
+  总iters1093、solve_s=25.601、total37.796、final rel6.433e-13。说明 corr1e-4 多一轮
+  比默认（corr1e-5，2轮771it、solve18.303s）更慢；默认容差处于2轮收敛边缘附近。

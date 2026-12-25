@@ -1,0 +1,35 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 09:03:00 +0800
+批次: 2026-12-25-pyqsw-qsw-mrhs-mixed-plan-and-mg-wide-profile
+主任务: 记录用户“mrhs 与混合进度太慢”反馈，写入多 RHS/混合精度加速专项；同步两层 MG 新 profiling、line-streaming wide kernel 实测与监控器重派
+触发原因: 用户 2026-12-25 08:58 指出 qsw mrhs/混合进度太慢；09:00 要求将优化方案写入新任务书并同步 docs/logs/comments/skills，如已派发则跳过 100s 监控器
+摘要: 新增 §4.E 多 RHS/混合精度加速专项（M1–M8：fused batch dslash/Clover LDM、lockstep/block Krylov、mixed batch、MG batch、layout/scheduler、验收门禁）；记录 FGMRES profiler（coarse 63%/65%）、line-streaming wide kernel 小格点正确（c128 rel4.666e-16/c64 1.005e-7）但 L24 E8 coarse 仅 3.274→3.085s（-5.8%），根因是 wide 内核内层 qsw_acc 标量 double 计算瓶颈，下一步 native c64 float/SIMD；FGMRES nu_post=0 跳过多余残差 matvec 后 solve 5.647→5.208→4.976s，数值逐位一致；会话 Monitor 重派为 bzn1d2ryj（100s），独立守护进程 PID35685 存活。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 两层 MG FGMRES profiling 与 nu_post=0 优化
+- `applyCloverWideMgFgmresQsw` 在 `nu_post==0` 时跳过中间残差 matvec/重复 post-smooth，仅做一次 Arnoldi matvec；新增 `PYQSW_MG_FGMRES_PROF=1`。
+- Job `11884877`（L24 E8，max_iter20，coarse_max_iter5，coarse_tol0.1，nu_pre1/nu_post0，CONTRACT_BATCH12）：
+  `MG_FGMRES_PROF pre=0.505 restrict=0.145 coarse=3.274 prolong=0.282 post=0.000 mat=0.444 ortho=0.244`（20 it 合计4.894s；coarse_its=20 即每外层 1 次 coarse BiCGStab 迭代=约 2 次 wide coarse dslash）。
+  `MG_RESULT its=20 conv=0 mg_res=1.286e-02 dirac_rel=1.167e-02 solve_s=5.208 total_s=37.137`；与 Job11884438（solve5.647）相比同数值、省0.44s。
+- 诊断：coarse 占 solve 约63%，每次 wide coarse dslash 约77ms（理论带宽 78MB/20GB/s≈3.9ms），且 restrict/prolong/ortho 也有明显优化空间。
+
+### S2 — wide coarse kernel line-streaming DMA 改写与 A/B
+- `qsw_mg_coarse_wide_ldm.h` 主路径改为每从核处理整 z-line：9 条 (x±1,y±1) 邻域 line（E*Z*T）常驻 LDM；每个 stencil slot 对全部 Z 站点一次 strided DMA（E 行 × Z*T 连续），DMA 调用数约降 12×；LDM 需求 `(10E+1)ZT*elem + 2ZT*8 + 128`（L24 E8 c64 约64KB，E12 c128 约186KB，均在225024B池内）；超限回退旧 block 内核。
+- 小格点正确性 Job `11885258`（`probe_qsw_mg_wide.py`）：c128 rel=4.666e-16，c64 rel=1.005e-07，finite=True。
+- L24 E8 Job `11885381`：stencil 10.06s/rank（不变）；prof `coarse=3.085`（原3.274，仅-5.8%）、`pre=0.500 restrict=0.113 prolong=0.279 mat=0.439 ortho=0.240`；`solve_s=4.976`（逐位同一 rel1.167e-2）。
+- 结论：旧版耗时并非小 DMA 延迟主导，而是内层以 `qsw_acc`（double complex）做 33 点矩阵向量乘在从核标量/软件 double 路径极慢；下一步内层改为模板原生 `MGW_T`/float 计算并显式 SIMD/double 累加（c64 主路径用 float，误差验证），coarse 目标从154ms/外层降到≤10–20ms。同时 restrict/prolong/ortho 与 fine matvec 需要 native/SIMD 与 fusion。
+
+### S3 — 多 RHS 与混合精度加速专项（响应用户 09:00 反馈）
+- 实情：`applyCloverBistabCgMultiRhsQsw` 仍逐 RHS 串行调用单源求解，`rhs_tile` 未使用，无 gauge/Clover 矩阵复用；混合精度仍为单源 c64+c128 串行修正（L24 1.65×），无 multi-RHS 混合、无 MG fine64/coarse_c64 资产。
+- 新方案写入任务书 §4.E（M1–M8）：
+  M1 fused batch dslash/Clover apply LDM（gauge/compact A 仅读一次，RHS tile 2/4/8/12 复用；c64 native float + 显式 SIMD；目标 dslash 1.3–1.6×、Clover apply 2–4×/批量）；
+  M2 真正 lockstep multi-RHS BiCGStab（active mask、批量点积/axpy、多 rank 批量 halo）+ 可选 block BiCGStab/GMRES；
+  M3 mixed multi-RHS：c64 批量 sloppy 迭代 + 每 RHS 自适应 c128 残差精化/活跃集，缓存 c64 gauge/Clover/stencil 跨 12 源摊销；
+  M4 MG batch：wide coarse stencil 一次装载乘多 RHS、restrict/prolong/ortho 批量、coarse BiCGStab 多 RHS；
+  M5 layout/scheduler：site-major RHS 交错或 planar 直接 DMA、rhs_tile 自适应 LDM、workspace 复用、12 源锁步；
+  M6 mixed MG：c64 fine/coarse stencil、c128 reliable residual/refinement、自适应容差；
+  M7 评测与 KPI：n1/2-rank ABI 数值回归、L24 2/4/12 源 A/B、真残差≤5e-9、总耗门禁≤47.492s、单源 solve≤3.231s、KPI（有效带宽、LDM占用、DMA/tile、spawn、加速比）；
+  M8 排期：先 M1+M2（batch dslash/Clover + lockstep host）2–4 源验证，再扩 12 源并接入 M3/M4/M6，所有作业仅 L24 短作业、控制算力。
+- 用户要求：以上方案写入任务书 `logs/v20261225.txt`，并同步 docs/AGENTS/skills/代码注释；监控器已派发故跳过重派，但确认会话 Monitor 因30分钟到期已重派为 `bzn1d2ryj`（100s），独立守护进程 PID35685 存活。

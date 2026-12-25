@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 16:52:31 +0800
+批次: 2026-12-24-pyqsw-qsw-strict-temp-ctx
+主任务: 对齐上游 StrictVCycle 未初始化 hierarchy 的临时 ctx 回退语义，补回归断言与 SW 复验
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：补齐 Strict-MG ABI 生命周期细节与上游对齐
+摘要: `applyMultigridStrictVCycleQsw` 在 `set_ptrs[80]==0` 时临时构建/运行/释放 ctx（不写槽位，返回 allocated_bytes=4096+ctx->bytes），非空槽位 magic/dtype 不匹配仍 fail-closed；`QswStrictVcycleCtx.s` 改 const 消除警告；本地回归增加 End 后临时路径逐位一致断言，34 tests OK；SW 重建后 Job `11829378` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 临时 ctx 回退与告警清理
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `applyMultigridStrictVCycleQsw`：先检查 `s[80]`；若为 0 调用 `strict_vcycle_ctx_build(p,s,start_level,p[17],dtype,parity,&temp)`，设置 `allocated_bytes=4096+temp->bytes`，执行 `strict_vcycle_recurse` 后释放 temp，不写 `set_ptrs[80]`；若槽位非空则沿用 `strict_hierarchy_get` 校验（magic/dtype 不匹配返回 invalid）及持久 ctx 路径。
+  - `strict_vcycle_ctx_build` 与 `QswStrictVcycleCtx.s` 的 `s` 参数/字段改为 `const int64_t *`，消除 `-Wincompatible-pointer-types-discards-qualifiers` 警告。
+  - `pyqsw/testing/test_qsw.py` `test_native_mg_strict_hierarchy_multilevel_vcycle` 在 End 清槽后追加一次无 Init VCycle 调用，断言 status=0、alloc>0、sp[80] 仍为0、输出与持久 ctx 路径逐位一致。
+- 退出码: 0
+- 证据与判断: 本地 stub 构建无警告；本地全量 34 tests OK（qsw 26），临时路径输出与 Init 路径完全一致。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_strict_temp_patch.tgz`（`qsw_host.c`）与更新后的 `probe_strict_hierarchy.py` 上传；远端 `pyqsw_sw` 解包重建 `libpyqsw_qsw.so`（16:50，892444 bytes，`make.sh` 成功）；提交 Job `11829378`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `STRICT_HIER_START`
+  - `VCYCLE c64 rel=1.123e-04 finite=True`
+  - `VCYCLE c128 rel=3.455e-12 finite=True`
+  - `FGMREs c64 res=4.871e-07 warm=0.000e+00`
+  - `FGMREs c128 res=4.510e-14 warm=0.000e+00`
+  - `STRICT_HIER_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs -l 11829378` 状态 DONE；probe 内置的临时 ctx 路径断言通过，输出与本地一致。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 清屏保活正常；Monitor `bgk8h9290` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现/实测同步；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 仍待推进：Clover MG 粗层加速/coarse 资产校验、Strict 多 rank、stencil builder 优化与本地参考 workflow。

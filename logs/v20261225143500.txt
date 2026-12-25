@@ -1,0 +1,13 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 14:35:00 +0800
+批次: 2026-12-25-pyqsw-fusion-nchk8-combined
+主任务: 融合dslash+Clover路径叠加PYQSW_NORM_CHECK=8（当前solve最佳）
+触发原因: 组合两项已验证优化验证叠加效果
+摘要: Job11904121 48CG grid(6,1,1,8)+corr5+fusion+PYQSW_NORM_CHECK=8：solve **6.208s**、total12.220s、rel3.129e-9、it696；round2 448it/3.424s：dslash2.943(msym_clover0.000,p1=0.548,mpi0.390,p2=2.006)、other0.481。相比fusion默认NCHK1 Job11903742 solve6.248s/total12.656/rel3.589e-9/it693略快0.6%；NCHK8为opt-in（默认check_every=1），记录为当前组合最佳。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11904121 `PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5 PYQSW_NORM_CHECK=8 PYQSW_CLOVER_PROF=1`：
+  round2 `its=448 total=3.424 msym_dslash=2.943 msym_clover=0.000 other=0.481 dslash_spawns=1794 p1=0.544 mpi=0.392 p2=2.006`；
+  `PROD_RESULT solve_s=6.208 total_s=12.220 load_s=3.308 stout_s=1.064 clover_s=1.336 max_rel_res=3.129e-09 iter=696 finite=True`。

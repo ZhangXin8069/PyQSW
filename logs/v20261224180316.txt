@@ -1,0 +1,35 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 18:03:16 +0800
+批次: 2026-12-24-pyqsw-qsw-transition-contract-typed
+主任务: 将 applyMultigridBuildTransitionStencilQsw 的 33-shift Galerkin 收缩同样改为 c128/c64 typed 直访循环并完成本地/SW 回归
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：与 local builder 收缩优化保持一致
+摘要: transition builder 收缩改为一次 dtype 分支 + `QSW_TRANSITION_CONTRACT(qsw_c128/qsw_c64)` 指针直访，重数归一与方向映射不变；本地 34 tests OK、probe err=5.771e-16；SW 重建（18:01）后 Job `11833139` DONE：err=3.934e-16（与旧 Job `11822043` 一致）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — transition 收缩 typed 化
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `applyMultigridBuildTransitionStencilQsw`：按函数边界精确替换 slot/out/block 收缩循环为 `dtype` 一次分支 + `QSW_TRANSITION_CONTRACT(qsw_c128/qsw_c64)` 宏展开的 typed 指针直访循环（`null_vectors`/`schur` 指针按 component `+= sites`），double 累加 conj(null)*schur，输出仍写 sitting/hop_nn/hop_diag。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md` 描述。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建无警告；全量 `Ran 34 tests OK`（qsw 26）；`data/tmp/probe_transition_builder.py`：`TRANSITION_BUILDER status=0 finite=True norms=1.073e+01/7.677e+00/3.479e+00`、`GAL err=5.771e-16`（assert 通过）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_builder_trans_patch.tgz` 上传解包远端 `pyqsw_sw`，后台重建 `libpyqsw_qsw.so`（18:01，900896 bytes）；提交 Job `11833139`（`probe_transition_builder.py`，-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - `TRANSITION_BUILDER_START`
+  - `TRANSITION_BUILDER status=0 finite=True norms=1.073e+01/7.677e+00/3.479e+00`
+  - `TRANSITION_BUILDER_GAL err=3.934e-16`
+  - `TRANSITION_BUILDER_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11833139` DONE；SW 数值与旧 Job `11822043` 逐项一致。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `bnt61bzch` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实测一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- transition/local builder 仍为 per-(probe, block) 全格点 4 次 spawn 结构，大 coarse 体积仍主要受 spawn/全格点算子限制；typed 收缩仅减少 host 收缩循环开销。
+- Clover-MG 求解仍 fine-grid 回退无粗层加速；Strict 层级单 rank。

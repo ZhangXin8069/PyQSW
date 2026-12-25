@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-25 20:55 (v20261225205500)
+阶段: 离线准备核心算子 L8 对拍脚本与 torch-qcu 参考值（SW 断联期间）
+================================================================================
+- 新增 data/tmp/l8_core_ref.py 与 data/tmp/probe_l8_core_parity.py（L8 4^3x8）：
+  确定性解析 SU(3) 规范场（D(x,mu) @ Q_mu，无随机数依赖）、compact 布局转换；
+  torch-qcu 参考覆盖：
+  - Wilson hopping (`pyqcu.torch.dslash._wilson.give_wilson` with_I=False, kappa=1,
+    phase=(1,1,1,-1)) c64/c128；
+  - Laplacian (`pyqcu.torch.tools._laplacian.laplacian_reference_matvec`) c64/c128；
+  - Stout (`pyqcu.torch.smear._stout.stout_smear`, dir_ignore=4/3, quda) c64/c128；
+  - Clover make/inverse (`pyqcu.torch.dslash._clover` make_clover+add_I+inverse,
+    parity 0/1) c64/c128。
+- 本地参考摘要已生成并保存 /tmp/l8_core_ref.txt（GAUGE 幺正性 c64 1.2e-7、
+  c128 4.45e-16；各 op norm/proj 完整）；probe 已 py_compile 通过，待 screen
+  恢复后上传运行并逐项比对。

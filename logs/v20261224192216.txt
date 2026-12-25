@@ -1,0 +1,54 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 19:22:16 +0800
+批次: 2026-12-24-pyqsw-qsw-slot-diagnostics
+主任务: applyInitQsw/applyEndQsw 对越界/保留状态槽与空指针输出 upstream 兼容诊断
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：对齐 upstream test_failure_modes 的 reserved-slot stderr 契约
+摘要: 新增 `ordinary_slot_or_report`，`_SET_INDEX_` 在 [30,101) 打印 `params[_SET_INDEX_] is reserved for multigrid assets, ordinary transactions are limited to [0, _SET_PTRS_COARSE_BASE_)`，越界打印 `outside set_ptrs`，空指针打印 pointer is null；均 fail-closed 返回 invalid。测试用 pipe+dup2 捕获 native stderr 断言诊断；本地 34 tests OK；SW 重建（19:20）后 Job `11838331` DONE。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 诊断实现与本地测试
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` 新增 `ordinary_slot_or_report`：
+    - `idx<0 || idx>=QSW_SET_PTRS_SIZE` 打印
+      `PYQSW::SET:\n params[_SET_INDEX_] is outside set_ptrs`；
+    - `idx>=QSW_SET_PTRS_COARSE_BASE`（30）打印
+      `PYQSW::SET:\n params[_SET_INDEX_] is reserved for multigrid assets, ordinary transactions are limited to [0, _SET_PTRS_COARSE_BASE_)`；
+    - `applyInitQsw`/`applyEndQsw` 对 set_ptrs/params 空指针分别打印
+      `set_ptrs pointer is null`/`params pointer is null`。
+  - 保留槽与空指针均返回 `QSW_STATUS_INVALID`（Python wrapper 抛 `QswNativeError`），
+    普通状态槽 0..29 行为不变。
+  - `pyqsw/testing/test_qsw.py` 新增 `os` 导入，在 lifecycle reserved-slot 测试中用
+    `os.pipe` + `dup2(2)` 捕获 native stderr，断言 `reserved for multigrid assets`
+    与 `_SET_PTRS_COARSE_BASE_` 出现。
+  - 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`。
+- 退出码: 0
+- 证据与判断: 本地 stub 重建成功；全量 `Ran 34 tests OK`（qsw 26）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_slot_diag_patch.tgz` 上传远端 `pyqsw_sw` 解包；
+  `(cd cpp/qsw && bash make.sh)` 成功（19:20，901236 bytes）；提交 Job `11838331`
+  （`bsub -o probe/qsw_slot_diag.log -q q_sw_expr -shared -akernel -n 1 -cgsp 64
+  -share_size 2048 python3 probe/probe_qsw_clover_mg.py`）。
+- 关键输出:
+  - c128 与 c64 日志各出现两条 `PYQSW::SET:` + `params[_SET_INDEX_] is reserved
+    for multigrid assets, ordinary transactions are limited to [0, _SET_PTRS_COARSE_BASE_)`；
+  - `CLOVER_MG_WARM` cold_iters=1 warm_iters=0 warm_err=0；
+  - `CLOVER_MG_SOLVE maxdiff=0 verify=0 verify1=2`、lifecycle 与 true residual
+    非收敛断言通过；`CLOVER_MG_DONE`。
+- 退出码: 0
+- 证据与判断: `bjobs 11838331 DONE`；上游 reserved-slot 诊断子串在 SW stderr 可见，
+  其余路径无回归。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、
+  `skills/pyqsw-env-switp/references/environment-facts.md`；本日志与
+  `logs/AGENTS.md`、`logs/v20261224.txt` 追加；Monitor `boid9uutl` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- 诊断仅在普通 Init/End 输出；其他操作对无效槽静默返回 invalid；多 rank verify
+  Galerkin 仍跳过；Clover-MG 无粗层加速。待续：Clover-MG 粗层加速、分布式 verify、
+  builder patch/window 局部化、Strict 多 rank、本地 BlendingSystem。

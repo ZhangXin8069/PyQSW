@@ -1,0 +1,39 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 17:56:10 +0800
+批次: 2026-12-24-pyqsw-qsw-builder-contract-typed
+主任务: 优化 applyMultigridBuildStencilLocalQsw 的 33-shift Galerkin 收缩为 c128/c64 特化 typed 直访循环并完成本地/SW 回归
+触发原因: 任务书 logs/20261224.txt 与 100s 独立监控：继续优化 stencil builder 计算开销
+摘要: 将 local 33-point stencil builder 收缩循环改为一次 dtype 分支 + c128/c64 typed 指针直访（消除逐元素 `wide_vecc_get/set` 分支与索引重算），Galerkin 结果与 SW Job `11821419` 一致；本地 34 tests OK；SW 重建（17:53）后 Job `11832803` DONE（Galerkin worst=5.405e-16）。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — 收缩循环 typed 化
+- 操作:
+  - `cpp/qsw/src/qsw_host.c` `applyMultigridBuildStencilLocalQsw`：将 `(slot 33 × out E × block sites × e)` 收缩循环替换为 `b.dtype == C128/C64` 一次分支 + `QSW_BUILDER_CONTRACT(qsw_c128/qsw_c64)` 宏展开的 typed 指针直访循环：`nr*xr+ni*xi`、`nr*xi-ni*xr` 直接在 double 中累加，按 component 递增 `np/sp += sites` 指针，避免每元素 `wide_vecc_get` dtype 分支与 `out*e+component` 重复索引计算；输出写回与重数归一/方向映射逻辑保持不变。
+  - 备注：首次脚本替换因匹配到 transition builder 内同名 slot 循环导致区域误删，立即从 `data/tmp/qsw_clover_verify_galerkin_patch.tgz` 恢复已验证源码后按函数边界重新精确替换；最终源码经编译与全量测试确认。
+- 退出码: 0
+- 证据与判断: 本地 stub 编译无警告；全量 `Ran 34 tests OK`（qsw 26）；`data/tmp/probe_stencil_builder.py` 本地 `STENCIL_BUILDER status=0 finite=True`、Galerkin 三组误差 5.346e-16/2.215e-16/2.215e-16（`worst=5.346e-16`，assert<2e-5 通过）；本地 probe 总耗时 ~8.07s 与优化前同量级（主要耗时在 per-block spawn，收缩仅为主要成本之一，故不声明墙钟加速）。
+
+### S2 — SW 计算节点验证
+- 操作: 打包 `data/tmp/qsw_builder_contract_patch.tgz`（`qsw_host.c`）上传并解包远端 `pyqsw_sw`，后台 `make.sh` 重建 `libpyqsw_qsw.so`（17:53，900896 bytes）成功；提交 Job `11832803`（`probe_stencil_builder.py`，`-n 1 -cgsp 64 -share_size 2048`）。
+- 关键输出:
+  - `STENCIL_BUILDER_START`
+  - `STENCIL_BUILDER status=0 finite=True sit_norm=3.200e+01 nn_norm=9.954e-01 dg_norm=5.823e-01`
+  - `STENCIL_BUILDER_GAL trial=0 err=5.405e-16`
+  - `STENCIL_BUILDER_GAL trial=1 err=2.226e-16`
+  - `STENCIL_BUILDER_GAL trial=2 err=2.226e-16`
+  - `STENCIL_BUILDER worst=5.405e-16`
+  - `STENCIL_BUILDER_DONE`
+- 退出码: 0
+- 证据与判断: `bjobs 11832803` DONE；SW 输出与既有 Job `11821419` 数值逐项一致，typed 收缩路径正确。
+
+### S3 — 文档/日志/任务书与检查
+- 操作: 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/references/environment-facts.md`；本日志与 `logs/AGENTS.md`、`logs/v20261224.txt` 追加；75946.sw 保持保活；Monitor `bnt61bzch` 运行中。
+- 退出码: 0
+- 证据与判断: 文档与实现/实测一致；未提交/推送/发布。
+
+## 风险、限制与下一步
+- local/transition stencil builder 仍按 (probe, input block) 全格点 spawn 4 次/块，大 coarse 体积仍是主要瓶颈（收缩优化已减少 host 循环开销但未改变 spawn 次数）。
+- Clover-MG 求解仍 fine-grid 回退无粗层加速；Strict 层级仍单 rank。
+- 下一步：stencil builder 的 patch/window 局部化或批量从核收缩、Clover-MG 粗层加速、Strict 多 rank。

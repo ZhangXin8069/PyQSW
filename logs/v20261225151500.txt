@@ -1,0 +1,14 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-25 15:15:00 +0800
+批次: 2026-12-25-pyqsw-phase1-time-gauge-cache
+主任务: phase1高time面9行gauge切片预计算缓存（消除每spawn 6次strided gather+recon）
+触发原因: p1固定~0.55s/round2，time面每chunk高面需6通道gather(每call 512B) + gauge_recon；gauge静态可缓存
+摘要: mixed_prepare_cache新增time_gauge缓存[2][9][Ft] c64（both source parities），host从g64重建9行；spawn_dslash在b.gauge==g_mixed_cache.g64时传gauge_time_cache；phase1 time high branch用单次qsw_dma_rows_get(rows=9,len)取代6次strided gather+recon。Job11906597 48CG+corr5+fusion：solve **6.095s**(-2.4%)/it693/rel3.589e-9逐位一致；round2 total3.368s，p1 0.548→0.484s，p2 2.015→1.968s，dslash2.943→2.855s。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+- Job11906597 `PROD_GRID=6,1,1,8 PROD_NSRC=1 PROD_MAX_ITER=2000 PYQSW_CLOVER_MIXED=1 PYQSW_CLOVER_PROF=1 PYQSW_CLOVER_MIXED_CORR_ATOL=5e-5`：
+  round2 `its=451 total=3.368 msym_dslash=2.855 msym_clover=0.000 other=0.513 dslash_spawns=1806 p1=0.484 mpi=0.396 p2=1.970`；
+  `PROD_RESULT solve_s=6.095 total_s=13.241 load_s=3.505 stout_s=1.173 clover_s=2.167 max_rel_res=3.589e-09 iter=693 finite=True`。
+- 对比Job11903742（fusion无cache）：round2 total3.484、p1=0.548、p2=2.015、solve6.248；数值/迭代逐位一致。

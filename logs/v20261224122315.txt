@@ -1,0 +1,37 @@
+[日志元数据]
+日志类型: general
+生成时间: 2026-12-24 12:23:15 +0800
+批次: 2026-12-24-pyqsw-qsw-mg-physical-transfer
+主任务: 移植 PyQCU applyMultigridPhysicalProlongQcu/RestrictQcu（物理坐标 A-MG 传递）到 pyqsw.qsw，补 Python 绑定/测试与 SW 计算节点验证
+触发原因: 任务书 logs/v20261224.txt 与 100s 监控：继续补齐完整 multigrid ABI（物理坐标 full-operator MG 的 restrict/prolong 对偶）
+摘要: 新增 `applyMultigridPhysicalProlongQsw`/`applyMultigridPhysicalRestrictQsw`（别名 `...Qcu`）：参数 `(fine_out|coarse_out, coarse_in|fine_in, null_vectors, set_ptrs, params, E,e, Xf,Yf,Zf,Tf, Xc,Yc,Zc,Tc)`；null blocked `[E,e,Xc,bx,Yc,by,Zc,bz,Tc,bt]`、fine `[2,e,Xf,Yf,Zf,Tf/2]`（slot=((x+y+z)&1)^(tprime&1)）、coarse `[E,Xc,Yc,Zc,Tc]`；host double qsw_acc 实现 prolong/restrict，校验正整数/整除/Tf 偶数与 dtype，返回状态。本地新增 NumPy reference 与互伴随测试，全量 25 tests OK（qsw 17）；SW 节点 Job `11812710`：`MG_PHYS c128 adj=1.713e-16`、`c64 adj=2.056e-7`、finite=True。
+Git 根目录: /Users/zhangxin/PyQSW
+
+## 关键日志
+### S1 — Physical Restrict/Prolong 实现
+- 操作:
+  - `qsw_abi.h` 增加两函数声明；`qsw_host.c` 增加 `physical_null_index`、`physical_transfer_common` 校验和 `applyMultigridPhysicalProlongQsw`/`applyMultigridPhysicalRestrictQsw`：使用已有 `wide_vecc_get/set`（dtype c64/c128）在 host double `qsw_acc` 运算；prolong 遍历 fine (x,y,z,tf) 与 comp，计算 `sum_i null_i * coarse[i,coarse_site]` 写入 `fine_out[slot,comp,site32]`；restrict 遍历 coarse site、out、comp、block dx/dy/dz/dt，计算 `sum conj(null)*fine` 写 `coarse_out[out,coarse_site]`；几何必须正整数、fine/coarse 整除、Tf 偶数、dtype 2/3。
+  - Python `qsw.py` 添加两签名 `(_LL,)*5+(_I,)*10`、`_STATUS_FUNCTIONS`、包装 `applyMultigridPhysicalProlongQsw/RestrictQsw` 与 `...Qcu` 别名；`__init__.py` 导出。
+  - 本地测试 `test_native_mg_physical_transfer`（E=2,e=3,Xf/Yf/Zf=4,Tf=4,Xc/Yc/Zc=2,Tc=1；block bx=by=bz=2,bt=Tf/Tc=4）对 c128/c64：prolong 对照 NumPy 显式 reference 逐元素（tol c128 1e-12/c64 5e-5）+ `<R f,c>=<f,P c>` 互伴随；全量 25 tests OK（qsw 17）。
+- 退出码: 0
+- 证据与判断: 索引映射与 upstream `physical_null_index` 一致；prolong/restrict 互伴随且 prolong 与 NumPy 参考一致。首版 host scalar，可后续上从核/LDM 并行。
+
+### S2 — SW 节点验证
+- 操作: 打包 `qsw_mgphys_patch.tgz` 上传解包远端 pyqsw_sw，`make.sh` 重建（built）；上传 `probe_qsw_mg_physical.py` 提交 Job `11812710`（-n 1 -cgsp 64 -share_size 2048）。
+- 关键输出:
+  - 初次 probe Job `11812484`/`11812610` 出现 `sig 8`；定位为 probe 中 `bt` 误设为 2（应为 Tf/Tc=4）导致 NumPy null 数组长度只有一半而 host C 按 bt=4 读取越界；修正 probe 后重跑。
+  - Job `11812710`：
+    - `MG_PHYS_START` / `start c128` / `MG_PHYS c128 adj=1.713e-16 finite=True`；
+    - `start c64` / `MG_PHYS c64 adj=2.056e-07 finite=True`；`MG_PHYS_DONE`。
+- 退出码: 0
+- 证据与判断: host 实现与 SW Python/numpy 环境兼容；c128 近机器伴随误差、c64 符合单精度容差。
+
+### S3 — 文档/日志/任务书
+- 更新 `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/core.md`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`；本日志/`logs/AGENTS.md`/`logs/v20261224.txt` 追加；Monitor `bdybu6q8y` 继续运行。
+- 退出码: 0
+- 证据与判断: 文档与实测一致并记录 probe SIGFPE 根因。
+
+## 风险、限制与下一步
+- PhysicalRestrict/Prolong 为 host main core 标量双精度实现（未用 64 从核 LDM/SIMD 及多 rank/MPI）；大规模 A-MG 性能待优化。
+- 其余完整 multigrid API（BuildNullVectors、BuildTransitionStencil、BuildStencilLocal、Strict 系列等）仍待移植；BlendingSystem 本地参考和保密边界保持。
+- 改动保留在工作树，未执行 git add/commit/push/tag/发布。
