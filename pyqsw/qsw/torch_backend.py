@@ -1254,3 +1254,240 @@ def tr_lanczos_torch(matvec, v0: torch.Tensor, ncv: int = 32, k: int = 6,
         print(f"PYQSW::TORCH_BACKEND::TR_LANCZOS:\n Total time: "
               f"{time.perf_counter() - start_time:.6f} seconds")
     return evals, evecs
+
+
+def _ca_gcr_gram_solve(gram, rhs, n):
+    """Dense complex Gram solve with rank-decreasing retry (CA-GCR port)."""
+    while n > 0:
+        matrix = [[gram[i][j] for j in range(n)] for i in range(n)]
+        values = list(rhs[:n])
+        scale = max((abs(value) for row in matrix for value in row),
+                    default=0.0)
+        singular = False
+        for column in range(n):
+            pivot = max(range(column, n),
+                        key=lambda r: abs(matrix[r][column]))
+            if abs(matrix[pivot][column]) <= 1e-30 * max(scale, 1e-30):
+                singular = True
+                break
+            if pivot != column:
+                matrix[column], matrix[pivot] = matrix[pivot], matrix[column]
+                values[column], values[pivot] = values[pivot], values[column]
+            inv = 1.0 / matrix[column][column]
+            for row in range(column + 1, n):
+                factor = matrix[row][column] * inv
+                if factor == 0:
+                    continue
+                for k in range(column, n):
+                    matrix[row][k] -= factor * matrix[column][k]
+                values[row] -= factor * values[column]
+        if singular:
+            n -= 1
+            continue
+        solution = [0.0 + 0.0j] * n
+        for row in range(n - 1, -1, -1):
+            total = values[row]
+            for k in range(row + 1, n):
+                total -= matrix[row][k] * solution[k]
+            diagonal = matrix[row][row]
+            solution[row] = 0.0 + 0.0j if diagonal == 0 else total / diagonal
+        return solution
+    return None
+
+
+def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
+                 max_iter: int = 1000, block_dim: int = 4, x0=None,
+                 precond=None, if_rtol: bool = False, verbose: bool = True,
+                 history=None, stats=None):
+    """Torch reference for upstream ``pyqcu.torch.solver.ca_gcr``:
+    communication-avoiding block GCR with right preconditioner.  Each block
+    builds a power basis, orthogonalizes twice in residual/image space (so a
+    variable preconditioner remains valid), solves the small Gram system with
+    rank-decreasing retry, and verifies one true residual per block.
+
+    ``max_iter`` bounds total fine matvec directions; each block of ``m``
+    directions costs ``2m`` matvecs plus ``m`` preconditioner applications.
+    """
+    from time import perf_counter
+    if block_dim < 1:
+        raise ValueError("block_dim must be >= 1")
+    shp = tuple(b.shape)
+    x = x0.clone() if x0 is not None else torch.zeros_like(b)
+    r = (b - matvec(x)).reshape(-1)
+    b_norm = float(torch.linalg.vector_norm(b.reshape(-1)).item())
+    threshold = b_norm * tol if if_rtol else float(tol)
+    initial = float(torch.linalg.vector_norm(r).item())
+    true_residuals = [initial]
+    block_residuals = []
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n Norm of b:{b_norm}")
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n Norm of r:{initial}")
+    if b_norm == 0.0 or initial == 0.0:
+        if stats is not None:
+            stats.update({
+                "iterations": 0,
+                "blocks": 0,
+                "initial_residual": initial,
+                "final_residual": initial,
+                "tolerance_absolute": threshold,
+                "stop_reason": "zero_residual",
+                "true_residual_samples": true_residuals,
+                "block_residual_samples": block_residuals,
+            })
+        if verbose:
+            print("PYQSW::TORCH_BACKEND::CA_GCR:\n zero right-hand side/residual")
+        return x
+    if initial < threshold:
+        if stats is not None:
+            stats.update({
+                "iterations": 0,
+                "blocks": 0,
+                "initial_residual": initial,
+                "final_residual": initial,
+                "tolerance_absolute": threshold,
+                "stop_reason": "initial_residual",
+                "true_residual_samples": true_residuals,
+                "block_residual_samples": block_residuals,
+            })
+        if verbose:
+            print("PYQSW::TORCH_BACKEND::CA_GCR:\n x0 is just right!")
+        return x
+
+    start = perf_counter()
+    total = 0
+    blocks = 0
+    fallback = False
+    stop_reason = "iteration_limit"
+    apply_precond = precond if precond is not None else (lambda v: v)
+    floor = 1e-12 * max(b_norm, 1e-30)
+
+    def _finite(value) -> bool:
+        return abs(value) == abs(value) and abs(value) != float("inf")
+
+    while total < max_iter and not fallback:
+        m = min(block_dim, max_iter - total)
+        blocks += 1
+        raw = [r] + [torch.zeros_like(r) for _ in range(m - 1)]
+        image = []
+        for j in range(m):
+            image.append(matvec(raw[j].reshape(shp)).reshape(-1))
+            if j + 1 < m:
+                raw[j + 1] = image[j]
+        k = 0
+        for j in range(m):
+            for i in range(k):
+                coefficient = complex(torch.vdot(raw[i], raw[j]).item())
+                if not _finite(coefficient):
+                    fallback = True
+                    break
+                raw[j] = raw[j] - coefficient * raw[i]
+            if fallback:
+                break
+            qnorm = float(torch.linalg.vector_norm(raw[j]).item())
+            if not _finite(qnorm) or qnorm <= floor:
+                break
+            raw[j] = raw[j] / qnorm
+            image[j] = image[j] / qnorm
+            for i in range(k):
+                coefficient = complex(torch.vdot(raw[i], raw[j]).item())
+                if not _finite(coefficient):
+                    fallback = True
+                    break
+                raw[j] = raw[j] - coefficient * raw[i]
+                image[j] = image[j] - coefficient * image[i]
+            if fallback:
+                break
+            k += 1
+        if fallback:
+            break
+        if k == 0:
+            fallback = True
+            break
+        raw = raw[:k]
+        image = image[:k]
+        correction = [torch.zeros_like(r) for _ in range(k)]
+        for j in range(k):
+            correction[j] = apply_precond(raw[j].reshape(shp)).reshape(-1)
+            image[j] = matvec(correction[j].reshape(shp)).reshape(-1)
+        q = 0
+        for j in range(k):
+            for i in range(q):
+                coefficient = complex(torch.vdot(image[i], image[j]).item())
+                if not _finite(coefficient):
+                    fallback = True
+                    break
+                image[j] = image[j] - coefficient * image[i]
+                correction[j] = correction[j] - coefficient * correction[i]
+            if fallback:
+                break
+            qnorm = float(torch.linalg.vector_norm(image[j]).item())
+            if not _finite(qnorm):
+                fallback = True
+                break
+            if qnorm <= floor:
+                break
+            image[j] = image[j] / qnorm
+            correction[j] = correction[j] / qnorm
+            q += 1
+        if fallback:
+            break
+        if q == 0:
+            fallback = True
+            break
+        image = image[:q]
+        correction = correction[:q]
+        rhs = [complex(torch.vdot(image[i], r).item()) for i in range(q)]
+        gram = [[complex(torch.vdot(image[i], image[j]).item())
+                 for j in range(q)] for i in range(q)]
+        alpha = _ca_gcr_gram_solve(gram, rhs, q)
+        if alpha is None:
+            fallback = True
+            break
+        for i, coefficient in enumerate(alpha):
+            x = x + coefficient * correction[i].reshape(shp)
+        r = (b - matvec(x)).reshape(-1)
+        rn = float(torch.linalg.vector_norm(r).item())
+        true_residuals.append(rn)
+        block_residuals.append(rn)
+        if history is not None:
+            history.append(rn)
+        total += m
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n block {blocks} "
+                  f"(dirs {total}) residual={rn:.6e}")
+        if not _finite(rn):
+            fallback = True
+            break
+        if rn < threshold:
+            stop_reason = "native_tolerance"
+            break
+        if rn > true_residuals[-2] and blocks >= 3:
+            fallback = True
+            break
+
+    elapsed = perf_counter() - start
+    if fallback:
+        stop_reason = "breakdown"
+    final = float(torch.linalg.vector_norm(
+        (b - matvec(x)).reshape(-1)).item())
+    if verbose:
+        status = ("Converged" if stop_reason == "native_tolerance"
+                  else f"stopped: {stop_reason}")
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n {status}")
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n Total directions: {total}")
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n Total time: {elapsed:.6f} seconds")
+        print(f"PYQSW::TORCH_BACKEND::CA_GCR:\n Final residual: {final:.2e}")
+    if stats is not None:
+        stats.update({
+            "iterations": int(total),
+            "blocks": int(blocks),
+            "block_dim": int(block_dim),
+            "initial_residual": initial,
+            "final_residual": final,
+            "tolerance_absolute": threshold,
+            "stop_reason": stop_reason,
+            "breakdown": bool(fallback),
+            "true_residual_samples": true_residuals,
+            "block_residual_samples": block_residuals,
+        })
+    return x

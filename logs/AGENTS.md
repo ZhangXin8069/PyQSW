@@ -1110,3 +1110,4 @@
 - `v20261226051500.txt` — torch-qsw同步增量：torch_backend新增cacg_torch/multishift_cg_torch/multishift_cg_true_residuals_torch；本地torch CACG rel3.13e-15、multishift真残差2.45e-11/6.99e-11/7.86e-11；新增test_cacg_and_multishift_torch_reference，本地40 tests通过。
 - `v20261226052000.txt` — torch-qsw同步增量：新增bistabcg_torch/bistabcg_history_torch/solve_two_stage_torch；本地torch冒烟BiCGStab rel2.29e-12、history len13、two-stage final rel8.78e-11；新增test_bistabcg_and_two_stage_torch_reference，本地41 tests通过。
 - `v20261226052500.txt` — torch-qsw同步增量：torch_backend新增tr_lanczos_torch（厚重启Hermitian Lanczos/Wu-Simon重启/atol零模下界；本地torch 24维本征值差3.7e-15、周期4^3 Laplacian零模1.3e-15/第一激发2.0；新增test_tr_lanczos_torch_reference，本地42 tests通过）；更正v052000行数笔误（当时1107行，现1255行）。
+- `v20261226053000.txt` — torch-qsw同步增量：torch_backend新增ca_gcr_torch（块GCR/右预条件/幂基两次MGS/复数Gram降秩重试/真残差统计；本地torch 24维复算子真残差相对9.44e-13/6块24方向；新增test_ca_gcr_torch_reference，本地43 tests通过）。

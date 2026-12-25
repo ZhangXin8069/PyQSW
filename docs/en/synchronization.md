@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~1255 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab and two-stage refinement).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~1493 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, two-stage refinement and TR-Lanczos/CA-GCR references).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -43,7 +43,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
 | Multigrid / Strict-Galerkin / hierarchical tools | MISSING | No build_strict_galerkin, hierarchical or MG solver modules |
-| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/two-stage/TR-Lanczos; CA-GCR, block Krylov, Laplacian eigensolver wrappers and mixed solver drivers still missing |
+| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/two-stage/TR-Lanczos/CA-GCR; block Krylov, Laplacian eigensolver wrappers and mixed solver drivers still missing |
 | matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
 
 ## Closure requirements
@@ -272,3 +272,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > true residuals <=1.0e-10; periodic 4^3 Laplacian with `atol=1e-8` returns
 > zero mode 1.3e-15 and first excited 2.0 with residuals <=5.4e-15;
 > `test_tr_lanczos_torch_reference` added (42 tests).
+
+
+> 2026-12-26 05:30 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `ca_gcr_torch` matching upstream `pyqcu.torch.solver.ca_gcr`
+> (communication-avoiding block GCR with right preconditioner, power basis,
+> two MGS passes preserving the GCR preconditioner invariant, complex Gram
+> solve with rank-decreasing retry, true residual per block and breakdown /
+> divergence fail-closed stats).  Local torch smoke: 24-dim complex operator,
+> block_dim=4, approximate preconditioner, true residual relative 9.44e-13 in
+> 6 blocks/24 counted directions; `test_ca_gcr_torch_reference` added (43 tests).

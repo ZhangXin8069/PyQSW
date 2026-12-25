@@ -1953,6 +1953,33 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.tr_lanczos_torch(lambda v: a @ v, v0, ncv=4, k=3,
                                 verbose=False)
 
+    def test_ca_gcr_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(10)
+        n = 24
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.15 * (torch.randn(n, n, dtype=torch.complex128) +
+                     1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+        stats = {}
+        hist = []
+        x = tb.ca_gcr_torch(
+            b, lambda v: a @ v, tol=1e-10, max_iter=200, block_dim=4,
+            precond=lambda v: v / 3.0, if_rtol=True, verbose=False,
+            history=hist, stats=stats)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-9)
+        self.assertEqual(stats["stop_reason"], "native_tolerance")
+        self.assertEqual(stats["iterations"],
+                         stats["blocks"] * stats["block_dim"])
+        self.assertEqual(len(hist), stats["blocks"])
+        self.assertIn("true_residual_samples", stats)
+        with self.assertRaises(ValueError):
+            tb.ca_gcr_torch(b, lambda v: a @ v, block_dim=0,
+                            verbose=False)
+
 
 if __name__ == "__main__":
     unittest.main()

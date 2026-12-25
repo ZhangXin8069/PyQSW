@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1255行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab 与 two-stage 修正）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1493行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、two-stage 修正与 TR-Lanczos/CA-GCR 参考）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -247,3 +247,11 @@
 > torch 冒烟：24维Hermitian算子最低3本征值与 `eigvalsh` 差3.7e-15、真残差
 > ≤1.0e-10；周期4³ Laplacian 在 `atol=1e-8` 下零模1.3e-15、第一激发态2.0、
 > 残差≤5.4e-15；新增 `test_tr_lanczos_torch_reference`（42 tests）。
+
+
+> 2026-12-26 05:30 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `ca_gcr_torch`，对齐上游 `pyqcu.torch.solver.ca_gcr`（通信避免块
+> GCR+右预条件、幂基、两次 MGS 保持变预条件不变量、复数 Gram 求解及降秩
+> 重试、每块真残差验证、breakdown/发散 fail-closed 统计）。本地 torch 冒烟：
+> 24维复算子 block_dim=4 近似预条件，真残差相对 9.44e-13，6块/24计数方向；
+> 新增 `test_ca_gcr_torch_reference`（43 tests）。

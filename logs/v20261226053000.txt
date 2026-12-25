@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 05:30 (v20261226053000)
+阶段: torch-qsw 同步矩阵增量：CA-GCR（通信避免块GCR）参考实现
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，1255→1493行）:
+- ca_gcr_torch(b, matvec, tol=1e-6, max_iter=1000, block_dim=4, x0=None,
+  precond=None, if_rtol=False, verbose=True, history=None, stats=None):
+  对齐上游 pyqcu.torch.solver.ca_gcr
+  * 每块block_dim方向：幂基m次matvec -> 残差空间MGS1(同步系数作用于image)
+    -> 预条件correction=M^-1 raw与image=A correction -> image空间MGS2
+    (相同系数作用于correction，保持变预条件GCR不变量)；
+  * 小Gram求解（复数部分主元消元，奇异降秩重试，直至1x1仍失败则None）；
+  * 每块一次真残差 r=b-Ax；max_iter按direction计数（total += m，同上游）；
+  * 零残差/初值已达容忍/迭代上限/发散(块>=3且残差上升)/breakdown
+    stop_reason与stats字段对齐（iterations, blocks, block_dim,
+    initial/final_residual, tolerance_absolute, breakdown,
+    true_residual_samples, block_residual_samples）；
+  * 无precond时退化为identity；非有限系数/范数触发fail-closed。
+验证:
+- 本地torch 24维非Hermitian复算子，block_dim4，precond=v/3，tol1e-10
+  if_rtol=True：真残差相对9.44e-13，blocks6，iterations24，
+  stop_reason=native_tolerance，history长度6；
+- 新增 pyqsw/testing/test_qsw.py::test_ca_gcr_torch_reference；
+  本地unittest 43 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw参考表（已实现至CA-GCR；
+  剩余block Krylov、Laplacian eigensolver包装、混合驱动、分布式/MG/Strict等）。
+监控 bu422eeo9(100s)+独立守护PID35685。
