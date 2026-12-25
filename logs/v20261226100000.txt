@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 10:00 (v20261226100000)
+阶段: torch-qsw 同步矩阵增量：strict Galerkin 链接应用与内存模型
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4647→4828行）:
+- _strict_shape4_torch/_strict_signed_displacement_torch/_strict_displacement_torch/
+  _strict_target_entries_torch/_strict_source_color_groups_torch；
+- strict_galerkin_memory_model_torch(c...) 与
+  strict_galerkin_colored_memory_model_torch(...): 返回与上游一致的字段
+  （fine_volume/coarse_volume/aggregate_volume/support_points/canonical_blocks/
+  site_batch_size/operator_calls/packed_asset_elements/bytes/retained/
+  transfer/workspace_upper_bytes/cache_bytes；colored含source_colors/
+  column_batch_size/projection_site_batch_size）；
+- apply_strict_links_torch(links,value,onsite=None): links[2,4,E,E,X,Y,Z,T]
+  forward/backward(adjoint-at-source)及onsite。
+验证:
+- 本地torch E2 2x2x2x2 c64：apply_strict_links对显式roll/einsum差0；
+  onsite None同样一致；memory model support_points5/canonical_blocks5/
+  packed_asset_bytes18432/operator_calls4；colored source_colors8/calls8；
+  错误shape/零batch抛ValueError；新增
+  test_strict_galerkin_links_and_models_torch_reference；
+  本地unittest 66 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

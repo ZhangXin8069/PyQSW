@@ -40,7 +40,7 @@
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、colored/strict Galerkin构建器与MG驱动仍缺 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、apply_strict_links、strict Galerkin内存模型与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、strict Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
 
@@ -491,3 +491,11 @@
 > `offload_to_ram_torch`/`offload_to_disk_torch`/`reload_to_vram_torch`
 > （三层VRAM/RAM/磁盘缓存，CPU安全VRAM检查）。本地冒烟验证HDF5往返、
 > VRAM→RAM/DISK→VRAM层级切换、缓存状态与重载一致；65 tests。
+
+
+> 2026-12-26 10:00 torch-qsw 同步矩阵增量：新增 strict Galerkin 辅助
+> `apply_strict_links_torch`、`strict_galerkin_memory_model_torch`、
+> `strict_galerkin_colored_memory_model_torch` 及目标/着色几何辅助，对齐上游
+> 公式。本地冒烟验证 apply_strict_links 对显式roll/einsum差0，以及内存模型
+> 字段（support points5、canonical blocks5、packed bytes18432、colored calls8）；
+> 66 tests。

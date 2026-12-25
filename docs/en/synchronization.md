@@ -42,7 +42,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
-| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, colored/strict Galerkin builders and MG drivers still missing |
+| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, apply_strict_links, strict Galerkin memory models and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, strict Galerkin builders and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators, HDF5 tensor save/load and hierarchical RAM/disk cache added; tilelang-dependent matul and tuning/session utilities still missing |
 
@@ -561,3 +561,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (three-tier VRAM/RAM/disk cache with CPU-safe VRAM checks).  Local smoke
 > verifies HDF5 roundtrip, tier transitions VRAM->RAM/DISK->VRAM, cache status
 > and reload equality; 65 tests.
+
+
+> 2026-12-26 10:00 torch-qsw parity increment: adds strict Galerkin helpers
+> `apply_strict_links_torch`, `strict_galerkin_memory_model_torch`,
+> `strict_galerkin_colored_memory_model_torch` and supporting target/color
+> geometry helpers matching upstream formulas.  Local smoke verifies
+> apply_strict_links against explicit roll/einsum reference (diff 0) and
+> memory-model fields (support points 5, canonical blocks 5, packed bytes
+> 18432, colored calls 8); 66 tests.

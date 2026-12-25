@@ -3010,6 +3010,57 @@ class TestQswTorchBackend(unittest.TestCase):
             self.assertEqual(cpu.device.type, "cpu")
             self.assertTrue(bool(torch.equal(cpu, t)))
 
+    def test_strict_galerkin_links_and_models_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(36)
+        e_dof = 2
+        x, y, z, t = 2, 2, 2, 2
+        links = (torch.randn(2, 4, e_dof, e_dof, x, y, z, t,
+                             dtype=torch.complex64) +
+                 1j * torch.randn(2, 4, e_dof, e_dof, x, y, z, t,
+                                  dtype=torch.complex64))
+        onsite = (torch.randn(e_dof, e_dof, x, y, z, t,
+                              dtype=torch.complex64) +
+                  1j * torch.randn(e_dof, e_dof, x, y, z, t,
+                                   dtype=torch.complex64))
+        value = (torch.randn(e_dof, x, y, z, t, dtype=torch.complex64) +
+                 1j * torch.randn(e_dof, x, y, z, t, dtype=torch.complex64))
+        out = tb.apply_strict_links_torch(links, value, onsite)
+        ref = torch.einsum("ijxyzt,jxyzt->ixyzt", onsite, value)
+        for d in range(4):
+            ref = ref + torch.einsum(
+                "ijxyzt,jxyzt->ixyzt", links[0, d],
+                torch.roll(value, -1, 1 + d))
+            back = torch.roll(links[1, d], 1, 2 + d).transpose(0, 1).conj()
+            ref = ref + torch.einsum(
+                "ijxyzt,jxyzt->ixyzt", back, torch.roll(value, 1, 1 + d))
+        self.assertTrue(bool(torch.allclose(out, ref, atol=1e-5)))
+        model = tb.strict_galerkin_memory_model_torch(
+            coarse_dof=2, fine_dof=12, fine_shape=(4, 4, 4, 4),
+            coarse_shape=(2, 2, 2, 2), block_size=(2, 2, 2, 2),
+            site_batch_size=4, element_size=16)
+        self.assertEqual(model["fine_volume"], 256)
+        self.assertEqual(model["coarse_volume"], 16)
+        self.assertEqual(model["support_points"], 5)
+        self.assertEqual(model["canonical_blocks"], 5)
+        self.assertEqual(model["packed_asset_bytes"], 18 * 2 * 2 * 16 * 16)
+        self.assertEqual(model["operator_calls"], 4)
+        cmodel = tb.strict_galerkin_colored_memory_model_torch(
+            coarse_dof=2, fine_dof=12, fine_shape=(4, 4, 4, 4),
+            coarse_shape=(2, 2, 2, 2), block_size=(2, 2, 2, 2),
+            column_batch_size=2, projection_site_batch_size=4,
+            element_size=16)
+        self.assertGreaterEqual(cmodel["source_colors"], 1)
+        self.assertEqual(cmodel["operator_calls"], 8)
+        with self.assertRaises(ValueError):
+            tb.apply_strict_links_torch(links[0], value)
+        with self.assertRaises(ValueError):
+            tb.strict_galerkin_memory_model_torch(
+                coarse_dof=2, fine_dof=12, fine_shape=(4, 4, 4, 4),
+                coarse_shape=(2, 2, 2, 2), block_size=(2, 2, 2, 2),
+                site_batch_size=0, element_size=16)
+
 
 if __name__ == "__main__":
     unittest.main()

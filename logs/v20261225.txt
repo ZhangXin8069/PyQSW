@@ -1344,3 +1344,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4647行）新增 save_tensor_h5_torch/load_tensor_h5_torch、HierarchicalTensorTorch/HierarchicalCacheTorch、offload_to_ram_torch/offload_to_disk_torch/reload_to_vram_torch（VRAM/RAM/磁盘三层；CPU设备跳过VRAM限制检查）。
 - 本地冒烟：HDF5往返逐位一致；tier VRAM→RAM→VRAM→DISK→VRAM；cache status与get重载一致；全局offload/reload一致；新增test_hierarchical_cache_and_h5_torch_reference（65 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（剩余tilelang matul与tuning/session）。
+
+
+### 2026-12-26 10:00 — torch-qsw 补齐 strict Galerkin 链接应用与内存模型
+- torch_backend.py（→4828行）新增 apply_strict_links_torch、strict_galerkin_memory_model_torch、strict_galerkin_colored_memory_model_torch 及 target/color/displacement 辅助。
+- 本地冒烟：apply_strict_links对显式roll/einsum误差0；内存模型support_points5/canonical_blocks5/packed18432/colored_calls8；onsite=None与错误shape校验；新增test_strict_galerkin_links_and_models_torch_reference（66 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（strict Galerkin builder仍缺）。

@@ -4645,3 +4645,184 @@ def offload_to_disk_torch(tensor: torch.Tensor, path: str,
 
 def reload_to_vram_torch(path: str, dataset: str, device) -> torch.Tensor:
     return load_tensor_h5_torch(path, dataset=dataset, device=device)
+
+
+def _strict_shape4_torch(value, name):
+    if len(value) != 4:
+        raise ValueError(f"{name} must have four dimensions, got {tuple(value)}")
+    result = tuple(int(x) for x in value)
+    if any(x <= 0 for x in result):
+        raise ValueError(f"{name} extents must be positive, got {result}")
+    return result
+
+
+def _strict_signed_displacement_torch(value, extent):
+    if extent == 1:
+        return 0
+    value %= extent
+    if value > extent // 2:
+        value -= extent
+    return value
+
+
+def _strict_displacement_torch(source, target, shape):
+    return tuple(_strict_signed_displacement_torch(
+        source[d] - target[d], shape[d]) for d in range(4))
+
+
+def _strict_target_entries_torch(source, shape):
+    from itertools import product
+    ordered = {}
+
+    def add(target):
+        key = _strict_displacement_torch(source, target, shape)
+        if target in ordered and ordered[target] != key:
+            raise RuntimeError(
+                f"periodic fold displacement conflict: source={source}, "
+                f"target={target}, {ordered[target]} != {key}")
+        ordered[target] = key
+
+    add(source)
+    for dim in range(4):
+        for step in (-1, 1):
+            target = list(source)
+            target[dim] = (target[dim] + step) % shape[dim]
+            add(tuple(target))
+    return tuple(ordered.items())
+
+
+def _strict_source_color_groups_torch(shape):
+    from itertools import product
+    groups = []
+    occupied_targets = []
+    for parity in product((0, 1), repeat=4):
+        for source in product(*(range(parity[d], shape[d], 2)
+                                for d in range(4))):
+            targets = {t for t, _ in _strict_target_entries_torch(source, shape)}
+            for color, occupied in enumerate(occupied_targets):
+                if targets.isdisjoint(occupied):
+                    groups[color].append(source)
+                    occupied.update(targets)
+                    break
+            else:
+                occupied_targets.append(set(targets))
+                groups.append([source])
+    return tuple(tuple(group) for group in groups)
+
+
+def strict_galerkin_memory_model_torch(
+        *, coarse_dof: int, fine_dof: int, fine_shape, coarse_shape,
+        block_size, site_batch_size: int, element_size: int,
+        include_raw_links: bool = True, retain_blocks: bool = False):
+    """Memory model for upstream ``strict_galerkin_memory_model`` (local
+    single-rank geometry; returns the same accounting dictionary keys)."""
+    from math import prod
+    fine = _strict_shape4_torch(fine_shape, "fine_shape")
+    coarse = _strict_shape4_torch(coarse_shape, "coarse_shape")
+    block = _strict_shape4_torch(block_size, "block_size")
+    probe = coarse
+    E, e, K, s = int(coarse_dof), int(fine_dof), int(site_batch_size), int(element_size)
+    if min(E, e, K, s) <= 0:
+        raise ValueError("dof, site_batch_size, element_size must be positive")
+    Vf, Vc, vb = prod(fine), prod(coarse), prod(block)
+    Vp = prod(probe)
+    entries = _strict_target_entries_torch((0, 0, 0, 0), probe)
+    points = len(entries)
+    nblocks = len({key for _, key in entries})
+    packed_units = 10 + (8 if include_raw_links else 0)
+    packed_elements = packed_units * E * E * Vc
+    retained = nblocks * E * E * Vc if retain_blocks else 0
+    transfer_elements = E * e * Vf
+    batch_field_elements = 4 * K * E * e * Vf
+    local_complex_elements = 2 * K * points * E * e * vb + K * points * E * E
+    support_mask_bytes = K * Vf * max(1, s // 2)
+    workspace_bytes = ((batch_field_elements + local_complex_elements) * s +
+                       support_mask_bytes)
+    return {
+        "fine_volume": Vf, "coarse_volume": Vc,
+        "aggregate_volume": vb, "support_points": points,
+        "canonical_blocks": nblocks, "site_batch_size": K,
+        "operator_calls": (Vp + K - 1) // K,
+        "packed_asset_elements": packed_elements,
+        "packed_asset_bytes": packed_elements * s,
+        "retained_block_elements": retained,
+        "retained_block_bytes": retained * s,
+        "transfer_elements": transfer_elements,
+        "transfer_bytes": transfer_elements * s,
+        "workspace_upper_bytes": workspace_bytes,
+        "cache_bytes": (packed_elements + transfer_elements) * s,
+    }
+
+
+def strict_galerkin_colored_memory_model_torch(
+        *, coarse_dof: int, fine_dof: int, fine_shape, coarse_shape,
+        block_size, column_batch_size: int,
+        projection_site_batch_size: int, element_size: int,
+        include_raw_links: bool = True, retain_blocks: bool = False):
+    """Memory model for upstream ``strict_galerkin_colored_memory_model``."""
+    from math import prod
+    fine = _strict_shape4_torch(fine_shape, "fine_shape")
+    coarse = _strict_shape4_torch(coarse_shape, "coarse_shape")
+    block = _strict_shape4_torch(block_size, "block_size")
+    probe = coarse
+    E, e = int(coarse_dof), int(fine_dof)
+    C, K, s = int(column_batch_size), int(projection_site_batch_size), int(element_size)
+    if min(E, e, C, K, s) <= 0:
+        raise ValueError("dof, batch size, element_size must be positive")
+    C = min(C, E)
+    Vf, Vc, vb = prod(fine), prod(coarse), prod(block)
+    entries = _strict_target_entries_torch((0, 0, 0, 0), probe)
+    points = len(entries)
+    nblocks = len({key for _, key in entries})
+    colors = len(_strict_source_color_groups_torch(probe))
+    packed_units = 10 + (8 if include_raw_links else 0)
+    packed_elements = packed_units * E * E * Vc
+    retained = nblocks * E * E * Vc if retain_blocks else 0
+    transfer_elements = E * e * Vf
+    batch_field_elements = 4 * C * e * Vf
+    local_complex_elements = (
+        K * points * (E + C) * e * vb + K * points * E * C)
+    support_mask_bytes = Vf * max(1, s // 2)
+    workspace_bytes = (
+        (batch_field_elements + local_complex_elements) * s +
+        support_mask_bytes)
+    return {
+        "fine_volume": Vf, "coarse_volume": Vc,
+        "aggregate_volume": vb, "support_points": points,
+        "canonical_blocks": nblocks, "source_colors": colors,
+        "column_batch_size": C, "projection_site_batch_size": K,
+        "operator_calls": colors * ((E + C - 1) // C),
+        "packed_asset_elements": packed_elements,
+        "packed_asset_bytes": packed_elements * s,
+        "retained_block_elements": retained,
+        "retained_block_bytes": retained * s,
+        "transfer_elements": transfer_elements,
+        "transfer_bytes": transfer_elements * s,
+        "workspace_upper_bytes": workspace_bytes,
+        "cache_bytes": (packed_elements + transfer_elements) * s,
+    }
+
+
+def apply_strict_links_torch(links: torch.Tensor, value: torch.Tensor,
+                             onsite=None) -> torch.Tensor:
+    """Apply QUDA-stored forward/backward coarse links (upstream
+    ``apply_strict_links``): links ``[2,4,E,E,X,Y,Z,T]``, value
+    ``[E,X,Y,Z,T]``, optional onsite block."""
+    if links.ndim != 8 or tuple(int(x) for x in links.shape[:2]) != (2, 4):
+        raise ValueError("links must be [2,4,E,E,X,Y,Z,T]")
+    E = int(links.shape[2])
+    shape = tuple(int(x) for x in links.shape[-4:])
+    if tuple(int(x) for x in value.shape) != (E, *shape):
+        raise ValueError(f"value must be [{E},*{shape}], got {tuple(value.shape)}")
+    result = (torch.zeros_like(value) if onsite is None else
+              torch.einsum("ijxyzt,jxyzt->ixyzt", onsite, value))
+    for dim in range(4):
+        result = result + torch.einsum(
+            "ijxyzt,jxyzt->ixyzt", links[0, dim],
+            torch.roll(value, -1, 1 + dim))
+        stored_at_source = torch.roll(links[1, dim], 1, 2 + dim)
+        result = result + torch.einsum(
+            "ijxyzt,jxyzt->ixyzt",
+            stored_at_source.transpose(0, 1).conj(),
+            torch.roll(value, 1, 1 + dim))
+    return result
