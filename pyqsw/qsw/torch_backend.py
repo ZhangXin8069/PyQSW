@@ -3927,3 +3927,119 @@ def poooxyzt2oooxyzt_torch(input_array: torch.Tensor, verbose: bool = False,
         print(f"PYQSW::TORCH_BACKEND::DEFINE:\n Restored Array Shape: "
               f"{tuple(restored.shape)}")
     return restored
+
+
+class HoppingTorch:
+    """Single-rank torch reference for upstream ``pyqcu.torch.dslash.hopping``:
+    builds directional full hopping matrices ``M_plus_list``/``M_minus_list``
+    (``[12,12,X,Y,Z,T]``) and optional parity sectors
+    ``M_e_plus_list``/``M_o_plus_list`` etc (``[12,12,X,Y,Z,T/2]``).
+    ``matvec``/``matvec_batch`` act on flattened ``[12,X,Y,Z,T]`` /
+    ``[B,12,X,Y,Z,T]`` fields; ``matvec_eo``/``matvec_oe`` act on compact
+    ``[12,X,Y,Z,T/2]`` fields via single-rank full expansion."""
+
+    def __init__(self, U=None, kappa=0.1, u_0=1.0,
+                 support_parity: bool = False, parity_only: bool = False,
+                 boundary_phase=None, t_boundary=None):
+        self.rank = 0
+        self.comm = None
+        self.support_parity = bool(support_parity)
+        self.parity_only = bool(parity_only and support_parity)
+        self.boundary_phase = normalize_boundary_phase_torch(
+            boundary_phase, t_boundary)
+        self.kappa = float(kappa)
+        self.u_0 = float(u_0)
+        self.grid_size = (1, 1, 1, 1)
+        self.grid_index = (0, 0, 0, 0)
+        self.rank_plus_list = [0, 0, 0, 0]
+        self.rank_minus_list = [0, 0, 0, 0]
+        self.U = U
+        self.M_plus_list = [None, None, None, None]
+        self.M_minus_list = [None, None, None, None]
+        if self.support_parity:
+            self.M_e_plus_list = [None, None, None, None]
+            self.M_e_minus_list = [None, None, None, None]
+            self.M_o_plus_list = [None, None, None, None]
+            self.M_o_minus_list = [None, None, None, None]
+        if U is not None:
+            for ward in range(4):
+                mp = give_hopping_plus_torch(
+                    ward, U, kappa=kappa, u_0=u_0,
+                    boundary_phase=self.boundary_phase)
+                mm = give_hopping_minus_torch(
+                    ward, U, kappa=kappa, u_0=u_0,
+                    boundary_phase=self.boundary_phase)
+                if self.support_parity:
+                    pe = oooxyzt2poooxyzt_torch(mp)
+                    pm = oooxyzt2poooxyzt_torch(mm)
+                    self.M_e_plus_list[ward] = pe[0]
+                    self.M_o_plus_list[ward] = pe[1]
+                    self.M_e_minus_list[ward] = pm[0]
+                    self.M_o_minus_list[ward] = pm[1]
+                if not self.parity_only:
+                    self.M_plus_list[ward] = mp
+                    self.M_minus_list[ward] = mm
+
+    def matvec_plus(self, ward: int, src: torch.Tensor) -> torch.Tensor:
+        if self.parity_only or self.M_plus_list[ward] is None:
+            if self.parity_only:
+                raise RuntimeError(
+                    "full hopping stencils were released by parity_only=True")
+        return give_wilson_plus_torch(ward, src, self.M_plus_list[ward])
+
+    def matvec_minus(self, ward: int, src: torch.Tensor) -> torch.Tensor:
+        if self.parity_only or self.M_minus_list[ward] is None:
+            if self.parity_only:
+                raise RuntimeError(
+                    "full hopping stencils were released by parity_only=True")
+        return give_wilson_minus_torch(ward, src, self.M_minus_list[ward])
+
+    def matvec(self, src: torch.Tensor) -> torch.Tensor:
+        dest = torch.zeros_like(src)
+        for ward in range(4):
+            dest = dest + self.matvec_plus(ward, src)
+            dest = dest + self.matvec_minus(ward, src)
+        return dest
+
+    def matvec_batch(self, src: torch.Tensor) -> torch.Tensor:
+        if src.ndim != 6:
+            raise ValueError(
+                "batch hopping source must be [B,E,X,Y,Z,T], got "
+                f"{tuple(src.shape)}")
+        dtype = src.dtype
+        device = src.device
+        work = src
+        if self.M_plus_list[0] is not None:
+            mat = self.M_plus_list[0]
+            if work.dtype != mat.dtype or work.device != mat.device:
+                work = work.to(dtype=mat.dtype, device=mat.device)
+        dest = torch.zeros_like(work)
+        for ward in range(4):
+            dim = ward - 4
+            sp = torch.roll(work, -1, dim)
+            dest = dest + torch.einsum(
+                "Eexyzt,bexyzt->bExyzt", self.M_plus_list[ward], sp)
+            sm = torch.roll(work, 1, dim)
+            dest = dest + torch.einsum(
+                "Eexyzt,bexyzt->bExyzt", self.M_minus_list[ward], sm)
+        return dest.to(dtype=dtype, device=device)
+
+    batch_apply = matvec_batch
+
+    def _expand_parity(self, src: torch.Tensor, parity: int):
+        shape = src.shape
+        x, y, z, ht = [int(v) for v in shape[-4:]]
+        blocks = torch.zeros([2, shape[0], x, y, z, ht],
+                             dtype=src.dtype, device=src.device)
+        blocks[parity] = src
+        return poooxyzt2oooxyzt_torch(blocks)
+
+    def matvec_eo(self, src_o: torch.Tensor) -> torch.Tensor:
+        full = self._expand_parity(src_o, 1)
+        image = self.matvec(full)
+        return oooxyzt2poooxyzt_torch(image)[0]
+
+    def matvec_oe(self, src_e: torch.Tensor) -> torch.Tensor:
+        full = self._expand_parity(src_e, 0)
+        image = self.matvec(full)
+        return oooxyzt2poooxyzt_torch(image)[1]

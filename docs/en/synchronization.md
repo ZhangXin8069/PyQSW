@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3929 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~4045 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -512,3 +512,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > canonical parity/t-half layout split/restore helpers with optional validated
 > `out=` buffers.  Local smoke verifies exact roundtrip, out-buffer identity,
 > parity mask content and odd-time/shape errors; 61 tests.
+
+
+> 2026-12-26 08:30 torch-qsw parity increment: `HoppingTorch` implements a
+> single-rank reference for upstream `dslash.hopping` with directional
+> `M_plus_list`/`M_minus_list`, optional parity sectors
+> `M_e/M_o_*_list`, `matvec`, fused `matvec_batch`, and compact `matvec_eo`/
+> `matvec_oe` via full expansion/extraction, plus `parity_only` release.
+> Local smoke verifies full matvec vs Wilson hopping (2.4e-7), batch vs
+> single (2.7e-7), parity sector shapes, and parity-only errors; 62 tests.

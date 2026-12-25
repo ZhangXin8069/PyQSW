@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 08:30 (v20261226083000)
+阶段: torch-qsw 同步矩阵增量：HoppingTorch hopping 类参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3929→4045行）:
+- HoppingTorch(U=None,kappa=0.1,u_0=1.0,support_parity=False,
+  parity_only=False,boundary_phase=None,t_boundary=None):
+  * 构造方向M_plus_list/M_minus_list [12,12,X,Y,Z,T]；support_parity时
+    用oooxyzt2poooxyzt拆分M_e/M_o列表 [12,12,X,Y,Z,T/2]；
+  * parity_only释放完整M列表，matvec/matvec_plus/minus抛RuntimeError；
+  * matvec: [12,X,Y,Z,T]四方向plus/minus求和；
+  * matvec_batch: [B,12,X,Y,Z,T]融合einsum；
+  * matvec_eo/oe: 紧凑[12,X,Y,Z,T/2]经单rank全格点宇称展开/抽取；
+  * 暴露U/grid_size/rank/boundary_phase等属性（单rank）。
+验证:
+- 本地torch 2x2x2x4 c64：matvec对give_wilson_torch(with_I=False) maxdiff
+  2.40e-7；matvec_batch[1]对2*matvec差2.67e-7；eo/oe形状正确且与全格点
+  投影差0.0；宇称扇区形状(12,12,2,2,2,2)；parity_only列表None与RuntimeError；
+  错误batch ndim抛ValueError；新增test_hopping_torch_reference；
+  本地unittest 62 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

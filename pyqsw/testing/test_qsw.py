@@ -2815,6 +2815,46 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.oooxyzt2poooxyzt_torch(a, out=torch.empty(2, 2, 2, 2))
 
+    def test_hopping_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(32)
+        x, y, z, t = 2, 2, 2, 4
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=5, verbose=False)
+        hop = tb.HoppingTorch(u, kappa=0.125, boundary_phase=(1, 1, 1, 1))
+        src = (torch.randn(12, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(12, x, y, z, t, dtype=torch.complex64))
+        out = hop.matvec(src)
+        ref = tb.give_wilson_torch(
+            src.reshape(4, 3, x, y, z, t), u, kappa=0.125,
+            with_I=False).reshape(12, x, y, z, t)
+        self.assertTrue(bool(torch.allclose(out, ref, atol=1e-5)))
+        batch = torch.stack([src, 2.0 * src], dim=0)
+        ob = hop.matvec_batch(batch)
+        self.assertTrue(bool(torch.allclose(ob[1], 2.0 * out, atol=1e-5)))
+        parity = tb.oooxyzt2poooxyzt_torch(src)
+        src_e, src_o = parity[0], parity[1]
+        eo = hop.matvec_eo(src_o)
+        oe = hop.matvec_oe(src_e)
+        self.assertEqual(tuple(eo.shape), (12, x, y, z, t // 2))
+        self.assertEqual(tuple(oe.shape), (12, x, y, z, t // 2))
+        hp = tb.HoppingTorch(u, kappa=0.125, support_parity=True)
+        self.assertEqual(tuple(hp.M_e_plus_list[0].shape),
+                         (12, 12, x, y, z, t // 2))
+        self.assertEqual(tuple(hp.M_o_minus_list[3].shape),
+                         (12, 12, x, y, z, t // 2))
+        self.assertEqual(tuple(hp.M_plus_list[0].shape),
+                         (12, 12, x, y, z, t))
+        hpo = tb.HoppingTorch(u, kappa=0.125, support_parity=True,
+                              parity_only=True)
+        self.assertIsNone(hpo.M_plus_list[0])
+        self.assertIsNone(hpo.M_minus_list[0])
+        with self.assertRaises(RuntimeError):
+            hpo.matvec(src)
+        with self.assertRaises(ValueError):
+            hop.matvec_batch(src)
+
 
 if __name__ == "__main__":
     unittest.main()
