@@ -1086,3 +1086,6 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 验证：4-rank grid(2,1,1,2) local coarse Xc=2,Tc=2（此前allgather）Job11957161 实际走泛化邻居交换，reldiff3.455e-10/its/fres与参考完全一致；L24 48CG缓存_t1p28 Job11957235 its全48/true_rel逐位一致，solve18.133/per2.267/no退化。
 - L48适配评估：grid(6,1,1,12)=72 ranks（12节点×6 rank满核组），local(8,48,48,8) Ht4，E4/block4 coarse(2,12,12,1)，nsp32/Tf4使v8 transfer fine_b98KB满足LDM；time-face Z48偶数走子集；泛化邻居交换覆盖Xc2,Tc1；batch8 restart20估计~5.1GB/rank需share_size≥12000；因72CG大作业与算力额度本轮未提交。
 - 远程库04:57:14/1502885B；队列空/env清空；监控bu422eeo9+PID35685。
+
+### 2026-12-26 05:05 — torch-qsw 参考补齐 MR
+- `pyqsw/qsw/torch_backend.py` 新增 `mr_torch`（对齐整upstream pyqcu.torch.solver.mr；x0/matvec_dag/omega/if_rtol/history；非Hermitian显式dagger），本地torch良态复算子真残差相对8.79e-13。docs/en|zh/synchronization.md 同步记录；剩余torch-qsw缺口仍列在同步矩阵。

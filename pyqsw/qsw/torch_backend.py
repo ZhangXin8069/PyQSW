@@ -619,3 +619,62 @@ def stout_smear_torch(gauge_eo: torch.Tensor, nstep: int = 1, rho: float = 0.12,
                            dir_ignore=dir_ignore,
                            staple_convention=staple_convention)
     return _full_gauge_to_compact(out)
+
+
+# ---------------------------------------------------------------------------
+# Reference Krylov/smoother parity with upstream pyqcu.torch.solver
+# ---------------------------------------------------------------------------
+
+
+def mr_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
+             max_iter: int = 1000, x0: torch.Tensor | None = None,
+             matvec_dag=None, omega: float = 1.0, if_rtol: bool = False,
+             verbose: bool = False,
+             history: list | None = None) -> torch.Tensor:
+    """Torch reference for ``pyqcu.torch.solver.mr`` minimal-residual smoothing.
+
+    Each iteration applies ``A^dag`` and ``A`` once (normal-equation direction
+    ``p = A^dag r`` weighted by ``omega * <p,p>/<Ap,Ap>``), matching the
+    upstream torch-qcu reference used as an MG smoother and standalone
+    iteration.  ``matvec_dag=None`` assumes a self-adjoint operator; pass an
+    explicit dagger matvec for non-Hermitian Wilson/Clover operators.
+    """
+    dag = matvec if matvec_dag is None else matvec_dag
+    x = x0.clone() if x0 is not None else torch.zeros_like(b)
+    r = b - matvec(x)
+    r_norm = float(torch.linalg.vector_norm(r).item())
+    b_norm = float(torch.linalg.vector_norm(b).item())
+    if history is not None:
+        history.append(r_norm)
+    _tol = b_norm * tol if if_rtol else tol
+    if verbose:
+        print(f"PYQSW::SOLVER::MR:\n Norm of b:{b_norm}")
+        print(f"PYQSW::SOLVER::MR:\n Norm of r:{r_norm}")
+    if r_norm < _tol:
+        return x
+    converged = False
+    for i in range(int(max_iter)):
+        p = dag(r)
+        pp = torch.vdot(p.reshape(-1), p.reshape(-1))
+        if abs(float(pp.real)) < 1e-30:
+            raise RuntimeError(
+                f"MR breakdown at iter {i}: <p,p> ~ 0 (residual already zero).")
+        Ap = matvec(p)
+        ApAp = torch.vdot(Ap.reshape(-1), Ap.reshape(-1))
+        if abs(float(ApAp.real)) < 1e-30:
+            raise RuntimeError(
+                f"MR breakdown at iter {i}: <Ap,Ap> ~ 0 (A*p is zero).")
+        alpha = float(omega) * float((pp / ApAp).real)
+        x = x + alpha * p
+        r = r - alpha * Ap
+        r_norm = float(torch.linalg.vector_norm(r).item())
+        if history is not None:
+            history.append(r_norm)
+        if verbose:
+            print(f"PYQSW::SOLVER::MR:\n Iteration {i}: Residual = {r_norm:.6e}")
+        if r_norm < _tol:
+            converged = True
+            break
+    if verbose and not converged:
+        print("PYQSW::SOLVER::MR:\n Warning: Maximum iterations reached, may not have converged")
+    return x

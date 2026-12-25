@@ -1811,6 +1811,22 @@ class TestQswTorchBackend(unittest.TestCase):
         np.testing.assert_allclose(d_out, ref, rtol=1e-12, atol=1e-12)
         qsw.applyEndQsw(sp, params2)
 
+    def test_mr_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(5)
+        n = 24
+        a = (torch.eye(n, dtype=torch.complex128) * 4.0 +
+             0.2 * (torch.randn(n, n, dtype=torch.complex128) +
+                    1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+        x = tb.mr_torch(b, lambda v: a @ v,
+                        matvec_dag=lambda v: a.conj().T @ v,
+                        tol=1e-11, max_iter=1000, if_rtol=True)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-10)
+
 
 if __name__ == "__main__":
     unittest.main()

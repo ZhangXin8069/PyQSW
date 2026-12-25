@@ -225,3 +225,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
   (bitwise identical its 48, solve 18.133 s).  L48 grid(6,1,1,12) 72CG
   structural support ready (v8 transfer 98 KB fits LDM; ~5.1 GB/rank for
   batch8 restart20, share_size>=12000); not submitted to conserve quota.
+
+> 2026-12-26 05:05 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> (now 680 lines) adds `mr_torch`, matching upstream
+> `pyqcu.torch.solver.mr` minimal-residual smoothing/iteration (p=A^dag r,
+> Ap=A p, alpha=omega*<p,p>/<Ap,Ap>; x0/matvec_dag/omega/if_rtol/history,
+> explicit dagger required for non-Hermitian operators).  Local torch smoke on
+> a well-conditioned complex operator reached relative true residual 8.79e-13.
+> Remaining missing torch-qsw modules: distributed/multi-rank context,
+> multigrid/Strict tools, mixed/block Krylov/GMRES/CA-GCR/CACG/two-stage/
+> Lanczos/multishift/eigen, matul/einsum/tuning helpers.

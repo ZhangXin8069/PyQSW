@@ -209,3 +209,11 @@
   reldiff3.455e-10完全一致；L24缓存 Job11957235逐位一致(its48,solve18.133s)。
   L48 grid(6,1,1,12) 72CG结构支持就绪（v8 transfer 98KB满足LDM；batch8
   restart20约5.1GB/rank需share_size≥12000）；因算力额度本轮未提交。
+
+> 2026-12-26 05:05 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> （613→680行）新增 `mr_torch`，对齐上游 `pyqcu.torch.solver.mr` 最小残差
+> 平滑/迭代（p=A^dag r, Ap=A p, alpha=omega*<p,p>/<Ap,Ap>；支持x0/matvec_dag/
+> omega/if_rtol/history；非Hermitian需显式dagger）。本地torch良态复算子
+> 冒烟测试真残差相对8.79e-13。仍缺分布式/multi-rank上下文、multigrid/Strict
+> 工具、混合/块Krylov/GMRES/CA-GCR/CACG/two-stage/Lanczos/multishift/eigen、
+> matul/einsum/tuning辅助。

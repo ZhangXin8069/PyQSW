@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 05:05 (v20261226050500)
+阶段: torch-qcu → torch-qsw 同步矩阵增量：MR 最小残差参考实现
+================================================================================
+实现:
+- pyqsw/qsw/torch_backend.py（613→680行）新增 `mr_torch`：对齐上游
+  pyqcu.torch.solver.mr 的最小残差平滑/迭代（每步 p=A^dag r、Ap=A p、
+  alpha=omega*<p,p>/<Ap,Ap>；支持 x0/matvec_dag/omega/if_rtol/verbose/history；
+  matvec_dag=None 假定自伴，非Hermitian需显式dagger，docstring注明）。
+- 本地torch smoke: 16^2良态复算子 max_iter=2000，得到真残差相对8.79e-13；
+  随机良态Hermitian/非Hermitian小例路径无异常。
+- 更新 docs/en|zh/synchronization.md 记录 torch-qsw MR 补齐（混合/块Krylov、
+  GMRES/CA-GCR/CACG/two-stage/Lanczos/multishift/eigen仍为缺口）。
+- 本地37 unittest/form/data/Sphinx检查随后同步。
+监控 bu422eeo9(100s)+独立守护PID35685。
