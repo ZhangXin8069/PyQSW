@@ -1374,3 +1374,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→5821行）新增 SolveStatus/CGOperator/SolverControl/BiCGStabControl/CGControl/SolveResult 镜像及 TorchBiCGStabDriver/TorchCGDriver（含breakdown restart、true residual monitoring、capability检查、结果字段）。
 - 本地冒烟：BiCGStab 16维复算子7it rel2.6e-11；CG HPD 16it rel7e-16；热启动0it；类型/能力/x0/控制参数错误路径验证；新增test_krylov_drivers_torch_reference（70 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（Krylov drivers已补；剩余Legacy/Strict MG层级、local windowed strict builder、分布式上下文、tilelang工具）。
+
+
+### 2026-12-26 11:15 — 同步文档行数/覆盖清单修正
+- 发现 docs/en|zh/synchronization.md 顶部行数停留在约4415行（之前替换模式未匹配），
+  已修正为约5821行并更新覆盖清单（含strict构建器、WilClover/Hopping/Sitting/Operator/
+  LinearOperator类、Krylov控制驱动、HDF5/分层缓存）。

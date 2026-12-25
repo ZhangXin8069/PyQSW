@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~4415 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~5821 lines; basic operators plus Wuppertal/Stout smear, Eexyzt contraction, SU(3) gauge generator/checker, lattice sources, local linalg/stencil/transfer/null-vector builders, strict Galerkin links/memory models/site-batch+colored builders, Wilson/Clover public APIs and Hopping/Sitting/Operator/LinearOperator classes, local API control drivers, HDF5/hierarchical cache; MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and mixed MG V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|

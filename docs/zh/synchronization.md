@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约4415行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5821行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
