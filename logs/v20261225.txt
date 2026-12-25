@@ -1326,3 +1326,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 ### 2026-12-26 09:00 — torch-qsw 覆盖快照与同步表更新
 - docs/en|zh/synchronization.md 更新Wilson/Clover/Laplacian/einsum工具行状态与覆盖快照：已覆盖solver导出MR/FGMRES/CACG/multishift/通用+块+批量mixed BiCGStab/two-stage/TR-Lanczos/CA-GCR/laplacian_eigenpairs/混合MG预条件；tools归约/传递/stencil/null-vector/宇称布局/gamma/源与规范场工具；dslash Wilson/Clover及Hopping/Sitting/Operator单rank类；本地63 tests。
 - 剩余：TorchLinearOperator接口适配、分布式MPI roll、Legacy/Strict MG层级与Krylov驱动/strict Galerkin构建器、tilelang matul/Hierarchical/tuning/session。
+
+
+### 2026-12-26 09:15 — 监控器到期重派（bcdf4m29y）
+- 原Monitor bhynw300m运行30m到期，已重新派发 bcdf4m29y（100s interval）；
+  独立守护进程PID35685持续存活；screen 1997.sw/75946.sw Attached；远程队列空；
+  最新提交 d644429；本地63 tests通过。

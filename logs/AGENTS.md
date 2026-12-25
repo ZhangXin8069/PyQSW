@@ -1138,3 +1138,4 @@
 - `v20261226083000.txt` — torch-qsw同步增量：新增HoppingTorch类（M_plus/minus与宇称列表/matvec/batch/eo/oe/parity_only；matvec差2.4e-7、batch差2.7e-7、eo/oe一致；新增test_hopping_torch_reference，本地62 tests通过）。
 - `v20261226084500.txt` — torch-qsw同步增量：新增OperatorTorch细格点算子类（canonical/flat matvec、batch、eo/oe/ee/oo及逆、Schur辅助、matvec_all；全部一致性验证；新增test_operator_torch_reference，本地63 tests通过）。
 - `v20261226090000.txt` — torch-qsw覆盖快照与sync表更新（63 tests；列明已覆盖solver/tools/dslash单rank类与剩余分布式/Legacy-Strict/接口适配缺口）。
+- `v20261226091500.txt` — 监控器bhynw300m到期重派bcdf4m29y(100s)；screens Attached/PID35685存活/队列空/63 tests。
