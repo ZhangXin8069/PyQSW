@@ -2023,3 +2023,295 @@ def block_bicgstab_torch(b: torch.Tensor, matvec_batch, tol: float = 1e-6,
               f"block_iterations={performed} iterations_per_rhs={iterations} "
               f"true_residual={true_norm}")
     return (x.reshape(shape), iterations, converged_mask)
+
+
+def batch_vdot_torch(a: torch.Tensor, b: torch.Tensor):
+    """Local per-RHS inner products ``<a[i], b[i]>`` for ``[B, ...]`` blocks."""
+    if a.ndim < 1 or b.ndim < 1:
+        raise ValueError("batch_vdot_torch requires leading batch dimensions")
+    batch = int(a.shape[0])
+    if int(b.shape[0]) != batch:
+        raise ValueError("batch_vdot_torch batch dimensions differ")
+    a_flat = a.reshape(batch, -1)
+    b_flat = b.reshape(batch, -1)
+    if a_flat.shape[1] != b_flat.shape[1]:
+        raise ValueError("batch_vdot_torch trailing dimensions must match")
+    return torch.sum(a_flat.conj() * b_flat, dim=1)
+
+
+def batch_norm2_torch(a: torch.Tensor):
+    """Local per-RHS squared 2-norms as float64 for ``[B, ...]`` blocks."""
+    if a.ndim < 1:
+        raise ValueError("batch_norm2_torch requires a leading batch dimension")
+    batch = int(a.shape[0])
+    a_flat = a.reshape(batch, -1)
+    return torch.sum((a_flat.conj() * a_flat).real, dim=1).to(torch.float64)
+
+
+def _batched_bicgstab_torch(matvec, b, tolerance, max_iter, *, x0=None):
+    """Independent per-RHS BiCGStab reference (upstream ``_batched_bicgstab``):
+    returns ``(x, iterations, breakdown_count)`` with per-RHS locking and
+    breakdown reset to the single-source restart state."""
+    batch = int(b.shape[0])
+    device = b.device
+    dtype = b.dtype
+    iterations = torch.zeros(batch, dtype=torch.int64, device=device)
+    breakdowns = torch.zeros(batch, dtype=torch.int64, device=device)
+    x_full = (x0.clone() if x0 is not None else torch.zeros_like(b))
+    if batch == 0 or max_iter <= 0:
+        return x_full, iterations, breakdowns
+
+    def _norms(value):
+        return torch.sqrt(torch.clamp(batch_norm2_torch(value), min=0.0))
+
+    def _safe_ratio(numer, denom, bad):
+        one = torch.ones_like(denom)
+        safe_denom = torch.where(bad, one, denom)
+        return torch.where(bad, torch.zeros_like(numer), numer / safe_denom)
+
+    def _broadcast(scalar, like):
+        return scalar.reshape([int(scalar.shape[0])] + [1] * (like.ndim - 1))
+
+    def _mask(mask, like):
+        return mask.reshape([int(mask.shape[0])] + [1] * (like.ndim - 1))
+
+    def _finite_complex(value):
+        return torch.isfinite(value.real) & torch.isfinite(value.imag)
+
+    r = b - matvec(x_full)
+    r_norm = _norms(r)
+    active0 = r_norm > tolerance
+    if not bool(active0.any().item()):
+        return x_full, iterations, breakdowns
+    index = torch.arange(batch, device=device)[active0]
+    b_act = b[active0]
+    tol_act = tolerance[active0]
+    x = x_full[active0]
+    r = r[active0]
+    r_tilde = r.clone()
+    p = torch.zeros_like(r)
+    v = torch.zeros_like(r)
+    s = torch.zeros_like(r)
+    t = torch.zeros_like(r)
+    a = int(index.numel())
+    one = torch.ones(a, dtype=dtype, device=device)
+    rho_prev = one
+    alpha = one
+    omega = one
+    floor = 1e-20
+    for _ in range(int(max_iter)):
+        if int(index.numel()) == 0:
+            break
+        a = int(index.numel())
+        rho = batch_vdot_torch(r_tilde, r)
+        bad = (~_finite_complex(rho) | (rho.abs() <= floor) |
+               (rho_prev.abs() <= 1e-30) | (omega.abs() <= 1e-30))
+        beta = _safe_ratio(rho * alpha, rho_prev * omega, bad)
+        bad = bad | (~_finite_complex(beta))
+        skip = bad.clone()
+        skip_m = _mask(skip, r)
+        p = torch.where(skip_m, torch.zeros_like(p),
+                        r + _broadcast(beta, r) * (p - _broadcast(omega, r) * v))
+        v = matvec(p)
+        rtv = batch_vdot_torch(r_tilde, v)
+        bad_rtv = (~_finite_complex(rtv) | (rtv.abs() <= floor))
+        skip = skip | bad_rtv
+        skip_m = _mask(skip, r)
+        alpha_new = _safe_ratio(rho, rtv, skip)
+        s_new = r - _broadcast(alpha_new, r) * v
+        s = torch.where(skip_m, torch.zeros_like(s), s_new)
+        t = matvec(s)
+        tts = batch_vdot_torch(t, t)
+        ts = batch_vdot_torch(t, s)
+        bad_omega = (~_finite_complex(tts) | ~_finite_complex(ts) |
+                     (tts.abs() <= floor))
+        skip = skip | bad_omega
+        skip_m = _mask(skip, r)
+        omega_new = _safe_ratio(ts, tts, skip)
+        r_old = r
+        x = x + _broadcast(alpha_new, x) * p + _broadcast(omega_new, x) * s
+        r = torch.where(skip_m, r_old,
+                        s - _broadcast(omega_new, r) * t)
+        r_tilde = torch.where(skip_m, r, r_tilde)
+        p = torch.where(skip_m, torch.zeros_like(p), p)
+        v = torch.where(skip_m, torch.zeros_like(v), v)
+        s = torch.where(skip_m, torch.zeros_like(s), s)
+        t = torch.where(skip_m, torch.zeros_like(t), t)
+        rho_prev = torch.where(skip, one, rho)
+        alpha = torch.where(skip, one, alpha_new)
+        omega = torch.where(skip, one, omega_new)
+        iterations[index] += 1
+        breakdowns[index] += skip.to(torch.int64)
+        r_norm = _norms(r)
+        done = r_norm <= tol_act
+        if bool(done.any().item()):
+            done_idx = index[done]
+            x_full[done_idx] = x[done]
+            keep = ~done
+            if not bool(keep.any().item()):
+                index = index[:0]
+                break
+            index = index[keep]
+            b_act = b_act[keep]
+            tol_act = tol_act[keep]
+            x = x[keep]
+            r = r[keep]
+            r_tilde = r_tilde[keep]
+            p = p[keep]
+            v = v[keep]
+            s = s[keep]
+            t = t[keep]
+            rho_prev = rho_prev[keep]
+            alpha = alpha[keep]
+            omega = omega[keep]
+            one = torch.ones(int(index.numel()), dtype=dtype, device=device)
+    if int(index.numel()) > 0:
+        x_full[index] = x
+    return x_full, iterations, breakdowns
+
+
+def mixed_bistabcg_batch_torch(b: torch.Tensor, build_operator, *,
+                               low_dtype=None, high_dtype=None,
+                               tol: float = 1e-8, if_rtol: bool = True,
+                               max_iter: int = 2000,
+                               chunk: int = DEFAULT_MIXED_CHUNK, x0=None,
+                               verbose: bool = False):
+    """Torch reference for upstream ``pyqcu.torch.solver.mixed_bistabcg_batch``:
+    batched mixed-precision BiCGStab over leading ``[B, ...]`` axis with
+    per-column sloppy/high state, active-block matvec_batch calls and the same
+    report fields.  Local single-rank reductions replace the one-allreduce
+    collectives.  Initial already-converged columns record
+    ``stop_reasons[i] = "zero_or_initial"`` by index."""
+    high = high_dtype if high_dtype is not None else b.dtype
+    low = low_dtype if low_dtype is not None else torch.complex64
+    if int(chunk) < 1:
+        raise ValueError(f"chunk must be >= 1, got {chunk}")
+    if int(max_iter) < 1:
+        raise ValueError(f"max_iter must be >= 1, got {max_iter}")
+    if b.ndim < 2:
+        raise ValueError("mixed_bistabcg_batch_torch expects [B, ...] fields")
+    batch = int(b.shape[0])
+    op_low = build_operator(low)
+    op_high = build_operator(high)
+    if (not callable(getattr(op_low, "matvec_batch", None)) or
+            not callable(getattr(op_high, "matvec_batch", None))):
+        raise RuntimeError(
+            "mixed_bistabcg_batch_torch requires operators with matvec_batch")
+    b_high = b.to(high)
+    b_low = b.to(low)
+    x_high = (x0.to(high).clone() if x0 is not None
+              else torch.zeros_like(b_high))
+    b_norm = torch.sqrt(torch.clamp(batch_norm2_torch(b_high), min=0.0))
+    target = (b_norm * float(tol)) if if_rtol else torch.full_like(
+        b_norm, float(tol))
+    device = b.device
+    iterations = torch.zeros(batch, dtype=torch.int64, device=device)
+    refreshes = torch.zeros(batch, dtype=torch.int64, device=device)
+    sloppy_iterations = torch.zeros(batch, dtype=torch.int64, device=device)
+    high_fallbacks = torch.zeros(batch, dtype=torch.int64, device=device)
+    converged = torch.zeros(batch, dtype=torch.bool, device=device)
+    stop_reasons = ["iteration_limit"] * batch
+    r_high = b_high - op_high.matvec_batch(x_high)
+    r_norm = torch.sqrt(torch.clamp(batch_norm2_torch(r_high), min=0.0))
+    initial_norm = r_norm.clone()
+    prev_norm = r_norm.clone()
+    done0 = r_norm <= target
+    converged = done0.clone()
+    for i, flag in enumerate(done0.tolist()):
+        if flag:
+            stop_reasons[i] = "zero_or_initial"
+    active = ~done0
+    while bool(active.any().item()) and int(iterations.max().item()) < int(max_iter):
+        index = torch.arange(batch, device=device)[active]
+        remaining = int(max_iter) - iterations[index]
+        keep_budget = remaining > 0
+        if not bool(keep_budget.any().item()):
+            break
+        drop_index = index[~keep_budget]
+        if int(drop_index.numel()) > 0:
+            active[drop_index] = False
+            for value in drop_index.tolist():
+                stop_reasons[int(value)] = "iteration_limit"
+        index = index[keep_budget]
+        if int(index.numel()) == 0:
+            break
+        a = int(index.numel())
+        run = min(int(chunk), int((int(max_iter) - iterations[index]).min().item()))
+        if run <= 0:
+            active[index] = False
+            continue
+        b_high_a = b_high[index]
+        b_low_a = b_low[index]
+        x_high_a = x_high[index]
+        target_a = target[index]
+        x_low_start = x_high_a.to(low)
+        x_low_new, low_iters, low_break = _batched_bicgstab_torch(
+            op_low.matvec_batch, b_low_a, torch.zeros_like(target_a),
+            run, x0=x_low_start)
+        delta = (x_low_new - x_low_start).to(high)
+        x_high_a = x_high_a + delta
+        iterations[index] += low_iters
+        sloppy_iterations[index] += low_iters
+        r_high_a = b_high_a - op_high.matvec_batch(x_high_a)
+        r_norm_a = torch.sqrt(torch.clamp(batch_norm2_torch(r_high_a), min=0.0))
+        refreshes[index] += 1
+        done = r_norm_a <= target_a
+        improvement = prev_norm[index] / torch.clamp(r_norm_a, min=1e-300)
+        handover = (~done) & (
+            (r_norm_a <= 1e-6 * b_norm[index]) |
+            (improvement < 1.1) |
+            (low_break > 0))
+        if bool(handover.any().item()):
+            hidx = torch.arange(a, device=device)[handover]
+            high_fallbacks[index[hidx]] += 1
+            remaining_a = int(max_iter) - iterations[index[hidx]]
+            positive = remaining_a > 0
+            hidx = hidx[positive]
+            remaining_a = remaining_a[positive]
+            if int(hidx.numel()) > 0:
+                x_high_h, hi_iters, _hi_break = _batched_bicgstab_torch(
+                    op_high.matvec_batch, b_high_a[hidx],
+                    target_a[hidx], int(remaining_a.max().item()),
+                    x0=x_high_a[hidx])
+                x_high_a[hidx] = x_high_h
+                iterations[index[hidx]] += hi_iters
+                r_high_a = b_high_a - op_high.matvec_batch(x_high_a)
+                r_norm_a = torch.sqrt(torch.clamp(
+                    batch_norm2_torch(r_high_a), min=0.0))
+                done = r_norm_a <= target_a
+        x_high[index] = x_high_a
+        for local_i, global_i in enumerate(index.tolist()):
+            if bool(done[local_i].item()):
+                converged[int(global_i)] = True
+                active[int(global_i)] = False
+                stop_reasons[int(global_i)] = "native_tolerance"
+            elif int(iterations[int(global_i)].item()) >= int(max_iter):
+                active[int(global_i)] = False
+                stop_reasons[int(global_i)] = "iteration_limit"
+        prev_norm[index] = r_norm_a
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::MIXED_BISTABCG_BATCH:\n active={a} "
+                  f"chunk={run} max_residual="
+                  f"{float(r_norm_a.max().item()):.6e}")
+    r_final = b_high - op_high.matvec_batch(x_high)
+    final_norm = torch.sqrt(torch.clamp(batch_norm2_torch(r_final), min=0.0))
+    relative = torch.where(
+        b_norm > 0.0, final_norm / torch.clamp(b_norm, min=1e-300),
+        torch.where(final_norm == 0.0, torch.zeros_like(final_norm),
+                    torch.full_like(final_norm, float("inf"))))
+    report = {
+        "solver": "mixed_bistabcg_batch",
+        "low_dtype": str(low),
+        "high_dtype": str(high),
+        "chunk": int(chunk),
+        "iterations": [int(v) for v in iterations.tolist()],
+        "sloppy_iterations": [int(v) for v in sloppy_iterations.tolist()],
+        "refreshes": [int(v) for v in refreshes.tolist()],
+        "high_fallbacks": [int(v) for v in high_fallbacks.tolist()],
+        "converged": [bool(v) for v in converged.tolist()],
+        "stop_reasons": stop_reasons,
+        "true_residuals": [float(v) for v in final_norm.tolist()],
+        "relative_true_residuals": [float(v) for v in relative.tolist()],
+        "initial_residuals": [float(v) for v in initial_norm.tolist()],
+    }
+    return x_high, report

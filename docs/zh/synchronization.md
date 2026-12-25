@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2025行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、块 BiCGStab/block_vdot、two-stage 修正、TR-Lanczos/CA-GCR 与单源混合精度 BiCGStab 参考）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2316行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、块 BiCGStab/block_vdot、two-stage 修正、TR-Lanczos/CA-GCR、单源/批量混合精度 BiCGStab 与批量归约辅助）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -274,3 +274,14 @@
 > 本地torch冒烟：4 RHS 24维HPD算子，block变体41-43块迭代真残差相对
 > ≤9.8e-11，diagonal变体13迭代≤4.7e-11；零RHS锁定验证通过；新增
 > `test_block_bicgstab_torch_reference`（45 tests）。
+
+
+> 2026-12-26 05:45 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增本地归约辅助 `batch_vdot_torch`/`batch_norm2_torch`、逐RHS独立
+> `_batched_bicgstab_torch` 与 `mixed_bistabcg_batch_torch`，对齐上游
+> `pyqcu.torch.solver.mixed_bistabcg_batch`（活跃块 matvec_batch、分块 sloppy
+> 递推、逐列锁定/handover/高精度回退、report 字段）。修正初始已收敛列的
+> `stop_reasons[i]="zero_or_initial"` 索引，并稳健拒绝不可调用 matvec_batch。
+> 本地torch冒烟：4 RHS 24维复算子12迭代/1次刷新/1次高精度回退，独立真残差
+> 相对≤7.9e-11；零RHS列0迭代且原因zero_or_initial；新增
+> `test_mixed_bistabcg_batch_torch_reference`（46 tests）。

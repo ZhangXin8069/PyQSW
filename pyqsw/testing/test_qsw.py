@@ -2056,6 +2056,57 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.block_bicgstab_torch(b, matvec_batch, variant="bad")
 
+    def test_mixed_bistabcg_batch_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(13)
+        n = 24
+        batch = 4
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.15 * (torch.randn(n, n, dtype=torch.complex128) +
+                     1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(batch, n, dtype=torch.complex128)
+
+        class Op:
+            def __init__(self, dtype):
+                self.mat = a.to(dtype)
+                self.dtype = dtype
+
+            def matvec(self, v):
+                return self.mat @ v.to(self.dtype)
+
+            def matvec_batch(self, v):
+                return v.to(self.dtype) @ self.mat.T
+
+        self.assertEqual(tuple(tb.batch_vdot_torch(b, b).shape), (batch,))
+        self.assertEqual(tuple(tb.batch_norm2_torch(b).shape), (batch,))
+        x, report = tb.mixed_bistabcg_batch_torch(
+            b, lambda dtype: Op(dtype), tol=1e-10, if_rtol=True,
+            max_iter=500, chunk=8)
+        self.assertTrue(all(report["converged"]))
+        self.assertEqual(report["solver"], "mixed_bistabcg_batch")
+        self.assertEqual(len(report["iterations"]), batch)
+        for i in range(batch):
+            rel = float(torch.linalg.vector_norm(b[i] - a @ x[i]) /
+                        torch.linalg.vector_norm(b[i]))
+            self.assertLess(rel, 1e-9)
+            self.assertAlmostEqual(report["relative_true_residuals"][i],
+                                   rel, places=12)
+        bz = b.clone()
+        bz[2] = 0
+        xz, rz = tb.mixed_bistabcg_batch_torch(
+            bz, lambda dtype: Op(dtype), tol=1e-10, if_rtol=True,
+            max_iter=500, chunk=8)
+        self.assertTrue(rz["converged"][2])
+        self.assertEqual(rz["iterations"][2], 0)
+        self.assertEqual(rz["stop_reasons"][2], "zero_or_initial")
+        self.assertEqual(float(torch.linalg.vector_norm(xz[2])), 0.0)
+        with self.assertRaises(RuntimeError):
+            class NoBatchOp(Op):
+                matvec_batch = None
+            tb.mixed_bistabcg_batch_torch(
+                b, lambda dtype: NoBatchOp(dtype), verbose=False)
+
 
 if __name__ == "__main__":
     unittest.main()

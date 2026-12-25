@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2025 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, block BiCGStab/block_vdot, two-stage refinement, TR-Lanczos/CA-GCR and single-source mixed-precision BiCGStab references).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2316 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, block BiCGStab/block_vdot, two-stage refinement, TR-Lanczos/CA-GCR, mixed-precision BiCGStab single/batch and batched reduction helpers).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -43,7 +43,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
 | Multigrid / Strict-Galerkin / hierarchical tools | MISSING | No build_strict_galerkin, hierarchical or MG solver modules |
-| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg; mixed_bistabcg_batch, Laplacian eigensolver wrappers, Krylov drivers and hierarchy mixed-MG drivers still missing |
+| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
 
 ## Closure requirements
@@ -305,3 +305,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > <=9.8e-11 in 41-43 block iterations and <=4.7e-11 in 13 diagonal-variant
 > iterations; zero-RHS locking validated; `test_block_bicgstab_torch_reference`
 > added (45 tests).
+
+
+> 2026-12-26 05:45 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds local reduction helpers `batch_vdot_torch`/`batch_norm2_torch`, the
+> independent-per-RHS `_batched_bicgstab_torch`, and
+> `mixed_bistabcg_batch_torch` matching upstream
+> `pyqcu.torch.solver.mixed_bistabcg_batch` (active-block matvec_batch sloppy
+> chunks, per-column locking/handover/high fallback, report fields).  Fixes
+> initial already-converged columns' `stop_reasons[i] = "zero_or_initial"`
+> indexing and rejects non-callable `matvec_batch` robustly.  Local torch
+> smoke: 4-RHS 24-dim complex operator converges in 12 iterations / 1 refresh
+> / 1 high fallback per RHS with independent relative true residuals
+> <=7.9e-11; zero-RHS column keeps 0 iterations and reason
+> `zero_or_initial`; `test_mixed_bistabcg_batch_torch_reference` added (46 tests).

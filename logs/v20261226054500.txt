@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 05:45 (v20261226054500)
+阶段: torch-qsw 同步矩阵增量：批量混合精度 BiCGStab 与批量归约辅助
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，2025→2316行）:
+- batch_vdot_torch / batch_norm2_torch: 本地逐RHS内积与float64平方范数；
+- _batched_bicgstab_torch: 逐RHS独立BiCGStab，活跃块matvec、同步收敛锁定、
+  breakdown列重置为重启状态；返回(x,iterations,breakdown_count)；
+- mixed_bistabcg_batch_torch(b, build_operator, *, low_dtype=None,
+  high_dtype=None, tol=1e-8, if_rtol=True, max_iter=2000, chunk=70,
+  x0=None, verbose=False): 对齐上游 mixed_bistabcg_batch
+  * 活跃列slopy低精度chunk递推，高精度residual refresh；
+  * 地板/停滞/breakdown触发handover高精度；高精度回退计数；
+  * 逐列iterations/sloppy_iterations/refreshes/high_fallbacks/
+    converged/stop_reasons/true_residuals/relative_true_residuals/
+    initial_residuals报告；
+  * 修正上游初始已收敛列stop_reasons按bool值索引的bug，改为enumerate列索引；
+  * 要求op_low/op_high具有可调用matvec_batch，否则RuntimeError。
+验证:
+- 本地torch 4 RHS 24维复算子 tol1e-10 if_rtol chunk8 max_iter500:
+  每RHS 12迭代/sloppy8/refresh1/high_fallback1/converged；
+  独立真残差相对7.5e-12..7.9e-11；
+- 零RHS列: iterations0/stop_reason zero_or_initial/x=0，其余收敛；
+- 新增 pyqsw/testing/test_qsw.py::test_mixed_bistabcg_batch_torch_reference；
+  本地unittest 46 tests OK (skipped=1)。
+监控:
+- 原Monitor bu422eeo9运行30m到期，已重新派发 bmbj9h8ry（100s interval）；
+  独立守护进程PID35685继续存活。
