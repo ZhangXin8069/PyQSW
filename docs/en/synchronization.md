@@ -43,7 +43,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
 | Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, apply_strict_links, strict Galerkin memory models/result and single-rank site-batch/colored build_strict_galerkin probes, plus mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, local windowed strict Galerkin builder and MG drivers still missing |
-| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
+| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; TorchBiCGStabDriver/TorchCGDriver control-plane drivers added; hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators, HDF5 tensor save/load and hierarchical RAM/disk cache added; tilelang-dependent matul and tuning/session utilities still missing |
 
 ## Closure requirements
@@ -594,3 +594,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > selection and offload hook.  Local smoke verifies exact block/apply_raw
 > equality against site-batch builder (2.6e-16), source_colors/calls=8,
 > retained blocks equality and budget/parameter errors; 69 tests.
+
+
+> 2026-12-26 11:00 torch-qsw parity increment: local solver-control mirror
+> classes `SolveStatus`/`CGOperator`/`SolverControl`/`BiCGStabControl`/
+> `CGControl`/`SolveResult` and `TorchBiCGStabDriver`/`TorchCGDriver`
+> (breakdown restart, true-residual monitoring, x0 checks, result diagnostics).
+> Local smoke verifies BiCGStab/CG convergence, warm-start zero iterations,
+> capability and mismatch errors; 70 tests.

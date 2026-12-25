@@ -41,7 +41,7 @@
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
 | multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、apply_strict_links、strict Galerkin内存模型/结果对象与单rank site-batch/colored build_strict_galerkin probe，以及混合MG V-cycle/cycle预条件类；Legacy/Strict层级、local windowed strict Galerkin构建器与MG驱动仍缺 |
-| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
+| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；已补TorchBiCGStabDriver/TorchCGDriver控制面驱动；Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
 
 ## 关闭要求
@@ -473,8 +473,8 @@
 > 混合MG预条件；工具层归约/传递/stencil/近零空间构建器、宇称布局辅助、gamma
 > 与源/规范场工具；以及dslash Wilson/Clover辅助与 HoppingTorch/SittingTorch/
 > OperatorTorch 单rank类。剩余缺口：分布式MPI
-> roll上下文、Legacy/Strict MG层级+求解驱动+colored/local strict Galerkin
-> 构建器、tilelang matul与tuning/session工具。
+> roll上下文、Legacy/Strict MG层级+local windowed strict Galerkin构建器、
+> tilelang matul与tuning/session工具。
 
 
 > 2026-12-26 09:30 torch-qsw 同步矩阵增量：新增本地镜像模型
@@ -520,3 +520,10 @@
 > 分批、workspace预算选择与offload钩子。本地冒烟验证与site-batch构建器
 > blocks/apply_raw逐位一致（2.6e-16），source_colors/calls=8，保留blocks一致及
 > 预算/参数错误；69 tests。
+
+
+> 2026-12-26 11:00 torch-qsw 同步矩阵增量：新增本地求解控制镜像类
+> `SolveStatus`/`CGOperator`/`SolverControl`/`BiCGStabControl`/`CGControl`/
+> `SolveResult` 与 `TorchBiCGStabDriver`/`TorchCGDriver`（breakdown重启、真残差
+> 监控、x0检查、结果诊断字段）。本地冒烟验证BiCGStab/CG收敛、热启动零迭代、
+> 能力与类型错误；70 tests。

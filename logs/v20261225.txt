@@ -1368,3 +1368,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→5387行）新增 build_strict_galerkin_colored_torch（非重叠着色源、列/投影分批、workspace预算、offload_blocked钩子）。
 - 本地冒烟：colored与site-batch blocks及apply_raw一致（2.6e-16）；source_colors8/operator_calls8；max_workspace_bytes=1抛MemoryError；column_batch_size=0抛ValueError；新增test_build_strict_galerkin_colored_torch_reference（69 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（剩余local windowed strict builder与Legacy/Strict层级）。
+
+
+### 2026-12-26 11:00 — torch-qsw 补齐 Krylov 控制面驱动
+- torch_backend.py（→5821行）新增 SolveStatus/CGOperator/SolverControl/BiCGStabControl/CGControl/SolveResult 镜像及 TorchBiCGStabDriver/TorchCGDriver（含breakdown restart、true residual monitoring、capability检查、结果字段）。
+- 本地冒烟：BiCGStab 16维复算子7it rel2.6e-11；CG HPD 16it rel7e-16；热启动0it；类型/能力/x0/控制参数错误路径验证；新增test_krylov_drivers_torch_reference（70 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（Krylov drivers已补；剩余Legacy/Strict MG层级、local windowed strict builder、分布式上下文、tilelang工具）。

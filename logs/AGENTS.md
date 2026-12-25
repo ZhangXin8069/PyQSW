@@ -1145,3 +1145,4 @@
 - `v20261226101500.txt` — torch-qsw同步增量：新增StrictGalerkinResultTorch（assets/apply_raw/preconditioned/MATPC/cache_payload；验证一致；新增test_strict_galerkin_result_torch_reference，本地67 tests通过）。
 - `v20261226103000.txt` — torch-qsw同步增量：新增build_strict_galerkin_torch单rank构建器（Galerkin关系相对误差4.0e-16/support leakage0/错误路径；新增test_build_strict_galerkin_torch_reference，本地68 tests通过）。
 - `v20261226104500.txt` — torch-qsw同步增量：新增build_strict_galerkin_colored_torch（与site-batch blocks/apply_raw一致、cols8/calls8、预算/参数错误；新增test_build_strict_galerkin_colored_torch_reference，本地69 tests通过）。
+- `v20261226110000.txt` — torch-qsw同步增量：新增SolveStatus/CGOperator/SolverControl/BiCGStabControl/CGControl/SolveResult与TorchBiCGStabDriver/TorchCGDriver（BiCGStab7it/CG16it/热启动0it；新增test_krylov_drivers_torch_reference，本地70 tests通过）。

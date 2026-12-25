@@ -3278,6 +3278,65 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.build_strict_galerkin_colored_torch(
                 Transfer(), batch_mv, column_batch_size=0)
 
+    def test_krylov_drivers_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(40)
+
+        class Op:
+            residual_scope = tb.ResidualScope.FULL
+            capabilities = {"parity": True, "adjoint": True, "hpd_cg": True,
+                            "normal_cg": False, "schur_cg": False,
+                            "matpc": False}
+
+            def __init__(self, matrix):
+                self.matrix = matrix
+
+            def apply(self, x):
+                return self.matrix @ x
+
+        n = 16
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.1 * (torch.randn(n, n, dtype=torch.complex128) +
+                    1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+        driver = tb.TorchBiCGStabDriver(
+            Op(a), tb.BiCGStabControl(rtol=1e-10, max_iter=200,
+                                      require_true_residual=True))
+        result = driver.solve_result(b)
+        self.assertIs(result.status, tb.SolveStatus.CONVERGED)
+        self.assertTrue(result.converged)
+        self.assertLess(result.relative_true_residual, 1e-9)
+        self.assertGreater(result.krylov_iterations, 0)
+        x = driver.solve(b)
+        self.assertTrue(bool(torch.allclose(x, result.x)))
+        warm = driver.solve_result(b, x0=x)
+        self.assertEqual(warm.krylov_iterations, 0)
+        self.assertTrue(warm.converged)
+        h = torch.randn(n, n, dtype=torch.complex128)
+        h = h + h.conj().T
+        apos = h @ h.conj().T / n + 2.0 * torch.eye(
+            n, dtype=torch.complex128)
+        cg = tb.TorchCGDriver(
+            Op(apos), tb.CGControl(rtol=1e-10, max_iter=300))
+        cg_result = cg.solve_result(b)
+        self.assertIs(cg_result.status, tb.SolveStatus.CONVERGED)
+        self.assertLess(cg_result.relative_true_residual, 1e-9)
+        self.assertEqual(cg_result.diagnostics["operator_kind"], "hpd")
+
+        class NoHPD(Op):
+            capabilities = {"parity": False, "hpd_cg": False}
+
+        with self.assertRaises(ValueError):
+            tb.TorchCGDriver(NoHPD(apos), tb.CGControl())
+        with self.assertRaises(TypeError):
+            tb.TorchBiCGStabDriver(Op(a), tb.CGControl())
+        with self.assertRaises(ValueError):
+            driver.solve_result(b, x0=torch.zeros(
+                3, dtype=torch.complex128))
+        with self.assertRaises(ValueError):
+            tb.SolverControl(rtol=0.0, atol=0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

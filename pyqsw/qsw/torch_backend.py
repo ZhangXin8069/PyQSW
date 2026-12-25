@@ -5385,3 +5385,441 @@ def build_strict_galerkin_colored_torch(
         include_raw_links=include_raw_links, retain_blocks=retain_blocks,
         stats=stats, started_at=t0, verbose=verbose,
         output_dtype=output_dtype, output_device=output_device)
+
+
+class SolveStatus(str, _Enum):
+    """Terminal solve status (local mirror of upstream ``pyqcu.api.SolveStatus``)."""
+
+    CONVERGED = "converged"
+    MAX_ITERATIONS = "max_iterations"
+    BREAKDOWN = "breakdown"
+    NOT_CONVERGED = "not_converged"
+    FAILED = "failed"
+    UNKNOWN = "unknown"
+
+
+class CGOperator(str, _Enum):
+    """Operator contract selected for CG (mirror of upstream API enum)."""
+
+    HPD = "hpd"
+    NORMAL = "normal"
+    SCHUR = "schur"
+
+
+@_dataclass(frozen=True)
+class SolverControl:
+    rtol: float = 1e-8
+    atol: float = 0.0
+    max_iter: int = 1000
+    min_iter: int = 0
+    true_residual_every: int | None = None
+    require_true_residual: bool = False
+    residual_scope: ResidualScope = ResidualScope.FULL
+
+    def __post_init__(self):
+        import math
+        rtol, atol = float(self.rtol), float(self.atol)
+        if not math.isfinite(rtol) or rtol < 0:
+            raise ValueError("rtol must be finite and non-negative")
+        if not math.isfinite(atol) or atol < 0:
+            raise ValueError("atol must be finite and non-negative")
+        if rtol == 0 and atol == 0:
+            raise ValueError("rtol and atol must not both be zero")
+        max_iter, min_iter = int(self.max_iter), int(self.min_iter)
+        if max_iter <= 0:
+            raise ValueError("max_iter must be positive")
+        if min_iter < 0 or min_iter > max_iter:
+            raise ValueError("min_iter must be between 0 and max_iter")
+        check_every = self.true_residual_every
+        if check_every is not None:
+            check_every = int(check_every)
+            if check_every <= 0:
+                raise ValueError("true_residual_every must be positive or None")
+        scope = self.residual_scope
+        if not isinstance(scope, ResidualScope):
+            scope = ResidualScope(str(scope).strip().lower())
+        object.__setattr__(self, "rtol", rtol)
+        object.__setattr__(self, "atol", atol)
+        object.__setattr__(self, "max_iter", max_iter)
+        object.__setattr__(self, "min_iter", min_iter)
+        object.__setattr__(self, "true_residual_every", check_every)
+        object.__setattr__(self, "residual_scope", scope)
+
+    def convergence_threshold(self, rhs_norm: float) -> float:
+        import math
+        norm = float(rhs_norm)
+        if not math.isfinite(norm) or norm < 0:
+            raise ValueError("rhs_norm must be finite and non-negative")
+        return max(self.rtol * norm, self.atol)
+
+
+@_dataclass(frozen=True)
+class BiCGStabControl(SolverControl):
+    breakdown_restarts: int = 0
+
+    def __post_init__(self):
+        super().__post_init__()
+        if int(self.breakdown_restarts) < 0:
+            raise ValueError("breakdown_restarts must be non-negative")
+        object.__setattr__(self, "breakdown_restarts", int(self.breakdown_restarts))
+
+
+@_dataclass(frozen=True)
+class CGControl(SolverControl):
+    operator_kind: CGOperator = CGOperator.HPD
+
+    def __post_init__(self):
+        super().__post_init__()
+        kind = self.operator_kind
+        if not isinstance(kind, CGOperator):
+            kind = CGOperator(str(kind).strip().lower())
+        object.__setattr__(self, "operator_kind", kind)
+
+
+@_dataclass(frozen=True)
+class SolveResult:
+    x: object
+    backend: str
+    variant: str
+    method: str
+    status: SolveStatus = SolveStatus.UNKNOWN
+    converged: bool | None = None
+    krylov_iterations: int | None = None
+    restart_count: int | None = None
+    final_residual: float | None = None
+    residual_scope: ResidualScope | None = None
+    relative_true_residual: float | None = None
+    setup_seconds: float | None = None
+    solve_seconds: float | None = None
+    diagnostics: dict = None
+    correction_count: int | None = None
+    proposed_correction_count: int | None = None
+    rejected_correction_count: int | None = None
+    cycle_count: int | None = None
+    coarse_iterations: int | None = None
+    matpc_true_residual: float | None = None
+    full_true_residual: float | None = None
+    workspace_bytes: int | None = None
+    cache_status: str | None = None
+
+    def __post_init__(self):
+        status = self.status if isinstance(self.status, SolveStatus) else SolveStatus(
+            str(self.status).strip().lower())
+        if self.converged is None:
+            if status is SolveStatus.CONVERGED:
+                converged = True
+            elif status in (SolveStatus.MAX_ITERATIONS, SolveStatus.BREAKDOWN,
+                            SolveStatus.NOT_CONVERGED, SolveStatus.FAILED):
+                converged = False
+            else:
+                converged = None
+        else:
+            converged = bool(self.converged)
+            if status is SolveStatus.CONVERGED and not converged:
+                raise ValueError("status and converged disagree")
+            if status in (SolveStatus.MAX_ITERATIONS, SolveStatus.BREAKDOWN,
+                          SolveStatus.NOT_CONVERGED, SolveStatus.FAILED) and converged:
+                raise ValueError("status and converged disagree")
+        scope = self.residual_scope
+        if scope is not None and not isinstance(scope, ResidualScope):
+            scope = ResidualScope(str(scope).strip().lower())
+        object.__setattr__(self, "status", status)
+        object.__setattr__(self, "converged", converged)
+        object.__setattr__(self, "residual_scope", scope)
+        if self.diagnostics is None:
+            object.__setattr__(self, "diagnostics", {})
+
+
+def _driver_initial_guess_torch(rhs, x0):
+    if x0 is None:
+        return torch.zeros_like(rhs)
+    if tuple(x0.shape) != tuple(rhs.shape):
+        raise ValueError("x0 and rhs shapes must match")
+    if x0.dtype != rhs.dtype or x0.device != rhs.device:
+        raise ValueError("x0 and rhs dtype/device must match")
+    return x0.clone()
+
+
+def _driver_breakdown_torch(value, scale, reference):
+    eps = float(torch.finfo(reference.real.dtype).eps)
+    if isinstance(value, torch.Tensor):
+        finite = bool(torch.isfinite(value).item())
+        mag = float(torch.abs(value).item())
+    else:
+        finite = bool(torch.isfinite(torch.tensor(value)).item())
+        mag = abs(complex(value))
+    return (not finite or scale == 0 or mag <= eps * scale)
+
+
+def _driver_monitor_due_torch(control, iteration):
+    return bool(control.require_true_residual or
+                (control.true_residual_every is not None and
+                 iteration % control.true_residual_every == 0))
+
+
+def _driver_true_residual_torch(operator, rhs, x, scope=None):
+    residual = rhs - operator.apply(x)
+    absolute = norm_torch(residual)
+    rhs_norm = norm_torch(rhs)
+    relative = 0.0 if rhs_norm == 0 else absolute / rhs_norm
+    return absolute, relative, rhs_norm
+
+
+def _driver_bicgstab_torch(operator, rhs, x0, control):
+    x = _driver_initial_guess_torch(rhs, x0)
+    r = rhs - operator.apply(x)
+    r_norm = norm_torch(r)
+    rhs_norm = norm_torch(rhs)
+    threshold = control.convergence_threshold(rhs_norm)
+    history = [r_norm]
+    if r_norm <= threshold:
+        return x, 0, SolveStatus.CONVERGED, history, 0
+    shadow = r.clone()
+    shadow_norm = r_norm
+    p = torch.zeros_like(rhs)
+    v = torch.zeros_like(rhs)
+    s = torch.zeros_like(rhs)
+    t = torch.zeros_like(rhs)
+    rho_prev = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+    alpha = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+    omega = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+    restart_count = 0
+    status = SolveStatus.MAX_ITERATIONS
+    iterations = 0
+
+    def restart():
+        nonlocal shadow, shadow_norm, p, v, s, t, rho_prev, alpha, omega, restart_count
+        if restart_count >= control.breakdown_restarts:
+            return False
+        shadow = r.clone()
+        shadow_norm = r_norm
+        p = torch.zeros_like(rhs)
+        v = torch.zeros_like(rhs)
+        s = torch.zeros_like(rhs)
+        t = torch.zeros_like(rhs)
+        rho_prev = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+        alpha = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+        omega = torch.tensor(1.0, dtype=rhs.dtype, device=rhs.device)
+        restart_count += 1
+        return True
+
+    for iteration in range(control.max_iter):
+        iterations = iteration + 1
+        rho = torch.vdot(shadow.reshape(-1), r.reshape(-1))
+        if _driver_breakdown_torch(rho, shadow_norm * r_norm, r):
+            if not restart():
+                status = SolveStatus.BREAKDOWN
+                break
+            continue
+        beta = (rho / rho_prev) * (alpha / omega)
+        rho_prev = rho
+        p = r + beta * (p - omega * v)
+        v = operator.apply(p)
+        denominator = torch.vdot(shadow.reshape(-1), v.reshape(-1))
+        v_norm_sq = torch.vdot(v.reshape(-1), v.reshape(-1))
+        v_norm = float(torch.sqrt(torch.abs(v_norm_sq)).item())
+        if _driver_breakdown_torch(denominator, shadow_norm * v_norm, v):
+            if not restart():
+                status = SolveStatus.BREAKDOWN
+                break
+            continue
+        alpha = rho / denominator
+        if abs(complex(alpha)) <= 1e-30:
+            if not restart():
+                status = SolveStatus.BREAKDOWN
+                break
+            continue
+        s = r - alpha * v
+        t = operator.apply(s)
+        t_dot_s = torch.vdot(t.reshape(-1), s.reshape(-1))
+        t_norm_sq = torch.vdot(t.reshape(-1), t.reshape(-1))
+        if abs(complex(t_norm_sq)) <= 1e-30:
+            if not restart():
+                status = SolveStatus.BREAKDOWN
+                break
+            continue
+        omega = t_dot_s / t_norm_sq
+        if (not bool(torch.isfinite(alpha).item()) or
+                not bool(torch.isfinite(omega).item()) or
+                abs(complex(omega)) <= 1e-30):
+            if not restart():
+                status = SolveStatus.BREAKDOWN
+                break
+            continue
+        x = x + alpha * p + omega * s
+        r = s - omega * t
+        r_norm = norm_torch(r)
+        history.append(r_norm)
+        if iterations >= control.min_iter and r_norm <= threshold:
+            status = SolveStatus.CONVERGED
+            break
+        if _driver_monitor_due_torch(control, iterations):
+            monitored, _, _ = _driver_true_residual_torch(operator, rhs, x)
+            if iterations >= control.min_iter and monitored <= threshold:
+                status = SolveStatus.CONVERGED
+                break
+    return x, iterations, status, history, restart_count
+
+
+def _driver_cg_torch(operator, rhs, x0, control):
+    x = _driver_initial_guess_torch(rhs, x0)
+    r = rhs - operator.apply(x)
+    p = r.clone()
+    rs_old_t = torch.vdot(r.reshape(-1), r.reshape(-1))
+    rhs_norm_sq = torch.vdot(rhs.reshape(-1), rhs.reshape(-1))
+    rs_old = float(torch.sqrt(torch.abs(rs_old_t)).item())
+    rhs_norm = float(torch.sqrt(torch.abs(rhs_norm_sq)).item())
+    threshold = control.convergence_threshold(rhs_norm)
+    history = [rs_old]
+    if rs_old <= threshold:
+        return x, 0, SolveStatus.CONVERGED, history
+    status = SolveStatus.MAX_ITERATIONS
+    iterations = 0
+    for iteration in range(control.max_iter):
+        iterations = iteration + 1
+        image = operator.apply(p)
+        denominator = torch.vdot(p.reshape(-1), image.reshape(-1))
+        p_norm_sq = torch.vdot(p.reshape(-1), p.reshape(-1))
+        image_norm_sq = torch.vdot(image.reshape(-1), image.reshape(-1))
+        pnorm = float(torch.sqrt(torch.abs(p_norm_sq)).item())
+        inorm = float(torch.sqrt(torch.abs(image_norm_sq)).item())
+        if _driver_breakdown_torch(denominator, pnorm * inorm, image):
+            status = SolveStatus.BREAKDOWN
+            break
+        alpha = rs_old_t / denominator
+        x = x + alpha * p
+        r = r - alpha * image
+        rs_new_t = torch.vdot(r.reshape(-1), r.reshape(-1))
+        r_norm = float(torch.sqrt(torch.abs(rs_new_t)).item())
+        history.append(r_norm)
+        if iterations >= control.min_iter and r_norm <= threshold:
+            status = SolveStatus.CONVERGED
+            break
+        if _driver_monitor_due_torch(control, iterations):
+            monitored, _, _ = _driver_true_residual_torch(operator, rhs, x)
+            if iterations >= control.min_iter and monitored <= threshold:
+                status = SolveStatus.CONVERGED
+                break
+        if abs(complex(rs_old_t)) <= 1e-30:
+            status = SolveStatus.BREAKDOWN
+            break
+        p = r + (rs_new_t / rs_old_t) * p
+        rs_old_t = rs_new_t
+    return x, iterations, status, history
+
+
+def _driver_capabilities_torch(operator):
+    source = dict(getattr(operator, "capabilities", {}))
+    return BackendCapabilities(
+        backend="torch", parity=bool(source.get("parity", False)),
+        matpc=bool(source.get("matpc", False)),
+        adjoint=bool(source.get("adjoint", False)),
+        hpd_cg=bool(source.get("hpd_cg", False)),
+        normal_cg=bool(source.get("normal_cg", False)),
+        schur_cg=bool(source.get("schur_cg", False)),
+        python_krylov=True, supported_precisions=("c64", "c128"))
+
+
+class TorchBiCGStabDriver:
+    """Torch control-plane BiCGStab driver (mirror of upstream driver)."""
+
+    backend = "torch"
+    method = "bicgstab"
+
+    def __init__(self, operator, control):
+        if not isinstance(control, BiCGStabControl):
+            raise TypeError("TorchBiCGStabDriver requires BiCGStabControl")
+        if not callable(getattr(operator, "apply", None)):
+            raise TypeError("operator must provide apply()")
+        scope = getattr(operator, "residual_scope", None)
+        if scope is not None and control.residual_scope is not scope:
+            raise ValueError(
+                "control.residual_scope must match operator.residual_scope")
+        self.operator = operator
+        self._control = control
+        self.capabilities = _driver_capabilities_torch(operator)
+
+    @property
+    def control(self):
+        return self._control
+
+    def solve_result(self, rhs, x0=None):
+        from time import perf_counter
+        start = perf_counter()
+        solution, iterations, status, history, restarts = _driver_bicgstab_torch(
+            self.operator, rhs, x0, self._control)
+        residual, relative, rhs_norm = _driver_true_residual_torch(
+            self.operator, rhs, solution, self._control.residual_scope)
+        converged = residual <= self._control.convergence_threshold(rhs_norm)
+        if converged:
+            status = SolveStatus.CONVERGED
+        elif status is SolveStatus.CONVERGED:
+            status = SolveStatus.NOT_CONVERGED
+        scope = getattr(self.operator, "residual_scope", None) or self.control.residual_scope
+        return SolveResult(
+            x=solution, backend=self.backend, variant="krylov",
+            method=self.method, status=status, converged=converged,
+            krylov_iterations=iterations, restart_count=restarts,
+            final_residual=residual, residual_scope=scope,
+            relative_true_residual=relative, setup_seconds=0.0,
+            solve_seconds=perf_counter() - start,
+            diagnostics={"recurrence_history": tuple(history),
+                         "rhs_norm": rhs_norm})
+
+    def solve(self, rhs, x0=None):
+        return self.solve_result(rhs, x0=x0).x
+
+
+class TorchCGDriver:
+    """Torch control-plane CG driver (mirror of upstream HPD/NORMAL/SCHUR driver)."""
+
+    backend = "torch"
+    method = "cg"
+
+    def __init__(self, operator, control):
+        if not isinstance(control, CGControl):
+            raise TypeError("TorchCGDriver requires CGControl")
+        if not callable(getattr(operator, "apply", None)):
+            raise TypeError("operator must provide apply()")
+        scope = getattr(operator, "residual_scope", None)
+        if scope is not None and control.residual_scope is not scope:
+            raise ValueError(
+                "control.residual_scope must match operator.residual_scope")
+        required = {CGOperator.HPD: "hpd_cg", CGOperator.NORMAL: "normal_cg",
+                    CGOperator.SCHUR: "schur_cg"}[control.operator_kind]
+        capabilities = dict(getattr(operator, "capabilities", {}))
+        if not bool(capabilities.get(required, False)):
+            raise ValueError(f"CG operator must declare {required}=True")
+        self.operator = operator
+        self._control = control
+        self.capabilities = _driver_capabilities_torch(operator)
+
+    @property
+    def control(self):
+        return self._control
+
+    def solve_result(self, rhs, x0=None):
+        from time import perf_counter
+        start = perf_counter()
+        solution, iterations, status, history = _driver_cg_torch(
+            self.operator, rhs, x0, self._control)
+        residual, relative, rhs_norm = _driver_true_residual_torch(
+            self.operator, rhs, solution, self._control.residual_scope)
+        converged = residual <= self._control.convergence_threshold(rhs_norm)
+        if converged:
+            status = SolveStatus.CONVERGED
+        elif status is SolveStatus.CONVERGED:
+            status = SolveStatus.NOT_CONVERGED
+        scope = getattr(self.operator, "residual_scope", None) or self.control.residual_scope
+        return SolveResult(
+            x=solution, backend=self.backend, variant="krylov",
+            method=self.method, status=status, converged=converged,
+            krylov_iterations=iterations, final_residual=residual,
+            residual_scope=scope, relative_true_residual=relative,
+            setup_seconds=0.0, solve_seconds=perf_counter() - start,
+            diagnostics={"recurrence_history": tuple(history),
+                         "rhs_norm": rhs_norm,
+                         "operator_kind": self.control.operator_kind.value})
+
+    def solve(self, rhs, x0=None):
+        return self.solve_result(rhs, x0=x0).x

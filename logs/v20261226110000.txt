@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 11:00 (v20261226110000)
+阶段: torch-qsw 同步矩阵增量：Krylov 控制面驱动
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，5387→5821行）:
+- 镜像类 SolveStatus/CGOperator/SolverControl/BiCGStabControl/CGControl/
+  SolveResult（含convergence_threshold、校验、status/converged归一）；
+- 内部驱动函数 _driver_bicgstab_torch/_driver_cg_torch（真实执行BiCGStab/CG，
+  breakdown检测与restart、true-residual monitoring、x0校验、history）；
+- TorchBiCGStabDriver/TorchCGDriver：构造检查control类型/operator.apply/
+  residual_scope/capability；solve_result返回SolveResult（backend/variant/method/
+  status/converged/krylov_iterations/restart_count/final_residual/
+  residual_scope/relative_true_residual/setup/solve_seconds/diagnostics）；solve返回x。
+验证:
+- 本地torch 16维复算子：BiCGStab 7it true_rel2.56e-11 CONVERGED；热启动0it；
+  CG(HPD)16it true_rel7.05e-16 CONVERGED；NoHPD capability抛ValueError；
+  错误control类型抛TypeError；x0形状错误与rtol=atol=0抛ValueError；
+  新增test_krylov_drivers_torch_reference；
+  本地unittest 70 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。
