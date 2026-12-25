@@ -1412,3 +1412,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 ### 2026-12-26 12:30 — torch-qsw 补充 FGMRESControl API 镜像
 - torch_backend.py（→5839行）新增 FGMRESControl(SolverControl) restart校验；
   test_krylov_drivers_torch_reference补充restart成功/越界校验；70 tests通过。
+
+
+### 2026-12-26 13:00 — 监控器到期重派（b9gzs3nub）
+- 原Monitor btrx6e8uq运行30m到期，已重新派发 b9gzs3nub（100s interval）；
+  独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
+  最新提交 c8d1a41；本地70 tests通过。
