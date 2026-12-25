@@ -1418,3 +1418,8 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 原Monitor btrx6e8uq运行30m到期，已重新派发 b9gzs3nub（100s interval）；
   独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
   最新提交 c8d1a41；本地70 tests通过。
+
+
+### 2026-12-26 13:15 — torch-qsw 补充 MRHSControl API 镜像
+- torch_backend.py（→5872行）新增 MRHSControl(SolverControl) block_size/
+  convergence_policy/parity_preconditioned/locks_per_rhs 校验；测试扩展；70 tests通过。

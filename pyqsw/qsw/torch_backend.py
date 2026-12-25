@@ -5491,6 +5491,39 @@ class FGMRESControl(SolverControl):
 
 
 @_dataclass(frozen=True)
+class MRHSControl(SolverControl):
+    """Multi-RHS block solve controls (local mirror API model)."""
+
+    block_size: int | None = None
+    convergence_policy: str = "joint"
+    parity_preconditioned: bool = False
+
+    def __post_init__(self):
+        super().__post_init__()
+        object.__setattr__(self, "parity_preconditioned",
+                           bool(self.parity_preconditioned))
+        block_size = self.block_size
+        if block_size is not None:
+            block_size = int(block_size)
+            if block_size <= 0:
+                raise ValueError("block_size must be positive or None")
+        policy = str(self.convergence_policy).strip().lower().replace(
+            "-", "_").replace(" ", "_")
+        if not policy:
+            raise ValueError("convergence_policy must not be empty")
+        if policy not in ("joint", "per_rhs"):
+            raise ValueError(
+                "convergence_policy must be 'joint' or 'per_rhs', got "
+                f"{self.convergence_policy!r}")
+        object.__setattr__(self, "block_size", block_size)
+        object.__setattr__(self, "convergence_policy", policy)
+
+    @property
+    def locks_per_rhs(self):
+        return self.convergence_policy == "per_rhs"
+
+
+@_dataclass(frozen=True)
 class SolveResult:
     x: object
     backend: str

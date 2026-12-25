@@ -3340,6 +3340,15 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertEqual(fg.restart, 10)
         with self.assertRaises(ValueError):
             tb.FGMRESControl(max_iter=10, restart=20)
+        mrhs = tb.MRHSControl(block_size=4, convergence_policy="per_rhs",
+                              parity_preconditioned=True)
+        self.assertEqual(mrhs.block_size, 4)
+        self.assertTrue(mrhs.locks_per_rhs)
+        self.assertTrue(mrhs.parity_preconditioned)
+        with self.assertRaises(ValueError):
+            tb.MRHSControl(block_size=0)
+        with self.assertRaises(ValueError):
+            tb.MRHSControl(convergence_policy="bad")
 
 
 if __name__ == "__main__":

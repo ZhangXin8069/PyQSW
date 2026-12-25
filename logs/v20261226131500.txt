@@ -1,0 +1,9 @@
+================================================================================
+时间: 2026-12-26 13:15 (v20261226131500)
+阶段: torch-qsw 同步矩阵增量：MRHSControl API 镜像
+================================================================================
+- pyqsw/qsw/torch_backend.py 新增 MRHSControl(SolverControl)：block_size、
+  convergence_policy(joint/per_rhs)、parity_preconditioned、locks_per_rhs属性；
+  测试补充合法/非法校验；本地70 tests通过（1 skipped）。
+- docs/en|zh/synchronization.md、任务书、日志索引同步。
+监控 b9gzs3nub(100s)+独立守护PID35685。
