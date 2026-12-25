@@ -2855,6 +2855,51 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             hop.matvec_batch(src)
 
+    def test_operator_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(33)
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=5, verbose=False)
+        cl = tb.make_clover(u, kappa=0.125, csw=1.0)
+        op = tb.OperatorTorch(U=u, clover_term=cl, kappa=0.125,
+                              support_parity=True)
+        src = (torch.randn(4, 3, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(4, 3, x, y, z, t, dtype=torch.complex64))
+        out = op.matvec(src)
+        flat = src.reshape(12, x, y, z, t)
+        out_flat = op.matvec(flat)
+        self.assertTrue(bool(torch.allclose(
+            out.reshape(12, x, y, z, t), out_flat)))
+        self.assertTrue(bool(torch.allclose(
+            op.matvec_all(flat), out_flat, atol=1e-5)))
+        par = tb.oooxyzt2poooxyzt_torch(flat)
+        xe, xo = par[0], par[1]
+        ye = op.matvec_eeo(xe, xo)
+        yo = op.matvec_oeo(xe, xo)
+        full = tb.poooxyzt2oooxyzt_torch(torch.stack([ye, yo], dim=0))
+        self.assertTrue(bool(torch.allclose(full, out_flat, atol=1e-5)))
+        b_e = (torch.randn(12, x, y, z, ht, dtype=torch.complex64) +
+               1j * torch.randn(12, x, y, z, ht, dtype=torch.complex64))
+        b_o = (torch.randn(12, x, y, z, ht, dtype=torch.complex64) +
+               1j * torch.randn(12, x, y, z, ht, dtype=torch.complex64))
+        x_e = op.give_x_e(b_e, b_o)
+        self.assertTrue(bool(torch.allclose(
+            op.matvec_eo(b_o) + op.matvec_ee(x_e), b_e, atol=1e-4)))
+        bpar = op.give_b_parity(b_e, b_o)
+        self.assertEqual(tuple(bpar.shape), (12, x, y, z, ht))
+        self.assertEqual(tuple(op.matvec_parity(b_o).shape),
+                         (12, x, y, z, ht))
+        batch = torch.stack([flat, 2.0 * flat], dim=0)
+        ob = op.matvec_batch(batch)
+        self.assertTrue(bool(torch.allclose(
+            ob[1], 2.0 * out_flat, atol=1e-5)))
+        with self.assertRaises(NotImplementedError):
+            tb.OperatorTorch(U=u, clover_term=cl, kappa=0.125,
+                             parity_only=True)
+
 
 if __name__ == "__main__":
     unittest.main()

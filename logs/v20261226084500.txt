@@ -1,0 +1,26 @@
+================================================================================
+时间: 2026-12-26 08:45 (v20261226084500)
+阶段: torch-qsw 同步矩阵增量：OperatorTorch 细格点算子类
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4045→4205行）:
+- OperatorTorch(U,clover_term,clover_ee_inv,clover_oo_inv,
+  fine_hopping/fine_sitting/local_ortho_null_vecs(未实现时NotImplementedError),
+  kappa,u_0,support_parity,parity_only(未实现抛NotImplementedError),verbose,
+  boundary_phase,t_boundary):
+  * self.hopping=HoppingTorch(...support_parity)；self.sitting=SittingTorch(...)；
+  * matvec: canonical[4,3,...]自动展平，D=hop+sit，保持原布局；
+  * matvec_batch: [B,4,3,...]或[B,12,...]；
+  * matvec_eo/oe调用HoppingTorch单rank全展开；matvec_ee/oo及逆用sitting
+    M_e/M_o/M_e_inv/M_o_inv；matvec_parity=oo-oe(ee_inv(eo(src)))；
+  * batch parity方法逐项/矩阵批量实现；
+  * give_b_parity=-oe(ee_inv(b_e))+b_o；give_x_e=ee_inv(b_e-eo(x_o))；
+  * matvec_eeo/oeo/matvec_all（经oooxyzt2poooxyzt/逆向拆分）；
+  * matvec_parity4fermion/give_b_parity4fermion/give_x_e4fermion布局包装。
+验证:
+- 本地torch 2x2x2x4 c64 gauge+clover：canonical与flat matvec差0；
+  matvec_all对matvec差0；eeo/oeo重组与full差0；give_x_e重建e块误差
+  9.8e-7；Schur形状正确；batch[1]对2*单源差4.8e-7；parity_only抛
+  NotImplementedError；新增test_operator_torch_reference；
+  本地unittest 63 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约4045行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约4205行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -457,3 +457,11 @@
 > 紧凑 `matvec_eo`/`matvec_oe` 及 `parity_only`释放。本地冒烟验证完整matvec
 > 对Wilson hopping差2.4e-7、batch对单源差2.7e-7、宇称扇区形状与parity_only
 > 报错；62 tests。
+
+
+> 2026-12-26 08:45 torch-qsw 同步矩阵增量：`OperatorTorch` 实现上游
+> `dslash.operator` 单rank细格点参考（规范/扁平 `matvec`、`matvec_batch`、
+> 紧凑 `eo/oe/ee/oo` 与逆块、Schur `matvec_parity`/`give_b_parity`/`give_x_e`/
+> `matvec_all` 及fermion布局包装；粗Galerkin/parity_only路径抛
+> NotImplementedError）。本地冒烟验证规范/扁平一致、宇称块求和等于完整
+> matvec（差0）、Schur重建与batch一致≤5e-7；63 tests。

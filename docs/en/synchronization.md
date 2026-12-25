@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~4045 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~4205 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -521,3 +521,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `matvec_oe` via full expansion/extraction, plus `parity_only` release.
 > Local smoke verifies full matvec vs Wilson hopping (2.4e-7), batch vs
 > single (2.7e-7), parity sector shapes, and parity-only errors; 62 tests.
+
+
+> 2026-12-26 08:45 torch-qsw parity increment: `OperatorTorch` implements the
+> single-rank fine-lattice `dslash.operator` reference (canonical/flat
+> `matvec`, `matvec_batch`, compact `eo/oe/ee/oo` and inverse blocks, Schur
+> `matvec_parity`, `give_b_parity`, `give_x_e`, `matvec_all` and fermion-layout
+> wrappers; coarse-Galerkin/parity-only paths raise `NotImplementedError`).
+> Local smoke verifies canonical/flat equality, parity blocks sum to full
+> matvec (diff 0), Schur reconstruction and batch consistency (<=5e-7);
+> 63 tests.

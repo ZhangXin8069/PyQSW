@@ -4043,3 +4043,163 @@ class HoppingTorch:
         full = self._expand_parity(src_e, 0)
         image = self.matvec(full)
         return oooxyzt2poooxyzt_torch(image)[1]
+
+
+class OperatorTorch:
+    """Single-rank torch reference for upstream ``pyqcu.torch.dslash.operator``
+    (fine-lattice full operator only): ``D = hopping + sitting`` with canonical
+    ``[4,3,X,Y,Z,T]`` or flattened ``[12,X,Y,Z,T]`` fields, batched
+    ``matvec_batch``, compact parity blocks ``eo/oe/ee/oo`` and Schur helpers
+    ``matvec_parity``/``give_b_parity``/``give_x_e``/``matvec_all``.
+    Coarse-Galerkin construction arguments are not implemented here and raise
+    ``NotImplementedError`` if supplied."""
+
+    def __init__(self, U=None, clover_term=None, clover_ee_inv=None,
+                 clover_oo_inv=None, fine_hopping=None, fine_sitting=None,
+                 local_ortho_null_vecs=None, kappa=0.1, u_0=1.0,
+                 support_parity: bool = False, parity_only: bool = False,
+                 verbose: bool = True, boundary_phase=None, t_boundary=None):
+        if (fine_hopping is not None and fine_sitting is not None and
+                local_ortho_null_vecs is not None):
+            raise NotImplementedError(
+                "OperatorTorch implements the fine-lattice operator only; "
+                "coarse Galerkin construction requires the Legacy hierarchy")
+        if parity_only:
+            raise NotImplementedError(
+                "OperatorTorch parity_only release is not implemented")
+        self.hopping = HoppingTorch(
+            U=U, kappa=kappa, u_0=u_0, support_parity=support_parity,
+            parity_only=False, boundary_phase=boundary_phase,
+            t_boundary=t_boundary)
+        self.sitting = SittingTorch(
+            clover_term=clover_term, clover_ee_inv=clover_ee_inv,
+            clover_oo_inv=clover_oo_inv, support_parity=support_parity,
+            parity_only=False)
+        self.boundary_phase = self.hopping.boundary_phase
+        self.parity_only = False
+        self.verbose = bool(verbose)
+
+    def matvec(self, src: torch.Tensor) -> torch.Tensor:
+        canonical = (src.ndim == 6 and src.shape[0] == 4
+                     and src.shape[1] == 3)
+        flat = (src.reshape([12] + list(src.shape)[2:]) if canonical else src)
+        dest = self.hopping.matvec(flat) + self.sitting.matvec(flat)
+        return (dest.reshape([4, 3] + list(src.shape)[2:])
+                if canonical else dest)
+
+    def matvec_batch(self, src: torch.Tensor) -> torch.Tensor:
+        if src.ndim == 7 and src.shape[1] == 4 and src.shape[2] == 3:
+            flat = src.reshape([src.shape[0], 12] + list(src.shape)[3:])
+            dest = (self.hopping.matvec_batch(flat) +
+                    self.sitting.matvec_batch(flat))
+            return dest.reshape([src.shape[0], 4, 3] + list(src.shape)[3:])
+        if src.ndim != 6:
+            raise ValueError(
+                "batch dslash source must be [B,E,X,Y,Z,T] or "
+                f"[B,4,3,X,Y,Z,T], got {tuple(src.shape)}")
+        return self.hopping.matvec_batch(src) + self.sitting.matvec_batch(src)
+
+    batch_apply = matvec_batch
+
+    def matvec_eo(self, src_o: torch.Tensor) -> torch.Tensor:
+        return self.hopping.matvec_eo(src_o)
+
+    def matvec_oe(self, src_e: torch.Tensor) -> torch.Tensor:
+        return self.hopping.matvec_oe(src_e)
+
+    def _sitting_apply(self, matrix, src):
+        if not self.sitting.has_clover:
+            return src
+        return torch.einsum("EeXYZT,eXYZT->EXYZT", matrix, src)
+
+    def _sitting_apply_batch(self, matrix, src):
+        if not self.sitting.has_clover:
+            return src
+        return torch.einsum("EeXYZT,beXYZT->bEXYZT", matrix, src)
+
+    def matvec_ee(self, src_e: torch.Tensor) -> torch.Tensor:
+        if not self.sitting.has_clover:
+            return src_e
+        return self._sitting_apply(self.sitting.M_e, src_e)
+
+    def matvec_oo(self, src_o: torch.Tensor) -> torch.Tensor:
+        if not self.sitting.has_clover:
+            return src_o
+        return self._sitting_apply(self.sitting.M_o, src_o)
+
+    def matvec_ee_inv(self, src_e: torch.Tensor) -> torch.Tensor:
+        if not self.sitting.has_clover:
+            return src_e
+        return self._sitting_apply(self.sitting.M_e_inv, src_e)
+
+    def matvec_oo_inv(self, src_o: torch.Tensor) -> torch.Tensor:
+        if not self.sitting.has_clover:
+            return src_o
+        return self._sitting_apply(self.sitting.M_o_inv, src_o)
+
+    def matvec_parity(self, src_o: torch.Tensor) -> torch.Tensor:
+        return self.matvec_oo(src_o) - self.matvec_oe(
+            self.matvec_ee_inv(self.matvec_eo(src_o)))
+
+    def matvec_eo_batch(self, src_o):
+        return torch.stack([self.matvec_eo(x) for x in src_o], dim=0)
+
+    def matvec_oe_batch(self, src_e):
+        return torch.stack([self.matvec_oe(x) for x in src_e], dim=0)
+
+    def matvec_ee_batch(self, src_e):
+        return self._sitting_apply_batch(self.sitting.M_e, src_e)
+
+    def matvec_oo_batch(self, src_o):
+        return self._sitting_apply_batch(self.sitting.M_o, src_o)
+
+    def matvec_ee_inv_batch(self, src_e):
+        return self._sitting_apply_batch(self.sitting.M_e_inv, src_e)
+
+    def matvec_oo_inv_batch(self, src_o):
+        return self._sitting_apply_batch(self.sitting.M_o_inv, src_o)
+
+    def matvec_parity_batch(self, src_o):
+        return self.matvec_oo_batch(src_o) - self.matvec_oe_batch(
+            self.matvec_ee_inv_batch(self.matvec_eo_batch(src_o)))
+
+    def give_b_parity(self, b_e: torch.Tensor, b_o: torch.Tensor):
+        return -self.matvec_oe(self.matvec_ee_inv(b_e)) + b_o
+
+    def give_x_e(self, b_e: torch.Tensor, x_o: torch.Tensor):
+        return self.matvec_ee_inv(b_e - self.matvec_eo(x_o))
+
+    def give_b_parity_batch(self, b_e, b_o):
+        return -self.matvec_oe_batch(self.matvec_ee_inv_batch(b_e)) + b_o
+
+    def give_x_e_batch(self, b_e, x_o):
+        return self.matvec_ee_inv_batch(b_e - self.matvec_eo_batch(x_o))
+
+    def matvec_eeo(self, src_e: torch.Tensor, src_o: torch.Tensor):
+        return self.matvec_eo(src_o) + self.matvec_ee(src_e)
+
+    def matvec_oeo(self, src_e: torch.Tensor, src_o: torch.Tensor):
+        return self.matvec_oe(src_e) + self.matvec_oo(src_o)
+
+    def matvec_all(self, src: torch.Tensor) -> torch.Tensor:
+        src_eo = oooxyzt2poooxyzt_torch(src)
+        dest_e = self.matvec_eeo(src_eo[0], src_eo[1])
+        dest_o = self.matvec_oeo(src_eo[0], src_eo[1])
+        return poooxyzt2oooxyzt_torch(torch.stack([dest_e, dest_o], dim=0))
+
+    def matvec_parity4fermion(self, fermion_in_o):
+        return self.matvec_parity(
+            fermion_in_o.reshape([12] + list(fermion_in_o.shape)[2:])
+        ).reshape(fermion_in_o.shape)
+
+    def give_b_parity4fermion(self, fermion_in_e, fermion_in_o):
+        return self.give_b_parity(
+            fermion_in_e.reshape([12] + list(fermion_in_e.shape)[2:]),
+            fermion_in_o.reshape([12] + list(fermion_in_o.shape)[2:])
+        ).reshape(fermion_in_e.shape)
+
+    def give_x_e4fermion(self, fermion_in_e, fermion_out_o):
+        return self.give_x_e(
+            fermion_in_e.reshape([12] + list(fermion_in_e.shape)[2:]),
+            fermion_out_o.reshape([12] + list(fermion_out_o.shape)[2:])
+        ).reshape(fermion_in_e.shape)

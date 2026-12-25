@@ -1315,3 +1315,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4045行）新增 HoppingTorch(U,kappa,u_0,support_parity,parity_only,boundary_phase)：M_plus/minus_list；support_parity生成M_e/M_o列表；matvec/matvec_batch；matvec_eo/oe经全格点宇称展开/抽取；parity_only释放全矩阵。
 - 本地冒烟：matvec对give_wilson_torch差2.4e-7；batch[1]与2*单源差2.7e-7；eo/oe形状及与全格点投影一致；宇称扇区形状([12,12,X,Y,Z,T/2])正确；parity_only抛RuntimeError；新增test_hopping_torch_reference（62 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 08:45 — torch-qsw 补齐 OperatorTorch 细格点算子类
+- torch_backend.py（→4205行）新增 OperatorTorch（细格点D=hopping+sitting、规范/扁平matvec、matvec_batch、matvec_eo/oe/ee/oo及其逆、matvec_parity/give_b_parity/give_x_e、eeo/oeo、matvec_all、fermion布局包装；粗Galerkin与parity_only是否定NotImplementedError）。
+- 本地冒烟：canonical与扁平matvec逐位0；matvec_all对matvec差0；宇称块eeo/oeo重组合差0；x_e重建误差9.8e-7；batch[1]对2*单源差4.8e-7；新增test_operator_torch_reference（63 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。
