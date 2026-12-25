@@ -425,3 +425,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > entries) before casting to the requested dtype, matching upstream
 > `pyqcu.lattice.gell_mann` exactly for both c64 and c128 gauge generation.
 > Hermitian/traceless error remains 0.0; 54 tests pass.
+
+
+> 2026-12-26 06:45 B6 validated (Job 11959654): L48 single-node 6-core-group
+> grid (3,1,1,2), local (16,48,48,48), c128, real L48x96 LIME.  All six ranks
+> completed Stout and both-parity `applyCloversQsw` with direct_out (no OOM):
+> load 116.6–119.0 s, Stout 23.9–26.4 s, parity0 20.43–20.46 s, parity1
+> 20.25–20.44 s, sampled M*M^-1-I max 5.55e-16–7.77e-16 (parity0) and
+> 4.44e-16–6.66e-16 (parity1), finite=True, total 249.8–250.0 s.  B6 closed;
+> full L48 single-node MG/solve remains for a quota-permitting run and B7
+> nonuniform local dims remains code work.

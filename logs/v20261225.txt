@@ -1223,3 +1223,18 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
   local(16,48,48,48)，Hte25/Htl24，c128 direct_out预计188544B≤225024B）；
   结果待作业完成后记录。
 - 本地54 tests通过（1 skipped）；监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:45 — B6 验证通过：L48 单节点6核组 Clover make/inverse direct_out（Job11959654）
+- 作业：Job11959654，单节点6CG（grid(3,1,1,2)，local(16,48,48,48)，c128，
+  `-share_size 14000`），setup-only probe，真实 L48x96 LIME 配置7000。
+- 结果（6 rank）：LIME读取116.58–119.05s；Stout(rho0.125,nstep1,dir_ignore4,
+  quda)23.92–26.38s；双parity `applyCloversQsw` 全成功（无OOM/回退报错），
+  parity0 20.43–20.46s、parity1 20.25–20.44s，抽样128站点 M*M^-1-I 最大误差
+  parity0 5.55e-16–7.77e-16、parity1 4.44e-16–6.66e-16，全部 finite=True，
+  Clover范数~1.0768e7；总耗时249.8–250.0s；队列DONE（EXITING短暂过渡）。
+- 证明当前 LDM pool 225024B 下 `direct_ok`/direct_out 路径生效（188544B），
+  避免 clover_ext≈2.59GB/rank分配，L48单节点6CG时间/空间切分 grid(3,1,1,2)
+  已可用；B6由“待实现/待验证”转为已验证。
+- 后续：L48单节点完整MG/生产solve待配额允许时安排；B7 L32非均匀6核组仍需代码。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685；远程队列空。

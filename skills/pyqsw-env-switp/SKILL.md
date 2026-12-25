@@ -717,3 +717,15 @@ metadata:
   The existing direct_out path can avoid allocating clover_ext (~2.59 GB/rank
   previously causing OOM); verify with an SW single-node 6-core-group job when
   compute quota allows.
+
+
+### 2026-12-26 06:45 — B6 L48 single-node Clover make validated (Job11959654)
+- Probe `probe_l48_b6_clover.py`, single-node 6CG grid(3,1,1,2), local
+  (16,48,48,48), c128, `-share_size 14000`, real L48x96 LIME.
+- Results (6 ranks): load 116.58–119.05 s; Stout (rho=0.125,nstep=1,
+  dir_ignore=4, quda) 23.92–26.38 s; Clover make/inverse parity0
+  20.43–20.46 s, parity1 20.25–20.44 s; sampled max |M M^-1 - I| 5.55e-16–7.77e-16
+  (p0) / 4.44e-16–6.66e-16 (p1); all finite; total 249.8–250.0 s; job DONE.
+- With `QSW_LDM_POOL_BYTES=225024`, direct_out fits 188544 B (Hte=25,Htl=24)
+  without allocating clover_ext (~2.59 GB/rank).  B6 is validated; full L48
+  single-node MG/solve and B7 nonuniform dims remain.

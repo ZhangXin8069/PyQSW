@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 06:45 (v20261226064500)
+阶段: B6 验证通过：L48 单节点6核组 Clover make/inverse direct_out
+================================================================================
+作业: Job11959654（bsub -q q_sw_expr -shared -akernel -n 6 -cgsp 64
+      -share_size 14000），grid(3,1,1,2)，local(16,48,48,48)，c128，
+      真实LIME beta6.20_mu-0.2770_ms-0.2400_L48x96_cfg_7000.lime；
+      probe pyqsw_sw/probe/probe_l48_b6_clover.py（setup-only）。
+结果（6 rank）:
+- B6_LOAD s=116.580..119.046，compact gauge shape=(2,3,3,4,16,48,48,24)；
+- B6_STOUT(quda,rho0.125,nstep1,dir_ignore4) s=23.918..26.381；
+- B6_CLOVER parity0 s=20.429..20.456，inv_err=5.551e-16..7.772e-16；
+  parity1 s=20.248..20.435，inv_err=4.441e-16..6.661e-16；norm~1.0768e7，
+  finite=True；无OOM/无clover_ext回退失败；
+- B6_DONE total_s=249.833..250.042；rank0 B6_ALL_DONE；bjobs DONE。
+结论:
+- LDM pool 225024B 下 direct_out 总需188544B（Hte25/Htl24,c128）成立，
+  消除此前 clover_ext≈2.59GB/rank OOM；L48单节点6CG grid(3,1,1,2)
+  Stout+双parity Clover make/inverse 路径数值与内存验证通过，B6关闭。
+- 后续：L48单节点完整MG/生产solve待配额；B7 L32非均匀local dims待代码。
+文档/skills:
+- logs/v20261225.txt、docs/en|zh/synchronization.md、skills pyqsw-env-switp
+  同步；远程队列空；监控 bmbj9h8ry(100s)+独立守护PID35685。

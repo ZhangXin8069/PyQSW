@@ -374,3 +374,12 @@
 > 构造8个Gell-Mann常量（含 float32 舍入的 λ8 元素）再转换目标 dtype，与上游
 > `pyqcu.lattice.gell_mann` 在 c64/c128 规范场生成上完全一致；厄米/无迹误差
 > 仍为0，54 tests通过。
+
+
+> 2026-12-26 06:45 B6 验证通过（Job11959654）：L48单节点6核组
+> grid(3,1,1,2)、local(16,48,48,48)、c128、真实L48x96 LIME。6 rank全部完成
+> Stout与双parity `applyCloversQsw` direct_out（无OOM）：load 116.6–119.0s、
+> Stout 23.9–26.4s、parity0 20.43–20.46s、parity1 20.25–20.44s，抽样
+> M*M^-1-I最大误差parity0 5.55e-16–7.77e-16、parity1 4.44e-16–6.66e-16，
+> finite=True，总耗时249.8–250.0s。B6关闭；L48单节点完整MG/生产solve待配额
+> 允许时安排，B7非均匀local dims仍需代码实现。
