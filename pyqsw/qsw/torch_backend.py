@@ -4936,3 +4936,265 @@ class StrictGalerkinResultTorch:
             "preconditioned_links": self.preconditioned_links,
             "onsite_pair": self.onsite_pair,
         }
+
+
+def _strict_call_batch_torch(operator, value, dtype, device):
+    if hasattr(operator, "batch_apply"):
+        out = operator.batch_apply(value)
+    elif hasattr(operator, "matvec_batch"):
+        out = operator.matvec_batch(value)
+    elif callable(operator):
+        out = operator(value)
+    else:
+        raise TypeError(
+            "batch_matvec must be callable or provide batch_apply/matvec_batch")
+    if out.dtype != dtype or out.device != device:
+        raise ValueError("batch_matvec must preserve blocked dtype/device")
+    return out
+
+
+def _strict_blocked_site_torch(blocked, coord):
+    return blocked[:, :, coord[0], :, coord[1], :, coord[2], :, coord[3], :]
+
+
+def _strict_roll_site_torch(matrix, shift):
+    result = matrix
+    for dim, amount in enumerate(shift):
+        if amount:
+            result = torch.roll(result, shifts=amount, dims=2 + dim)
+    return result
+
+
+def _strict_action_links_torch(blocks, shape, template):
+    forward, backward = [], []
+    zero = torch.zeros_like(template)
+    for dim, extent in enumerate(shape):
+        if extent == 1:
+            forward.append(zero)
+            backward.append(zero)
+            continue
+        plus_key = tuple(1 if axis == dim else 0 for axis in range(4))
+        minus_key = tuple(-1 if axis == dim else 0 for axis in range(4))
+        plus = blocks.get(plus_key, zero)
+        if extent == 2:
+            forward.append(0.5 * plus)
+            backward.append(0.5 * plus)
+            continue
+        forward.append(plus)
+        backward.append(blocks.get(minus_key, zero))
+    return forward, backward
+
+
+def _finish_strict_galerkin_torch(
+        *, blocks, fine_shape, coarse_shape, block_size, blocked, E, e,
+        nvec, include_raw_links, retain_blocks, stats, started_at,
+        verbose=False, output_dtype=None, output_device=None):
+    from time import perf_counter
+    zero_key = (0, 0, 0, 0)
+    output_dtype = blocked.dtype if output_dtype is None else output_dtype
+    output_device = blocked.device if output_device is None else output_device
+    X = blocks[zero_key].to(device=output_device)
+    site_matrix = X.permute(2, 3, 4, 5, 0, 1).reshape(-1, E, E)
+    inverse = torch.linalg.inv(site_matrix)
+    X_inv = inverse.reshape(*coarse_shape, E, E).permute(
+        4, 5, 0, 1, 2, 3).contiguous()
+    forward_links, backward_links = _strict_action_links_torch(
+        blocks, coarse_shape, X)
+    raw_links = (torch.zeros([2, 4, E, E, *coarse_shape],
+                             dtype=output_dtype, device=output_device)
+                 if include_raw_links else None)
+    preconditioned = torch.zeros([2, 4, E, E, *coarse_shape],
+                                 dtype=output_dtype, device=output_device)
+    for dim in range(4):
+        forward = forward_links[dim]
+        backward = backward_links[dim]
+        shift = tuple(-1 if axis == dim else 0 for axis in range(4))
+        backward_storage = _strict_roll_site_torch(
+            backward.conj().transpose(0, 1), shift)
+        source_xinv = _strict_roll_site_torch(X_inv, shift)
+        if raw_links is not None:
+            raw_links[0, dim] = forward
+            raw_links[1, dim] = backward_storage
+        preconditioned[0, dim] = torch.einsum(
+            "ijxyzt,jkxyzt->ikxyzt", X_inv, forward)
+        preconditioned[1, dim] = torch.einsum(
+            "ijxyzt,jkxyzt->ikxyzt", backward_storage,
+            source_xinv.conj().transpose(0, 1))
+    onsite_pair = torch.stack([X, X_inv], dim=0).to(
+        dtype=output_dtype).contiguous()
+    if raw_links is not None:
+        raw_links = raw_links.contiguous()
+    preconditioned = preconditioned.contiguous()
+    elapsed = perf_counter() - started_at
+    stats["elapsed_seconds"] = elapsed
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::STRICT_GALERKIN:\n "
+              f"{stats['scalar_columns']} columns in "
+              f"{stats['operator_calls']} operator calls "
+              f"({stats['probe_mode']}), {elapsed:.3f}s")
+    return StrictGalerkinResultTorch(
+        fine_shape=fine_shape, coarse_shape=coarse_shape,
+        block_size=block_size, coarse_spin=2, nvec=nvec, fine_dof=e,
+        raw_links=raw_links, preconditioned_links=preconditioned,
+        onsite_pair=onsite_pair,
+        blocks=blocks if retain_blocks else None, stats=stats)
+
+
+def build_strict_galerkin_torch(
+        transfer, batch_matvec, *, site_batch_size: int = 4,
+        support_rtol: float = 1e-6, support_atol: float = 1e-12,
+        check_fine_support: bool = True, include_raw_links: bool = True,
+        retain_blocks: bool = False, max_workspace_bytes=None,
+        verbose: bool = False, block_dtype=None, block_device=None):
+    """Single-rank torch reference for upstream ``build_strict_galerkin``:
+    probes batched fine fields over aggregate sources and builds packed
+    ``X/Y/Yhat`` coarse assets.  ``transfer`` must expose ``fine_shape``,
+    ``coarse_shape``, ``block_size``, ``coarse_spin``, ``nvec``,
+    ``spin_block_size``, ``coarse_dof``, ``fine_dof`` and
+    ``to_qcu_blocked()`` returning blocked ``[E,e,X,x,Y,y,Z,z,T,t]``."""
+    from itertools import product
+    from time import perf_counter
+    fine_shape = _strict_shape4_torch(transfer.fine_shape,
+                                      "transfer.fine_shape")
+    coarse_shape = _strict_shape4_torch(transfer.coarse_shape,
+                                        "transfer.coarse_shape")
+    block_size = _strict_shape4_torch(transfer.block_size,
+                                      "transfer.block_size")
+    if any(coarse_shape[d] * block_size[d] != fine_shape[d]
+           for d in range(4)):
+        raise ValueError("fine_shape != coarse_shape * block_size")
+    if int(transfer.coarse_spin) != 2:
+        raise ValueError(
+            "strict full-coarse prototype requires coarse_spin=2")
+    if int(getattr(transfer, "spin_block_size", 0)) == 0:
+        raise ValueError("staggered spin/parity mapping is unsupported")
+    blocked = transfer.to_qcu_blocked()
+    E = int(transfer.coarse_dof)
+    e = int(transfer.fine_dof)
+    nvec = int(transfer.nvec)
+    if tuple(int(x) for x in blocked.shape[:2]) != (E, e):
+        raise ValueError("blocked V E/e dimensions disagree with transfer")
+    if E != 2 * nvec:
+        raise ValueError(f"coarse_spin=2 requires E=2*nvec, got E={E}, nvec={nvec}")
+    block_dtype = blocked.dtype if block_dtype is None else block_dtype
+    block_device = blocked.device if block_device is None else block_device
+    requested_batch = int(site_batch_size)
+    if requested_batch <= 0:
+        raise ValueError("site_batch_size must be positive")
+    entries0 = _strict_target_entries_torch((0, 0, 0, 0), coarse_shape)
+    support_points = len(entries0)
+    element_size = int(blocked.element_size())
+    if max_workspace_bytes is not None:
+        one_site = strict_galerkin_memory_model_torch(
+            coarse_dof=E, fine_dof=e, fine_shape=fine_shape,
+            coarse_shape=coarse_shape, block_size=block_size,
+            site_batch_size=1, element_size=element_size,
+            include_raw_links=include_raw_links,
+            retain_blocks=retain_blocks)["workspace_upper_bytes"]
+        allowed = int(max_workspace_bytes) // max(1, one_site)
+        if allowed < 1:
+            raise MemoryError(
+                f"max_workspace_bytes={max_workspace_bytes} smaller than "
+                f"single-site estimate {one_site}")
+        requested_batch = min(requested_batch, allowed)
+    coords = list(product(*(range(extent) for extent in coarse_shape)))
+    Kmax = min(requested_batch, len(coords))
+    zero_key = (0, 0, 0, 0)
+    keys = {key for _, key in entries0}
+    blocks = {key: torch.zeros([E, E, *coarse_shape], dtype=block_dtype,
+                               device=block_device) for key in keys}
+    if zero_key not in blocks:
+        raise RuntimeError("strict stencil missing canonical zero block")
+    t0 = perf_counter()
+    calls = 0
+    worst_leakage = 0.0
+    worst_scale = 0.0
+    for start in range(0, len(coords), Kmax):
+        sources = coords[start:start + Kmax]
+        K = len(sources)
+        fine = torch.zeros([K, E, e, *fine_shape], dtype=blocked.dtype,
+                           device=blocked.device)
+        entries_by_source = []
+        for k, source in enumerate(sources):
+            slices = tuple(
+                slice(source[d] * block_size[d],
+                      (source[d] + 1) * block_size[d]) for d in range(4))
+            fine[(k, slice(None), slice(None), *slices)] = (
+                _strict_blocked_site_torch(blocked, source))
+            entries_by_source.append(
+                _strict_target_entries_torch(source, coarse_shape))
+        flat_fine = fine.reshape(K * E, e, *fine_shape)
+        image = _strict_call_batch_torch(
+            batch_matvec, flat_fine, blocked.dtype, blocked.device)
+        calls += 1
+        expected_shape = (K * E, e, *fine_shape)
+        if tuple(int(x) for x in image.shape) != expected_shape:
+            raise ValueError(
+                f"batch_matvec output must be {expected_shape}, got "
+                f"{tuple(image.shape)}")
+        image = image.reshape(K, E, e, *fine_shape)
+        if check_fine_support:
+            coarse_mask = torch.zeros([K, *coarse_shape],
+                                      dtype=blocked.real.dtype,
+                                      device=blocked.device)
+            for k, entries in enumerate(entries_by_source):
+                for target, _ in entries:
+                    coarse_mask[(k, *target)] = 1.0
+            fine_mask = coarse_mask
+            for dim, extent in enumerate(block_size):
+                fine_mask = fine_mask.repeat_interleave(extent, dim=1 + dim)
+            magnitude = torch.abs(image)
+            scale = float(magnitude.max().item()) if image.numel() else 0.0
+            leakage = float((magnitude * (1.0 - fine_mask[:, None, None])).max().item())
+            worst_leakage = max(worst_leakage, leakage)
+            worst_scale = max(worst_scale, scale)
+            threshold = float(support_atol) + float(support_rtol) * scale
+            if leakage > threshold:
+                raise ValueError(
+                    "batch_matvec violates full nearest-neighbour support: "
+                    f"outside={leakage:.3e} > {threshold:.3e}")
+        zero_support = torch.zeros([E, e, *block_size],
+                                   dtype=blocked.dtype,
+                                   device=blocked.device)
+        v_rows, image_rows = [], []
+        for k, entries in enumerate(entries_by_source):
+            v_rows.append(torch.stack([
+                _strict_blocked_site_torch(blocked, target)
+                for target, _ in entries], dim=0))
+            image_rows.append(torch.stack([
+                image[(k, slice(None), slice(None),
+                       *tuple(slice(target[d] * block_size[d],
+                                    (target[d] + 1) * block_size[d])
+                              for d in range(4)))]
+                for target, _ in entries], dim=0))
+        v_local = torch.stack(v_rows, dim=0)
+        image_local = torch.stack(image_rows, dim=0)
+        projected = torch.einsum(
+            "kpae...,kpbe...->kpab", v_local.conj(), image_local)
+        projected_cpu = (projected.detach().cpu()
+                         if str(block_device) != str(blocked.device)
+                         else projected)
+        for k, entries in enumerate(entries_by_source):
+            for point, (target, key) in enumerate(entries):
+                blocks[key][(slice(None), slice(None), *target)] = (
+                    projected_cpu[k, point])
+    memory = strict_galerkin_memory_model_torch(
+        coarse_dof=E, fine_dof=e, fine_shape=fine_shape,
+        coarse_shape=coarse_shape, block_size=block_size,
+        site_batch_size=Kmax, element_size=element_size,
+        include_raw_links=include_raw_links, retain_blocks=retain_blocks)
+    stats = {
+        "scalar_columns": len(coords) * E, "operator_calls": calls,
+        "site_batch_size": Kmax, "coarse_sites": len(coords),
+        "coarse_dof": E, "fine_dof": e, "support_points": support_points,
+        "probe_mode": "site-batch", "support_checked": bool(check_fine_support),
+        "worst_fine_support_leakage": worst_leakage,
+        "worst_image_scale": worst_scale,
+        "block_dtype": str(blocks[zero_key].dtype), "memory": memory,
+    }
+    return _finish_strict_galerkin_torch(
+        blocks=blocks, fine_shape=fine_shape, coarse_shape=coarse_shape,
+        block_size=block_size, blocked=blocked, E=E, e=e, nvec=nvec,
+        include_raw_links=include_raw_links, retain_blocks=retain_blocks,
+        stats=stats, started_at=t0, verbose=verbose,
+        output_dtype=blocked.dtype)

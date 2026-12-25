@@ -40,7 +40,7 @@
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、apply_strict_links、strict Galerkin内存模型与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、strict Galerkin构建器与MG驱动仍缺 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、apply_strict_links、strict Galerkin内存模型/结果对象与单rank build_strict_galerkin probe，以及混合MG V-cycle/cycle预条件类；Legacy/Strict层级、colored/local strict Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
 
@@ -506,3 +506,10 @@
 > `apply_preconditioned_hopping`、`apply_matpc` 周期棋盘裁剪、`cache_payload`）。
 > 本地冒烟验证raw/preconditioned应用与MATPC显式组合、奇数粗shape/raw缺失报错
 > 与payload schema；67 tests。
+
+
+> 2026-12-26 10:30 torch-qsw 同步矩阵增量：`build_strict_galerkin_torch`
+> 实现单rank site-batch strict Galerkin probe构建器（X/Y/Yhat打包资产、fine
+> support泄漏检查、workspace上限、retain blocks）。本地冒烟（2色粗2⁴/细4⁴）：
+> `apply_raw(x)` 与 `restrict(lonv, matvec(prolong(lonv,x)))` 相对误差4.0e-16，
+> support leakage 0，MATPC形状与错误路径通过；68 tests。

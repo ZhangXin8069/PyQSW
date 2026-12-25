@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 10:30 (v20261226103000)
+阶段: torch-qsw 同步矩阵增量：build_strict_galerkin 单rank构建器
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4938→5200行）:
+- 辅助：_strict_call_batch_torch/_strict_blocked_site_torch/
+  _strict_roll_site_torch/_strict_action_links_torch/
+  _finish_strict_galerkin_torch（X求逆、forward/backward links、raw_links、
+  preconditioned Yhat、onsite_pair打包并返回StrictGalerkinResultTorch）；
+- build_strict_galerkin_torch(transfer,batch_matvec,*,site_batch_size=4,
+  support_rtol=1e-6,support_atol=1e-12,check_fine_support=True,
+  include_raw_links=True,retain_blocks=False,max_workspace_bytes=None,
+  verbose=False,block_dtype=None,block_device=None):
+  * 校验transfer字段、blocked形状、E=2*nvec；
+  * coords分K批，fine[K,E,e,*fine_shape]填充blocked source块，batch matvec
+    返回[K*E,e,*fine_shape]；可选fine support泄漏检查；
+  * 目标点局部投影 blocks[key][target] = v† image；
+  * 内存模型统计与完成资产。
+验证:
+- 本地torch E2/e2粗2^4细4^4 random lonv：
+  stats scalar_columns32/operator_calls4/support leakage0；
+  apply_raw(x) vs restrict_torch(lonv,mv(prolong_torch(lonv,x))) max err
+  2.62e-16 rel3.96e-16；apply_matpc形状正确；max_workspace_bytes=1抛
+  MemoryError；细粗shape不一致抛ValueError；新增
+  test_build_strict_galerkin_torch_reference；
+  本地unittest 68 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

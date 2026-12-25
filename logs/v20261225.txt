@@ -1356,3 +1356,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4938行）新增 StrictGalerkinResultTorch（coarse_dof/X/X_inv/assets/apply_raw/apply_preconditioned_hopping/apply_matpc/cache_payload）。
 - 本地冒烟：apply_raw/preconditioned与apply_strict_links逐位一致；MATPC与显式mask组合一致；奇数coarse shape与raw=None报错；cache payload字段正确；新增test_strict_galerkin_result_torch_reference（67 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（strict builder本身仍缺）。
+
+
+### 2026-12-26 10:30 — torch-qsw 补齐 build_strict_galerkin 单rank构建器
+- torch_backend.py（→5200行）新增 build_strict_galerkin_torch 及辅助（blocked site/roll/action_links/call_batch/finish），支持transfer接口、site_batch_size、support泄漏检查、max_workspace_bytes、include_raw_links、retain_blocks。
+- 本地冒烟：2色粗2^4/细4^4，apply_raw与restrict(lonv, matvec(prolong))相对误差4.0e-16；support leakage0；operator_calls4；MATPC形状正确；内存上限MemoryError与shape不一致ValueError；新增test_build_strict_galerkin_torch_reference（68 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（colored/local strict builder与Legacy/Strict层级仍缺）。

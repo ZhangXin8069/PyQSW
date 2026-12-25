@@ -3138,6 +3138,79 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             odd.apply_matpc(torch.zeros(2, 12, dtype=compact.dtype))
 
+    def test_build_strict_galerkin_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(38)
+        e_dof, fine_dof = 2, 2
+        coarse = (2, 2, 2, 2)
+        block = (2, 2, 2, 2)
+        fine = tuple(c * b for c, b in zip(coarse, block))
+        raw = (torch.randn(e_dof, fine_dof, *fine, dtype=torch.complex128) +
+               1j * torch.randn(e_dof, fine_dof, *fine,
+                                dtype=torch.complex128))
+        lonv = tb.local_orthogonalize_torch(raw, coarse)
+
+        class Transfer:
+            def __init__(self):
+                self.fine_shape = fine
+                self.coarse_shape = coarse
+                self.block_size = block
+                self.coarse_spin = 2
+                self.nvec = 1
+                self.spin_block_size = 1
+                self.coarse_dof = e_dof
+                self.fine_dof = fine_dof
+
+            def to_qcu_blocked(self):
+                return lonv
+
+        m = (torch.randn(fine_dof, fine_dof, dtype=torch.complex128) +
+             1j * torch.randn(fine_dof, fine_dof, dtype=torch.complex128)) / 10.0
+        c1 = torch.randn(4, dtype=torch.complex128) * 0.3
+        c2 = torch.randn(4, dtype=torch.complex128) * 0.2
+
+        def batch_mv(fb):
+            out = torch.einsum("ij,bjxyzt->bixyzt", m, fb)
+            for d in range(4):
+                out = out + c1[d] * torch.roll(fb, -1, 2 + d)
+                out = out + c2[d] * torch.roll(fb, 1, 2 + d)
+            return out
+
+        def single_mv(f):
+            out = torch.einsum("ij,jxyzt->ixyzt", m, f)
+            for d in range(4):
+                out = out + c1[d] * torch.roll(f, -1, d + 1)
+                out = out + c2[d] * torch.roll(f, 1, d + 1)
+            return out
+
+        result = tb.build_strict_galerkin_torch(
+            Transfer(), batch_mv, site_batch_size=4, verbose=False)
+        self.assertEqual(result.stats["scalar_columns"], 32)
+        self.assertGreaterEqual(result.stats["operator_calls"], 1)
+        self.assertLess(result.stats["worst_fine_support_leakage"], 1e-8)
+        self.assertEqual(tuple(result.X.shape), (e_dof, e_dof) + coarse)
+        coarse_vec = (torch.randn(e_dof, *coarse, dtype=torch.complex128) +
+                      1j * torch.randn(e_dof, *coarse,
+                                       dtype=torch.complex128))
+        lhs = result.apply_raw(coarse_vec)
+        rhs = tb.restrict_torch(
+            lonv, single_mv(tb.prolong_torch(lonv, coarse_vec)))
+        rel = float((lhs - rhs).abs().max() / rhs.abs().max())
+        self.assertLess(rel, 1e-12)
+        compact = (torch.randn(e_dof, 8, dtype=torch.complex128) +
+                   1j * torch.randn(e_dof, 8, dtype=torch.complex128))
+        self.assertEqual(tuple(result.apply_matpc(compact, 0).shape),
+                         tuple(compact.shape))
+        with self.assertRaises(MemoryError):
+            tb.build_strict_galerkin_torch(
+                Transfer(), batch_mv, max_workspace_bytes=1)
+        with self.assertRaises(ValueError):
+            bad = Transfer()
+            bad.fine_shape = (4, 4, 4, 4)
+            bad.coarse_shape = (3, 2, 2, 2)
+            tb.build_strict_galerkin_torch(bad, batch_mv)
+
 
 if __name__ == "__main__":
     unittest.main()
