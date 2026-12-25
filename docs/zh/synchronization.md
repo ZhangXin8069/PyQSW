@@ -223,3 +223,10 @@
 > （右预条件 flexible GMRES(m)、复数Givens旋转、restart、x0/precond/if_rtol/
 > history/stats；本地torch 32维复算子无预条件真残差7.42e-12/预条件5.92e-12；
 > 新增 test_fgmres_torch_reference）。
+
+> 2026-12-26 05:15 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> （806→967行）新增 `cacg_torch`（s-step/MGS CA-CG，c128 Gram求解+真残差可靠更新）
+> 与 `multishift_cg_torch`/`multishift_cg_true_residuals_torch`（Jegerlehner
+> 多shift CG），对齐上游 pyqcu.torch.solver.{cacg,multishift_cg}。本地torch
+> 32维HPD算子CACG rel3.13e-15；multishift真残差相对2.45e-11/6.99e-11/7.86e-11；
+> 新增 test_cacg_and_multishift_torch_reference（40 tests）。

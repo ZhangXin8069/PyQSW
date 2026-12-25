@@ -1107,3 +1107,4 @@
 - `v20261226050000.txt` — coarse邻居交换泛化（扫描nb_off推导实际对端rank，支持任意局部coarse维度/切分）；4-rank Job11957161(本地coarse Xc2/Tc2) reldiff3.455e-10逐位一致，L24 Job11957235逐位一致solve18.133s；支持L32 grid(8,1,1,4)/L48 grid(6,1,1,12)粗层稀疏交换，L48 72CG适配评估未提交。
 - `v20261226050500.txt` — torch-qsw同步增量：torch_backend新增mr_torch（对齐pyqcu.torch.solver.mr；本地torch良态复算子真残差相对8.79e-13）；docs同步矩阵更新。
 - `v20261226051000.txt` — torch-qsw同步增量：torch_backend新增fgmres_torch（对齐pyqcu.torch.solver.fgmres；本地torch复算子真残差7.42e-12/预条件5.92e-12；新增test_fgmres_torch_reference，本地39 tests通过）；docs同步矩阵更新。
+- `v20261226051500.txt` — torch-qsw同步增量：torch_backend新增cacg_torch/multishift_cg_torch/multishift_cg_true_residuals_torch；本地torch CACG rel3.13e-15、multishift真残差2.45e-11/6.99e-11/7.86e-11；新增test_cacg_and_multishift_torch_reference，本地40 tests通过。

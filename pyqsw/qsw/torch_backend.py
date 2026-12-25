@@ -804,3 +804,164 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
             "true_residual_samples": true_res,
         })
     return x
+
+
+def cacg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
+               max_iter: int = 1000, x0: torch.Tensor | None = None,
+               n_krylov: int = 8, if_rtol: bool = False,
+               verbose: bool = False, history: list | None = None) -> torch.Tensor:
+    """Torch reference for ``pyqcu.torch.solver.cacg`` (s-step/MGS CA-CG)
+    on a Hermitian positive-definite operator."""
+    x = x0.clone() if x0 is not None else torch.zeros_like(b)
+    r = b - matvec(x)
+    r_norm = float(torch.linalg.vector_norm(r).item())
+    b_norm = float(torch.linalg.vector_norm(b).item())
+    if history is not None:
+        history.append(r_norm)
+    _tol = float(b_norm * tol if if_rtol else tol)
+    if r_norm < _tol:
+        return x
+    m = max(1, int(n_krylov))
+    total_outer = 0
+    converged = False
+    while not converged and total_outer * m < max_iter:
+        raw = [r.clone()]
+        im = []
+        for _ in range(m):
+            nxt = matvec(raw[-1])
+            im.append(nxt)
+            raw.append(nxt)
+        raw = raw[:m]
+        W, AW = [], []
+        for i in range(len(raw)):
+            w = raw[i].clone()
+            aw = im[i].clone()
+            for u, uw in zip(W, AW):
+                c = torch.vdot(u.reshape(-1), w.reshape(-1)).to(w.dtype)
+                w = w - c * u
+                aw = aw - c * uw
+            nrm = float(torch.linalg.vector_norm(w).item())
+            if nrm < 1e-13:
+                break
+            w = w / nrm
+            aw = aw / nrm
+            for u, uw in zip(W, AW):
+                c = torch.vdot(u.reshape(-1), w.reshape(-1)).to(w.dtype)
+                w = w - c * u
+                aw = aw - c * uw
+            W.append(w)
+            AW.append(aw)
+        k = len(W)
+        if k == 0:
+            break
+        Wm = torch.stack([w.reshape(-1) for w in W])
+        AWm = torch.stack([a.reshape(-1) for a in AW])
+        r_flat = r.reshape(-1)
+        Gm = torch.matmul(AWm.conj(), AWm.T)
+        gm = torch.matmul(AWm.conj(), r_flat)
+        try:
+            gamma = torch.linalg.solve(Gm.to(torch.complex128),
+                                       gm.to(torch.complex128))
+        except Exception as exc:
+            raise RuntimeError(
+                f"CA-CG breakdown at outer iter {total_outer}: Gram system "
+                f"singular (basis collapse, m={m}).") from exc
+        x = (x + torch.matmul(gamma.to(W[0].dtype).unsqueeze(0),
+                              Wm).reshape(x.shape).to(x.dtype))
+        r = b - matvec(x)
+        r_norm = float(torch.linalg.vector_norm(r).item())
+        total_outer += 1
+        if history is not None:
+            history.append(r_norm)
+        if verbose and total_outer % 10 == 0:
+            print(f"PYQSW::SOLVER::CACG:\n Iteration ~{total_outer * m}: Residual = {r_norm:.6e}")
+        if r_norm < _tol:
+            converged = True
+    return x
+
+
+def multishift_cg_torch(b: torch.Tensor, matvec, shifts,
+                        tol: float = 1e-6, max_iter: int = 1000,
+                        x0=None, if_rtol: bool = False,
+                        verbose: bool = False):
+    """Torch reference for ``pyqcu.torch.solver.multishift_cg`` for
+    ``(A + sigma_i I) x_i = b`` sharing one HPD Krylov space."""
+    import math
+    n = len(shifts)
+    if n == 0:
+        raise ValueError("PYQSW::SOLVER::MULTISHIFTCG:\n shifts must be non-empty")
+    order = sorted(range(n), key=lambda i: shifts[i])
+    sig = [float(shifts[i]) for i in order]
+    if any(sig[j + 1] - sig[j] < 1e-14 for j in range(n - 1)):
+        raise ValueError("PYQSW::SOLVER::MULTISHIFTCG:\n duplicated shifts")
+    xs = [torch.zeros_like(b) for _ in range(n)]
+    r = b.clone()
+    ps = [b.clone() for _ in range(n)]
+    b_norm = float(torch.linalg.vector_norm(b).item())
+    _tol = b_norm * tol if if_rtol else tol
+    stop = float(_tol) ** 2
+    zeta = [1.0] * n
+    zeta_old = [1.0] * n
+    beta = [0.0] * n
+    alpha = [1.0] * n
+    r2 = float(torch.vdot(r.reshape(-1), r.reshape(-1)).real.item())
+    converged_count = sum(1 for i in range(n) if zeta[i] * zeta[i] * r2 < stop)
+    active = [zeta[i] * zeta[i] * r2 >= stop for i in range(n)]
+    k = 0
+    while k < max_iter and converged_count < n:
+        Ap = matvec(ps[0])
+        if sig[0] != 0.0:
+            Ap = Ap + sig[0] * ps[0]
+        p0 = ps[0]
+        pAp = float(torch.vdot(p0.reshape(-1), Ap.reshape(-1)).real.item())
+        if abs(pAp) < 1e-30:
+            raise RuntimeError(
+                f"MultiShiftCG breakdown at iter {k}: <p,(A+sigma)p> ~ 0.")
+        alpha_old = list(alpha)
+        alpha[0] = r2 / pAp
+        for j in range(1, n):
+            if not active[j]:
+                continue
+            c0 = zeta[j] * zeta_old[j] * alpha_old[0]
+            c1 = alpha[0] * beta[0] * (zeta_old[j] - zeta[j])
+            c2 = zeta_old[j] * alpha_old[0] * (1.0 + (sig[j] - sig[0]) * alpha[0])
+            zeta_old[j] = zeta[j]
+            denom = c1 + c2
+            zeta_new = c0 / denom if denom != 0.0 else 0.0
+            if not math.isfinite(zeta_new) or abs(zeta_new) > 1e15:
+                zeta[j] = 0.0
+                alpha[j] = 0.0
+                continue
+            zeta[j] = zeta_new
+            alpha[j] = alpha[0] * zeta[j] / zeta_old[j] if zeta[j] != 0.0 else 0.0
+        r2_old = r2
+        r = r - alpha[0] * Ap
+        r2 = float(torch.vdot(r.reshape(-1), r.reshape(-1)).real.item())
+        beta[0] = r2 / r2_old
+        xs[0] = xs[0] + alpha[0] * p0
+        ps[0] = r + beta[0] * p0
+        for j in range(1, n):
+            if not active[j]:
+                continue
+            beta[j] = beta[0] * zeta[j] * alpha[j] / (zeta_old[j] * alpha[0])
+            xs[j] = xs[j] + alpha[j] * ps[j]
+            ps[j] = zeta[j] * r + beta[j] * ps[j]
+            est = zeta[j] * zeta[j] * r2
+            if zeta[j] == 0.0 or est < stop:
+                active[j] = False
+                converged_count += 1
+        if active[0] and r2 < stop and converged_count >= n - 1:
+            active[0] = False
+            converged_count += 1
+        k += 1
+    return xs
+
+
+def multishift_cg_true_residuals_torch(b: torch.Tensor, shifted_matvec,
+                                       shifts, xs):
+    """Per-shift true residual norm for ``multishift_cg_torch`` outputs."""
+    res = []
+    for shift, x in zip(shifts, xs):
+        r = b - shifted_matvec(shift, x)
+        res.append(float(torch.linalg.vector_norm(r).item()))
+    return res

@@ -242,3 +242,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Givens rotations, restart, x0/precond/if_rtol/history/stats; local torch
 > smoke true residual 7.42e-12 unpreconditioned / 5.92e-12 preconditioned on
 > a 32-dim complex operator; test_fgmres_torch_reference added).
+
+> 2026-12-26 05:15 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> (now 967 lines) adds `cacg_torch` (s-step/MGS CA-CG with c128 Gram solve and
+> reliable true-residual update) plus `multishift_cg_torch` and
+> `multishift_cg_true_residuals_torch` (Jegerlehner multi-shift CG), matching
+> upstream `pyqcu.torch.solver.{cacg,multishift_cg}`.  Local torch smoke:
+> CACG rel 3.13e-15 on a 32-dim HPD complex operator; multishift true residuals
+> 2.45e-11/6.99e-11/7.86e-11 for shifts [0,0.1,0.5];
+> test_cacg_and_multishift_torch_reference added (40 tests).

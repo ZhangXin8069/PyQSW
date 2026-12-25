@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 05:15 (v20261226051500)
+阶段: torch-qsw 同步矩阵增量：CACG 与 multi-shift CG 参考实现
+================================================================================
+实现:
+- pyqsw/qsw/torch_backend.py（806→967行）新增:
+  * `cacg_torch`: 对齐上游 pyqcu.torch.solver.cacg（s-step/MGS CA-CG，
+    Krylov基 raw/images 同步正交化、Gram最小残差块解 c128、true residual
+    reliable update；HPD算子）；
+  * `multishift_cg_torch` 与 `multishift_cg_true_residuals_torch`: 对齐上游
+    pyqcu.torch.solver.multishift_cg/multishift_cg_true_residuals
+    （Jegerlehner多shift CG，sigma0折叠Ap，共享Krylov，true residual）。
+- 本地torch smoke：32维HPD复算子 CACG rel=3.13e-15；multishift shifts
+  [0,0.1,0.5] 真残差相对 [2.45e-11,6.99e-11,7.86e-11]。
+- 新增 test_cacg_and_multishift_torch_reference；本地40 tests通过(skipped1)。
+- docs/en|zh/synchronization.md 同步 torch-qsw 增量（MR/FGMRES/CACG/
+  multishift已补；剩余分布式、MG/Strict、block Krylov、CA-GCR、two-stage、
+  Lanczos/eigen、matul/einsum/tuning等）。
+监控 bu422eeo9(100s)+独立守护PID35685。

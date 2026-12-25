@@ -1848,6 +1848,27 @@ class TestQswTorchBackend(unittest.TestCase):
                          float(torch.linalg.vector_norm(
                              b - a @ torch.zeros_like(b))))
 
+    def test_cacg_and_multishift_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(7)
+        n = 16
+        h = torch.randn(n, n, dtype=torch.complex128)
+        a = h @ h.conj().T / n + 2.0 * torch.eye(n, dtype=torch.complex128)
+        b = torch.randn(n, dtype=torch.complex128)
+        x = tb.cacg_torch(b, lambda v: a @ v, tol=1e-11, max_iter=300,
+                          n_krylov=4, if_rtol=True)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-10)
+        shifts = [0.0, 0.1, 0.5]
+        xs = tb.multishift_cg_torch(b, lambda v: a @ v, shifts,
+                                    tol=1e-10, max_iter=300, if_rtol=True)
+        res = tb.multishift_cg_true_residuals_torch(
+            b, lambda s, v: a @ v + s * v, shifts, xs)
+        for r in res:
+            self.assertLess(r / float(torch.linalg.vector_norm(b)), 1e-8)
+
 
 if __name__ == "__main__":
     unittest.main()
