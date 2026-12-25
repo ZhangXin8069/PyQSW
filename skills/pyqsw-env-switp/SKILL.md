@@ -707,3 +707,13 @@ metadata:
   L24缓存 Job11957235逐位一致。L48 grid(6,1,1,12)=72 ranks(12节点×6满核组)
   v8 transfer fine_b98KB/LDM/time-face Z48/泛化neighbor均适配，batch8 restart20
   估计~5.1GB/rank需share_size>=12000，72CG重作业待配额确认。
+
+
+### 2026-12-26 06:30 — B6 L48 single-node Clover make capacity update
+- `spawn_clover_make` multi-rank uses Xe=X+2..Te=T+2, Hte=Te/2.  For L48
+  single-node grid(3,1,1,2) local (16,48,48,48): Hte=25, Htl=24.
+- With `QSW_LDM_POOL_BYTES=225024`: LDM rows 333*25*csize aligned=133248 B +
+  direct_out Aout 144*24*16=55296 B = 188544 B <= 225024 B (c64 94272 B).
+  The existing direct_out path can avoid allocating clover_ext (~2.59 GB/rank
+  previously causing OOM); verify with an SW single-node 6-core-group job when
+  compute quota allows.

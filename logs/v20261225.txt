@@ -1190,3 +1190,16 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：point范数1/位置正确；wall/volume范数精确；Z2值±1/虚部0/同seed逐位重复；momentum幅度1且x方向相位与cos/sin差≤1e-12；所有dispatch与直接调用逐位一致；新增test_lattice_sources_torch_reference（54 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:30 — B6 容量重算：最大 LDM pool 下 L48 单节点 Clover make direct_out 预计已可行
+- 复核 `spawn_clover_make`（qsw_host.c）与 `qsw_clover_make_ldm.h`：多rank目录
+  `Xe=X+2,Ye=Y+2,Ze=Z+2,Te=T+2,Hte=Te/2`；L48单节点 grid(3,1,1,2) local
+  (16,48,48,48) => Hte=25,Htl=24。
+- 旧96KiB限制 333*25*16=133200B 已超；但当前运行安全最大 pool
+  `QSW_LDM_POOL_BYTES=225024`：对齐后 133248 + direct_out Aout 144*24*16=55296
+  =188544B <=225024B（余量36480B）；c64 94272B。`direct_ok` 条件当前成立，
+  可完全避免 clover_ext 分配（此前约2.59GB/rank OOM根因）并走direct_out。
+- 结论：B6代码路径已具备（LDM池扩容+既有direct_out/box_out逻辑），需SW单节点
+  6CG作业实测验证 L48单节点 grid(3,1,1,2) applyCloversQsw 与性能；因配额本轮
+  未提交大作业，待配额/计划允许时验证。同步记录到 skills/docs。

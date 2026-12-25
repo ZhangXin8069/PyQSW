@@ -409,3 +409,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > zero imag and same-seed bitwise repeat; momentum phases match cos/sin to
 > 1e-12; all dispatch kinds equal direct calls; `test_lattice_sources_torch_reference`
 > added (54 tests).
+
+
+> 2026-12-26 06:30 B6 capacity recheck: for L48 single-node grid (3,1,1,2),
+> local dims (16,48,48,48) give Hte=25/Htl=24.  With the current runtime-safe
+> LDM pool 225024 B, Clover make needs 133248 B (333*25*16 aligned) +
+> 55296 B direct_out Aout = 188544 B <= 225024 B (c64 94272 B), so the
+> existing `direct_ok` path avoids the former ~2.59 GB/rank `clover_ext`
+> allocation.  B6 now only needs an SW single-node 6-core-group validation
+> job when compute quota allows; B7 nonuniform local dims remains code work.

@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 06:30 (v20261226063000)
+阶段: B6 容量复核：最大 LDM 池下 L48 单节点 Clover make direct_out 预计可行
+================================================================================
+分析（cpp/qsw/src/qsw_host.c:3367 spawn_clover_make，
+      cpp/qsw/src/qsw_clover_make_ldm.h）:
+- multi-rank扩展维度 Xe=X+2,Ye=Y+2,Ze=Z+2,Te=T+2,Hte=Te/2；
+- L48单节点 grid(3,1,1,2) local(16,48,48,48): Hte=25,Htl=24；
+- kernel容量检查 333*Hte*csize <= QSW_LDM_POOL_BYTES；direct_out另需
+  对齐后 + 144*Htl*csize <= QSW_LDM_POOL_BYTES，且要求box_lo=(1,1,1)；
+  当前 box_lo=1, box_ext=b.dims，满足；
+- 当前 QSW_LDM_POOL_BYTES=225024:
+  c128: ceil64(333*25*16=133200)=133248 + 144*24*16=55296 => 188544 B
+        <=225024 B（余量36480 B）；
+  c64 : ceil64(66600)=66624 + 27648 = 94272 B <=225024 B；
+- 旧96KiB时133200B已超并回退/分配clover_ext≈2.59GB/rank导致OOM；扩容后
+  direct_ok成立，避免clover_ext分配，走既有direct_out输出。
+结论/后续:
+- B6代码路径已具备（LDM池扩容+既有direct_out/box逻辑）；待算力配额允许时
+  提交SW单节点6CG L48作业验证applyCloversQsw与性能；B7非均匀local dims仍待代码。
+文档/skills:
+- logs/v20261225.txt、docs/en|zh/synchronization.md、
+  skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md} 同步记录。
+监控 bmbj9h8ry(100s)+独立守护PID35685；远程库04:57:14/1502885B未变、队列空/env清空。

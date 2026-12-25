@@ -360,3 +360,11 @@
 > 本地torch冒烟：point/wall/volume范数精确；Z2值±1且虚部0、同seed逐位重复；
 > momentum相位与cos/sin差≤1e-12；所有dispatch类型与直接调用一致；新增
 > `test_lattice_sources_torch_reference`（54 tests）。
+
+
+> 2026-12-26 06:30 B6 容量复核：L48 单节点 grid(3,1,1,2)、local dims
+> (16,48,48,48) 时 Hte=25/Htl=24。按当前运行安全最大 LDM pool 225024 B，
+> Clover make 需 133248 B（333*25*16 对齐）+ direct_out 的 Aout 55296 B =
+> 188544 B ≤ 225024 B（c64 94272 B），满足现有 `direct_ok` 条件，可完全避开
+> 此前约2.59GB/rank 的 `clover_ext` 分配。B6 现仅需在算力配额允许时提交 SW
+> 单节点6核组作业验证；B7 非均匀 local dims 仍需代码实现。
