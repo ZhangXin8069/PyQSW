@@ -1380,3 +1380,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 发现 docs/en|zh/synchronization.md 顶部行数停留在约4415行（之前替换模式未匹配），
   已修正为约5821行并更新覆盖清单（含strict构建器、WilClover/Hopping/Sitting/Operator/
   LinearOperator类、Krylov控制驱动、HDF5/分层缓存）。
+
+
+### 2026-12-26 11:30 — 监控器到期重派（beayumqoj）
+- 原Monitor bcdf4m29y运行30m到期，已重新派发 beayumqoj（100s interval）；
+  独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
+  最新提交 35da1a2；本地70 tests通过。
