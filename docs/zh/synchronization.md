@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1493行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、two-stage 修正与 TR-Lanczos/CA-GCR 参考）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1620行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR 与单源混合精度 BiCGStab 参考）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -255,3 +255,12 @@
 > 重试、每块真残差验证、breakdown/发散 fail-closed 统计）。本地 torch 冒烟：
 > 24维复算子 block_dim=4 近似预条件，真残差相对 9.44e-13，6块/24计数方向；
 > 新增 `test_ca_gcr_torch_reference`（43 tests）。
+
+
+> 2026-12-26 05:35 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `DEFAULT_MIXED_CHUNK = 70` 与 `mixed_bistabcg_torch`，对齐上游
+> `pyqcu.torch.solver.mixed_bistabcg`（低精度 sloppy BiCGStab 分块递推 +
+> 高精度解累积、真残差刷新、低精度地板/停滞时切换高精度求解、breakdown
+> 回退高精度、report 字段一致）。本地 torch 冒烟：24维复算子 chunk=8、c64
+> sloppy+c128 high，独立真残差相对 1.41e-11，12次迭代/2次刷新；新增
+> `test_mixed_bistabcg_torch_reference`（44 tests）。

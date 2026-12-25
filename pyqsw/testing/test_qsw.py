@@ -1980,6 +1980,41 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.ca_gcr_torch(b, lambda v: a @ v, block_dim=0,
                             verbose=False)
 
+    def test_mixed_bistabcg_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(11)
+        n = 24
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.15 * (torch.randn(n, n, dtype=torch.complex128) +
+                     1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+
+        class Op:
+            def __init__(self, dtype):
+                self.mat = a.to(dtype)
+                self.dtype = dtype
+
+            def matvec(self, v):
+                return self.mat @ v.to(self.dtype)
+
+        x, report = tb.mixed_bistabcg_torch(
+            b, lambda dtype: Op(dtype), tol=1e-10, if_rtol=True,
+            max_iter=500, chunk=8)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-9)
+        self.assertTrue(report["converged"])
+        self.assertEqual(report["solver"], "mixed_bistabcg")
+        self.assertEqual(report["low_dtype"], "torch.complex64")
+        self.assertEqual(report["high_dtype"], "torch.complex128")
+        self.assertGreaterEqual(report["refreshes"], 2)
+        self.assertEqual(report["residual_history"][-1],
+                         report["true_residual"])
+        self.assertIsNone(report["breakdown"])
+        with self.assertRaises(ValueError):
+            tb.mixed_bistabcg_torch(b, lambda dtype: Op(dtype), chunk=0)
+
 
 if __name__ == "__main__":
     unittest.main()

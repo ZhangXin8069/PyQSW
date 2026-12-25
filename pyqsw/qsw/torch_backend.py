@@ -1491,3 +1491,130 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
             "block_residual_samples": block_residuals,
         })
     return x
+
+
+DEFAULT_MIXED_CHUNK = 70
+
+
+def mixed_bistabcg_torch(b: torch.Tensor, build_operator, *,
+                         low_dtype=None, high_dtype=None, tol: float = 1e-8,
+                         if_rtol: bool = True, max_iter: int = 2000,
+                         chunk: int = DEFAULT_MIXED_CHUNK, x0=None,
+                         verbose: bool = False):
+    """Torch reference for upstream ``pyqcu.torch.solver.mixed_bistabcg``:
+    reliable-update mixed-precision BiCGStab (sloppy low-precision Krylov
+    recurrence + high-precision solution accumulation and true-residual
+    refresh/finalization).  Returns ``(x_high, report)`` with the same
+    iteration/refresh/residual history fields as upstream."""
+    from time import perf_counter
+    high = high_dtype if high_dtype is not None else b.dtype
+    low = low_dtype if low_dtype is not None else torch.complex64
+    if int(chunk) < 1:
+        raise ValueError(f"chunk must be >= 1, got {chunk}")
+    if int(max_iter) < 1:
+        raise ValueError(f"max_iter must be >= 1, got {max_iter}")
+
+    def _norm(value):
+        return float(torch.linalg.vector_norm(value.reshape(-1)).item())
+
+    op_low = build_operator(low)
+    op_high = build_operator(high)
+    b_high = b.to(high)
+    b_low = b.to(low)
+    x_high = (x0.to(high).clone() if x0 is not None
+              else torch.zeros_like(b_high))
+    b_norm = _norm(b_high)
+    target = (tol * b_norm) if if_rtol else float(tol)
+
+    refresh_start = perf_counter()
+    residual = b_high - op_high.matvec(x_high)
+    refresh_seconds = perf_counter() - refresh_start
+    r_norm = _norm(residual)
+    history = [r_norm]
+    sloppy_seconds = 0.0
+    iterations = 0
+    refreshes = 1
+    breakdown = None
+
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::MIXED_BISTABCG:\n ||b||={b_norm:.6e} "
+              f"target={target:.3e} chunk={chunk}")
+
+    while r_norm > target and iterations < int(max_iter):
+        x_low_start = x_high.to(low)
+        run = min(int(chunk), int(max_iter) - iterations)
+        sloppy_history = []
+        sloppy_start = perf_counter()
+        try:
+            x_low_new = bistabcg_torch(
+                b_low, op_low.matvec, tol=0.0, max_iter=run,
+                x0=x_low_start, if_rtol=False, verbose=False,
+                history=sloppy_history)
+        except RuntimeError as error:
+            breakdown = str(error)
+            x_low_new = x_low_start
+            run = 0
+        sloppy_seconds += perf_counter() - sloppy_start
+        if run and sloppy_history:
+            iterations += len(sloppy_history) - 1
+        x_high = x_high + (x_low_new - x_low_start).to(high)
+
+        refresh_start = perf_counter()
+        residual = b_high - op_high.matvec(x_high)
+        refresh_seconds += perf_counter() - refresh_start
+        refreshes += 1
+        r_norm = _norm(residual)
+        history.append(r_norm)
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::MIXED_BISTABCG:\n refresh "
+                  f"{refreshes}: iters={iterations} residual={r_norm:.6e}")
+        if breakdown is not None:
+            break
+        previous = history[-2] if len(history) > 1 else r_norm
+        improvement = previous / max(r_norm, 1.0e-300)
+        if r_norm > target and (r_norm <= 1.0e-6 * b_norm or improvement < 1.1):
+            remaining_history = []
+            start = perf_counter()
+            x_high = bistabcg_torch(
+                b_high, op_high.matvec, tol=target,
+                max_iter=max(int(max_iter) - iterations, 1), x0=x_high,
+                if_rtol=False, verbose=False, history=remaining_history)
+            refresh_seconds += perf_counter() - start
+            if remaining_history:
+                iterations += len(remaining_history) - 1
+            residual = b_high - op_high.matvec(x_high)
+            r_norm = _norm(residual)
+            history.append(r_norm)
+            break
+
+    if breakdown is not None:
+        remaining = int(max_iter) - iterations
+        remaining_history = []
+        start = perf_counter()
+        x_high = bistabcg_torch(
+            b_high, op_high.matvec, tol=target, max_iter=max(remaining, 1),
+            x0=x_high, if_rtol=False, verbose=False,
+            history=remaining_history)
+        refresh_seconds += perf_counter() - start
+        if remaining_history:
+            iterations += len(remaining_history) - 1
+        residual = b_high - op_high.matvec(x_high)
+        r_norm = _norm(residual)
+        history.append(r_norm)
+
+    report = {
+        "solver": "mixed_bistabcg",
+        "low_dtype": str(low),
+        "high_dtype": str(high),
+        "chunk": int(chunk),
+        "iterations": int(iterations),
+        "refreshes": int(refreshes),
+        "residual_history": history,
+        "true_residual": r_norm,
+        "relative_true_residual": (0.0 if b_norm == 0.0 else r_norm / b_norm),
+        "converged": bool(r_norm <= target),
+        "sloppy_seconds": sloppy_seconds,
+        "refresh_seconds": refresh_seconds,
+        "breakdown": breakdown,
+    }
+    return x_high, report

@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 05:35 (v20261226053500)
+阶段: torch-qsw 同步矩阵增量：单源可靠更新混合精度 BiCGStab 参考实现
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，1493→1620行）:
+- DEFAULT_MIXED_CHUNK = 70;
+- mixed_bistabcg_torch(b, build_operator, *, low_dtype=None, high_dtype=None,
+  tol=1e-8, if_rtol=True, max_iter=2000, chunk=70, x0=None, verbose=False):
+  对齐上游 pyqcu.torch.solver.mixed_bistabcg
+  * 高精度解x_high/残差权威，低精度sloppy BiCGStab每chunk迭代递推；
+  * 每chunk后高精度真残差刷新；若低精度进入地板(r<=1e-6||b||)或停滞
+    (improvement<1.1)，转高精度BiCGStab完成剩余预算；
+  * sloppy breakdown捕获RuntimeError并记录，最终回退高精度求解；
+  * report: solver/low_dtype/high_dtype/chunk/iterations/refreshes/
+    residual_history/true_residual/relative_true_residual/converged/
+    sloppy_seconds/refresh_seconds/breakdown；
+  * chunk<1或max_iter<1抛ValueError。
+验证:
+- 本地torch 24维复算子 c64 sloppy + c128 high，chunk8，max_iter500，
+  tol1e-10 if_rtol: iterations12/refreshes2/converged，独立真残差相对
+  1.41e-11，无breakdown；
+- 新增 pyqsw/testing/test_qsw.py::test_mixed_bistabcg_torch_reference；
+  本地unittest 44 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw参考表（单源mixed_bistabcg已补；
+  剩余mixed_bistabcg_batch、block Krylov、Laplacian本征包装、层级混合MG等）。
+监控 bu422eeo9(100s)+独立守护PID35685。

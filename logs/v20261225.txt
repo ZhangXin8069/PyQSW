@@ -1112,3 +1112,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：24维复算子block_dim4/近似预条件/if_rtol，真残差相对9.44e-13（6块/24计数方向，stats.stop_reason=native_tolerance）；新增test_ca_gcr_torch_reference（43 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（已补至CA-GCR；剩余block Krylov、Laplacian eigensolver包装、混合求解驱动及分布式/MG/Strict等）。
 - 监控 bu422eeo9(100s)+独立守护PID35685。
+
+
+### 2026-12-26 05:35 — torch-qsw 参考补齐单源混合精度 BiCGStab
+- torch_backend.py（→1620行）新增 DEFAULT_MIXED_CHUNK=70 与 mixed_bistabcg_torch（对齐upstream mixed_bistabcg：sloppy低精度BiCGStab分块、高精度解累积与真残差刷新、低精度地板/停滞handover高精度、breakdown回退高精度、report迭代/刷新/残差历史/timing字段）。
+- 本地torch冒烟：24维复算子chunk8 c64+c128，独立真残差相对1.41e-11（iterations12/refreshes2/converged）；新增test_mixed_bistabcg_torch_reference（44 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（mixed_bistabcg单源已补；mixed_bistabcg_batch/块Krylov/Laplacian本征包装/层级混合MG等仍缺）。
+- 监控 bu422eeo9(100s)+独立守护PID35685。
