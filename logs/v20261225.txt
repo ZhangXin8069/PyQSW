@@ -1262,3 +1262,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 测试扩展test_build_stencil_torch_reference：build_stencil_mt_torch与build_stencil_torch
   三个返回张量逐位torch.equal一致；55 tests通过（1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:05 — 监控器到期重派与文档计数同步
+- 原Monitor bu422eeo9→bmbj9h8ry运行30m到期，已重新派发 bhynw300m（100s interval）；
+  独立守护进程PID35685持续存活；远程队列空；B6关闭（Job11959654）；B7待代码。
+- docs/en|zh/synchronization.md 行数计数3425→3465，并标注build_stencil_mt顺序参考。
