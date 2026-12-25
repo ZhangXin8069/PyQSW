@@ -1148,3 +1148,4 @@
 - `v20261226110000.txt` — torch-qsw同步增量：新增SolveStatus/CGOperator/SolverControl/BiCGStabControl/CGControl/SolveResult与TorchBiCGStabDriver/TorchCGDriver（BiCGStab7it/CG16it/热启动0it；新增test_krylov_drivers_torch_reference，本地70 tests通过）。
 - `v20261226111500.txt` — 修正docs/en|zh/synchronization.md顶部行数4415→5821并补覆盖清单。
 - `v20261226113000.txt` — 监控器bcdf4m29y到期重派beayumqoj(100s)；screens Attached/PID35685存活/队列空/70 tests。
+- `v20261226114500.txt` — torch-qsw阶段检查点（5821行/70 tests/关键提交链/剩余缺口与B6状态）。

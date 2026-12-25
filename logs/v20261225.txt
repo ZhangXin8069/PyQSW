@@ -1386,3 +1386,18 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 原Monitor bcdf4m29y运行30m到期，已重新派发 beayumqoj（100s interval）；
   独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
   最新提交 35da1a2；本地70 tests通过。
+
+
+### 2026-12-26 11:45 — torch-qsw 阶段检查点（提交 d674e64）
+- 已完成阶段：torch_backend.py 约5821行，本地70 tests通过（1 skipped）；覆盖
+  solver(MR/FGMRES/CACG/multishift/通用块批量BiCGStab/two-stage/TR-Lanczos/CA-GCR/
+  laplacian_eigenpairs/mixed MG/BiCGStab+CG控制驱动与API镜像)、tools(归约/传递/
+  stencil单源+mt/近零空间单源+mt+批量/宇称t/2布局/HDF5+分层缓存/SU3规范场/源/
+  gamma/Eexyzt)、dslash(Wilson/Clover公共API、Hopping/Sitting/Operator/LinearOperator
+  类、单rank strict Galerkin site-batch与colored构建器/内存模型/结果对象)。
+- 关键提交：aa6c9cd→daeed28→f647991→860a236→d470cd9→c2f5456→5fc6df2→d0a8349→
+  79d0ed4→b252283→e1eae49→44bf939→d644429→5ddabea→d2df896→f0e3ba2→fafceee→
+  5be43bd→e07b5ad→a814e7d→48f4fe0→35da1a2→d674e64；均推送origin+gitlab。
+- 剩余：Legacy/Strict MG层级与驱动、local windowed strict builder、分布式MPI roll
+  上下文、tilelang matul/tuning/session；SW侧B7非均匀核组与配额允许时L48完整MG/
+  生产实测。远程库B6版本(04:57:14/1502885B)已验证，队列空；监控 beayumqoj+PID35685。
