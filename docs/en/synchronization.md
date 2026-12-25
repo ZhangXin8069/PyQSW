@@ -37,14 +37,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
-| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic) | Host eager reference with SWDNN=OFF / SWT_BLACKLIST |
-| Laplacian | OK (basic) | Reference operator |
-| Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split |
+| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic) | Host eager reference plus give_wilson/give_wilson_eo/oe, give_hopping_plus/minus, give_wilson_plus/minus, HoppingTorch/OperatorTorch; coarse-Galerkin/parity-only branches raise NotImplementedError |
+| Laplacian | OK (basic) | Reference operator, gamma/gamma5/gamma_gamma constants; single-rank laplacian_eigenpairs reference |
+| Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
 | Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, colored/strict Galerkin builders and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
-| matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper added; tilelang-dependent matul and tuning/session utilities still missing |
+| matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators added; tilelang-dependent matul/Hierarchical/tuning/session utilities still missing |
 
 ## Closure requirements
 
@@ -531,3 +531,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Local smoke verifies canonical/flat equality, parity blocks sum to full
 > matvec (diff 0), Schur reconstruction and batch consistency (<=5e-7);
 > 63 tests.
+
+
+> 2026-12-26 09:00 torch-qsw coverage snapshot: `pyqsw/qsw/torch_backend.py`
+> (~4205 lines, 63 local tests) now covers upstream solver exports
+> MR/FGMRES/CACG/multishift/generic+block+batch mixed BiCGStab/two-stage/
+> TR-Lanczos/CA-GCR/laplacian_eigenpairs and mixed MG preconditioners; tools
+> reduce/transfer/stencil/null-vector builders, parity layout helpers, gamma
+> and source/gauge utilities; and dslash Wilson/Clover helpers plus
+> HoppingTorch/SittingTorch/OperatorTorch single-rank classes.  Remaining:
+> TorchLinearOperator API adapter, distributed MPI roll contexts, Legacy/Strict
+> MG hierarchies + Krylov drivers + colored/local strict Galerkin builders,
+> tilelang matul and Hierarchical/tuning/session utilities.

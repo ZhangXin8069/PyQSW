@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 09:00 (v20261226090000)
+阶段: torch-qsw 覆盖快照与同步矩阵表更新
+================================================================================
+更新:
+- docs/en|zh/synchronization.md：Wilson dslash/Clover/Laplacian/einsum工具行
+  状态更新，并追加覆盖快照。
+- 已覆盖：solver导出MR/FGMRES/CACG/multishift/通用+块+批量mixed BiCGStab/
+  two-stage/TR-Lanczos/CA-GCR/laplacian_eigenpairs/混合MG预条件类；tools归约/
+  传递/stencil/null-vector/宇称布局/gamma/源/规范场工具；dslash Wilson与Clover
+  辅助及HoppingTorch/SittingTorch/OperatorTorch单rank类；本地63 tests通过。
+- 剩余：TorchLinearOperator接口适配、分布式MPI roll上下文、Legacy/Strict MG
+  层级与求解驱动/strict Galerkin构建器、tilelang matul/Hierarchical/tuning/session。
+监控 bhynw300m(100s)+独立守护PID35685。

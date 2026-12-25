@@ -35,14 +35,14 @@
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
-| Wilson dslash/Schur/BiCGStab/CG | OK（基础） | SWDNN=OFF/SWT_BLACKLIST 下 eager参考 |
-| Laplacian | OK（基础） | 参考算子 |
-| Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、parity split |
+| Wilson dslash/Schur/BiCGStab/CG | OK（基础） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；粗Galerkin/parity_only分支抛NotImplementedError |
+| Laplacian | OK（基础） | 参考算子、gamma/gamma5/gamma_gamma常量；单rank laplacian_eigenpairs参考 |
+| Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
 | multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、colored/strict Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
-| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助；依赖 tilelang 的 matul 与 tuning/session 仍缺 |
+| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器；依赖tilelang的matul、Hierarchical、tuning/session仍缺 |
 
 ## 关闭要求
 
@@ -465,3 +465,13 @@
 > `matvec_all` 及fermion布局包装；粗Galerkin/parity_only路径抛
 > NotImplementedError）。本地冒烟验证规范/扁平一致、宇称块求和等于完整
 > matvec（差0）、Schur重建与batch一致≤5e-7；63 tests。
+
+
+> 2026-12-26 09:00 torch-qsw 覆盖快照：`pyqsw/qsw/torch_backend.py`
+> （约4205行，本地63 tests）已覆盖上游求解器导出 MR/FGMRES/CACG/multishift/
+> 通用+块+批量混合BiCGStab/two-stage/TR-Lanczos/CA-GCR/laplacian_eigenpairs与
+> 混合MG预条件；工具层归约/传递/stencil/近零空间构建器、宇称布局辅助、gamma
+> 与源/规范场工具；以及dslash Wilson/Clover辅助与 HoppingTorch/SittingTorch/
+> OperatorTorch 单rank类。剩余缺口：TorchLinearOperator接口适配、分布式MPI
+> roll上下文、Legacy/Strict MG层级+求解驱动+colored/local strict Galerkin
+> 构建器、tilelang matul与Hierarchical/tuning/session工具。

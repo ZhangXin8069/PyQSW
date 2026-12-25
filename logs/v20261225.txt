@@ -1321,3 +1321,8 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4205行）新增 OperatorTorch（细格点D=hopping+sitting、规范/扁平matvec、matvec_batch、matvec_eo/oe/ee/oo及其逆、matvec_parity/give_b_parity/give_x_e、eeo/oeo、matvec_all、fermion布局包装；粗Galerkin与parity_only是否定NotImplementedError）。
 - 本地冒烟：canonical与扁平matvec逐位0；matvec_all对matvec差0；宇称块eeo/oeo重组合差0；x_e重建误差9.8e-7；batch[1]对2*单源差4.8e-7；新增test_operator_torch_reference（63 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 09:00 — torch-qsw 覆盖快照与同步表更新
+- docs/en|zh/synchronization.md 更新Wilson/Clover/Laplacian/einsum工具行状态与覆盖快照：已覆盖solver导出MR/FGMRES/CACG/multishift/通用+块+批量mixed BiCGStab/two-stage/TR-Lanczos/CA-GCR/laplacian_eigenpairs/混合MG预条件；tools归约/传递/stencil/null-vector/宇称布局/gamma/源与规范场工具；dslash Wilson/Clover及Hopping/Sitting/Operator单rank类；本地63 tests。
+- 剩余：TorchLinearOperator接口适配、分布式MPI roll、Legacy/Strict MG层级与Krylov驱动/strict Galerkin构建器、tilelang matul/Hierarchical/tuning/session。
