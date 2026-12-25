@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~1620 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR and single-source mixed-precision BiCGStab references).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2025 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, block BiCGStab/block_vdot, two-stage refinement, TR-Lanczos/CA-GCR and single-source mixed-precision BiCGStab references).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -43,7 +43,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
 | Multigrid / Strict-Galerkin / hierarchical tools | MISSING | No build_strict_galerkin, hierarchical or MG solver modules |
-| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg; mixed_bistabcg_batch, block Krylov, Laplacian eigensolver wrappers and hierarchy mixed-MG drivers still missing |
+| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg; mixed_bistabcg_batch, Laplacian eigensolver wrappers, Krylov drivers and hierarchy mixed-MG drivers still missing |
 | matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
 
 ## Closure requirements
@@ -292,3 +292,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Local torch smoke: 24-dim complex operator, chunk=8, c64 sloppy + c128
 > high, independent true residual relative 1.41e-11 in 12 iterations / 2
 > refreshes; `test_mixed_bistabcg_torch_reference` added (44 tests).
+
+
+> 2026-12-26 05:40 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds local `block_vdot_torch` and `block_bicgstab_torch` matching upstream
+> `pyqcu.torch.solver.block_bicgstab` (block-Krylov `[a,a]` coefficients and
+> conservative diagonal variant, SVD-deflated small-system solve, convergence
+> locking with true-residual confirmation, residual replacement, trace/stats
+> return shape).  Active coefficient state is sized to the initial active RHS
+> set so already-converged zero right-hand sides remain excluded.  Local torch
+> smoke: 4-RHS 24-dim HPD operator converges with relative true residuals
+> <=9.8e-11 in 41-43 block iterations and <=4.7e-11 in 13 diagonal-variant
+> iterations; zero-RHS locking validated; `test_block_bicgstab_torch_reference`
+> added (45 tests).

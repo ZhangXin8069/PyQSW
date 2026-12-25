@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1620行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR 与单源混合精度 BiCGStab 参考）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2025行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、块 BiCGStab/block_vdot、two-stage 修正、TR-Lanczos/CA-GCR 与单源混合精度 BiCGStab 参考）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -264,3 +264,13 @@
 > 回退高精度、report 字段一致）。本地 torch 冒烟：24维复算子 chunk=8、c64
 > sloppy+c128 high，独立真残差相对 1.41e-11，12次迭代/2次刷新；新增
 > `test_mixed_bistabcg_torch_reference`（44 tests）。
+
+
+> 2026-12-26 05:40 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增本地 `block_vdot_torch` 与 `block_bicgstab_torch`，对齐上游
+> `pyqcu.torch.solver.block_bicgstab`（块Krylov `[a,a]` 系数与保守diagonal
+> 变体、SVD降秩小系统求解、真残差确认的收敛锁定、残差替换、trace返回）。
+> 初始已收敛（零RHS）时活跃系数状态按初始active维分配，避免批次维形状错配。
+> 本地torch冒烟：4 RHS 24维HPD算子，block变体41-43块迭代真残差相对
+> ≤9.8e-11，diagonal变体13迭代≤4.7e-11；零RHS锁定验证通过；新增
+> `test_block_bicgstab_torch_reference`（45 tests）。

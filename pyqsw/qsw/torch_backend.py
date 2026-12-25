@@ -1618,3 +1618,408 @@ def mixed_bistabcg_torch(b: torch.Tensor, build_operator, *,
         "breakdown": breakdown,
     }
     return x_high, report
+
+
+def block_vdot_torch(a: torch.Tensor, b: torch.Tensor | None = None):
+    """Local single-rank block Gram matrix ``G[i,j] = <a_i, b_j>`` with
+    leading batch axis ``[B, ...]`` (torch reference for upstream
+    ``pyqcu.torch.tools.block_vdot``)."""
+    if b is None:
+        b = a
+    if a.ndim < 1 or b.ndim < 1:
+        raise ValueError("block_vdot_torch expects [B, ...] blocks")
+    a_flat = a.reshape(int(a.shape[0]), -1)
+    b_flat = b.reshape(int(b.shape[0]), -1)
+    if a_flat.shape[1] != b_flat.shape[1]:
+        raise ValueError("block_vdot_torch trailing dimensions must match")
+    if a_flat.shape[0] == 0 or b_flat.shape[0] == 0:
+        return torch.zeros(a_flat.shape[0], b_flat.shape[0],
+                           dtype=a_flat.dtype, device=a.device)
+    return torch.matmul(a_flat.conj(), b_flat.transpose(0, 1))
+
+
+def _block_inner_size(shape):
+    size = 1
+    for extent in shape:
+        size *= int(extent)
+    return size
+
+
+def _block_apply(coeff, flat):
+    """Row-form block-vector times column-convention coefficients."""
+    return torch.matmul(coeff.transpose(0, 1), flat)
+
+
+def _block_sqrt_diag(gram):
+    diagonal = torch.diagonal(gram).real.contiguous()
+    return torch.sqrt(diagonal.clamp(min=0.0))
+
+
+def _block_finite(value):
+    if torch.is_complex(value):
+        return bool((torch.isfinite(value.real) &
+                     torch.isfinite(value.imag)).all().item())
+    return bool(torch.isfinite(value).all().item())
+
+
+def _block_eye_like(matrix):
+    return torch.eye(int(matrix.shape[0]), dtype=matrix.dtype,
+                     device=matrix.device)
+
+
+def _block_diag_matrix(values):
+    return torch.diag(values)
+
+
+def _block_diagonal_of(matrix):
+    return torch.diagonal(matrix).contiguous()
+
+
+def _block_rank_cut(matrix, rcond):
+    try:
+        u, s, vh = torch.linalg.svd(matrix, full_matrices=False)
+    except RuntimeError:
+        return -1, None, None, None
+    if s.numel() == 0:
+        return 0, u, s, vh
+    cutoff = max(float(rcond) * float(s.reshape(-1)[0].real), 0.0)
+    rank = int((s.real > cutoff).sum().item())
+    return rank, u, s, vh
+
+
+def _block_pinv_apply(u, s, vh, rhs, rcond):
+    if s is None or s.numel() == 0:
+        return torch.zeros_like(rhs)
+    cutoff = max(float(rcond) * float(s.reshape(-1)[0].real), 0.0)
+    keep = s.real > cutoff
+    if not bool(keep.any().item()):
+        return torch.zeros_like(rhs)
+    inv_s = torch.where(keep, torch.reciprocal(s),
+                        torch.zeros_like(s.real))
+    pinv = torch.matmul(
+        vh.transpose(0, 1).conj() * inv_s.reshape(1, -1),
+        u.transpose(0, 1).conj())
+    return torch.matmul(pinv, rhs)
+
+
+def _block_solve_small(matrix, rhs, *, rcond: float = 1e-12,
+                       hermitian: bool = False):
+    size = int(matrix.shape[0])
+    if size == 0:
+        return torch.zeros_like(rhs)
+    if not (_block_finite(matrix) and _block_finite(rhs)):
+        return torch.zeros_like(rhs)
+    rank, u, s, vh = _block_rank_cut(matrix, rcond)
+    if rank == 0:
+        return torch.zeros_like(rhs)
+    if rank < size:
+        return _block_pinv_apply(u, s, vh, rhs, rcond)
+    if hermitian:
+        try:
+            chol = torch.linalg.cholesky(matrix)
+            forward = torch.linalg.solve_triangular(chol, rhs, upper=False)
+            solved = torch.linalg.solve_triangular(
+                chol.transpose(0, 1).conj(), forward, upper=True)
+            if _block_finite(solved):
+                return solved
+        except RuntimeError:
+            pass
+    try:
+        solved = torch.linalg.solve(matrix, rhs)
+        if _block_finite(solved):
+            return solved
+    except RuntimeError:
+        pass
+    if u is not None:
+        return _block_pinv_apply(u, s, vh, rhs, rcond)
+    try:
+        return torch.linalg.solve(matrix + _block_eye_like(matrix) * float(rcond),
+                                  rhs)
+    except RuntimeError:
+        return torch.zeros_like(rhs)
+
+
+def _block_beta(rho, rho_prev, alpha_prev, omega_prev, first, rcond):
+    if first:
+        return rho
+    return torch.matmul(
+        torch.matmul(
+            torch.matmul(_block_solve_small(
+                rho_prev, _block_eye_like(rho_prev), rcond=rcond), rho),
+            alpha_prev),
+        _block_solve_small(omega_prev, _block_eye_like(omega_prev),
+                           rcond=rcond))
+
+
+def _block_alpha(gram_rv, rho, rcond):
+    return _block_solve_small(gram_rv, rho, rcond=rcond)
+
+
+def _block_omega(gram_tt, gram_ts, rcond):
+    return _block_solve_small(gram_tt, gram_ts, rcond=rcond, hermitian=True)
+
+
+def _block_safe_div(numerator, denominator, eps: float = 1e-30):
+    magnitude = torch.abs(denominator)
+    safe = torch.where(magnitude < eps, torch.ones_like(denominator),
+                       denominator)
+    return torch.where(magnitude < eps, torch.zeros_like(numerator),
+                       numerator / safe)
+
+
+def _diagonal_beta(rho, rho_prev, alpha_prev, omega_prev, first,
+                   _rcond: float = 1e-12):
+    rho_d = _block_diagonal_of(rho)
+    if first:
+        return _block_diag_matrix(rho_d)
+    beta = (_block_safe_div(rho_d, _block_diagonal_of(rho_prev)) *
+            _block_safe_div(_block_diagonal_of(alpha_prev),
+                            _block_diagonal_of(omega_prev)))
+    return _block_diag_matrix(beta)
+
+
+def _diagonal_alpha(gram_rv, rho, _rcond: float = 1e-12):
+    return _block_diag_matrix(_block_safe_div(
+        _block_diagonal_of(rho), _block_diagonal_of(gram_rv)))
+
+
+def _diagonal_omega(gram_tt, gram_ts, _rcond: float = 1e-12):
+    return _block_diag_matrix(_block_safe_div(
+        _block_diagonal_of(gram_ts), _block_diagonal_of(gram_tt)))
+
+
+def _block_flat_copy(block, batch: int, inner: int):
+    return block.reshape(batch, inner).clone()
+
+
+def _block_flat_result(block, batch: int, inner: int):
+    return block.reshape(batch, inner)
+
+
+def block_bicgstab_torch(b: torch.Tensor, matvec_batch, tol: float = 1e-6,
+                         max_iter: int = 1000, atol: float = 0.0, *,
+                         if_rtol: bool = True, lock: bool = True,
+                         variant: str = "block", rcond: float = 1e-12,
+                         reliable_update=None, comm=None,
+                         verbose: bool = False, trace=None):
+    """Torch reference for upstream ``pyqcu.torch.solver.block_bicgstab``:
+    block BiCGStab over leading batch axis ``[B, ...]`` with true block-Krylov
+    coefficients (``variant="block"``) or conservative diagonal coefficients
+    (``variant="diagonal"``), convergence locking, true-residual confirmation,
+    SVD-deflated small-system solves and residual replacement.  Returns
+    ``(x, iterations_per_rhs, converged_mask)``; single-rank local
+    ``block_vdot_torch`` reductions (``comm`` accepted for API parity)."""
+    if b.ndim < 1:
+        raise ValueError("block_bicgstab_torch expects [B, ...] fields")
+    if variant not in ("block", "diagonal"):
+        raise ValueError(f"unknown variant={variant!r}; use 'block'/'diagonal'")
+    batch = int(b.shape[0])
+    shape = tuple(int(extent) for extent in b.shape)
+    inner = _block_inner_size(shape[1:])
+    dtype = b.dtype
+    device = b.device
+    iterations = [0] * batch
+    if batch == 0:
+        return (torch.zeros(shape, dtype=dtype, device=device),
+                iterations, [])
+
+    block = variant == "block"
+    replace_every = (20 if block else 0) if reliable_update is None \
+        else max(0, int(reliable_update))
+
+    x = torch.zeros([batch, inner], dtype=dtype, device=device)
+    r = _block_flat_copy(b, batch, inner)
+    r_tilde = _block_flat_copy(b, batch, inner)
+    p = torch.zeros([batch, inner], dtype=dtype, device=device)
+    v = torch.zeros([batch, inner], dtype=dtype, device=device)
+    s = torch.zeros([batch, inner], dtype=dtype, device=device)
+    t = torch.zeros([batch, inner], dtype=dtype, device=device)
+    gram_rr = block_vdot_torch(r, r)
+    b_norm = [float(value) for value in _block_sqrt_diag(gram_rr).reshape(-1)]
+    if trace is not None:
+        trace.append({"iteration": -1, "initial_gram": gram_rr.detach().clone(),
+                      "res_norm": list(b_norm)})
+    if if_rtol:
+        thresholds = [max(float(tol) * value, float(atol)) for value in b_norm]
+    else:
+        thresholds = [max(float(tol), float(atol)) for _ in range(batch)]
+    converged_flags = [b_norm[i] <= thresholds[i] for i in range(batch)]
+    active = [i for i in range(batch) if not converged_flags[i]]
+    # Coefficient state lives in the active-RHS space; size it to the initial
+    # active set so already-converged (e.g. zero) right-hand sides are excluded
+    # from the first block product as well.
+    state_size = len(active)
+    rho_prev = torch.eye(state_size, dtype=dtype, device=device)
+    alpha_prev = torch.eye(state_size, dtype=dtype, device=device)
+    omega_prev = torch.eye(state_size, dtype=dtype, device=device)
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::BLOCK_BICGSTAB:\n batch={batch} "
+              f"n={inner} dtype={dtype} variant={variant} lock={lock} "
+              f"tol={tol} atol={atol} if_rtol={if_rtol} max_iter={max_iter}")
+
+    if block:
+        make_beta, make_alpha, make_omega = (
+            _block_beta, _block_alpha, _block_omega)
+    else:
+        make_beta, make_alpha, make_omega = (
+            _diagonal_beta, _diagonal_alpha, _diagonal_omega)
+
+    first = True
+    performed = 0
+    for it in range(int(max_iter)):
+        if not active:
+            break
+        a = len(active)
+        active_index = torch.as_tensor(active, dtype=torch.long,
+                                       device=device)
+        r_tilde_act = r_tilde.index_select(0, active_index)
+        r_act = r.index_select(0, active_index)
+        packed = block_vdot_torch(torch.cat([r_tilde_act, r_act], 0),
+                                  torch.cat([r_act, r_act], 0))
+        rho = packed[:a, :a]
+        norm_active = _block_sqrt_diag(packed[a:, a:])
+        keep = []
+        dropped = []
+        norm_list = [float(value) for value in norm_active.reshape(-1)]
+        if not lock and a and all(
+                norm_list[position] <= thresholds[active[position]]
+                for position in range(a)):
+            x_all = x.reshape(shape)
+            true_block = _block_flat_copy(b, batch, inner) - _block_flat_result(
+                matvec_batch(x_all), batch, inner)
+            true_norm_all = [
+                float(value) for value in
+                _block_sqrt_diag(block_vdot_torch(true_block, true_block)).reshape(-1)]
+            if all(true_norm_all[rhs] <= thresholds[rhs] for rhs in active):
+                for rhs in active:
+                    converged_flags[rhs] = True
+                active = []
+                break
+        suspect = [position for position in range(a)
+                   if norm_list[position] <= thresholds[active[position]]]
+        if suspect:
+            x_all = x.reshape(shape)
+            true_block = _block_flat_copy(b, batch, inner) - _block_flat_result(
+                matvec_batch(x_all), batch, inner)
+            true_norm_all = [
+                float(value) for value in
+                _block_sqrt_diag(block_vdot_torch(true_block, true_block)).reshape(-1)]
+            confirmed = {active[position] for position in suspect
+                         if true_norm_all[active[position]] <= thresholds[active[position]]}
+        else:
+            confirmed = set()
+        for position in range(a):
+            rhs = active[position]
+            if lock and rhs in confirmed:
+                converged_flags[rhs] = True
+                dropped.append(rhs)
+            else:
+                keep.append(position)
+        if dropped:
+            if verbose:
+                print(f"PYQSW::TORCH_BACKEND::BLOCK_BICGSTAB:\n iter {it}: "
+                      f"lock {dropped} (residual within tolerance)")
+            keep_index = torch.as_tensor(keep, dtype=torch.long, device=device)
+            rho = rho.index_select(0, keep_index).index_select(1, keep_index)
+            rho_prev = rho_prev.index_select(0, keep_index).index_select(
+                1, keep_index)
+            alpha_prev = alpha_prev.index_select(0, keep_index).index_select(
+                1, keep_index)
+            omega_prev = omega_prev.index_select(0, keep_index).index_select(
+                1, keep_index)
+            active = [active[position] for position in keep]
+            a = len(active)
+            if a == 0:
+                break
+            active_index = torch.as_tensor(active, dtype=torch.long,
+                                           device=device)
+            r_tilde_act = r_tilde.index_select(0, active_index)
+            r_act = r.index_select(0, active_index)
+
+        beta = make_beta(rho, rho_prev, alpha_prev, omega_prev, first, rcond)
+        p_act = p.index_select(0, active_index)
+        v_act = v.index_select(0, active_index)
+        p_new = r_act + _block_apply(beta, p_act - _block_apply(omega_prev, v_act))
+        p[active_index] = p_new
+        v_new = _block_flat_result(
+            matvec_batch(p_new.reshape([a] + list(shape[1:]))), a, inner)
+        v[active_index] = v_new
+        gram_rv = block_vdot_torch(r_tilde_act, v_new)
+        alpha = make_alpha(gram_rv, rho, rcond)
+        s_new = r_act - _block_apply(alpha, v_new)
+        s[active_index] = s_new
+        t_new = _block_flat_result(
+            matvec_batch(s_new.reshape([a] + list(shape[1:]))), a, inner)
+        t[active_index] = t_new
+        packed_ts = block_vdot_torch(torch.cat([t_new, t_new], 0),
+                                     torch.cat([s_new, t_new], 0))
+        gram_ts = packed_ts[:a, :a]
+        gram_tt = packed_ts[:a, a:]
+        omega = make_omega(gram_tt, gram_ts, rcond)
+        x[active_index] = (x[active_index] + _block_apply(alpha, p_new) +
+                           _block_apply(omega, s_new))
+        r_new = s_new - _block_apply(omega, t_new)
+        r[active_index] = r_new
+
+        if replace_every and (it + 1) % replace_every == 0:
+            r_true_block = _block_flat_copy(b, batch, inner) - _block_flat_result(
+                matvec_batch(x.reshape(shape)), batch, inner)
+            r[active_index] = r_true_block[active_index]
+            r_tilde[active_index] = r_true_block[active_index]
+            p[active_index] = 0
+            v[active_index] = 0
+            s[active_index] = 0
+            t[active_index] = 0
+            size = len(active)
+            rho_prev = torch.eye(size, dtype=dtype, device=device)
+            alpha_prev = torch.eye(size, dtype=dtype, device=device)
+            omega_prev = torch.eye(size, dtype=dtype, device=device)
+            first = True
+        if not (replace_every and (it + 1) % replace_every == 0):
+            rho_prev = rho
+            alpha_prev = alpha
+            omega_prev = omega
+            first = False
+        performed = it + 1
+        for rhs in active:
+            iterations[rhs] += 1
+        if not (_block_finite(x.index_select(0, active_index)) and
+                _block_finite(r_new)):
+            if verbose:
+                print(f"PYQSW::TORCH_BACKEND::BLOCK_BICGSTAB:\n iter {it}: "
+                      f"non-finite block update, freeze {active}")
+            for rhs in active:
+                converged_flags[rhs] = False
+            break
+        if trace is not None:
+            trace.append({
+                "iteration": it,
+                "active": list(active),
+                "rho": rho.detach().clone(),
+                "alpha": alpha.detach().clone(),
+                "omega": omega.detach().clone(),
+                "res_norm": norm_list,
+                "r": r_act.detach().clone(),
+                "r_tilde": r_tilde_act.detach().clone(),
+                "s": s_new.detach().clone(),
+                "t": t_new.detach().clone(),
+            })
+        if verbose:
+            print(f"PYQSW::TORCH_BACKEND::BLOCK_BICGSTAB:\n iter {it}: "
+                  f"active={active} res={['%.3e' % value for value in norm_list]}")
+
+    r_true = _block_flat_copy(b, batch, inner) - _block_flat_result(
+        matvec_batch(x.reshape(shape)), batch, inner)
+    true_gram = block_vdot_torch(r_true, r_true)
+    true_norm = [float(value) for value in _block_sqrt_diag(true_gram).reshape(-1)]
+    converged_mask = [bool(true_norm[i] <= thresholds[i])
+                      for i in range(batch)]
+    if trace is not None:
+        trace.append({"final": True, "true_residual": true_norm,
+                      "true_converged": list(converged_mask),
+                      "block_iterations": performed})
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::BLOCK_BICGSTAB:\n done: "
+              f"block_iterations={performed} iterations_per_rhs={iterations} "
+              f"true_residual={true_norm}")
+    return (x.reshape(shape), iterations, converged_mask)

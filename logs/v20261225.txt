@@ -1119,3 +1119,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：24维复算子chunk8 c64+c128，独立真残差相对1.41e-11（iterations12/refreshes2/converged）；新增test_mixed_bistabcg_torch_reference（44 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（mixed_bistabcg单源已补；mixed_bistabcg_batch/块Krylov/Laplacian本征包装/层级混合MG等仍缺）。
 - 监控 bu422eeo9(100s)+独立守护PID35685。
+
+
+### 2026-12-26 05:40 — torch-qsw 参考补齐块 BiCGStab / block_vdot
+- torch_backend.py（→2025行）新增 block_vdot_torch（本地Gram矩阵）与 block_bicgstab_torch（对齐upstream block_bicgstab：block/diagonal变体、SVD降秩小系统求解、真残差确认锁定、残差替换、trace返回、锁定时各系数状态按active切片；初始已收敛零RHS按初始active维分配系数单位阵修复形状错配）。
+- 本地torch冒烟：4 RHS 24维HPD算子 block变体41-43块迭代真残差相对≤9.8e-11；diagonal变体13迭代≤4.7e-11；含零RHS锁定（its[1]=0、x1=0）与all-zero通过；新增test_block_bicgstab_torch_reference（45 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（块BiCGStab已补；mixed_bistabcg_batch、Laplacian本征包装、Krylov驱动、层级混合MG等仍缺）。
+- 监控 bu422eeo9(100s)+独立守护PID35685。

@@ -1,0 +1,29 @@
+================================================================================
+时间: 2026-12-26 05:40 (v20261226054000)
+阶段: torch-qsw 同步矩阵增量：块 BiCGStab 与 block_vdot 参考实现
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，1620→2025行）:
+- block_vdot_torch(a, b=None): 本地单rank [Ba,Bb] Gram（flat matmul conj(a) b^T）；
+- block_bicgstab_torch(b, matvec_batch, tol=1e-6,max_iter=1000,atol=0,*,
+  if_rtol=True,lock=True,variant="block",rcond=1e-12,reliable_update=None,
+  comm=None,verbose=False,trace=None): 对齐上游 block_bicgstab
+  * variant block([a,a]真块Krylov系数)/diagonal(逐RHS+Gram对角保守路径)；
+  * _solve_small秩亏SVD截断伪逆+Cholesky(Hermitian)+LU+回退；小系统SVD降秩；
+  * 初始零/已收敛RHS立即锁定；迭代开始用递推范数初筛+真残差确认锁定；
+    lock=False联合停止(所有active真残差通过才退出)；
+  * reliable_update默认block20/diagonal0，替换真残差并重置影子/系数；
+  * trace逐迭代与final true_residual/true_converged；
+  * 返回 (x[B,...], iterations_per_rhs, converged_mask)；
+  * 修正：系数状态 rho_prev/alpha_prev/omega_prev 按初始active维分配，避免
+    零/已收敛RHS导致首块 matmul 形状错配（4x4 vs 3x24）。
+验证:
+- 本地torch 4 RHS 24维HPD复算子 tol1e-10 max_iter200:
+  block变体 its=[42,43,42,41] 真残差相对8.3e-11..9.8e-11 trace45；
+  diagonal变体 its=[13]*4 真残差相对4.6e-12..4.6e-11 trace15；
+  一个零RHS: its[1]=0/x1=0/其余收敛；全零RHS its=[0,0,0,0]；
+- 新增 pyqsw/testing/test_qsw.py::test_block_bicgstab_torch_reference；
+  本地unittest 45 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw参考表（块BiCGStab已补；剩余
+  mixed_bistabcg_batch、Laplacian本征包装、Krylov驱动、层级混合MG等）。
+监控 bu422eeo9(100s)+独立守护PID35685。

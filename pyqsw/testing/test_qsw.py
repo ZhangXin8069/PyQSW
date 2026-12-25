@@ -2015,6 +2015,47 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.mixed_bistabcg_torch(b, lambda dtype: Op(dtype), chunk=0)
 
+    def test_block_bicgstab_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(12)
+        n = 24
+        batch = 4
+        h = torch.randn(n, n, dtype=torch.complex128)
+        h = h + h.conj().T
+        a = h @ h.conj().T / n + 2.0 * torch.eye(n, dtype=torch.complex128)
+        b = torch.randn(batch, n, dtype=torch.complex128)
+        gram = tb.block_vdot_torch(b, b)
+        self.assertEqual(tuple(gram.shape), (batch, batch))
+        self.assertGreater(float(gram[0, 0].real), 0.0)
+
+        def matvec_batch(x):
+            return x @ a.T
+
+        for variant in ("block", "diagonal"):
+            trace = []
+            x, its, conv = tb.block_bicgstab_torch(
+                b, matvec_batch, tol=1e-10, max_iter=200,
+                if_rtol=True, variant=variant, trace=trace)
+            self.assertTrue(all(conv))
+            for i in range(batch):
+                rel = float(torch.linalg.vector_norm(b[i] - a @ x[i]) /
+                            torch.linalg.vector_norm(b[i]))
+                self.assertLess(rel, 1e-9)
+            self.assertEqual(len(its), batch)
+            self.assertTrue(trace[-1]["final"])
+            self.assertEqual(len(trace[-1]["true_residual"]), batch)
+        # Already-converged (zero) RHS is excluded from the active block.
+        bz = b.clone()
+        bz[1] = 0
+        xz, itsz, convz = tb.block_bicgstab_torch(
+            bz, matvec_batch, tol=1e-10, max_iter=200, if_rtol=True)
+        self.assertEqual(itsz[1], 0)
+        self.assertTrue(all(convz))
+        self.assertEqual(float(torch.linalg.vector_norm(xz[1])), 0.0)
+        with self.assertRaises(ValueError):
+            tb.block_bicgstab_torch(b, matvec_batch, variant="bad")
+
 
 if __name__ == "__main__":
     unittest.main()
