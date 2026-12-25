@@ -1089,3 +1089,6 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 
 ### 2026-12-26 05:05 — torch-qsw 参考补齐 MR
 - `pyqsw/qsw/torch_backend.py` 新增 `mr_torch`（对齐整upstream pyqcu.torch.solver.mr；x0/matvec_dag/omega/if_rtol/history；非Hermitian显式dagger），本地torch良态复算子真残差相对8.79e-13。docs/en|zh/synchronization.md 同步记录；剩余torch-qsw缺口仍列在同步矩阵。
+
+### 2026-12-26 05:10 — torch-qsw 参考补齐 FGMRES
+- torch_backend.py（→806行）新增 fgmres_torch（对齐upstream pyqcu.torch.solver.fgmres；Givens/restart/x0/precond/if_rtol/history/stats）；本地torch 32维复算子真残差7.42e-12/预条件5.92e-12；新增 test_fgmres_torch_reference（本地39 tests通过）。docs/en|zh/synchronization.md 同步。

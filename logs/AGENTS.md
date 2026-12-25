@@ -1106,3 +1106,4 @@
 - `v20261226045000.txt` — 门禁后L32 64核组(16节点×4, grid(8,1,1,8))首次批量MG Job11956595：null7.808s/stencil1.216s，12源全收敛its 66/69 true_rel1.359e-9..5.241e-9，solve_total76.860s/per_src6.405s/check12.144s/prod_total96.594s；验证所有v8优化在64rank/L32体积可用；L32单节点6核组B7与L48 B6待做。
 - `v20261226050000.txt` — coarse邻居交换泛化（扫描nb_off推导实际对端rank，支持任意局部coarse维度/切分）；4-rank Job11957161(本地coarse Xc2/Tc2) reldiff3.455e-10逐位一致，L24 Job11957235逐位一致solve18.133s；支持L32 grid(8,1,1,4)/L48 grid(6,1,1,12)粗层稀疏交换，L48 72CG适配评估未提交。
 - `v20261226050500.txt` — torch-qsw同步增量：torch_backend新增mr_torch（对齐pyqcu.torch.solver.mr；本地torch良态复算子真残差相对8.79e-13）；docs同步矩阵更新。
+- `v20261226051000.txt` — torch-qsw同步增量：torch_backend新增fgmres_torch（对齐pyqcu.torch.solver.fgmres；本地torch复算子真残差7.42e-12/预条件5.92e-12；新增test_fgmres_torch_reference，本地39 tests通过）；docs同步矩阵更新。

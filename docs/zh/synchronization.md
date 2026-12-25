@@ -217,3 +217,9 @@
 > 冒烟测试真残差相对8.79e-13。仍缺分布式/multi-rank上下文、multigrid/Strict
 > 工具、混合/块Krylov/GMRES/CA-GCR/CACG/two-stage/Lanczos/multishift/eigen、
 > matul/einsum/tuning辅助。
+
+> 2026-12-26 05:10 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> （680→806行）新增 `fgmres_torch`，对齐上游 `pyqcu.torch.solver.fgmres`
+> （右预条件 flexible GMRES(m)、复数Givens旋转、restart、x0/precond/if_rtol/
+> history/stats；本地torch 32维复算子无预条件真残差7.42e-12/预条件5.92e-12；
+> 新增 test_fgmres_torch_reference）。

@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-26 05:10 (v20261226051000)
+阶段: torch-qsw 同步矩阵增量：FGMRES 右预条件灵活 GMRES 参考实现
+================================================================================
+实现:
+- pyqsw/qsw/torch_backend.py（680→806行）新增 `fgmres_torch` 及辅助
+  `_givens_rotation_torch`/`_solve_upper_triangular_torch`：对齐上游
+  pyqcu.torch.solver.fgmres（右预条件 flexible GMRES(m)，复数 Givens 旋转、
+  restart、x0/precond/if_rtol/history/stats）。
+- 本地torch smoke：32维非Hermitian复算子无预条件真残差相对7.42e-12；
+  Jacobi型预条件重启8真残差5.92e-12。
+- 新增 test_fgmres_torch_reference（本地39 tests通过，skipped1）。
+- docs/en|zh/synchronization.md 同步记录 torch-qsw MR+FGMRES 增量；剩余缺口
+  （分布式、multigrid/Strict、mixed/block Krylov/CA-GCR/CACG/two-stage/
+  Lanczos/multishift/eigen、matul/einsum/tuning）不变。
+监控 bu422eeo9(100s)+独立守护PID35685。

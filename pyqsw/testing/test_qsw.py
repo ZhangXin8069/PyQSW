@@ -1827,6 +1827,27 @@ class TestQswTorchBackend(unittest.TestCase):
                     torch.linalg.vector_norm(b))
         self.assertLess(rel, 1e-10)
 
+    def test_fgmres_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(6)
+        n = 24
+        a = (torch.eye(n, dtype=torch.complex128) * 3.0 +
+             0.2 * (torch.randn(n, n, dtype=torch.complex128) +
+                    1j * torch.randn(n, n, dtype=torch.complex128)))
+        b = torch.randn(n, dtype=torch.complex128)
+        stats = {}
+        x = tb.fgmres_torch(b, lambda v: a @ v, tol=1e-11, max_iter=500,
+                            restart=8, if_rtol=True,
+                            precond=lambda v: v / 3.0, stats=stats)
+        rel = float(torch.linalg.vector_norm(b - a @ x) /
+                    torch.linalg.vector_norm(b))
+        self.assertLess(rel, 1e-10)
+        self.assertIn("iterations", stats)
+        self.assertEqual(stats["true_residual_samples"][0],
+                         float(torch.linalg.vector_norm(
+                             b - a @ torch.zeros_like(b))))
+
 
 if __name__ == "__main__":
     unittest.main()

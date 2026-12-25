@@ -678,3 +678,129 @@ def mr_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     if verbose and not converged:
         print("PYQSW::SOLVER::MR:\n Warning: Maximum iterations reached, may not have converged")
     return x
+
+
+def _givens_rotation_torch(H, g, cs, sn, j):
+    for i in range(j):
+        temp = cs[i].conjugate() * H[i][j] + sn[i].conjugate() * H[i + 1][j]
+        H[i + 1][j] = -sn[i] * H[i][j] + cs[i] * H[i + 1][j]
+        H[i][j] = temp
+    den = (abs(H[j][j]) ** 2 + abs(H[j + 1][j]) ** 2) ** 0.5
+    if den == 0.0:
+        sn_j, cs_j = 0.0 + 0.0j, 1.0 + 0.0j
+        H[j + 1][j] = 0.0
+    else:
+        sn_j = H[j + 1][j] / den
+        cs_j = H[j][j] / den
+        H[j][j] = cs_j.conjugate() * H[j][j] + sn_j.conjugate() * H[j + 1][j]
+        H[j + 1][j] = 0.0
+    sn[j] = sn_j
+    cs[j] = cs_j
+    g[j + 1] = -sn_j * g[j]
+    g[j] = cs_j.conjugate() * g[j]
+
+
+def _solve_upper_triangular_torch(H, g, n):
+    eta = [0.0 + 0.0j] * n
+    for i in range(n - 1, -1, -1):
+        s = g[i]
+        for jj in range(i + 1, n):
+            s -= H[i][jj] * eta[jj]
+        eta[i] = 0.0 + 0.0j if abs(H[i][i]) == 0.0 else s / H[i][i]
+    return eta
+
+
+def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
+                 max_iter: int = 1000, restart: int = 30,
+                 x0: torch.Tensor | None = None, precond=None,
+                 if_rtol: bool = False, verbose: bool = False,
+                 history: list | None = None,
+                 stats: dict | None = None) -> torch.Tensor:
+    """Torch reference for ``pyqcu.torch.solver.fgmres`` right-preconditioned
+    flexible GMRES with complex Givens rotations and restart cycles."""
+    shp = b.shape
+    x = x0.clone() if x0 is not None else torch.zeros_like(b)
+    r = (b - matvec(x)).reshape(-1)
+    b_norm = float(torch.linalg.vector_norm(b.reshape(-1)).item())
+    _tol = b_norm * tol if if_rtol else tol
+    err = float(torch.linalg.vector_norm(r).item())
+    initial_err = err
+    estimated = []
+    true_res = [initial_err]
+    if b_norm == 0.0 or err == 0.0 or err < _tol:
+        if stats is not None:
+            stats.update({
+                "iterations": 0, "restart_cycles": 0,
+                "initial_residual": initial_err, "final_residual": err,
+                "tolerance_absolute": float(_tol),
+                "stop_reason": "zero_residual" if err == 0.0 else "initial_residual",
+                "estimated_residual_samples": estimated,
+                "true_residual_samples": true_res,
+            })
+        return x
+    m = max(1, int(restart))
+    V = [torch.zeros_like(r) for _ in range(m + 1)]
+    Z = [torch.zeros_like(r) for _ in range(m)]
+    n_iter = 0
+    converged = False
+    cycles = 0
+    stop_reason = "iteration_limit"
+    while n_iter < max_iter and not converged:
+        cycles += 1
+        beta = err
+        V[0] = r / beta
+        H = [[0.0 + 0.0j] * m for _ in range(m + 1)]
+        g = [0.0 + 0.0j] * (m + 1)
+        g[0] = complex(beta)
+        sn = [0.0 + 0.0j] * m
+        cs = [0.0 + 0.0j] * m
+        n_inner = min(m, max_iter - n_iter)
+        max_inner = 0
+        for j in range(n_inner):
+            v_j = V[j]
+            z_j = (precond(v_j.reshape(shp)).reshape(-1) if precond is not None
+                   else v_j)
+            Z[j] = z_j
+            w = matvec(z_j.reshape(shp)).reshape(-1)
+            for i in range(j + 1):
+                h_ij = complex(torch.vdot(V[i].reshape(-1),
+                                          w.reshape(-1)).item())
+                H[i][j] = h_ij
+                w = w - h_ij * V[i]
+            h_jp1 = float(torch.linalg.vector_norm(w).item())
+            H[j + 1][j] = h_jp1
+            if h_jp1 > 0.0:
+                V[j + 1] = w / h_jp1
+            _givens_rotation_torch(H, g, cs, sn, j)
+            n_iter += 1
+            max_inner = j + 1
+            res_est = abs(g[j + 1])
+            estimated.append(float(res_est))
+            if history is not None:
+                history.append(float(res_est))
+            if verbose:
+                print(f"PYQSW::SOLVER::FGMRES:\n Iteration {n_iter}: Residual(est) = {res_est:.6e}")
+            if res_est < _tol:
+                break
+        eta = _solve_upper_triangular_torch(H, g, max_inner)
+        for jj in range(max_inner):
+            x = x + eta[jj] * Z[jj].reshape(shp)
+        r = (b - matvec(x)).reshape(-1)
+        err = float(torch.linalg.vector_norm(r).item())
+        true_res.append(err)
+        if history is not None:
+            history.append(err)
+        if verbose:
+            print(f"PYQSW::SOLVER::FGMRES:\n Restart cycle: Residual(true) = {err:.6e}")
+        if err < _tol:
+            converged = True
+            stop_reason = "native_tolerance"
+    if stats is not None:
+        stats.update({
+            "iterations": int(n_iter), "restart_cycles": int(cycles),
+            "initial_residual": initial_err, "final_residual": err,
+            "tolerance_absolute": float(_tol), "stop_reason": stop_reason,
+            "estimated_residual_samples": estimated,
+            "true_residual_samples": true_res,
+        })
+    return x

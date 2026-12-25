@@ -235,3 +235,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Remaining missing torch-qsw modules: distributed/multi-rank context,
 > multigrid/Strict tools, mixed/block Krylov/GMRES/CA-GCR/CACG/two-stage/
 > Lanczos/multishift/eigen, matul/einsum/tuning helpers.
+
+> 2026-12-26 05:10 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> (now 806 lines) adds `fgmres_torch` matching upstream
+> `pyqcu.torch.solver.fgmres` (right-preconditioned flexible GMRES(m), complex
+> Givens rotations, restart, x0/precond/if_rtol/history/stats; local torch
+> smoke true residual 7.42e-12 unpreconditioned / 5.92e-12 preconditioned on
+> a 32-dim complex operator; test_fgmres_torch_reference added).
