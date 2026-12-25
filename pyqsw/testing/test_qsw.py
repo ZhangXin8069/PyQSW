@@ -2604,6 +2604,22 @@ class TestQswTorchBackend(unittest.TestCase):
                 [matvec], dof, e, lat, torch.complex64, torch.device("cpu"),
                 nv_iters=1, verbose=False, batch_matvec=object())
 
+    def test_gamma_constants_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        g = tb.gamma_torch()
+        self.assertEqual(tuple(g.shape), (4, 4, 4))
+        g5 = tb.gamma5_torch()
+        self.assertEqual(tuple(g5.shape), (4, 4))
+        eye = torch.eye(4, dtype=torch.complex64)
+        self.assertTrue(bool(torch.allclose(g5 @ g5, eye, atol=1e-6)))
+        self.assertTrue(bool(torch.allclose(g5, g5.conj().T, atol=1e-6)))
+        gg = tb.gamma_gamma_torch()
+        self.assertEqual(tuple(gg.shape), (6, 4, 4))
+        for idx, (a, b) in enumerate(((0, 1), (0, 2), (0, 3),
+                                      (1, 2), (1, 3), (2, 3))):
+            self.assertTrue(bool(torch.allclose(gg[idx], g[a] @ g[b])))
+
 
 if __name__ == "__main__":
     unittest.main()

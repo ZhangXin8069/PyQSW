@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 07:20 (v20261226072000)
+阶段: torch-qsw 同步矩阵增量：gamma/gamma5/gamma_gamma 常量参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3598→3620行）:
+- gamma_torch(device,dtype): 4个gamma矩阵[4,4,4]（复用_gamma）；
+- gamma5_torch(device,dtype): gamma_x gamma_y gamma_z gamma_t [4,4]；
+- gamma_gamma_torch(device,dtype): 六对反对称乘积[6,4,4]，
+  顺序xy,xz,xt,yz,yt,zt（同上游gamma_gamma索引）。
+验证:
+- 本地torch：gamma5^2=I(atol1e-6)、gamma5厄米、6个gamma_gamma与矩阵乘一致；
+- 新增 pyqsw/testing/test_qsw.py::test_gamma_constants_torch_reference；
+  本地unittest 57 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

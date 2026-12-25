@@ -1129,3 +1129,4 @@
 - `v20261226065500.txt` — torch-qsw同步增量：make_clover/add_I/cut_I/inverse/give_clover上游参数兼容+give_clover_ee/oo_torch+stout_smear_full_torch；新增test_clover_stout_api_parity_torch_reference，本地55 tests通过。
 - `v20261226070000.txt` — torch-qsw同步增量：新增build_stencil_mt_torch（单rank顺序参考；与build_stencil_torch逐位一致；测试扩展至55 tests通过）。
 - `v20261226071500.txt` — torch-qsw同步增量：新增_bistabcg_batch_torch/give_null_vecs_mt_torch（顺序+批量分块逆迭代近零空间；dof2 c64列norm=1；新增test_give_null_vecs_mt_torch_reference，本地56 tests通过）。
+- `v20261226072000.txt` — torch-qsw同步增量：新增gamma_torch/gamma5_torch/gamma_gamma_torch（gamma5²=I/厄米/六乘积验证；新增test_gamma_constants_torch_reference，本地57 tests通过）。

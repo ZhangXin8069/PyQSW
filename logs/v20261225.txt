@@ -1274,3 +1274,8 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→3598行）新增 _bistabcg_batch_torch（上游_bistabcg_batch：逐batch标量、eps保护复数除法、无锁定）与 give_null_vecs_mt_torch（matvec_ops列表/callable顺序逆迭代+逐列generator seed、相对容差bistabcg_torch、5次重采样/随机回退；batch_matvec分块路径）。
 - 本地torch冒烟：dof2 c64 lat(2,2,2,2)顺序/批量chunk1输出shape正确、有限、每列norm=1；新增test_give_null_vecs_mt_torch_reference（56 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:20 — torch-qsw 暴露 gamma 常量参考
+- torch_backend.py（→3620行）新增 gamma_torch/gamma5_torch/gamma_gamma_torch（xy/xz/xt/yz/yt/zt），对齐上游pyqcu.lattice常量；测试验证gamma5²=I、厄米及六个gamma乘积；新增test_gamma_constants_torch_reference（57 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。

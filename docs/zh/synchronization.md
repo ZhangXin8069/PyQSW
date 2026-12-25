@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3598行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3620行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -406,3 +406,9 @@
 > BiCGStab、breakdown重采样/随机回退、可选分块 `batch_matvec` 路径）。本地
 > torch冒烟：顺序与批量(chunk=1) c64场均shape [2,2,2,2,2,2]、有限且列范数1.0；
 > 新增 `test_give_null_vecs_mt_torch_reference`（56 tests）。
+
+
+> 2026-12-26 07:20 torch-qsw 同步矩阵增量：新增 `gamma_torch`、`gamma5_torch`、
+> `gamma_gamma_torch`，暴露上游 `pyqcu.lattice` gamma 常量（[4,4,4]、[4,4]、
+> [6,4,4]，xy/xz/xt/yz/yt/zt顺序）。本地冒烟验证 gamma5²=I、厄米及六个
+> gamma_gamma 乘积；57 tests。

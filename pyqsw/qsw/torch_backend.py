@@ -50,6 +50,28 @@ def _gamma(device=None, dtype=torch.complex64):
     return GAMMA.to(device=device, dtype=dtype)
 
 
+def gamma_torch(device=None, dtype=torch.complex64):
+    """Four Euclidean gamma matrices [4,4,4] (upstream ``lattice.gamma``)."""
+    return _gamma(device, dtype)
+
+
+def gamma5_torch(device=None, dtype=torch.complex64):
+    """gamma_5 = gamma_x gamma_y gamma_z gamma_t [4,4]."""
+    g = _gamma(device, dtype)
+    return torch.matmul(g[0], torch.matmul(g[1], torch.matmul(g[2], g[3])))
+
+
+def gamma_gamma_torch(device=None, dtype=torch.complex64):
+    """Six antisymmetric products gamma_mu gamma_nu ordered xy,xz,xt,yz,yt,zt
+    (upstream ``lattice.gamma_gamma``)."""
+    g = _gamma(device, dtype)
+    pairs = ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))
+    out = torch.zeros(6, 4, 4, dtype=dtype, device=g.device)
+    for idx, (a, b) in enumerate(pairs):
+        out[idx] = torch.matmul(g[a], g[b])
+    return out
+
+
 def _full_indices(X, Y, Z, T, parity, device=None):
     ht = T // 2
     xs = torch.arange(X, device=device, dtype=torch.long)[:, None, None, None]
