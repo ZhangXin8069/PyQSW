@@ -201,3 +201,11 @@
   batch4（solve77.501s/per6.458s/total88.033s）：solve/per-source略优但
   使用64核组/16节点且MG setup使prod total高8.56s；B7单节点6核组与B6 L48
   大Ht Clover make仍待办。
+
+## 2026-12-26 05:00 — coarse 邻居交换泛化
+
+- `coarse_nb_exchange` 由缓存 `nb_off[vol*33]` 推导任意局部coarse维度的对端
+  rank集合；4-rank grid(2,1,1,2) local coarse Xc=2,Tc=2 Job11957161
+  reldiff3.455e-10完全一致；L24缓存 Job11957235逐位一致(its48,solve18.133s)。
+  L48 grid(6,1,1,12) 72CG结构支持就绪（v8 transfer 98KB满足LDM；batch8
+  restart20约5.1GB/rank需share_size≥12000）；因算力额度本轮未提交。

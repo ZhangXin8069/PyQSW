@@ -6567,32 +6567,34 @@ static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
  * small point-to-point exchanges placed at the same gather[rank] offsets. */
 static int coarse_nb_exchange(const QswBase *b, const void *local,
                               void *gather, size_t bytes_local,
-                              int myrank, int nranks)
+                              int myrank, int nranks,
+                              const int64_t *nb_off, int64_t vol,
+                              int64_t rank_elems)
 {
-    static const int dirs[8][2] = {
-        {-1, -1}, {-1, 0}, {-1, 1}, {0, -1},
-        {0, 1}, {1, -1}, {1, 0}, {1, 1}
-    };
-    int peers[8], npeers = 0, i, j;
+    int peers[64], npeers = 0, i, j;
     int count = (int)bytes_local;
-    MPI_Request reqs[16];
+    MPI_Request reqs[128];
     int nreq = 0;
+    int64_t c, slot;
     if (bytes_local > (size_t)INT_MAX) return QSW_STATUS_MEMORY;
     memcpy((char *)gather + (size_t)myrank * bytes_local, local,
            bytes_local);
-    for (i = 0; i < 8; ++i) {
-        int c[4], peer;
-        int ex = dirs[i][0], et = dirs[i][1];
-        c[0] = b->coord[0] + ex; c[1] = b->coord[1];
-        c[2] = b->coord[2]; c[3] = b->coord[3] + et;
-        c[0] = ((c[0] % b->grid[0]) + b->grid[0]) % b->grid[0];
-        c[3] = ((c[3] % b->grid[3]) + b->grid[3]) % b->grid[3];
-        peer = linear_rank(c, b->grid);
-        if (peer == myrank || peer < 0 || peer >= nranks) continue;
-        for (j = 0; j < npeers; ++j)
-            if (peers[j] == peer) break;
-        if (j == npeers) peers[npeers++] = peer;
+    /* Derive the distinct neighbor ranks from the cached 33-shift index
+     * table itself, so arbitrary local coarse dims / axis splits (e.g. L32
+     * Xc=2 or Tc=2, L48 Xc=3) use the same sparse full-block exchange. */
+    for (c = 0; c < vol; ++c) {
+        for (slot = 0; slot < 33; ++slot) {
+            int peer = (int)(nb_off[c * 33 + slot] / rank_elems);
+            if (peer == myrank || peer < 0 || peer >= nranks) continue;
+            for (j = 0; j < npeers; ++j)
+                if (peers[j] == peer) break;
+            if (j == npeers) {
+                if (npeers >= 64) return QSW_STATUS_MEMORY;
+                peers[npeers++] = peer;
+            }
+        }
     }
+    (void)b;
     for (i = 0; i < npeers; ++i) {
         int peer = peers[i];
         int pr = 0;
@@ -6630,6 +6632,7 @@ static int applyMultigridACoarseSolveBatchQsw(
     int status, E, X, Y, Z, T, dtype, it = 0, rr;
     int n_local, rank_elems, nranks = 1, vol;
     int use_nb = 0, myrank = 0;
+    const int64_t *nb_off = 0;
     size_t bytes_local;
     void *mem = 0, *gather = 0;
     char *base;
@@ -6662,10 +6665,11 @@ static int applyMultigridACoarseSolveBatchQsw(
         nranks *= b.grid[rr];
     if (nranks <= 0) return QSW_STATUS_INTERNAL;
 #ifdef QSW_WITH_MPI
-    if (b.mpi_mode && mpi_multi() && nranks > 1 &&
-        X == 1 && T == 1 && b.grid[1] == 1 && b.grid[2] == 1) {
+    if (b.mpi_mode && mpi_multi() && nranks > 1) {
         use_nb = 1;
         myrank = g_mpi_rank;
+        nb_off = coarse_nb_table(&b, E, X, Y, Z, T, n_rhs, nranks);
+        if (nb_off == 0) return QSW_STATUS_MEMORY;
     }
 #endif
     mem = malloc(bytes_local * 7u);
@@ -6761,7 +6765,9 @@ static int applyMultigridACoarseSolveBatchQsw(
 #ifdef QSW_WITH_MPI
                 if (use_nb) {
                     status = coarse_nb_exchange(&b, pvec, gather,
-                                                bytes_local, myrank, nranks);
+                                                bytes_local, myrank, nranks,
+                                                nb_off, (int64_t)vol,
+                                                (int64_t)rank_elems);
                     if (status != QSW_STATUS_OK) {
                         free(gather); free(mem); return status;
                     }
@@ -6834,7 +6840,9 @@ static int applyMultigridACoarseSolveBatchQsw(
 #ifdef QSW_WITH_MPI
                 if (use_nb) {
                     status = coarse_nb_exchange(&b, ss, gather,
-                                                bytes_local, myrank, nranks);
+                                                bytes_local, myrank, nranks,
+                                                nb_off, (int64_t)vol,
+                                                (int64_t)rank_elems);
                     if (status != QSW_STATUS_OK) {
                         free(gather); free(mem); return status;
                     }

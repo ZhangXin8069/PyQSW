@@ -1,0 +1,31 @@
+================================================================================
+时间: 2026-12-26 05:00 (v20261226050000)
+阶段: coarse 邻居交换泛化（任意局部粗网格维度/切分）与 L24/4-rank 验证
+================================================================================
+实现（cpp/qsw/src/qsw_host.c）:
+- coarse_nb_exchange 不再依赖固定8个(dx,dt)方向及 X=T=1/Gy=Gz=1 条件；
+  改为扫描 cache 的 nb_off[vol*33] 索引表推导本rank实际需要的对端rank集合
+  （去重，≤64；request数组128），只与本rank及这些邻居交换完整本地 coarse块
+  到 gather[peer] 原rank槽位（布局与 nb_off 完全一致）；coarse_rep_matvec_c64
+  不变。
+- applyMultigridACoarseSolveBatchQsw 对所有 mpi multi nranks>1 启用 use_nb
+  （compute nb_off=coarse_nb_table(...) 一次，传入vol/rank_elems）；非MPI或
+  nranks==1 路径不变。由此支持 L32 grid(8,1,1,4) local coarse Xc=1,Tc=2、
+  L48 grid(6,1,1,12) local coarse Xc=2,Tc=1 等非1局部粗维度的稀疏邻居交换，
+  避免全量 allgather。
+安全验证:
+- 4-rank MPI grid(2,1,1,2) local(4,4,4,8)（coarse Xc=2,Tc=2，此前走allgather，
+  现实际走泛化邻居交换）Job11957161 对旧参考输出 reldiff=3.455e-10、its[4,4]、
+  fres4.342e-2/4.257e-2 与之前完全一致（solve0.037s）。
+- L24 48CG 缓存_t1p28 Job11957235（pre1/post28/restart20）：its全48、
+  true_rel1.327e-9..5.578e-9 与泛化前逐位一致；solve18.133s/per2.267s/
+  total32.666s（coarse1.033s），无退化。
+L48/后续适配评估:
+- L48 grid(6,1,1,12)=72 ranks（12节点×6 rank满6核组）local dims(8,48,48,8),
+  Ht4；E4/block4 时 coarse local(2,12,12,1), nsp=bx2*by4*bz4=32,Tf4,
+  v8 transfer fine_b=98KB/null4KB/out8KB 均满足 LDM 225KB；time-face Z=48偶数
+  走棋盘子集；泛化邻居交换覆盖 Xc=2,Tc=1。batch8 restart20 估计内存约
+  5.1GB/rank（需 share_size≥12000，与任务书L48跨节点口径一致），但单次L48
+  72CG作业规模大、算力额度有限，本轮未提交，留待配额/计划确认。
+远程库: 04:57:14/1502885B（host-only重链复用04:22:17 slave.o，源码一致）；
+队列空/env清空；监控 bu422eeo9(100s)+独立守护PID35685。

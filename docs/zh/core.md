@@ -550,3 +550,15 @@ prod_total96.594s（含校验raw108.734s）。对照AC9R L32 QCU mixed batch4
 数值略优但使用64核组/16节点（每节点4/6核组），prod total高8.56s（MG setup
 null7.8+stencil1.2及outer66>CUDA45-49）；L32单节点6核组非均匀网格(B7)与
 L48大Ht Clover make/direct_out(B6)仍待办。
+
+**coarse 邻居交换泛化（2026-12-26 05:00）**：`coarse_nb_exchange` 不再假设固定
+8个(dx,dt)方向或X=T=1/Gy=Gz=1，而是扫描缓存 `nb_off[vol*33]` 表推导本rank实际
+需要的对端rank集合（去重≤64），仅与self+对端交换完整本地coarse块到相同的
+`gather[peer]`槽位，`coarse_rep_matvec_c64` 不变。覆盖L32局部coarse Xc=2/Tc=2
+与L48 Xc=2/Tc=1，无需全量allgather。验证：4-rank grid(2,1,1,2)（局部coarse
+Xc=2,Tc=2，此前allgather）Job11957161现实际走泛化交换，reldiff3.455e-10与
+迭代/残差完全一致；L24 48CG缓存 Job11957235 逐位一致（its全48，solve18.133s）。
+L48 grid(6,1,1,12)=72 ranks（12节点×6满核组，local(8,48,48,8)，
+coarse(2,12,12,1)，nsp32/Tf4使v8 transfer fine_b98KB满足LDM，Z48偶数time-face
+子集，泛化邻居交换）结构上已支持；batch8 restart20估计~5.1GB/rank需
+share_size≥12000，本轮因算力额度未提交72CG作业。

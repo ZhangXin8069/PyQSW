@@ -953,3 +953,9 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   per_src6.405s/check12.144s/prod_total96.594s（raw108.734s）；
   batch8 post26.377/v8p2 11.784/v8mpi3.553/v8mr3.909。
   验证v8全部优化在L32 64rank规模可用；B7/B6/L48待续。
+
+## 2026-12-26 05:00 — coarse 邻居交换泛化
+- coarse_nb_exchange 扫描 nb_off[vol*33] 推导对端rank（去重≤64，reqs128），
+  所有 mpi_multi nranks>1 启用；4-rank Job11957161 local coarse Xc2/Tc2
+  reldiff3.455e-10逐位一致；L24 Job11957235逐位一致solve18.133s。
+  L48 grid(6,1,1,12) 72CG结构就绪（transfer 98KB/CDM/neighbor），未提交。

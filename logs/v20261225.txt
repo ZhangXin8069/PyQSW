@@ -1080,3 +1080,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 对照AC9R L32 QCU mixed batch4 (4r grid(1,1,1,4)): solve77.501/per6.458/total88.033；本配置solve/per-source数值略优，但使用16节点64CG，prod total高8.56s（MG setup null7.8+stencil1.2，outer66>CUDA45-49），且每节点仅4/6CG，不能宣称L32门禁达标。
 - 验证了当前v8 batch MG全部优化在L32 64rank规模可正确运行（fail-closed全通过）。后续：L32 outer/post调优、B7 L32单节点6核组非均匀网格、B6 L48大Ht Clover make/direct_out；L48生产待续。
 - 新增通用探针 data/tmp/probe_qsw_mg_batch.py（支持L24/L32/L48，缓存名含lat/E/block；未入库）。远程队列空/env清空；监控bu422eeo9+PID35685。
+
+### 2026-12-26 05:00 — coarse 邻居交换泛化（任意局部粗维度）与 L48 适配评估
+- coarse_nb_exchange 改为扫描 nb_off[vol*33] 推导本rank实际对端rank集合（去重≤64，reqs128），仅与self+对端交换完整local coarse块到gather[peer]槽位；applyMultigridACoarseSolveBatchQsw 对所有mpi_multi nranks>1启用（不再限X=T=1/Gy=Gz=1）。
+- 验证：4-rank grid(2,1,1,2) local coarse Xc=2,Tc=2（此前allgather）Job11957161 实际走泛化邻居交换，reldiff3.455e-10/its/fres与参考完全一致；L24 48CG缓存_t1p28 Job11957235 its全48/true_rel逐位一致，solve18.133/per2.267/no退化。
+- L48适配评估：grid(6,1,1,12)=72 ranks（12节点×6 rank满核组），local(8,48,48,8) Ht4，E4/block4 coarse(2,12,12,1)，nsp32/Tf4使v8 transfer fine_b98KB满足LDM；time-face Z48偶数走子集；泛化邻居交换覆盖Xc2,Tc1；batch8 restart20估计~5.1GB/rank需share_size≥12000；因72CG大作业与算力额度本轮未提交。
+- 远程库04:57:14/1502885B；队列空/env清空；监控bu422eeo9+PID35685。

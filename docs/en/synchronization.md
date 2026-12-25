@@ -216,3 +216,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
   slightly better but 64 core groups/16 nodes used and MG setup makes prod
   total 8.56 s higher; B7 single-node 6-core-group nonuniform grid and B6
   L48 large-Ht Clover make remain pending.
+
+## 2026-12-26 05:00 — generalized coarse neighbor exchange
+
+- `coarse_nb_exchange` derives peers from cached `nb_off[vol*33]` for arbitrary
+  local coarse dims; validated on 4-rank grid(2,1,1,2) local coarse Xc=2,Tc=2
+  (Job 11957161 reldiff 3.455e-10 identical) and L24 cached Job 11957235
+  (bitwise identical its 48, solve 18.133 s).  L48 grid(6,1,1,12) 72CG
+  structural support ready (v8 transfer 98 KB fits LDM; ~5.1 GB/rank for
+  batch8 restart20, share_size>=12000); not submitted to conserve quota.

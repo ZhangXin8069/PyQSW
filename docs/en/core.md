@@ -736,3 +736,20 @@ core groups on 16 nodes (4/6 per node) and its prod total is 8.56 s higher
 due to MG setup (null 7.8 s + stencil 1.2 s) and outer 66 vs CUDA 45-49;
 L32 full-core-group single-node (B7 nonuniform grid) and L48 (B6 large-Ht
 Clover make/direct_out) remain pending.
+
+**Generalized coarse neighbor exchange (2026-12-26 05:00):** `coarse_nb_exchange`
+no longer assumes the fixed 8 `(dx,dt)` directions or X=T=1/Gy=Gz=1; it scans
+the cached `nb_off[vol*33]` table to derive the actual set of peer ranks needed
+by this rank (deduplicated, ≤64) and exchanges full local coarse blocks with
+self plus those peers into the same `gather[peer]` slots used by
+`coarse_rep_matvec_c64`.  This covers L32 local coarse `Xc=2/Tc=2` and L48
+`Xc=2/Tc=1` without replicated allgather.  Validation: 4-rank grid `(2,1,1,2)`
+(local coarse Xc=2,Tc=2, previously allgather) Job 11957161 now exercises the
+generalized exchange and keeps reldiff 3.455e-10 with identical
+iterations/residuals; L24 48CG cached Job 11957235 is bitwise identical
+(its all 48, solve 18.133 s).  L48 grid `(6,1,1,12)` = 72 ranks (12 nodes x 6
+full core groups, local `(8,48,48,8)`, coarse `(2,12,12,1)`, nsp32/Tf4 v8
+transfer fine_b 98 KB fits LDM, even Z=48 time-face subset, generalized
+neighbor exchange) is now structurally supported; estimated ~5.1 GB/rank for
+batch8 restart20 needs `share_size>=12000`, but the 72CG job was not submitted
+this round to conserve quota.
