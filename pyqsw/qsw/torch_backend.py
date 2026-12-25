@@ -3041,3 +3041,125 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
                         "EeXYZT,eXYZT->EXYZT", hop_diag[s1i, s2i, pi],
                         v_shift)
     return out
+
+
+def _require_coarse_extents_torch(lat_coarse_odd) -> None:
+    extents = [int(value) for value in lat_coarse_odd]
+    if any(value < 2 for value in extents):
+        raise ValueError(
+            "Legacy 33-tensor stencil requires every coarse extent >= 2; "
+            f"got {extents}. An extent-1 axis is handled by the Strict builder.")
+
+
+def _probe_point_fast_torch(matvec, lonv, E, ee, c_idx, sit, hop_nn,
+                            hop_diag, dims):
+    """Slice-based unit-vector probe for one ``(c_idx, ee)`` coupling
+    (upstream ``_probe_point_fast``): local prolong fill + batch restrict over
+    the at-most-33 coarse neighborhood.  Coefficient conventions match
+    ``apply_stencil_torch``."""
+    mv = matvec.matvec if hasattr(matvec, "matvec") else matvec
+    Xc, Yc, Zc, Tc = dims
+    str_Y, str_Z = Yc * Zc * Tc, Zc * Tc
+    cx = c_idx // str_Y
+    rem = c_idx % str_Y
+    cy = rem // str_Z
+    rem %= str_Z
+    cz = rem // Tc
+    ct = rem % Tc
+    ccoords = [cx, cy, cz, ct]
+    E_l, e, X, x, Y, y, Z, z, T, t = lonv.shape
+    f = torch.zeros([e, X * x, Y * y, Z * z, T * t],
+                    dtype=lonv.dtype, device=lonv.device)
+    f[:, cx * x:(cx + 1) * x, cy * y:(cy + 1) * y,
+      cz * z:(cz + 1) * z, ct * t:(ct + 1) * t] = \
+        lonv[ee, :, cx, :, cy, :, cz, :, ct, :].reshape(e, x, y, z, t)
+    dc_full = mv(f)
+    pts = [(cx, cy, cz, ct)]
+    for d in range(4):
+        b = ccoords[:]
+        b[d] = (b[d] - 1 + dims[d]) % dims[d]
+        fwd = ccoords[:]
+        fwd[d] = (fwd[d] + 1) % dims[d]
+        pts.append(tuple(b))
+        pts.append(tuple(fwd))
+    for (d1, d2) in PAIRS:
+        for s1 in SIGN:
+            for s2 in SIGN:
+                n = ccoords[:]
+                n[d1] = (n[d1] - s1 + dims[d1]) % dims[d1]
+                n[d2] = (n[d2] - s2 + dims[d2]) % dims[d2]
+                pts.append(tuple(n))
+    seen, uniq = set(), []
+    for p in pts:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    lonv_p = torch.stack([lonv[:, :, p[0], :, p[1], :, p[2], :, p[3], :]
+                          for p in uniq])
+    dc_p = torch.stack([
+        dc_full[:, p[0] * x:(p[0] + 1) * x, p[1] * y:(p[1] + 1) * y,
+                p[2] * z:(p[2] + 1) * z, p[3] * t:(p[3] + 1) * t]
+        for p in uniq])
+    dc_vals = torch.einsum("PEexyzt,Pexyzt->PE", lonv_p.conj(), dc_p)
+    dc_by_pt = {p: dc_vals[i] for i, p in enumerate(uniq)}
+    sit[:, ee, cx, cy, cz, ct] = dc_by_pt[(cx, cy, cz, ct)]
+    for d in range(4):
+        b = ccoords[:]
+        b[d] = (b[d] - 1 + dims[d]) % dims[d]
+        fwd = ccoords[:]
+        fwd[d] = (fwd[d] + 1) % dims[d]
+        if dims[d] == 1:
+            continue
+        if b[d] == fwd[d]:
+            hop_nn[0, d, :, ee, b[0], b[1], b[2], b[3]] = \
+                0.5 * dc_by_pt[tuple(b)]
+            hop_nn[1, d, :, ee, fwd[0], fwd[1], fwd[2], fwd[3]] = \
+                0.5 * dc_by_pt[tuple(fwd)]
+        else:
+            hop_nn[0, d, :, ee, b[0], b[1], b[2], b[3]] = dc_by_pt[tuple(b)]
+            hop_nn[1, d, :, ee, fwd[0], fwd[1], fwd[2], fwd[3]] = \
+                dc_by_pt[tuple(fwd)]
+    for pi, (d1, d2) in enumerate(PAIRS):
+        targets = {}
+        for s1i, s1 in enumerate(SIGN):
+            for s2i, s2 in enumerate(SIGN):
+                n = ccoords[:]
+                n[d1] = (n[d1] - s1 + dims[d1]) % dims[d1]
+                n[d2] = (n[d2] - s2 + dims[d2]) % dims[d2]
+                key = (n[0], n[1], n[2], n[3])
+                targets.setdefault(key, []).append((s1i, s2i))
+        for key, combos in targets.items():
+            w = 1.0 / len(combos)
+            for (s1i, s2i) in combos:
+                hop_diag[s1i, s2i, pi, :, ee,
+                        key[0], key[1], key[2], key[3]] = w * dc_by_pt[key]
+
+
+def build_stencil_torch(matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd,
+                        dt, device, verbose: bool = True):
+    """Torch reference for upstream ``pyqcu.torch.tools.build_stencil``:
+    single-threaded 33-tensor coarse-grid Galerkin stencil builder using
+    slice-based unit-vector probes; returns ``(hop_nn, hop_diag, sit)``.
+    Coarse extents must all be >= 2 (Legacy half-split convention)."""
+    _require_coarse_extents_torch(lat_coarse_odd)
+    import time
+    Xc, Yc, Zc, Tc = [int(v) for v in lat_coarse_odd]
+    Nc = Xc * Yc * Zc * Tc
+    dims = [Xc, Yc, Zc, Tc]
+    sit = torch.zeros([E, E, Xc, Yc, Zc, Tc], dtype=dt, device=device)
+    hop_nn = torch.zeros([2, 4, E, E, Xc, Yc, Zc, Tc], dtype=dt,
+                         device=device)
+    hop_diag = torch.zeros([2, 2, 6, E, E, Xc, Yc, Zc, Tc], dtype=dt,
+                           device=device)
+    t0 = time.perf_counter()
+    for c_idx in range(Nc):
+        for ee in range(E):
+            _probe_point_fast_torch(matvec, lonv, E, ee, c_idx, sit,
+                                    hop_nn, hop_diag, dims)
+        if verbose and (c_idx + 1) % 64 == 0:
+            print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n probing {c_idx+1}/{Nc} "
+                  f"({time.perf_counter()-t0:.1f}s)")
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n stencil build (1 thread): "
+              f"{time.perf_counter()-t0:.1f}s for {E*Nc} probes")
+    return hop_nn, hop_diag, sit

@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3043 lines; basic operators plus Wuppertal smear/Eexyzt contraction, local linalg/stencil helpers, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3165 lines; basic operators plus Wuppertal smear/Eexyzt contraction, local linalg/stencil apply and 33-tensor Galerkin stencil builder, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -42,7 +42,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
-| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, block_norm_many and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, Galerkin/stencil builders and MG drivers still missing |
+| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe) and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, null-vector builders and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper added; tilelang-dependent matul and tuning/session utilities still missing |
 
@@ -368,3 +368,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > paths).  Local torch smoke: vdot/norm match torch directly; stencil matches
 > direct einsum reference exactly (unbatched) and batched equals single RHS to
 > 2.9e-6; `test_linalg_and_stencil_torch_reference` added (50 tests).
+
+
+> 2026-12-26 06:10 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `build_stencil_torch` and slice-based `_probe_point_fast_torch` matching
+> upstream 33-tensor Galerkin stencil builder (`sit`, `hop_nn`, `hop_diag`;
+> coarse extents must be >=2 for Legacy half-split convention).  Local torch
+> smoke on 2-color, coarse 2^4, fine 4^4: Galerkin stencil application matches
+> `restrict(matvec(prolong(x)))` to 4.9e-16 relative; extent-1 rejection
+> validated; `test_build_stencil_torch_reference` added (51 tests).

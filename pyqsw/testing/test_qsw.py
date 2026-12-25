@@ -2391,6 +2391,47 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertLess(float((ob[1] - tb.apply_stencil_torch(
             hop_nn, hop_diag, sit, vb[1])).abs().max()), 1e-5)
 
+    def test_build_stencil_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(17)
+        E, e, x, y, z, t = 2, 2, 2, 2, 2, 2
+        coarse = (2, 2, 2, 2)
+        fine_shape = (e, 2 * x, 2 * y, 2 * z, 2 * t)
+        raw = (torch.randn((E,) + fine_shape, dtype=torch.complex128) +
+               1j * torch.randn((E,) + fine_shape, dtype=torch.complex128))
+        lonv = tb.local_orthogonalize_torch(raw, coarse)
+        m = (torch.randn(e, e, dtype=torch.complex128) +
+             1j * torch.randn(e, e, dtype=torch.complex128)) / 10.0
+        c1 = torch.randn(4, dtype=torch.complex128) * 0.3
+        c2 = torch.randn(4, dtype=torch.complex128) * 0.2
+
+        def matvec(f):
+            out = torch.einsum("ij,jxyzt->ixyzt", m, f)
+            for d in range(4):
+                out = out + c1[d] * torch.roll(f, -1, d + 1)
+                out = out + c2[d] * torch.roll(f, 1, d + 1)
+            return out
+
+        hop_nn, hop_diag, sit = tb.build_stencil_torch(
+            matvec, lonv, E, e, fine_shape[1:], coarse,
+            lonv.dtype, lonv.device, verbose=False)
+        self.assertEqual(tuple(hop_nn.shape), (2, 4, E, E) + coarse)
+        self.assertEqual(tuple(hop_diag.shape), (2, 2, 6, E, E) + coarse)
+        self.assertEqual(tuple(sit.shape), (E, E) + coarse)
+        coarse_vec = (torch.randn((E,) + coarse, dtype=torch.complex128) +
+                      1j * torch.randn((E,) + coarse,
+                                       dtype=torch.complex128))
+        lhs = tb.apply_stencil_torch(hop_nn, hop_diag, sit, coarse_vec)
+        rhs = tb.restrict_torch(
+            lonv, matvec(tb.prolong_torch(lonv, coarse_vec)))
+        rel = float((lhs - rhs).abs().max() / rhs.abs().max())
+        self.assertLess(rel, 1e-12)
+        with self.assertRaises(ValueError):
+            tb.build_stencil_torch(
+                matvec, lonv, E, e, fine_shape[1:], (1, 2, 2, 2),
+                lonv.dtype, lonv.device, verbose=False)
+
 
 if __name__ == "__main__":
     unittest.main()

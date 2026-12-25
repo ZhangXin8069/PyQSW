@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 06:10 (v20261226061000)
+阶段: torch-qsw 同步矩阵增量：33 点 Galerkin stencil 构建器参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3043→3165行）:
+- _require_coarse_extents_torch: 粗网格各维>=2（Legacy半分裂约定；否则ValueError）；
+- _probe_point_fast_torch: 对(c_idx,ee)局部prolong填充（零场+lonv[ee]块切片），
+  一次matvec，收集c±1 nearest与6对角±1共≤33粗点批量restrict求系数，写入
+  sit/hop_nn/hop_diag（2-site维±1重合时各0.5；1-site维跳过）；
+- build_stencil_torch(matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd,
+  dt, device, verbose=True): 逐c、逐ee probe构建sit/hop_nn/hop_diag并返回
+  (hop_nn,hop_diag,sit)（顺序同上游），支持matvec对象或callable，verbose进度。
+验证:
+- 本地torch E2,e2,粗(2,2,2,2),细(4,4,4,4) random block-orthonormal lonv；
+  matvec=随机2x2色矩阵+4方向随机±shift：
+  apply_stencil_torch(hop_nn,hop_diag,sit,x) vs
+  restrict_torch(lonv,mv(prolong_torch(lonv,x))) max err 4.44e-16、
+  rel 4.88e-16；粗extent=1抛ValueError；
+- 新增 pyqsw/testing/test_qsw.py::test_build_stencil_torch_reference；
+  本地unittest 51 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新（MG工具行含build_stencil；剩余Legacy/
+  Strict层级、null-vector构建器、Galerkin colored builder与MG驱动等）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。
