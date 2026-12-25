@@ -1133,3 +1133,4 @@
 - `v20261226073000.txt` — torch-qsw同步增量：新增normalize_boundary_phase_torch/give_wilson_torch/give_wilson_eo/oe_torch（eo/oe与full投影逐位一致，with_I关系与边相位冲突检查；新增test_wilson_hopping_api_torch_reference，本地58 tests通过）。
 - `v20261226074000.txt` — torch-qsw同步增量：新增give_hopping_plus/minus_torch（四方向收缩=Wilson hopping差≤2.4e-7；U_head面一致；新增test_hopping_matrices_torch_reference，本地59 tests通过）。
 - `v20261226075000.txt` — torch-qsw同步增量：新增_eo_mask_torch/give_wilson_plus_torch/give_wilson_minus_torch（四方向求和=Wilson hopping≤2.4e-7、face一致、parity mask一致；测试扩展，本地59 tests通过）。
+- `v20261226080000.txt` — torch-qsw同步增量：新增SittingTorch（I+Clover matvec/batch/支持宇称扇区及逆；matvec误差0、batch差3e-8、逆残差≤3.6e-7；新增test_sitting_torch_reference，本地60 tests通过）。

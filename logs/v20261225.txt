@@ -1297,3 +1297,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→3797行）新增 _eo_mask_torch、give_wilson_plus_torch、give_wilson_minus_torch（扁平[12,X,Y,Z,T]、roll、src_tail/src_head面替换、parity空间mask）。
 - 测试扩展test_hopping_matrices_torch_reference：四方向plus/minus求和与完整Wilson hopping一致(maxdiff≤2.4e-7)，face替换与周期roll逐位一致，parity=0 mask与显式参考一致；59 tests通过（1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 08:00 — torch-qsw 补齐 SittingTorch 在位算子类
+- torch_backend.py（→3857行）新增 SittingTorch(clover_term,... support_parity,parity_only)：纯Wilson返回src；含Clover时M=I+T flat[12,12,X,Y,Z,T]；matvec/matvec_batch；support_parity生成M_e/M_o及逆；parity_only释放全矩阵。
+- 本地冒烟：matvec与显式12x12收缩误差0；batch与单源差3e-8；宇称逆残差≤3.6e-7；shape/identity校验；新增test_sitting_torch_reference（60 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。

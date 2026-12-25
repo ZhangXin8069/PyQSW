@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3797行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3857行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -436,3 +436,10 @@
 > mask，对齐上游 `give_wilson_plus/minus`）。本地冒烟：四方向求和等于完整
 > Wilson hopping（最大差2.4e-7），面halo替换与周期roll逐位一致，宇称mask与
 > 显式参考一致；59 tests。
+
+
+> 2026-12-26 08:00 torch-qsw 同步矩阵增量：`SittingTorch` 实现上游
+> `dslash.sitting` 在位块（`I + Clover`，完整与批量 matvec；纯Wilson恒等；
+> `support_parity` 的 `M_e/M_o` 及其逆；`parity_only` 释放）。本地冒烟验证
+> matvec/batch对显式12x12收缩一致、宇称扇区形状与逆残差≤3.6e-7；
+> 60 tests。

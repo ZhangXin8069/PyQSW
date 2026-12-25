@@ -3795,3 +3795,63 @@ def give_wilson_minus_torch(ward: int, src: torch.Tensor, hopping: torch.Tensor,
         mask = _eo_mask_torch(src, 1)
         src_minus[..., mask] = src[..., mask]
     return torch.einsum("Eexyzt,exyzt->Exyzt", hopping, src_minus)
+
+
+class SittingTorch:
+    """Torch reference for upstream ``pyqcu.torch.dslash.sitting``: on-site
+    Wilson/Clover block ``D_sit = I + T``.  ``clover_term`` is
+    ``[4,3,4,3,X,Y,Z,T]``; ``matvec`` takes ``[12,X,Y,Z,T]`` fields, batch
+    takes ``[B,12,X,Y,Z,T]``.  With ``support_parity=True`` parity sectors
+    ``M_e/M_o`` and inverses are built via ``split_clover_parity``."""
+
+    def __init__(self, clover_term=None, clover_ee_inv=None,
+                 clover_oo_inv=None, support_parity: bool = False,
+                 parity_only: bool = False):
+        self.M = torch.zeros([])
+        self.clover_term = clover_term
+        self.has_clover = clover_term is not None
+        self.parity_only = bool(parity_only and support_parity)
+        if self.has_clover:
+            self.M = add_I(clover_term).reshape(
+                [12, 12] + list(clover_term.shape[-4:]))
+            if support_parity:
+                me_flat, mo_flat = split_clover_parity(self.M.reshape(
+                    [4, 3, 4, 3] + list(self.M.shape[-4:])))
+                self.M_e = me_flat.reshape(
+                    [12, 12] + list(me_flat.shape[4:]))
+                self.M_o = mo_flat.reshape(
+                    [12, 12] + list(mo_flat.shape[4:]))
+                if clover_ee_inv is None and clover_oo_inv is None:
+                    self.M_e_inv = inverse(self.M_e)
+                    self.M_o_inv = inverse(self.M_o)
+                else:
+                    self.M_e_inv = clover_ee_inv
+                    self.M_o_inv = clover_oo_inv
+                if self.parity_only:
+                    self.M = None
+                    self.clover_term = None
+
+    def matvec(self, src: torch.Tensor) -> torch.Tensor:
+        if not self.has_clover:
+            return src
+        dtype = src.dtype
+        device = src.device
+        if dtype != self.M.dtype or device != self.M.device:
+            src = src.to(dtype=self.M.dtype, device=self.M.device)
+        return torch.einsum("EeXYZT,eXYZT->EXYZT", self.M, src).to(
+            dtype=dtype, device=device)
+
+    def matvec_batch(self, src: torch.Tensor) -> torch.Tensor:
+        if src.ndim != 6:
+            raise ValueError(
+                "batch sitting source must be [B,E,X,Y,Z,T], got "
+                f"{tuple(src.shape)}")
+        if not self.has_clover:
+            return src
+        dtype = src.dtype
+        device = src.device
+        work = src
+        if work.dtype != self.M.dtype or work.device != self.M.device:
+            work = work.to(dtype=self.M.dtype, device=self.M.device)
+        return torch.einsum("EeXYZT,beXYZT->bEXYZT", self.M, work).to(
+            dtype=dtype, device=device)

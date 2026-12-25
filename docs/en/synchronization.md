@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3797 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3857 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -497,3 +497,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > verifies the four-direction sum equals full Wilson hopping (max diff
 > 2.4e-7), face halo replacement equals periodic roll exactly, and parity mask
 > matches an explicit reference; 59 tests.
+
+
+> 2026-12-26 08:00 torch-qsw parity increment: `SittingTorch` implements the
+> upstream `dslash.sitting` on-site block (`I + Clover`, full and batched
+> matvec; pure-Wilson identity; `support_parity` sectors `M_e/M_o` with
+> inverses; `parity_only` release).  Local smoke verifies matvec/batch against
+> explicit 12x12 contraction, parity-sector shapes and inverse residuals
+> <=3.6e-7; 60 tests.

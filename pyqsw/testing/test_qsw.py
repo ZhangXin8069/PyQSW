@@ -2746,6 +2746,46 @@ class TestQswTorchBackend(unittest.TestCase):
         manual = torch.einsum("Eexyzt,exyzt->Exyzt", mp, shifted)
         self.assertTrue(bool(torch.allclose(out, manual)))
 
+    def test_sitting_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(30)
+        x, y, z, t = 2, 2, 2, 4
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=5, verbose=False)
+        cl = tb.make_clover(u, kappa=0.125, csw=1.0)
+        src = (torch.randn(12, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(12, x, y, z, t, dtype=torch.complex64))
+        identity = tb.SittingTorch(None)
+        self.assertIs(identity.matvec(src), src)
+        src_batch = src.unsqueeze(0)
+        self.assertIs(identity.matvec_batch(src_batch), src_batch)
+        sitting = tb.SittingTorch(cl)
+        out = sitting.matvec(src)
+        eye = torch.eye(12, dtype=torch.complex64).reshape(12, 12, 1, 1, 1, 1)
+        full = eye.expand(12, 12, x, y, z, t) + cl.reshape(12, 12, x, y, z, t)
+        ref = torch.einsum("EeXYZT,eXYZT->EXYZT", full, src)
+        self.assertTrue(bool(torch.allclose(out, ref)))
+        batch = torch.stack([src, 2.0 * src], dim=0)
+        ob = sitting.matvec_batch(batch)
+        self.assertTrue(bool(torch.allclose(ob[0], out, atol=1e-6)))
+        self.assertTrue(bool(torch.allclose(ob[1], 2.0 * out, atol=1e-6)))
+        parity = tb.SittingTorch(cl, support_parity=True)
+        self.assertEqual(tuple(parity.M_e.shape), (12, 12, x, y, z, t // 2))
+        self.assertEqual(tuple(parity.M_o.shape), (12, 12, x, y, z, t // 2))
+        for me, mi in ((parity.M_e, parity.M_e_inv),
+                       (parity.M_o, parity.M_o_inv)):
+            a = me.reshape(12, 12, -1).permute(2, 0, 1)
+            b = mi.reshape(12, 12, -1).permute(2, 0, 1)
+            err = float((a @ b - torch.eye(12, dtype=a.dtype)).abs().max())
+            self.assertLess(err, 1e-4)
+        parity_only = tb.SittingTorch(cl, support_parity=True,
+                                      parity_only=True)
+        self.assertIsNone(parity_only.M)
+        self.assertIsNone(parity_only.clover_term)
+        with self.assertRaises(ValueError):
+            sitting.matvec_batch(src)
+
 
 if __name__ == "__main__":
     unittest.main()

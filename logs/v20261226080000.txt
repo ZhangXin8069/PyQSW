@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 08:00 (v20261226080000)
+阶段: torch-qsw 同步矩阵增量：SittingTorch 在位算子类
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3797→3857行）:
+- SittingTorch(clover_term=None,clover_ee_inv=None,clover_oo_inv=None,
+  support_parity=False,parity_only=False):
+  * 无clover_term: matvec/matvec_batch原样返回src（纯Wilson I）；
+  * 有clover_term: M=I+T flat [12,12,X,Y,Z,T]；matvec einsum
+    "EeXYZT,eXYZT->EXYZT"，batch "EeXYZT,beXYZT->bEXYZT"，dtype/device转换；
+  * support_parity: split_clover_parity得到M_e/M_o [12,12,X,Y,Z,T/2]，
+    缺省逆由inverse计算，可传clover_ee_inv/oo_inv；
+  * parity_only释放M/clover_term。
+验证:
+- 本地torch 2x2x2x4 c64 gauge/clover：matvec对显式12x12收缩误差0；
+  batch[1]与2*单源误差≤3e-8；宇称扇区M_e/M_o形状正确且逆残差
+  ≤3.6e-7；parity_only M/clover_term为None；错误batch维抛ValueError；
+- 新增 pyqsw/testing/test_qsw.py::test_sitting_torch_reference；
+  本地unittest 60 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。
