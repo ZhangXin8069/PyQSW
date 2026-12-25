@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~5821 lines; basic operators plus Wuppertal/Stout smear, Eexyzt contraction, SU(3) gauge generator/checker, lattice sources, local linalg/stencil/transfer/null-vector builders, strict Galerkin links/memory models/site-batch+colored builders, Wilson/Clover public APIs and Hopping/Sitting/Operator/LinearOperator classes, local API control drivers, HDF5/hierarchical cache; MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and mixed MG V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~5839 lines; basic operators plus Wuppertal/Stout smear, Eexyzt contraction, SU(3) gauge generator/checker, lattice sources, local linalg/stencil/transfer/null-vector builders, strict Galerkin links/memory models/site-batch+colored builders, Wilson/Clover public APIs and Hopping/Sitting/Operator/LinearOperator classes, local API control drivers, HDF5/hierarchical cache; MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and mixed MG V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -602,3 +602,8 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (breakdown restart, true-residual monitoring, x0 checks, result diagnostics).
 > Local smoke verifies BiCGStab/CG convergence, warm-start zero iterations,
 > capability and mismatch errors; 70 tests.
+
+
+> 2026-12-26 12:30 torch-qsw parity increment: adds `FGMRESControl` local
+> mirror API model (restart validation 1 <= restart <= max_iter) with driver
+> test coverage; 70 tests.

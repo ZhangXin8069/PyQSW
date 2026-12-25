@@ -5477,6 +5477,20 @@ class CGControl(SolverControl):
 
 
 @_dataclass(frozen=True)
+class FGMRESControl(SolverControl):
+    """Right-preconditioned FGMRES controls (local mirror API model)."""
+
+    restart: int = 20
+
+    def __post_init__(self):
+        super().__post_init__()
+        restart = int(self.restart)
+        if restart <= 0 or restart > self.max_iter:
+            raise ValueError("restart must satisfy 1 <= restart <= max_iter")
+        object.__setattr__(self, "restart", restart)
+
+
+@_dataclass(frozen=True)
 class SolveResult:
     x: object
     backend: str

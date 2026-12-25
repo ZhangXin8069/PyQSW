@@ -1,0 +1,8 @@
+================================================================================
+时间: 2026-12-26 12:30 (v20261226123000)
+阶段: torch-qsw 同步矩阵增量：FGMRESControl API 镜像
+================================================================================
+- pyqsw/qsw/torch_backend.py 新增 FGMRESControl(SolverControl)（restart默认20，
+  校验1<=restart<=max_iter）；本地测试增至70，新增restart合法/非法断言。
+- docs/en|zh/synchronization.md、任务书、日志索引同步。
+监控 btrx6e8uq(100s)+独立守护PID35685。

@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5821行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5839行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -527,3 +527,7 @@
 > `SolveResult` 与 `TorchBiCGStabDriver`/`TorchCGDriver`（breakdown重启、真残差
 > 监控、x0检查、结果诊断字段）。本地冒烟验证BiCGStab/CG收敛、热启动零迭代、
 > 能力与类型错误；70 tests。
+
+
+> 2026-12-26 12:30 torch-qsw 同步矩阵增量：新增 `FGMRESControl` 本地镜像
+> API 模型（restart 取值校验 1<=restart<=max_iter）并补充测试；70 tests。

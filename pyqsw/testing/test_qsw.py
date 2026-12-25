@@ -3336,6 +3336,10 @@ class TestQswTorchBackend(unittest.TestCase):
                 3, dtype=torch.complex128))
         with self.assertRaises(ValueError):
             tb.SolverControl(rtol=0.0, atol=0.0)
+        fg = tb.FGMRESControl(rtol=1e-9, max_iter=100, restart=10)
+        self.assertEqual(fg.restart, 10)
+        with self.assertRaises(ValueError):
+            tb.FGMRESControl(max_iter=10, restart=20)
 
 
 if __name__ == "__main__":
