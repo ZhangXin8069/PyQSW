@@ -2900,6 +2900,71 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.OperatorTorch(U=u, clover_term=cl, kappa=0.125,
                              parity_only=True)
 
+    def test_linear_operator_adapter_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(34)
+        x, y, z, t = 2, 2, 2, 4
+        ht = t // 2
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=5, verbose=False)
+        cl = tb.make_clover(u, kappa=0.125, csw=1.0)
+        op = tb.OperatorTorch(U=u, clover_term=cl, kappa=0.125,
+                              support_parity=True)
+        adapter = tb.TorchLinearOperator(op, mode="full")
+        self.assertEqual(adapter.geometry.local_shape, (x, y, z, t))
+        self.assertEqual(adapter.geometry.dtype, "c64")
+        self.assertIsNone(adapter.geometry.parity)
+        self.assertEqual(adapter.geometry.local_sites, x * y * z * t)
+        self.assertEqual(adapter.residual_scope.name, "FULL")
+        src = (torch.randn(4, 3, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(4, 3, x, y, z, t, dtype=torch.complex64))
+        out = adapter.apply(src)
+        self.assertTrue(bool(torch.allclose(out, op.matvec(src))))
+        g5 = tb.gamma5_torch(src.device, src.dtype)
+        manual = torch.einsum(
+            "ab,bcxyzt->acxyzt", g5,
+            op.matvec(torch.einsum("ab,bcxyzt->acxyzt", g5, src)))
+        self.assertTrue(bool(torch.allclose(
+            adapter.apply_adjoint(src), manual, atol=1e-4)))
+        diag = adapter.diagonal()
+        self.assertEqual(tuple(diag.shape), (12, 12, x, y, z, t))
+        op_wilson = tb.OperatorTorch(U=u, clover_term=None, kappa=0.125,
+                                     support_parity=True)
+        diag_w = tb.TorchLinearOperator(op_wilson, mode="full").diagonal()
+        self.assertTrue(bool(torch.allclose(
+            diag_w.reshape(12, 12, -1)[:, :, 0],
+            torch.eye(12, dtype=diag_w.dtype))))
+        schur = tb.TorchLinearOperator(op, mode="schur")
+        self.assertEqual(schur.geometry.parity, 1)
+        self.assertEqual(schur.geometry.local_sites, x * y * z * ht)
+        self.assertEqual(schur.residual_scope.name, "SCHUR")
+        par = tb.oooxyzt2poooxyzt_torch(src.reshape(12, x, y, z, t))
+        comp = par[1]
+        so = schur.apply(comp)
+        ref = op.matvec_parity(comp)
+        self.assertTrue(bool(torch.allclose(so, ref, atol=1e-4)))
+        canon = comp.reshape(4, 3, x, y, z, ht)
+        so2 = schur.apply(canon)
+        self.assertEqual(tuple(so2.shape), tuple(canon.shape))
+        self.assertTrue(bool(torch.allclose(
+            so2.reshape(12, x, y, z, ht), ref, atol=1e-4)))
+        with self.assertRaises(ValueError):
+            schur.apply(comp, parity=0)
+        with self.assertRaises(ValueError):
+            adapter.apply(src, parity=1)
+        with self.assertRaises(NotImplementedError):
+            adapter.apply_matpc(src)
+        with self.assertRaises(NotImplementedError):
+            schur.diagonal()
+        cap = adapter.capability_report()
+        self.assertEqual(cap.backend, "torch")
+        self.assertTrue(cap.parity)
+        self.assertTrue(cap.adjoint)
+        self.assertEqual(cap.supported_precisions, ("c64", "c128"))
+        with self.assertRaises(ValueError):
+            tb.TorchLinearOperator(out, mode="full")
+
 
 if __name__ == "__main__":
     unittest.main()

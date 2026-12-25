@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约4205行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约4415行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -472,6 +472,14 @@
 > 通用+块+批量混合BiCGStab/two-stage/TR-Lanczos/CA-GCR/laplacian_eigenpairs与
 > 混合MG预条件；工具层归约/传递/stencil/近零空间构建器、宇称布局辅助、gamma
 > 与源/规范场工具；以及dslash Wilson/Clover辅助与 HoppingTorch/SittingTorch/
-> OperatorTorch 单rank类。剩余缺口：TorchLinearOperator接口适配、分布式MPI
+> OperatorTorch 单rank类。剩余缺口：分布式MPI
 > roll上下文、Legacy/Strict MG层级+求解驱动+colored/local strict Galerkin
 > 构建器、tilelang matul与Hierarchical/tuning/session工具。
+
+
+> 2026-12-26 09:30 torch-qsw 同步矩阵增量：新增本地镜像模型
+> `ResidualScope`/`LatticeGeometry`/`BackendCapabilities` 与
+> `TorchLinearOperator` 适配器（full/Schur/parity模式、apply、经gamma5的
+> apply_adjoint、diagonal、apply_normal、capability_report；apply_matpc拒绝）。
+> 本地冒烟验证full apply、gamma5伴随定义、对角恒等/Clover形状、Schur紧凑与
+> 规范布局apply、几何/scope与能力字段；64 tests。

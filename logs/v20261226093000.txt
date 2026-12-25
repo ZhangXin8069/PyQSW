@@ -1,0 +1,25 @@
+================================================================================
+时间: 2026-12-26 09:30 (v20261226093000)
+阶段: torch-qsw 同步矩阵增量：TorchLinearOperator 适配器
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4205→4415行）:
+- ResidualScope(str,Enum)、LatticeGeometry(frozen dataclass含local_shape,
+  dtype,process_grid,parity,layout,full_shape,volume,local_sites)、
+  BackendCapabilities(frozen dataclass，字段镜像上游api models)；
+- TorchLinearOperator(operator, mode='full'/'schur'/'parity')：
+  * 需要operator.hopping.U；geometry/process_grid单rank；
+  * apply: full拒绝parity；schur支持[12,...]与[4,3,...]紧凑输入；
+  * apply_adjoint: gamma5 apply gamma5；apply_normal；
+  * diagonal: full only；纯Wilson返回[12,12,X,Y,Z,T] identity；Clover取
+    sitting.M对角外积；schur拒绝；
+  * apply_matpc NotImplementedError；capability_report返回BackendCapabilities。
+- helper _dtype_name_torch、_gamma5_apply_torch。
+验证:
+- 本地torch 2x2x2x4 c64：full apply一致；adjoint=gamma5 D gamma5差0；
+  Clover diag形状(12,12,2,2,2,4)；纯Wilson diag恒等；Schur geometry parity1/
+  local_sites16/scope SCHUR；schur apply紧凑与canonical一致；parity=0/full
+  parity错误；apply_matpc/diagonal schur抛NotImplementedError；无U字段抛
+  ValueError；capability字段正确；新增test_linear_operator_adapter_torch_reference；
+  本地unittest 64 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

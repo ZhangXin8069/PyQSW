@@ -4203,3 +4203,213 @@ class OperatorTorch:
             fermion_in_e.reshape([12] + list(fermion_in_e.shape)[2:]),
             fermion_out_o.reshape([12] + list(fermion_out_o.shape)[2:])
         ).reshape(fermion_in_e.shape)
+
+
+from dataclasses import dataclass as _dataclass
+from enum import Enum as _Enum
+from types import MappingProxyType as _MappingProxyType
+
+
+class ResidualScope(str, _Enum):
+    """Equation whose residual is reported by a solver result (local mirror of
+    upstream ``pyqcu.api.ResidualScope``)."""
+
+    FULL = "full"
+    MATPC = "matpc"
+    SCHUR = "schur"
+    NORMAL = "normal"
+    PRECONDITIONED = "preconditioned"
+    UNKNOWN = "unknown"
+
+
+@_dataclass(frozen=True)
+class LatticeGeometry:
+    """Local lattice geometry (lightweight mirror of upstream API model)."""
+
+    local_shape: tuple
+    dtype: str
+    process_grid: tuple = (1, 1, 1, 1)
+    parity: int | None = None
+    layout: str = "xyzt"
+
+    def __post_init__(self):
+        shape = tuple(int(v) for v in self.local_shape)
+        grid = tuple(int(v) for v in self.process_grid)
+        if len(shape) != 4 or any(v <= 0 for v in shape):
+            raise ValueError("local_shape must contain four positive integers")
+        if len(grid) != 4 or any(v <= 0 for v in grid):
+            raise ValueError("process_grid must contain four positive integers")
+        parity = None if self.parity is None else int(self.parity)
+        if parity not in (None, 0, 1):
+            raise ValueError("parity must be None, 0, or 1")
+        if parity is not None and shape[3] % 2:
+            raise ValueError("parity geometry requires an even local T extent")
+        dtype = str(self.dtype).strip().lower().replace("-", "_")
+        layout = str(self.layout).strip().lower().replace("-", "_")
+        if not dtype or not layout:
+            raise ValueError("dtype/layout must not be empty")
+        object.__setattr__(self, "local_shape", shape)
+        object.__setattr__(self, "process_grid", grid)
+        object.__setattr__(self, "parity", parity)
+        object.__setattr__(self, "dtype", dtype)
+        object.__setattr__(self, "layout", layout)
+
+    @property
+    def full_shape(self):
+        return tuple(self.local_shape)
+
+    @property
+    def volume(self):
+        result = 1
+        for extent in self.local_shape:
+            result *= extent
+        return result
+
+    @property
+    def local_sites(self):
+        return self.volume if self.parity is None else self.volume // 2
+
+
+@_dataclass(frozen=True)
+class BackendCapabilities:
+    """Capability declaration (lightweight mirror of upstream API model)."""
+
+    backend: str
+    variant: str | None = None
+    full_coarse: bool = False
+    compact_coarse: bool = False
+    parity: bool = False
+    matpc: bool = False
+    adjoint: bool = False
+    persistent_hierarchy: bool = False
+    persistent_workspace: bool = False
+    overlap_halo: bool = False
+    mixed_precision: bool = False
+    warm_start: bool = False
+    cuda_graph: bool = False
+    nvshmem: bool = False
+    hpd_cg: bool = False
+    normal_cg: bool = False
+    schur_cg: bool = False
+    native_krylov: bool = False
+    python_krylov: bool = False
+    block_krylov: bool = False
+    supported_precisions: tuple = ()
+    max_levels: int | None = None
+    cache_schema: str | None = None
+
+    def __post_init__(self):
+        backend = str(self.backend).strip().lower().replace("-", "_")
+        if not backend:
+            raise ValueError("backend must not be empty")
+        object.__setattr__(self, "backend", backend)
+        object.__setattr__(self, "supported_precisions",
+                           tuple(str(v).strip().lower().replace("-", "_")
+                                 for v in self.supported_precisions))
+
+
+def _dtype_name_torch(dtype):
+    if dtype == torch.complex64:
+        return "c64"
+    if dtype == torch.complex128:
+        return "c128"
+    raise TypeError("operator supports complex64 or complex128 only")
+
+
+def _gamma5_apply_torch(value: torch.Tensor) -> torch.Tensor:
+    original_shape = tuple(value.shape)
+    if len(original_shape) < 2:
+        raise ValueError("fermion field must have spin/color dimensions")
+    if int(original_shape[0]) == 12:
+        structured = value.reshape(4, 3, *original_shape[1:])
+        flattened = True
+    elif int(original_shape[0]) == 4 and int(original_shape[1]) == 3:
+        structured = value
+        flattened = False
+    else:
+        raise ValueError("fermion field must be [12,...] or [4,3,...]")
+    matrix = gamma5_torch(value.device, value.dtype)
+    result = torch.einsum("ab,bcxyzt->acxyzt", matrix, structured)
+    return result.reshape(original_shape) if flattened else result
+
+
+class TorchLinearOperator:
+    """Lightweight local mirror of upstream ``TorchLinearOperator`` adapter:
+    exposes an ``OperatorTorch``-like object through ``apply``/``apply_adjoint``/
+    ``diagonal``/``apply_normal``/``capability_report`` in full or Schur mode."""
+
+    backend = "torch"
+
+    def __init__(self, operator, *, mode: str = "full"):
+        mode_name = str(mode).strip().lower().replace("-", "_")
+        aliases = {"full": "full", "schur": "schur", "parity": "schur"}
+        if mode_name not in aliases:
+            raise ValueError("mode must be full, schur, or parity")
+        self._mode = aliases[mode_name]
+        self.operator = operator
+        gauge = getattr(getattr(operator, "hopping", None), "U", None)
+        if gauge is None:
+            raise ValueError(
+                "TorchLinearOperator requires a physical gauge field")
+        self._shape = tuple(int(value) for value in gauge.shape[-4:])
+        self._dtype = _dtype_name_torch(gauge.dtype)
+        self.geometry = LatticeGeometry(
+            local_shape=self._shape, dtype=self._dtype,
+            process_grid=(1, 1, 1, 1),
+            parity=(1 if self._mode == "schur" else None), layout="xyzt")
+        self.residual_scope = (
+            ResidualScope.FULL if self._mode == "full"
+            else ResidualScope.SCHUR)
+        self.capabilities = _MappingProxyType({
+            "adjoint": True,
+            "parity": bool(getattr(operator, "hopping", None) is not None),
+            "matpc": False,
+            "python_krylov": True,
+            "native_krylov": False,
+            "hpd_cg": False,
+        })
+
+    def apply(self, x, *, parity=None, adjoint: bool = False):
+        if adjoint:
+            return self.apply_adjoint(x, parity=parity)
+        if self._mode == "full":
+            if parity is not None:
+                raise ValueError(
+                    "full TorchLinearOperator does not accept parity")
+            return self.operator.matvec(x)
+        if parity not in (None, 1):
+            raise ValueError("Torch Schur adapter acts on parity=1")
+        if x.ndim >= 2 and int(x.shape[0]) == 4 and int(x.shape[1]) == 3:
+            return self.operator.matvec_parity4fermion(x)
+        return self.operator.matvec_parity(x)
+
+    def apply_adjoint(self, x, *, parity=None):
+        return _gamma5_apply_torch(
+            self.apply(_gamma5_apply_torch(x), parity=parity))
+
+    def diagonal(self, parity=None):
+        if self._mode != "full" or parity is not None:
+            raise NotImplementedError(
+                "Schur adapter does not provide a diagonal")
+        gauge = self.operator.hopping.U
+        if getattr(self.operator.sitting, "clover_term", None) is None:
+            return torch.eye(12, dtype=gauge.dtype, device=gauge.device).reshape(
+                12, 12, 1, 1, 1, 1).expand(12, 12, *self._shape).clone()
+        M = self.operator.sitting.M
+        diagonal = torch.einsum("iixyzt->ixyzt", M)
+        identity = torch.eye(12, dtype=diagonal.dtype, device=diagonal.device)
+        return identity.reshape(12, 12, 1, 1, 1, 1) * diagonal[None, ...]
+
+    def apply_normal(self, x, *, parity=None):
+        return self.apply_adjoint(self.apply(x, parity=parity),
+                                  parity=parity)
+
+    def apply_matpc(self, x, *, parity=None):
+        raise NotImplementedError(
+            "TorchLinearOperator does not expose a normalized MATPC view")
+
+    def capability_report(self):
+        return BackendCapabilities(
+            backend="torch", parity=bool(self.capabilities["parity"]),
+            adjoint=True, python_krylov=True,
+            supported_precisions=("c64", "c128"))

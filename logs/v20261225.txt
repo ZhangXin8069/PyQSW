@@ -1332,3 +1332,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 原Monitor bhynw300m运行30m到期，已重新派发 bcdf4m29y（100s interval）；
   独立守护进程PID35685持续存活；screen 1997.sw/75946.sw Attached；远程队列空；
   最新提交 d644429；本地63 tests通过。
+
+
+### 2026-12-26 09:30 — torch-qsw 补齐 TorchLinearOperator 适配器与本地镜像模型
+- torch_backend.py（→4415行）新增 ResidualScope/LatticeGeometry/BackendCapabilities 镜像dataclass/Enum 与 TorchLinearOperator（full/schur/parity、apply、apply_adjoint经gamma5、diagonal、apply_normal、capability_report、apply_matpc NotImplementedError）。
+- 本地冒烟：full apply一致；adjoint对gamma5 D gamma5逐位0；Clover diag形状(12,12,X,Y,Z,T)、纯Wilson对角恒等；Schur compact/canonical apply一致；几何/local_sites/scope/capability字段正确；错误模式/parity/matpc报错；新增test_linear_operator_adapter_torch_reference（64 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（剩余缺口移除适配器项）。
