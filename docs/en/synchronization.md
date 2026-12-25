@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3857 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3929 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -505,3 +505,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > inverses; `parity_only` release).  Local smoke verifies matvec/batch against
 > explicit 12x12 contraction, parity-sector shapes and inverse residuals
 > <=3.6e-7; 60 tests.
+
+
+> 2026-12-26 08:15 torch-qsw parity increment: `oooxyzt2poooxyzt_torch` and
+> `poooxyzt2oooxyzt_torch` (plus `_parity_even_mask_torch`) implement the
+> canonical parity/t-half layout split/restore helpers with optional validated
+> `out=` buffers.  Local smoke verifies exact roundtrip, out-buffer identity,
+> parity mask content and odd-time/shape errors; 61 tests.

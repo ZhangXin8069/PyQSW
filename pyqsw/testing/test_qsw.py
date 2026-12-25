@@ -2786,6 +2786,35 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             sitting.matvec_batch(src)
 
+    def test_parity_layout_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(31)
+        a = (torch.randn(4, 3, 2, 2, 2, 4, dtype=torch.complex64) +
+             1j * torch.randn(4, 3, 2, 2, 2, 4, dtype=torch.complex64))
+        parity = tb.oooxyzt2poooxyzt_torch(a)
+        self.assertEqual(tuple(parity.shape), (2, 4, 3, 2, 2, 2, 2))
+        restored = tb.poooxyzt2oooxyzt_torch(parity)
+        self.assertTrue(bool(torch.equal(restored, a)))
+        out = torch.empty_like(parity)
+        self.assertIs(tb.oooxyzt2poooxyzt_torch(a, out=out), out)
+        self.assertTrue(bool(torch.equal(out, parity)))
+        back = torch.empty_like(a)
+        self.assertIs(tb.poooxyzt2oooxyzt_torch(parity, out=back), back)
+        self.assertTrue(bool(torch.equal(back, a)))
+        mask = torch.zeros(2, 2, 2, 4, dtype=torch.bool)
+        for x in range(2):
+            for y in range(2):
+                for z in range(2):
+                    for t in range(4):
+                        mask[x, y, z, t] = ((x + y + z + t) % 2 == 0)
+        self.assertTrue(bool(torch.equal(
+            parity[0], a[..., mask].reshape(4, 3, 2, 2, 2, 2))))
+        with self.assertRaises(ValueError):
+            tb.oooxyzt2poooxyzt_torch(torch.zeros(2, 2, 2, 3))
+        with self.assertRaises(ValueError):
+            tb.oooxyzt2poooxyzt_torch(a, out=torch.empty(2, 2, 2, 2))
+
 
 if __name__ == "__main__":
     unittest.main()

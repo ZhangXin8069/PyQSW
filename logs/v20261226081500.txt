@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 08:15 (v20261226081500)
+阶段: torch-qsw 同步矩阵增量：宇称 t/2 布局转换辅助
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3857→3929行）:
+- _parity_even_mask_torch(x,y,z,t,device): (x+y+z+t)%2==0掩码；
+- oooxyzt2poooxyzt_torch(input_array,verbose=False,*,out=None):
+  全格点[...,X,Y,Z,T] -> [2,...,X,Y,Z,T/2]，even/odd全局checkerboard抽取
+  reshape；奇数T抛ValueError；out shape/dtype/device校验；
+- poooxyzt2oooxyzt_torch: 逆转换，out可选，shape/dtype/device校验。
+验证:
+- 本地torch随机(4,3,2,2,2,4)c64：拆分为(2,4,3,2,2,2,2)，往返torch.equal；
+  out复用同一对象；parity[0]与显式even mask索引逐位一致；奇数T和错误out
+  shape抛ValueError；新增test_parity_layout_torch_reference；
+  本地unittest 61 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

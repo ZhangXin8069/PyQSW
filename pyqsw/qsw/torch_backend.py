@@ -3855,3 +3855,75 @@ class SittingTorch:
             work = work.to(dtype=self.M.dtype, device=self.M.device)
         return torch.einsum("EeXYZT,beXYZT->bEXYZT", self.M, work).to(
             dtype=dtype, device=device)
+
+
+def _parity_even_mask_torch(x: int, y: int, z: int, t: int, device):
+    coords = torch.meshgrid(
+        torch.arange(x, device=device), torch.arange(y, device=device),
+        torch.arange(z, device=device), torch.arange(t, device=device),
+        indexing="ij")
+    return (coords[0] + coords[1] + coords[2] + coords[3]) % 2 == 0
+
+
+def oooxyzt2poooxyzt_torch(input_array: torch.Tensor, verbose: bool = False,
+                           *, out=None):
+    """Split full field ``[...,X,Y,Z,T]`` into parity blocks
+    ``[2,...,X,Y,Z,T/2]`` with global checkerboard parity (upstream
+    ``pyqcu.tools.oooxyzt2poooxyzt``)."""
+    shape = input_array.shape
+    prefix_shape = shape[:-4]
+    x, y, z, t = [int(v) for v in shape[-4:]]
+    if t % 2:
+        raise ValueError(
+            "oooxyzt2poooxyzt_torch requires an even compressed time extent, "
+            f"got shape {tuple(shape)}")
+    even_mask = _parity_even_mask_torch(x, y, z, t, input_array.device)
+    odd_mask = ~even_mask
+    expected_shape = (2, *prefix_shape, x, y, z, t // 2)
+    if out is not None:
+        if tuple(out.shape) != tuple(expected_shape):
+            raise ValueError(
+                f"out shape {tuple(out.shape)} != expected {expected_shape}")
+        if out.dtype != input_array.dtype or out.device != input_array.device:
+            raise TypeError("out must match input dtype/device")
+        splited = out
+    else:
+        splited = torch.empty(expected_shape, dtype=input_array.dtype,
+                              device=input_array.device)
+    splited[0].copy_(input_array[..., even_mask].reshape(
+        *prefix_shape, x, y, z, t // 2))
+    splited[1].copy_(input_array[..., odd_mask].reshape(
+        *prefix_shape, x, y, z, t // 2))
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::DEFINE:\n Splited Array Shape: "
+              f"{tuple(splited.shape)}")
+    return splited
+
+
+def poooxyzt2oooxyzt_torch(input_array: torch.Tensor, verbose: bool = False,
+                           *, out=None):
+    """Restore ``[2,...,X,Y,Z,T/2]`` parity blocks to full
+    ``[...,X,Y,Z,T]`` layout (upstream inverse helper)."""
+    shape = input_array.shape
+    prefix_shape = shape[1:-4]
+    x, y, z, t_half = [int(v) for v in shape[-4:]]
+    t = t_half * 2
+    even_mask = _parity_even_mask_torch(x, y, z, t, input_array.device)
+    odd_mask = ~even_mask
+    expected_shape = (*prefix_shape, x, y, z, t)
+    if out is not None:
+        if tuple(out.shape) != tuple(expected_shape):
+            raise ValueError(
+                f"out shape {tuple(out.shape)} != expected {expected_shape}")
+        if out.dtype != input_array.dtype or out.device != input_array.device:
+            raise TypeError("out must match input dtype/device")
+        restored = out
+    else:
+        restored = torch.empty(expected_shape, dtype=input_array.dtype,
+                               device=input_array.device)
+    restored[..., even_mask] = input_array[0].reshape(*prefix_shape, -1)
+    restored[..., odd_mask] = input_array[1].reshape(*prefix_shape, -1)
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::DEFINE:\n Restored Array Shape: "
+              f"{tuple(restored.shape)}")
+    return restored

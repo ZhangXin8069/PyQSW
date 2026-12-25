@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3857行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3929行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -443,3 +443,9 @@
 > `support_parity` 的 `M_e/M_o` 及其逆；`parity_only` 释放）。本地冒烟验证
 > matvec/batch对显式12x12收缩一致、宇称扇区形状与逆残差≤3.6e-7；
 > 60 tests。
+
+
+> 2026-12-26 08:15 torch-qsw 同步矩阵增量：新增 `oooxyzt2poooxyzt_torch`、
+> `poooxyzt2oooxyzt_torch`（及 `_parity_even_mask_torch`）实现标准宇称/t半轴
+> 布局拆分/恢复，支持可选校验过的 `out=` 缓冲。本地冒烟验证精确往返、缓冲复用、
+> 宇称掩码内容与奇数时间/形状报错；61 tests。
