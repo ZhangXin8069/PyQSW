@@ -2273,6 +2273,62 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.laplacian_eigenpairs_torch(
                 n_conv=2, lattice=4, method="plain", verbose=False)
 
+    def test_wuppertal_and_onsite_einsum_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(15)
+        # On-site Eexyzt contraction
+        e_tensor = (torch.randn(4, 5, 2, 3, 2, 1, dtype=torch.complex64) +
+                    1j * torch.randn(4, 5, 2, 3, 2, 1,
+                                     dtype=torch.complex64))
+        f_tensor = (torch.randn(5, 2, 3, 2, 1, dtype=torch.complex64) +
+                    1j * torch.randn(5, 2, 3, 2, 1, dtype=torch.complex64))
+        out = tb.Eexyzt_exyzt2Exyzt_torch(e_tensor, f_tensor)
+        ref = torch.einsum("Eexyzt,exyzt->Exyzt", e_tensor, f_tensor)
+        self.assertTrue(bool(torch.allclose(out, ref)))
+        with self.assertRaises(TypeError):
+            tb.Eexyzt_exyzt2Exyzt_torch(
+                e_tensor, f_tensor.to(torch.complex128))
+        # Wuppertal smearing: constant field preserved for U=I
+        lx, ly, lz, lt = 3, 3, 3, 2
+        shape = (4, 3, lx, ly, lz, lt)
+        eye = torch.eye(3, dtype=torch.complex128).reshape(
+            3, 3, 1, 1, 1, 1, 1)
+        u_id = eye.repeat(1, 1, 4, lx, ly, lz, lt)
+        const = torch.randn(4, 3, 1, 1, 1, 1,
+                            dtype=torch.complex128).expand(shape).clone()
+        y_const = tb.wuppertal_smear_torch(const, u_id, rho=2.0, nstep=5,
+                                          verbose=False)
+        self.assertLess(float(torch.linalg.vector_norm(y_const - const)),
+                        1e-11)
+        # Nonconstant phase gauge: compare against explicit step reference
+        theta = torch.randn(4, lx, ly, lz, lt, dtype=torch.float64)
+        phases = torch.exp(1j * theta)
+        u = eye.reshape(3, 3, 1, 1, 1, 1, 1) * phases.unsqueeze(0).unsqueeze(0)
+        src = (torch.randn(shape, dtype=torch.complex128) +
+               1j * torch.randn(shape, dtype=torch.complex128))
+        rho, nstep = 4.0, 3
+        sigma = rho * rho / (4.0 * nstep)
+        y = tb.wuppertal_smear_torch(src, u, rho=rho, nstep=nstep,
+                                    verbose=False)
+        x = src.clone()
+        for _ in range(nstep):
+            acc = torch.zeros_like(x)
+            for mu, axis in enumerate((2, 3, 4)):
+                u_mu = u[:, :, mu]
+                x_plus = torch.roll(x, -1, dims=axis)
+                v_roll = torch.roll(u_mu.conj().transpose(0, 1), 1,
+                                    dims=axis)
+                x_minus = torch.roll(x, 1, dims=axis)
+                acc = acc + torch.einsum("abxyzt,mbxyzt->maxyzt",
+                                         u_mu, x_plus)
+                acc = acc + torch.einsum("abxyzt,mbxyzt->maxyzt",
+                                         v_roll, x_minus)
+            x = (1.0 - 6.0 * sigma) * x + sigma * acc
+        self.assertLess(float(torch.linalg.vector_norm(y - x)), 1e-11)
+        with self.assertRaises(AssertionError):
+            tb.wuppertal_smear_torch(src[:, :, 0], u)
+
 
 if __name__ == "__main__":
     unittest.main()

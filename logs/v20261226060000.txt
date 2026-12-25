@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 06:00 (v20261226060000)
+阶段: torch-qsw 同步矩阵增量：Wuppertal 涂抹与 Eexyzt 局域收缩参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，2917→2962行）:
+- Eexyzt_exyzt2Exyzt_torch(Eexyzt, exyzt): dtype一致检查（否则TypeError），
+  torch.einsum("Eexyzt,exyzt->Exyzt")；
+- wuppertal_smear_torch(src, U, rho=4.0, nstep=40, support_parallel=False,
+  verbose=False): 单rank空间3D Wuppertal高斯涂抹，src[4,3,Lx,Ly,Lz,Lt]、
+  U[3,3,4,Lx,Ly,Lz,Lt]，sigma=rho²/(4nstep)，正向U_mu roll(-1)、反向
+  U_mu†(x-mu) roll(+1)；support_parallel为API兼容接受但周期roll无MPI halo；
+  输入形状/nstep断言。
+验证:
+- 本地torch: Eexyzt与torch.einsum逐位一致；dtype不匹配TypeError；
+  U=I常量场5步误差7.8e-15；非均匀相位规范（空间逐点变化）随机场3步与
+  显式逐步Python参考差0.0；错误shape触发AssertionError；
+- 新增 pyqsw/testing/test_qsw.py::test_wuppertal_and_onsite_einsum_torch_reference；
+  本地unittest 49 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新（Stout/Wuppertal行与einsum工具行为
+  PARTIAL；matul/tuning/session仍缺）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

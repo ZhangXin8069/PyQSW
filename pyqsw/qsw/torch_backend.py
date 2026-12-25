@@ -2915,3 +2915,48 @@ def laplacian_eigenpairs_torch(*, n_conv: int = 1, ncv: int = 32,
     info["Iterations"] = info["iterations"]
     info["TrueResiduals"] = list(info["true_residuals"])
     return evals, evecs, info
+
+
+def Eexyzt_exyzt2Exyzt_torch(Eexyzt: torch.Tensor,
+                             exyzt: torch.Tensor) -> torch.Tensor:
+    """Torch reference for upstream ``pyqcu.torch.tools.Eexyzt_exyzt2Exyzt``:
+    on-site contraction ``Eexyzt@exyzt -> Exyzt`` with matching-dtype check."""
+    if Eexyzt.dtype != exyzt.dtype:
+        raise TypeError(
+            f"Operand dtypes must match: got {Eexyzt.dtype} and {exyzt.dtype}.")
+    return torch.einsum("Eexyzt,exyzt->Exyzt", Eexyzt, exyzt)
+
+
+def wuppertal_smear_torch(src: torch.Tensor, U: torch.Tensor,
+                          rho: float = 4.0, nstep: int = 40,
+                          support_parallel: bool = False,
+                          verbose: bool = False) -> torch.Tensor:
+    """Torch reference for upstream ``pyqcu.torch.smear.wuppertal_smear`` on
+    a single rank: spatial 3D Wuppertal Gaussian smearing on fermion fields
+    ``src [4,3,Lx,Ly,Lz,Lt]`` with fixed gauge ``U [3,3,4,Lx,Ly,Lt]``
+    (``sigma = rho^2/(4*nstep)``, Chroma/QUDA convention).  The gauge/field
+    halos stay periodic rolls; ``support_parallel`` is accepted for API parity
+    but MPI halo exchange is not implemented in this single-rank reference."""
+    assert src.ndim == 6 and src.shape[0] == 4 and src.shape[1] == 3, \
+        "PYQSW::SMEAR::WUPPERTAL:\n src must be [4,3,Lx,Ly,Lz,Lt]"
+    assert nstep >= 1, \
+        "PYQSW::SMEAR::WUPPERTAL:\n nstep must be >= 1"
+    sigma = rho * rho / (4.0 * nstep)
+    wards = (-4, -3, -2)
+    x = src.clone()
+    for step in range(int(nstep)):
+        acc = torch.zeros_like(x)
+        for mu in range(3):
+            w = wards[mu]
+            U_mu = U[:, :, mu]
+            x_plus = torch.roll(x, -1, w)
+            V = U_mu.conj().permute(1, 0, *range(2, U_mu.ndim))
+            V_roll = torch.roll(V, 1, w)
+            x_minus = torch.roll(x, 1, w)
+            acc = acc + torch.einsum("abxyzt,mbxyzt->maxyzt", U_mu, x_plus)
+            acc = acc + torch.einsum("abxyzt,mbxyzt->maxyzt", V_roll, x_minus)
+        x = (1.0 - 6.0 * sigma) * x + sigma * acc
+        if verbose:
+            print(f"PYQSW::SMEAR::WUPPERTAL:\n step {step}: "
+                  f"norm={float(torch.linalg.vector_norm(x).item())}")
+    return x

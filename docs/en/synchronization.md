@@ -33,18 +33,18 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2917 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch, batched reduction helpers and local-orthogonalize/restrict/prolong plus mixed MG V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2962 lines; basic operators plus Wuppertal smear/Eexyzt contraction, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch, batched reduction helpers and local-orthogonalize/restrict/prolong plus mixed MG V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
 | Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic) | Host eager reference with SWDNN=OFF / SWT_BLACKLIST |
 | Laplacian | OK (basic) | Reference operator |
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split |
-| Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
+| Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
 | Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), block_norm_many and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, Galerkin builder and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
-| matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
+| matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper added; tilelang-dependent matul and tuning/session utilities still missing |
 
 ## Closure requirements
 
@@ -346,3 +346,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > highest 12.0; plain Lanczos 0.0; antiperiodic-x lowest
 > 0.5857864376269 exact; `test_laplacian_eigenpairs_torch_reference` added
 > (48 tests).
+
+
+> 2026-12-26 06:00 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `Eexyzt_exyzt2Exyzt_torch` (dtype-checked on-site contraction) and
+> single-rank `wuppertal_smear_torch` matching upstream Wuppertal Gaussian
+> smearing convention (spatial 3D, sigma=rho^2/(4*nstep), U dagger backward
+> roll; ``support_parallel`` accepted for API parity without MPI halos).
+> Local torch smoke: contraction matches einsum exactly and rejects dtype
+> mismatch; U=I constant field preserved to 7.8e-15 over 5 steps; random
+> nonconstant phase gauge matches an explicit Python step reference to 0.0;
+> shape assertion verified; `test_wuppertal_and_onsite_einsum_torch_reference`
+> added (49 tests).

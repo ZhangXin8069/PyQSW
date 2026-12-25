@@ -1148,3 +1148,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟（4³周期色Laplacian）：最低4对[0,0,0,2]（零模因色维3重），真残差3.6e-15..5.6e-15，正交误差3.8e-15；highest=12.0；plain=0.0；x反周期0.5857864376269与解析2(1-sqrt(1/2))一致；默认atol=1e-8；非法spectrum/method拒绝；新增test_laplacian_eigenpairs_torch_reference（48 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（torch-qsw已补Laplacian本征对；剩余Krylov驱动、Legacy/Strict MG层级、分布式上下文等）。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:00 — torch-qsw 参考补齐 Wuppertal 涂抹与 Eexyzt 局域收缩
+- torch_backend.py（→2962行）新增 Eexyzt_exyzt2Exyzt_torch（dtype匹配检查+einsum局域收缩）与 wuppertal_smear_torch（单rank空间3D Wuppertal高斯涂抹，sigma=rho²/(4nstep)，反向U† roll；support_parallel参数兼容但不做MPI halo）。
+- 本地torch冒烟：Eexyzt与einsum逐位一致、dtype不匹配TypeError；U=I常量场5步误差7.8e-15；非均匀相位规范与显式Python逐步参考差0；shape断言触发；新增test_wuppertal_and_onsite_einsum_torch_reference（49 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（Stout/Wuppertal行与einsum工具行更新；matul/tuning/session仍缺）。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

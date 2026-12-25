@@ -31,18 +31,18 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2917行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2962行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
 | Wilson dslash/Schur/BiCGStab/CG | OK（基础） | SWDNN=OFF/SWT_BLACKLIST 下 eager参考 |
 | Laplacian | OK（基础） | 参考算子 |
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、parity split |
-| Stout smear | OK（基础） | 缺 Wuppertal smear |
+| Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | MISSING | 无多rank torch上下文/块批点积 |
 | multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、block_norm_many 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、Galerkin构建器与MG驱动仍缺 |
-| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | MISSING | 仅基础单源 BiCGStab/CG |
-| matul/einsum/tuning/session utilities | MISSING | 无矩阵乘/tuning辅助 |
+| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
+| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助；依赖 tilelang 的 matul 与 tuning/session 仍缺 |
 
 ## 关闭要求
 
@@ -307,3 +307,13 @@
 > `[0,0,0,2]`（零模多重度3）收敛，真残差≤5.6e-15、正交误差3.8e-15；最高
 > 12.0；plain Lanczos 0.0；x反周期最低0.5857864376269精确；
 > `test_laplacian_eigenpairs_torch_reference`（48 tests）。
+
+
+> 2026-12-26 06:00 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `Eexyzt_exyzt2Exyzt_torch`（dtype检查的格点局域收缩）与单rank
+> `wuppertal_smear_torch`，对齐上游 Wuppertal 高斯涂抹约定（空间3D、
+> sigma=rho²/(4*nstep)、反向U† roll；`support_parallel`为API兼容接受但
+> 单rank不做MPI halo）。本地torch冒烟：收缩与einsum精确一致且dtype不匹配
+> 抛TypeError；U=I常量场5步保持误差7.8e-15；非均匀相位规范与显式逐步参考
+> 差0；形状断言验证；`test_wuppertal_and_onsite_einsum_torch_reference`
+> （49 tests）。
