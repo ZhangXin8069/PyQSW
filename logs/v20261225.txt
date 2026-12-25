@@ -1098,3 +1098,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 
 ### 2026-12-26 05:20 — torch-qsw 参考补齐通用BiCGStab/two-stage
 - torch_backend.py新增 bistabcg_torch/bistabcg_history_torch/solve_two_stage_torch（对齐upstream）；本地torch冒烟BiCGStab rel2.29e-12、history len13 rel8.05e-10、two-stage final rel8.78e-11；新增test_bistabcg_and_two_stage_torch_reference（本地41 tests通过）。docs同步。
+
+
+### 2026-12-26 05:25 — torch-qsw 参考补齐 thick-restart Lanczos
+- torch_backend.py（→1255行）新增 tr_lanczos_torch（对齐 upstream pyqcu.torch.solver.tr_lanczos：Hermitian厚重启Lanczos、完全再正交化、Wu-Simon arrowhead重启、估计残差|beta*S[-1,i]|与真残差双门禁、atol零模绝对下界、beta<1e-14随机正交方向注入）。
+- 本地torch冒烟：24维Hermitian复算子最低3本征值与eigvalsh差3.7e-15、真残差1.4e-15/9.0e-15/1.0e-10、正交性1.7e-15；周期4^3 Laplacian(atol=1e-8)零模1.3e-15、第一激发态2.0、真残差≤5.4e-15；ncv<2k+2/负atol抛ValueError。新增test_tr_lanczos_torch_reference（42 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新torch参考表（MR/FGMRES/CACG/multishift/通用BiCGStab/two-stage/TR-Lanczos已实现为PARTIAL；CA-GCR、块Krylov、Laplacian本征包装、混合驱动仍缺）。更正v20261226052000日志中torch_backend行数“1150+”笔误：当时实际1107行，本增量后1255行。
+- 监控 bu422eeo9(100s)+独立守护PID35685。

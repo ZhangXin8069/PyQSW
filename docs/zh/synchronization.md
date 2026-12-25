@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是精简参考子集（约613行）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约1255行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab 与 two-stage 修正）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -238,3 +238,12 @@
 > build_operator工厂/report字段）。本地torch冒烟：BiCGStab rel2.29e-12、
 > history len13 rel8.05e-10、two-stage final rel8.78e-11；新增
 > test_bistabcg_and_two_stage_torch_reference（41 tests）。
+
+
+> 2026-12-26 05:25 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `tr_lanczos_torch`，对齐上游 `pyqcu.torch.solver.tr_lanczos`
+> （thick-restart Hermitian Lanczos、完全再正交化、Wu-Simon arrowhead 重启、
+> 估计/真残差双门限、可选 `atol` 零模下界与 breakdown 随机方向注入）。本地
+> torch 冒烟：24维Hermitian算子最低3本征值与 `eigvalsh` 差3.7e-15、真残差
+> ≤1.0e-10；周期4³ Laplacian 在 `atol=1e-8` 下零模1.3e-15、第一激发态2.0、
+> 残差≤5.4e-15；新增 `test_tr_lanczos_torch_reference`（42 tests）。

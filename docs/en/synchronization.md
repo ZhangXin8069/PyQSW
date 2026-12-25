@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is currently a compact reference subset (~613 lines).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~1255 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab and two-stage refinement).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -43,7 +43,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
 | Multigrid / Strict-Galerkin / hierarchical tools | MISSING | No build_strict_galerkin, hierarchical or MG solver modules |
-| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | MISSING | Only basic single-source BiCGStab/CG present |
+| Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/two-stage/TR-Lanczos; CA-GCR, block Krylov, Laplacian eigensolver wrappers and mixed solver drivers still missing |
 | matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
 
 ## Closure requirements
@@ -261,3 +261,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Local torch smoke: BiCGStab rel 2.29e-12, history len 13 rel 8.05e-10,
 > two-stage final rel 8.78e-11; test_bistabcg_and_two_stage_torch_reference
 > added (41 tests).
+
+
+> 2026-12-26 05:25 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `tr_lanczos_torch` matching upstream `pyqcu.torch.solver.tr_lanczos`
+> (thick-restart Hermitian Lanczos with full reorthogonalization, Wu-Simon
+> arrowhead restart, estimated/true residual gates, optional `atol` zero-mode
+> floor and random-direction breakdown injection).  Local torch smoke: 24-dim
+> Hermitian operator lowest-3 eigenvalues agree with `eigvalsh` to 3.7e-15 with
+> true residuals <=1.0e-10; periodic 4^3 Laplacian with `atol=1e-8` returns
+> zero mode 1.3e-15 and first excited 2.0 with residuals <=5.4e-15;
+> `test_tr_lanczos_torch_reference` added (42 tests).

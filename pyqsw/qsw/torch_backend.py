@@ -1105,3 +1105,152 @@ def solve_two_stage_torch(build_operator, b: torch.Tensor, *,
         "final_true_residual": final_residual,
     }
     return x, report
+
+
+def tr_lanczos_torch(matvec, v0: torch.Tensor, ncv: int = 32, k: int = 6,
+                     tol: float = 1e-8, max_iter: int = 400,
+                     verbose: bool = True, atol: float | None = None):
+    """Torch reference for upstream ``pyqcu.torch.solver.tr_lanczos``:
+    thick-restart Hermitian Lanczos (Wu & Simon) with full reorthogonalization,
+    Ritz residual estimate ``|beta*S[-1,i]|`` and true-residual verification.
+    Returns ``(evals, evecs)`` for the algebraically smallest k pairs.
+
+    ``atol=None`` preserves the pure relative legacy gates; passing ``atol``
+    adds an absolute residual floor suitable for zero-mode operators (e.g. the
+    periodic 3D Laplacian).  Breakdown injects a random orthogonal direction.
+    """
+    import time
+    if v0 is None:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::TR_LANCZOS:\n v0 is required")
+    if ncv < 2 * k + 2:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::TR_LANCZOS:\n ncv must be >= 2*k+2")
+    if atol is not None and float(atol) < 0.0:
+        raise ValueError(
+            "PYQSW::TORCH_BACKEND::TR_LANCZOS:\n atol must be >= 0")
+    start_time = time.perf_counter()
+    v0_normed = v0 / torch.linalg.vector_norm(v0.reshape(-1))
+    V = [v0_normed]
+    Vm = v0_normed.reshape(1, -1)
+    H = [[float(torch.vdot(v0_normed.reshape(-1),
+                           matvec(v0_normed).reshape(-1)).real.item())]]
+    n_mv = 1
+    pending = False
+
+    def _ritz():
+        T = torch.tensor(H, dtype=torch.float64, device=v0.device)
+        theta, S = torch.linalg.eigh(T)
+        return theta.tolist(), S
+
+    def _form_ritz(S: torch.Tensor, idx: int) -> torch.Tensor:
+        coef = S[:len(V), idx].to(V[0].dtype).to(V[0].device).reshape(1, -1)
+        return torch.matmul(coef, Vm).reshape(V[0].shape)
+
+    if atol is None:
+        def _est_tol(lam: float) -> float:
+            return tol * max(abs(lam), 1e-30)
+
+        def _true_tol(lam: float) -> float:
+            return 100.0 * tol * max(abs(lam), 1e-30)
+    else:
+        _atol = float(atol)
+
+        def _est_tol(lam: float) -> float:
+            return max(tol * max(abs(lam), 1e-30), _atol)
+
+        def _true_tol(lam: float) -> float:
+            return max(100.0 * tol * max(abs(lam), 1e-30), _atol)
+
+    while n_mv < max_iter:
+        j = len(V) - 1
+        Av = matvec(V[j])
+        n_mv += 1
+        col_all = torch.matmul(Vm, Av.reshape(-1).conj())
+        col = [float(col_all[l].real) for l in range(j + 1)]
+        w = Av - torch.matmul(
+            col_all[:j + 1].real.to(Vm.dtype),
+            Vm[:j + 1]).reshape(Av.shape)
+        for _ in range(2):
+            c = torch.matmul(Vm, w.reshape(-1).conj()).conj()
+            w = w - torch.matmul(c, Vm).reshape(w.shape)
+        beta = float(torch.linalg.vector_norm(w.reshape(-1)).item())
+        for l in range(j):
+            H[l][j] = col[l]
+            H[j][l] = col[l]
+        H[j][j] = col[j]
+        pending = False
+        if len(V) >= k + 2:
+            theta, S = _ritz()
+            res = [abs(beta * float(S[-1, i])) for i in range(k)]
+            if verbose and n_mv % 50 < 3:
+                print(f"PYQSW::TORCH_BACKEND::TR_LANCZOS:\n mv={n_mv} "
+                      f"theta[:k]={theta[:k]} max_rel_res="
+                      f"{max(res[i] / max(abs(theta[i]), 1e-30) for i in range(k)):.3e}")
+            if all(r < _est_tol(theta[i]) for i, r in enumerate(res)):
+                evals = [theta[i] for i in range(k)]
+                evecs = [_form_ritz(S, i) for i in range(k)]
+                verified = True
+                for lam, y in zip(evals, evecs):
+                    rv = float(torch.linalg.vector_norm(
+                        (matvec(y) - lam * y).reshape(-1)).item())
+                    n_mv += 1
+                    if not (rv <= _true_tol(lam)):
+                        verified = False
+                        break
+                if verified:
+                    if verbose:
+                        total_time = time.perf_counter() - start_time
+                        print(f"PYQSW::TORCH_BACKEND::TR_LANCZOS:\n "
+                              f"Converged {k} pairs, matvecs={n_mv}, "
+                              f"time={total_time:.3f}s")
+                    return evals, evecs
+        if len(V) == ncv:
+            theta, S = _ritz()
+            kept = [_form_ritz(S, i) for i in range(k)]
+            V = kept + [w / beta]
+            Vm = torch.stack([v.reshape(-1) for v in V])
+            H = [[0.0] * (k + 1) for _ in range(k + 1)]
+            for i in range(k):
+                H[i][i] = theta[i]
+                H[i][k] = beta * float(S[-1, i])
+                H[k][i] = H[i][k]
+            pending = True
+        elif beta < 1e-14:
+            w = torch.randn_like(V[0])
+            for _ in range(2):
+                c = torch.matmul(Vm, w.reshape(-1).conj()).conj()
+                w = w - torch.matmul(c, Vm).reshape(w.shape)
+            V.append(w / torch.linalg.vector_norm(w.reshape(-1)))
+            Vm = torch.cat([Vm, V[-1].reshape(1, -1)], 0)
+            for row in H:
+                row.append(0.0)
+            H.append([0.0] * len(V))
+            pending = True
+        else:
+            V.append(w / beta)
+            Vm = torch.cat([Vm, V[-1].reshape(1, -1)], 0)
+            for row in H:
+                row.append(0.0)
+            H.append([0.0] * len(V))
+            pending = True
+    if pending:
+        j = len(V) - 1
+        Av = matvec(V[j])
+        n_mv += 1
+        col_all = torch.matmul(Vm, Av.reshape(-1).conj()).real
+        col = [float(col_all[l]) for l in range(j + 1)]
+        for l in range(j):
+            H[l][j] = col[l]
+            H[j][l] = col[l]
+        H[j][j] = col[j]
+    theta, S = _ritz()
+    n_out = min(k, len(V))
+    evals = [theta[i] for i in range(n_out)]
+    evecs = [_form_ritz(S, i) for i in range(n_out)]
+    if verbose:
+        print("PYQSW::TORCH_BACKEND::TR_LANCZOS:\n Warning: Maximum iterations"
+              " reached, may not have converged")
+        print(f"PYQSW::TORCH_BACKEND::TR_LANCZOS:\n Total time: "
+              f"{time.perf_counter() - start_time:.6f} seconds")
+    return evals, evecs

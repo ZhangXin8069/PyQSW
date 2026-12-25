@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 05:25 (v20261226052500)
+阶段: torch-qsw 同步矩阵增量：thick-restart Lanczos 参考实现
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，1107→1255行）:
+- tr_lanczos_torch(matvec, v0, ncv=32, k=6, tol=1e-8, max_iter=400,
+  verbose=True, atol=None): 对齐上游 pyqcu.torch.solver.tr_lanczos
+  * 完整再正交化两次迭代；投影矩阵H对称填充；
+  * Rayleigh-Ritz(torch.linalg.eigh)，估计残差|beta*S[-1,i]|门禁；
+  * 可选atol绝对下界（零模周期Laplacian）：估计max(tol*|theta|,atol)、
+    真残差max(100*tol*|lambda|,atol)；
+  * 真残差验证后才返回；ncv满k+1维Wu-Simon arrowhead厚重启；
+  * beta<1e-14注入随机正交方向；预算耗尽时先补最后列再Ritz。
+验证:
+- 24维Hermitian复算子 ncv12 k3 tol1e-10: 最低3本征值与eigvalsh差3.7e-15，
+  真残差1.4e-15/9.0e-15/1.0e-10，向量归一性误差1.7e-15；
+- 周期4^3 Laplacian(atol=1e-8,ncv16,k2): 零模1.3e-15、第一激发态2.0，
+  真残差4.7e-15/5.4e-15，归一性4.4e-16；非法ncv抛ValueError。
+- 新增 pyqsw/testing/test_qsw.py::test_tr_lanczos_torch_reference；
+  本地 unittest 42 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw覆盖表为PARTIAL（已补MR、FGMRES、
+  CACG、multishift、通用BiCGStab、two-stage、TR-Lanczos；剩余CA-GCR、block
+  Krylov、Laplacian eigensolver包装、混合求解驱动、分布式/MG/Strict等）。
+- 更正v20261226052000日志行数笔误：torch_backend当时实际1107行（非1150+），
+  本次增量后1255行。
+监控 bu422eeo9(100s)+独立守护PID35685；远程库04:57:14/1502885B，队列空/env清空。

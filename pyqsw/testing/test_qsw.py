@@ -1899,6 +1899,60 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertLess(rel2, 1e-9)
         self.assertIn("final_true_residual", report)
 
+    def test_tr_lanczos_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(9)
+        n = 24
+        a = torch.zeros(n, n, dtype=torch.complex128)
+        for i in range(n):
+            a[i, i] = 2.0 + 0.1 * i
+            if i + 1 < n:
+                a[i, i + 1] = -1.0 + 0.05j
+                a[i + 1, i] = -1.0 - 0.05j
+        v0 = torch.randn(n, dtype=torch.complex128)
+        evals, evecs = tb.tr_lanczos_torch(
+            lambda v: a @ v, v0, ncv=12, k=3, tol=1e-10,
+            max_iter=300, verbose=False)
+        ref = torch.linalg.eigvalsh(a)[:3].tolist()
+        for got, want in zip(evals, ref):
+            self.assertAlmostEqual(got, want, places=10)
+        for lam, y in zip(evals, evecs):
+            r = torch.linalg.vector_norm(a @ y - lam * y)
+            self.assertLess(float(r), 1e-8)
+        # Periodic 4^3 Laplacian has an exact zero mode: verify atol floor
+        # converges cleanly instead of relying on the 1e-30 relative floor.
+        import itertools
+        import numpy as np
+        lat = 4
+        nlat = lat ** 3
+        pmat = np.zeros((nlat, nlat), dtype=np.complex128)
+        sites = list(itertools.product(range(lat), repeat=3))
+        lookup = {p: i for i, p in enumerate(sites)}
+        for p, i in lookup.items():
+            pmat[i, i] = 6.0
+            for d in range(3):
+                q = list(p)
+                q[d] = (q[d] + 1) % lat
+                pmat[i, lookup[tuple(q)]] -= 1.0
+                q = list(p)
+                q[d] = (q[d] - 1) % lat
+                pmat[i, lookup[tuple(q)]] -= 1.0
+        bmat = torch.tensor(pmat, dtype=torch.complex128)
+        ev2, evec2 = tb.tr_lanczos_torch(
+            lambda v: bmat @ v,
+            torch.randn(nlat, dtype=torch.complex128),
+            ncv=16, k=2, tol=1e-8, max_iter=400,
+            verbose=False, atol=1e-8)
+        self.assertAlmostEqual(ev2[0], 0.0, places=10)
+        self.assertAlmostEqual(ev2[1], 2.0, places=8)
+        for lam, y in zip(ev2, evec2):
+            r = torch.linalg.vector_norm(bmat @ y - lam * y)
+            self.assertLess(float(r), 1e-7)
+        with self.assertRaises(ValueError):
+            tb.tr_lanczos_torch(lambda v: a @ v, v0, ncv=4, k=3,
+                                verbose=False)
+
 
 if __name__ == "__main__":
     unittest.main()
