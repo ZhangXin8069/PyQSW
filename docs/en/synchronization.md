@@ -195,3 +195,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
   total 56.577 s; prod_total_s 46.433 s ≤ 47.492 s (margin 1.06 s).
   Job 11955445 with cache save confirms (~47.13 s without save).
 - Both L24 gates met; L32/L48 freeze can be lifted.
+
+## 2026-12-26 04:45 — post-gate restart=20 tuning
+
+- MG_RESTART=20 + tol0.1 cache + nu_pre=1/nu_post=28: batch8 Job 11956154
+  its=48 all, solve 18.099 s, per-source 2.262 s; batch4 Job 11956237 solve
+  15.598 s; estimated 12-source solve 33.697 s / 2.808 s per source and fresh
+  protocol ≈45.46 s (margin ~2.0 s).  No source changes after stab2; next is
+  L32/L48 production and cross-node validation preparation.

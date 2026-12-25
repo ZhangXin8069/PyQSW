@@ -1065,3 +1065,8 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 
 ### 2026-12-26 04:38 — 阶段交付 push~tag（stab2）
 - 提交 7369265（61 files,+6296/-268）；创建附注标签 stab2；已推送 origin(gitee) 与 gitlab 的 main 及 stab2；未发布 PyPI/RTD；refer 子库修改未暂存。本地校验通过（大文件61/限制10MB、data边界、37 unittest、Sphinx -W、form audit）。
+
+### 2026-12-26 04:45 — 门禁后调参 MG_RESTART=20（更大余量）
+- 缓存_t1p28（tol0.1, pre1/post28）：restart20 batch8 Job11956154 its全48 solve18.099s/per2.262s/total32.232（vs restart10 18.656s；ortho0.972→1.309但post12.741→11.734/mat2.296→2.148）；batch4 Job11956237 solve15.598s（vs16.324s）。
+- 12源8+4 solve估算33.697s/per_src2.808s；fresh总耗≈46.433-(34.667-33.697)=45.46s≤47.492（余量~2.0s）。推荐SW参数：restart20, pre1, post28, nv_tol0.1, E4/block4。
+- 源码无变化（远程库04:22:17/1502872B）；门禁达标后下一阶段：恢复L32满核组/L48单节点与跨节点实测（需先准备L32/large-block v8 transfer/coarse适配与探针）。

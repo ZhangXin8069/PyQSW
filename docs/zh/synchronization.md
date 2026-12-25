@@ -183,3 +183,10 @@
   校验单独10.145s，raw total56.577s；prod_total_s46.433s≤47.492s（余量1.06s）。
   Job11955445带保存确认（去保存≈47.13s）。
 - L24两门禁均达标，可解除L32/L48冻结。
+
+## 2026-12-26 04:45 — 门禁后 restart=20 调参
+
+- MG_RESTART=20 + tol0.1缓存 + nu_pre=1/nu_post=28：batch8 Job11956154 its全48、
+  solve18.099s/per2.262s；batch4 Job11956237 solve15.598s；12源估算solve33.697s/
+  per2.808s、fresh全协议≈45.46s（余量~2.0s）。stab2后无源码改动；下一步准备
+  L32/L48生产与跨节点验证。

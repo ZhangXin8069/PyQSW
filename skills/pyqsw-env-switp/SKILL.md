@@ -689,3 +689,7 @@ metadata:
   solve34.667s/per_src2.889s/check10.145/prod_total46.433s≤47.492s（raw含校验
   56.577s）；12/12收敛true_rel1.493e-9..4.960e-9。注意probe缓存save约0.68s
   不计入生产，用MG_CACHE_SAVE=0获取干净口径。
+- **2026-12-26 04:45 门禁后调参**：MG_RESTART=20（默认10）在 tol0.1/pre1/post28
+  下 outer 51→48，batch8 solve18.099s（ortho+0.34但post/mat/coarse降更多），
+  batch4 solve15.598s；12源solve≈33.7s/per2.81s/fresh总耗≈45.5s（余量2s）。
+  推荐参数：restart20, nu_pre1, nu_post28, nv_tol0.1, E4/block4。

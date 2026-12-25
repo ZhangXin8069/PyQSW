@@ -527,3 +527,12 @@ solve_total=34.667s，per_src=2.889s≤3.231s；12次c128 Dirac校验单独
 10.145s，含校验raw total56.577s；prod_total_s=46.433s≤47.492s（余量1.06s）。
 带probe缓存保存的 Job11955445 prod47.807s（含保存0.678s≈47.13s）一致。
 per-source 与 12源 total 门禁均达标，可解除 L32/L48 冻结并恢复生产/跨节点实测。
+
+**门禁后调参 FGMRES restart=20（2026-12-26 04:45）**：tol0.1缓存与
+nu_pre=1/post28下将MG_RESTART=20，所有源outer降至48（batch8 Job11956154
+solve18.099s/per2.262s；ortho0.972→1.309s但post12.741→11.734s、
+mat2.296→2.148s）；batch4 Job11956237 16.324→15.598s。12源8+4 solve估算
+33.697s（2.808s/源），fresh全协议≈45.46s，对47.492门禁余量约2.0s。
+推荐SW参数：MG_RESTART=20, nu_pre=1, nu_post=28, nv_tol=0.1, E4/block4,
+48CG 8+4两阶段。stab2后无源码改动；下一阶段恢复L32满核组/L48单节点与
+跨节点验证（需先准备L32/大block v8 transfer与coarse适配及探针）。

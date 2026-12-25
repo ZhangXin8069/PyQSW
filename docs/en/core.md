@@ -706,3 +706,15 @@ cache save (Job 11955445) gives prod 47.807 s including 0.678 s save
 (~47.13 s without), consistent.  Both per-source and 12-source total L24
 gates are therefore met, so the L32/L48 freeze can be lifted and production/
 cross-node validation resumed.
+
+**Post-gate tuning: FGMRES restart=20 (2026-12-26 04:45):** With the tol0.1
+cache and nu_pre=1/nu_post=28, setting MG_RESTART=20 reduces outer iterations
+to 48 for all sources (batch8 Job 11956154: solve 18.099 s, per-source
+2.262 s; ortho 0.972→1.309 s but post 12.741→11.734 s and mat 2.296→2.148 s);
+batch4 Job 11956237 drops 16.324→15.598 s.  Estimated 12-source 8+4 solve is
+33.697 s (2.808 s/source) and fresh full protocol ≈45.46 s, giving ~2.0 s
+margin under 47.492 s.  Recommended SW parameters: MG_RESTART=20, nu_pre=1,
+nu_post=28, nv_tol=0.1, E4/block4, 48CG 8+4 two-stage.  No source changes
+since stab2; next phase is resuming L32 full-core-group / L48 single-node and
+cross-node validation after preparing L32/large-block v8 transfer and coarse
+adaptation plus probes.

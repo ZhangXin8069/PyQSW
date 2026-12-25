@@ -939,3 +939,8 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   null4.337/stencil0.778/solve_total34.667s/per_src2.889s≤3.231/check10.145/
   raw56.577/prod_total_s46.433s≤47.492s（余量1.06s）；12源全收敛
   true_rel1.493e-9..4.960e-9。达标，可解除L32/L48冻结。
+
+## 2026-12-26 04:45 — 门禁后 restart=20 调参
+- MG_RESTART=20 + 缓存_t1p28(tol0.1,pre1/post28)：batch8 Job11956154 its全48
+  solve18.099/per2.262（restart10 18.656）；batch4 Job11956237 solve15.598
+  （16.324）；12源8+4 solve≈33.697/per2.808，fresh总耗≈45.46s（余量2.0s）。
