@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 06:25 (v20261226062500)
+阶段: torch-qsw 同步矩阵增量：格点源生成器参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3311→3425行）:
+- _give_latt_torch: [4,3,*latt_size]零场；
+- point_source_torch(latt_size,t_srce,spin=None,color=None,dtype,device):
+  delta源，spin/color可选；
+- wall_source_torch(latt_size,t_srce,spin=None,color=None,...):
+  固定时间片空间墙源；
+- volume_source_torch(latt_size,spin=None,color=None,...): 全体积源；
+- z2_source_torch(latt_size,seed=None,dtype,device,verbose=False):
+  每位点独立±1（设备上randint），seed记global seed（cuda另seed_all），
+  转目标dtype；
+- momentum_source_torch(latt_size,mode,t_srce=None,spin=None,color=None,...):
+  exp(i*2π(nx*x/Lx+...))，t_srce为int时墙源否则体积源，按spin/color选择乘相位；
+- fermion_source_torch(latt_size,kind,t_srce,spin,color,mode,seed,...):
+  point/wall/volume/momentum/z2 dispatch，t_srce/mode断言，未知kind抛ValueError。
+验证:
+- 本地torch 4x3x2x2: point范数1且索引正确；wall范数288、volume144；
+  Z2值±1/虚部0/同seed逐位一致；momentum幅度全1且x相位对cos/sin差≤1e-12；
+  dispatch结果与直接调用torch.equal；未知kind抛ValueError；
+- 新增 pyqsw/testing/test_qsw.py::test_lattice_sources_torch_reference；
+  本地unittest 54 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

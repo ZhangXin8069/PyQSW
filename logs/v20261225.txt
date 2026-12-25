@@ -1183,3 +1183,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：Gell-Mann厄米误差0/迹0；c64 tol1e-4与c128 tol1e-10均通过check_su3；同seed=7逐位可复现，seed8差0.590；扰动链接拒绝；新增test_gauge_field_generator_torch_reference（53 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:25 — torch-qsw 参考补齐格点源生成器
+- torch_backend.py（→3425行）新增 point_source_torch/wall_source_torch/volume_source_torch/z2_source_torch/momentum_source_torch/fermion_source_torch（对齐upstream pyqcu.lattice源语义：spin/color选择、Z2可复现seed、平面波相位、kind dispatch与未知kind ValueError）。
+- 本地torch冒烟：point范数1/位置正确；wall/volume范数精确；Z2值±1/虚部0/同seed逐位重复；momentum幅度1且x方向相位与cos/sin差≤1e-12；所有dispatch与直接调用逐位一致；新增test_lattice_sources_torch_reference（54 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

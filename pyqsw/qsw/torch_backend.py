@@ -3309,3 +3309,117 @@ def check_su3_torch(U: torch.Tensor, tol: float = 1e-3,
             print("PYQSW::TORCH_BACKEND::LATTICE:\n Max det deviation: "
                   f"{(det_U - 1).abs().max().item():e}")
     return unitary_ok and det_ok and minors_ok
+
+
+def _give_latt_torch(latt_size, dtype, device):
+    return torch.zeros([4, 3, *[int(v) for v in latt_size]],
+                       dtype=dtype, device=device)
+
+
+def point_source_torch(latt_size, t_srce, spin=None, color=None,
+                       dtype=torch.complex128, device=torch.device("cpu")):
+    """Point source delta(x - x_src) (upstream ``pyqcu.lattice.point_source``)."""
+    b = _give_latt_torch(latt_size, dtype, device)
+    if spin is None:
+        b[:, :, t_srce[0], t_srce[1], t_srce[2], t_srce[3]] = 1.0
+    elif color is None:
+        b[spin, :, t_srce[0], t_srce[1], t_srce[2], t_srce[3]] = 1.0
+    else:
+        b[spin, color, t_srce[0], t_srce[1], t_srce[2], t_srce[3]] = 1.0
+    return b
+
+
+def wall_source_torch(latt_size, t_srce, spin=None, color=None,
+                      dtype=torch.complex128, device=torch.device("cpu")):
+    """Wall source filling the spatial volume at fixed time slice."""
+    b = _give_latt_torch(latt_size, dtype, device)
+    if spin is None:
+        b[:, :, :, :, :, t_srce] = 1.0
+    elif color is None:
+        b[spin, :, :, :, :, t_srce] = 1.0
+    else:
+        b[spin, color, :, :, :, t_srce] = 1.0
+    return b
+
+
+def volume_source_torch(latt_size, spin=None, color=None,
+                        dtype=torch.complex128, device=torch.device("cpu")):
+    """Volume source filling all spacetime (optional spin/color selection)."""
+    b = _give_latt_torch(latt_size, dtype, device)
+    if spin is None:
+        b[:, :] = 1.0
+    elif color is None:
+        b[spin, :] = 1.0
+    else:
+        b[spin, color] = 1.0
+    return b
+
+
+def z2_source_torch(latt_size, seed=None, dtype=torch.complex128,
+                    device=torch.device("cpu"), verbose: bool = False):
+    """Z2 random-noise source: independent +/-1 per degree of freedom."""
+    if seed is not None:
+        torch.manual_seed(int(seed))
+        if isinstance(device, torch.device) and device.type == "cuda":
+            torch.cuda.manual_seed_all(int(seed))
+    sign = (torch.randint(0, 2, [4, 3, *[int(v) for v in latt_size]],
+                          device=device) * 2.0 - 1.0)
+    b = sign.to(dtype)
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::SOURCE:\n Z2 source generated with "
+              f"seed={seed}, norm={torch.linalg.vector_norm(b)}")
+    return b
+
+
+def momentum_source_torch(latt_size, mode, t_srce=None, spin=None, color=None,
+                          dtype=torch.complex128,
+                          device=torch.device("cpu")):
+    """Plane-wave momentum source exp(i*2*pi*(n.x)/L)."""
+    import math
+    Lx, Ly, Lz, Lt = [int(v) for v in latt_size]
+    nx, ny, nz, nt = mode
+    x = torch.arange(Lx, device=device).view(-1, 1, 1, 1).to(torch.float64)
+    y = torch.arange(Ly, device=device).view(1, -1, 1, 1).to(torch.float64)
+    z = torch.arange(Lz, device=device).view(1, 1, -1, 1).to(torch.float64)
+    t = torch.arange(Lt, device=device).view(1, 1, 1, -1).to(torch.float64)
+    two_pi_over_l = [2.0 * math.pi / float(L) for L in (Lx, Ly, Lz, Lt)]
+    phase = torch.exp(1j * (
+        nx * x * two_pi_over_l[0] + ny * y * two_pi_over_l[1] +
+        nz * z * two_pi_over_l[2] + nt * t * two_pi_over_l[3])).to(dtype)
+    if t_srce is not None:
+        b = wall_source_torch(latt_size, t_srce, spin, color, dtype, device)
+    else:
+        b = volume_source_torch(latt_size, spin, color, dtype, device)
+    if spin is None:
+        b[:, :] *= phase.unsqueeze(0).unsqueeze(0)
+    elif color is None:
+        b[spin, :] *= phase.unsqueeze(0)
+    else:
+        b[spin, color] *= phase
+    return b
+
+
+def fermion_source_torch(latt_size, kind: str, t_srce=None, spin=None,
+                         color=None, mode=None, seed=None,
+                         dtype=torch.complex128,
+                         device=torch.device("cpu")):
+    """Unified source dispatch (``point``/``wall``/``volume``/``momentum``/
+    ``z2``), matching upstream ``pyqcu.lattice.fermion_source`` semantics."""
+    kind = str(kind).lower()
+    if kind == "point":
+        assert isinstance(t_srce, list), "point source requires t_srce=[x,y,z,t]"
+        return point_source_torch(latt_size, t_srce, spin, color, dtype, device)
+    if kind == "wall":
+        assert isinstance(t_srce, int), "wall source requires t_srce=int"
+        return wall_source_torch(latt_size, t_srce, spin, color, dtype, device)
+    if kind == "volume":
+        return volume_source_torch(latt_size, spin, color, dtype, device)
+    if kind == "momentum":
+        assert mode is not None, "momentum source requires mode=[nx,ny,nz,nt]"
+        assert t_srce is None or isinstance(t_srce, int), \
+            "momentum source requires t_srce=None or int"
+        return momentum_source_torch(latt_size, mode, t_srce, spin, color,
+                                     dtype, device)
+    if kind == "z2":
+        return z2_source_torch(latt_size, seed, dtype, device)
+    raise ValueError(f"PYQSW::TORCH_BACKEND::SOURCE:\n unknown source kind '{kind}'")

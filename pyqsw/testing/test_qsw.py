@@ -2493,6 +2493,46 @@ class TestQswTorchBackend(unittest.TestCase):
         bad[0, 0, 0, 0, 0, 0, 0] = bad[0, 0, 0, 0, 0, 0, 0] + 0.1
         self.assertFalse(tb.check_su3_torch(bad, tol=1e-3, verbose=False))
 
+    def test_lattice_sources_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        import math
+        lat = [4, 3, 2, 2]
+        p = tb.point_source_torch(lat, [1, 2, 0, 1], spin=2, color=1,
+                                  dtype=torch.complex64)
+        self.assertEqual(tuple(p.shape), (4, 3, 4, 3, 2, 2))
+        self.assertEqual(float(p.abs().sum()), 1.0)
+        self.assertEqual(complex(p[2, 1, 1, 2, 0, 1]), 1.0)
+        w = tb.wall_source_torch(lat, 1)
+        self.assertEqual(float(w.abs().sum()), 4 * 3 * 4 * 3 * 2)
+        v = tb.volume_source_torch(lat, spin=0)
+        self.assertEqual(float(v.abs().sum()), 3 * 4 * 3 * 2 * 2)
+        z1 = tb.z2_source_torch(lat, seed=5)
+        z2 = tb.z2_source_torch(lat, seed=5)
+        self.assertTrue(bool(torch.equal(z1, z2)))
+        self.assertTrue(bool(torch.all((z1.real == 1) | (z1.real == -1))))
+        self.assertEqual(float(z1.imag.abs().max()), 0.0)
+        m = tb.momentum_source_torch(lat, [1, 0, 1, 0])
+        self.assertTrue(bool(torch.allclose(m.abs(), torch.ones_like(m.abs()))))
+        for x in range(lat[0]):
+            expected = complex(math.cos(2 * math.pi * x / lat[0]),
+                               math.sin(2 * math.pi * x / lat[0]))
+            self.assertTrue(bool(torch.allclose(
+                m[0, 0, x, 0, 0, 0],
+                torch.tensor(expected, dtype=torch.complex128), atol=1e-12)))
+        self.assertTrue(bool(torch.equal(tb.fermion_source_torch(
+            lat, "point", [1, 2, 0, 1], 2, 1, dtype=torch.complex64), p)))
+        self.assertTrue(bool(torch.equal(
+            tb.fermion_source_torch(lat, "wall", 1), w)))
+        self.assertTrue(bool(torch.equal(
+            tb.fermion_source_torch(lat, "volume", spin=0), v)))
+        self.assertTrue(bool(torch.equal(
+            tb.fermion_source_torch(lat, "momentum", mode=[1, 0, 1, 0]), m)))
+        self.assertTrue(bool(torch.equal(
+            tb.fermion_source_torch(lat, "z2", seed=5), z1)))
+        with self.assertRaises(ValueError):
+            tb.fermion_source_torch(lat, "bad")
+
 
 if __name__ == "__main__":
     unittest.main()
