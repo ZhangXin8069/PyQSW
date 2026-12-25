@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 07:15 (v20261226071500)
+阶段: torch-qsw 同步矩阵增量：give_null_vecs_mt 与批量 BiCGStab 参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3465→3598行）:
+- _bistabcg_batch_torch(b_batch, matvec_batch, tol=1e-2,max_iter=2000,
+  if_rtol=False): 对齐上游_bistabcg_batch，逐batch标量rho/alpha/omega，
+  eps=1e-30安全除法，所有batch满足相对/绝对tol才停止；
+- give_null_vecs_mt_torch(matvec_ops, dof, e, lat_fine_odd, dtype, device,
+  nv_iters=1, nthreads=None, seed=42, verbose=True, nv_tol=1e-2,
+  batch_matvec=None, batch_chunk=6): 单rank顺序参考上游give_null_vecs_mt：
+  * matvec_ops可为列表或callable；顺序路径逐列generator seed
+    (seed+i*10007)%(2^31-1)，最多5次重采样，bistabcg_torch(if_rtol=True,
+    nv_tol)，范数归一，全0/非有限时随机回退；
+  * batch_matvec路径按batch_chunk分块randn，nv_iters轮_bistabcg_batch_torch
+    后按列归一并写回。
+验证:
+- 本地torch dof2,e2,lat(2,2,2,2) c64复算子2.5I：顺序与批量(chunk1)输出
+  shape=(2,2,2,2,2,2)、finite、每列norm≈1；非callable batch_matvec抛TypeError；
+- 新增 pyqsw/testing/test_qsw.py::test_give_null_vecs_mt_torch_reference；
+  本地unittest 56 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

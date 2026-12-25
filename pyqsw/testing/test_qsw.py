@@ -2567,6 +2567,43 @@ class TestQswTorchBackend(unittest.TestCase):
                                        staple_convention="quda")
         self.assertTrue(bool(torch.equal(s1, s2)))
 
+    def test_give_null_vecs_mt_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(23)
+        dof, e = 2, 2
+        lat = (2, 2, 2, 2)
+        shape = (dof, e) + lat
+
+        def matvec(v):
+            return 2.5 * v
+
+        seq = tb.give_null_vecs_mt_torch(
+            [matvec], dof, e, lat, torch.complex64, torch.device("cpu"),
+            nv_iters=1, verbose=False)
+        self.assertEqual(tuple(seq.shape), shape)
+        self.assertTrue(bool(torch.isfinite(seq).all()))
+        for i in range(dof):
+            self.assertAlmostEqual(
+                float(torch.linalg.vector_norm(seq[i])), 1.0, places=5)
+
+        def batch_matvec(vb):
+            return 2.5 * vb
+
+        batch = tb.give_null_vecs_mt_torch(
+            matvec, dof, e, lat, torch.complex64, torch.device("cpu"),
+            nv_iters=1, batch_matvec=batch_matvec, batch_chunk=1,
+            verbose=False)
+        self.assertEqual(tuple(batch.shape), shape)
+        self.assertTrue(bool(torch.isfinite(batch).all()))
+        for i in range(dof):
+            self.assertAlmostEqual(
+                float(torch.linalg.vector_norm(batch[i])), 1.0, places=5)
+        with self.assertRaises(TypeError):
+            tb.give_null_vecs_mt_torch(
+                [matvec], dof, e, lat, torch.complex64, torch.device("cpu"),
+                nv_iters=1, verbose=False, batch_matvec=object())
+
 
 if __name__ == "__main__":
     unittest.main()

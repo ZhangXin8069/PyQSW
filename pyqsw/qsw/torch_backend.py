@@ -3463,3 +3463,136 @@ def fermion_source_torch(latt_size, kind: str, t_srce=None, spin=None,
     if kind == "z2":
         return z2_source_torch(latt_size, seed, dtype, device)
     raise ValueError(f"PYQSW::TORCH_BACKEND::SOURCE:\n unknown source kind '{kind}'")
+
+
+def _bistabcg_batch_torch(b_batch, matvec_batch, tol: float = 1e-2,
+                          max_iter: int = 2000, if_rtol: bool = False):
+    """Batched independent per-RHS BiCGStab (upstream ``_bistabcg_batch``):
+    per-batch scalar coefficients with eps-protected complex division;
+    batch entries that break down are left to the caller's fallback."""
+    B = int(b_batch.shape[0])
+    device = b_batch.device
+    dtype = b_batch.dtype
+    x = torch.zeros_like(b_batch)
+    r = b_batch.clone()
+    r_norm = torch.linalg.vector_norm(r.reshape(B, -1), dim=1)
+    b_norm = r_norm.clone()
+    if if_rtol:
+        conv_tol = tol * torch.clamp(b_norm, min=1e-30)
+        conv_tol = torch.where(b_norm < 1e-30, torch.zeros_like(conv_tol),
+                               conv_tol)
+    else:
+        conv_tol = torch.full_like(r_norm, tol)
+    if bool((r_norm < conv_tol).all()):
+        return x
+    r_tilde = r.clone()
+    p = torch.zeros_like(b_batch)
+    v = torch.zeros_like(b_batch)
+    s = torch.zeros_like(b_batch)
+    t = torch.zeros_like(b_batch)
+    rho_prev = torch.ones([B], dtype=dtype, device=device)
+    alpha = torch.ones([B], dtype=dtype, device=device)
+    omega = torch.ones([B], dtype=dtype, device=device)
+    eps = 1e-30
+
+    def _safe_div(a, b):
+        b_abs = torch.abs(b)
+        b_safe = torch.where(b_abs < eps, torch.ones_like(b), b)
+        return a / b_safe
+
+    bc = [B] + [1] * (b_batch.ndim - 1)
+    for _ in range(int(max_iter)):
+        rho = batch_vdot_torch(r_tilde, r)
+        beta = _safe_div(rho, rho_prev) * _safe_div(alpha, omega)
+        rho_prev = rho
+        p = r + beta.view(bc) * (p - omega.view(bc) * v)
+        v = matvec_batch(p)
+        rtv = batch_vdot_torch(r_tilde, v)
+        alpha = _safe_div(rho, rtv)
+        s = r - alpha.view(bc) * v
+        t = matvec_batch(s)
+        tts = batch_vdot_torch(t, t)
+        omega = _safe_div(batch_vdot_torch(t, s), tts)
+        x = x + alpha.view(bc) * p + omega.view(bc) * s
+        r = s - omega.view(bc) * t
+        r_norm = torch.linalg.vector_norm(r.reshape(B, -1), dim=1)
+        if bool((r_norm < conv_tol).all()):
+            break
+    return x
+
+
+def give_null_vecs_mt_torch(matvec_ops, dof: int, e: int, lat_fine_odd,
+                            dtype, device, nv_iters: int = 1,
+                            nthreads=None, seed: int = 42,
+                            verbose: bool = True, nv_tol: float = 1e-2,
+                            batch_matvec=None, batch_chunk: int = 6):
+    """Single-rank sequential reference for upstream ``give_null_vecs_mt``:
+    inverse-iteration near-null vectors ``v <- v - A^{-1} A v`` normalized
+    per column; optional ``batch_matvec`` runs all columns through batched
+    BiCGStab in chunks.  ``matvec_ops`` may be a callable or a list."""
+    device = torch.device(device)
+    dims = [int(v) for v in lat_fine_odd]
+    if batch_matvec is not None:
+        chunk = max(1, min(int(dof), int(batch_chunk or 6)))
+        v_all = torch.zeros([int(dof), int(e)] + dims, dtype=dtype,
+                            device=device)
+        for c0 in range(0, int(dof), chunk):
+            c1 = min(int(dof), c0 + chunk)
+            if verbose:
+                print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n null_vecs batch "
+                      f"{c0}:{c1} start")
+            vb = torch.randn([c1 - c0, int(e)] + dims, dtype=dtype,
+                             device=device)
+            for _ in range(int(nv_iters)):
+                xb = _bistabcg_batch_torch(
+                    batch_matvec(vb), batch_matvec, tol=nv_tol, if_rtol=True)
+                vb = vb - xb
+            nrm = torch.linalg.vector_norm(vb.reshape(c1 - c0, -1), dim=1)
+            nrm = torch.clamp(nrm, min=1e-30)
+            bc = [c1 - c0] + [1] * (vb.ndim - 1)
+            v_all[c0:c1] = vb / nrm.view(bc)
+            if verbose:
+                print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n null_vecs batch "
+                      f"{c0}:{c1} done")
+        return v_all
+    if isinstance(matvec_ops, (list, tuple)):
+        ops = list(matvec_ops)
+    else:
+        ops = [matvec_ops]
+    if nthreads is None:
+        nthreads = len(ops)
+    null = torch.zeros([int(dof), int(e)] + dims, dtype=dtype, device=device)
+    for i in range(int(dof)):
+        mv = ops[0]
+        mv = mv.matvec if hasattr(mv, "matvec") else mv
+        gen = torch.Generator(device=device).manual_seed(
+            (int(seed) + i * 10007) % (2 ** 31 - 1))
+        v = None
+        for _try in range(5):
+            v = torch.randn([int(e)] + dims, dtype=dtype, device=device,
+                            generator=gen)
+            try:
+                for _ in range(int(nv_iters)):
+                    v = v - bistabcg_torch(
+                        b=mv(v), matvec=mv, tol=nv_tol, if_rtol=True,
+                        verbose=False)
+                nrm = torch.linalg.vector_norm(v)
+                if (not bool(torch.isfinite(v).all()) or
+                        float(nrm) == 0.0):
+                    continue
+                v = v / nrm
+                if bool(torch.isfinite(v).all()):
+                    break
+            except RuntimeError:
+                continue
+        if (v is None or not bool(torch.isfinite(v).all()) or
+                float(torch.linalg.vector_norm(v)) == 0.0):
+            v = torch.randn([int(e)] + dims, dtype=dtype, device=device,
+                            generator=gen)
+            v = v / torch.linalg.vector_norm(v)
+        null[i] = v
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n null_vecs build "
+              f"({int(nthreads)} threads): {int(dof)} vectors, "
+              f"nv_iters={int(nv_iters)}")
+    return null

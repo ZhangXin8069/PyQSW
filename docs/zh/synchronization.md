@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3465行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3598行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -398,3 +398,11 @@
 > 新增 `build_stencil_mt_torch`，作为上游 `build_stencil_mt` 的单rank顺序参考
 > （接受算子列表或callable，委托切片probe构建器；`nthreads/fast/batch` 兼容
 > 接受）。本地冒烟验证与 `build_stencil_torch` 逐位一致（55 tests）。
+
+
+> 2026-12-26 07:15 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增 `_bistabcg_batch_torch` 与 `give_null_vecs_mt_torch`，对齐上游
+> `give_null_vecs_mt` 逆迭代近零空间构造（逐列种子generator、相对容差
+> BiCGStab、breakdown重采样/随机回退、可选分块 `batch_matvec` 路径）。本地
+> torch冒烟：顺序与批量(chunk=1) c64场均shape [2,2,2,2,2,2]、有限且列范数1.0；
+> 新增 `test_give_null_vecs_mt_torch_reference`（56 tests）。

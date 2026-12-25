@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3465 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builder, MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3598 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -452,3 +452,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > upstream `build_stencil_mt` (operator-list or callable input; delegates to
 > the slice-probe builder; `nthreads/fast/batch` accepted for API parity).
 > Local smoke verifies exact equality with `build_stencil_torch` (55 tests).
+
+
+> 2026-12-26 07:15 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds `_bistabcg_batch_torch` and `give_null_vecs_mt_torch` matching upstream
+> `give_null_vecs_mt` inverse-iteration near-null construction with
+> per-column seeded generators, relative-tolerance BiCGStab, breakdown
+> resampling/fallback, and optional chunked `batch_matvec` path.  Local torch
+> smoke: sequential and batched (chunk=1) c64 fields have shape [2,2,2,2,2,2],
+> finite normalized columns norm=1.0; `test_give_null_vecs_mt_torch_reference`
+> added (56 tests).
