@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3689行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3741行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、SU(3) 规范场生成/检查、格点源生成器、本地 linalg/stencil 应用、33点Galerkin stencil构建器（单源/mt顺序）与近零空间向量构建器（单源/mt顺序/批量）、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -421,3 +421,10 @@
 > 紧凑奇偶 eo/oe hopping、kappa/u_0 因子、boundary_phase 与 t_boundary
 > 一致性检查）。本地冒烟验证周期与反周期t相位下eo/oe与全格点投影逐位一致
 > （max diff 0.0）及with_I/hopping关系；58 tests。
+
+
+> 2026-12-26 07:40 torch-qsw 同步矩阵增量：新增 `give_hopping_plus_torch` 与
+> `give_hopping_minus_torch` 构造方向Wilson hopping矩阵 `[12,12,X,Y,Z,T]`
+> （kappa/u_0因子、gamma投影、边界相位、可选U_head面halo）。本地冒烟：四方向
+> 矩阵与roll自旋子收缩求和与 `give_wilson_torch(with_I=False)` 周期/反周期
+> 相位差≤2.4e-7；U_head面与周期roll逐位一致；59 tests。

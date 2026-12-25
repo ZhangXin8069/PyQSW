@@ -2678,6 +2678,42 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.normalize_boundary_phase_torch((1, 1, 1, 1), -1)
 
+    def test_hopping_matrices_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(29)
+        x, y, z, t = 2, 2, 2, 4
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=5, verbose=False)
+        src = (torch.randn(4, 3, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(4, 3, x, y, z, t, dtype=torch.complex64))
+        src_flat = src.reshape(12, x, y, z, t)
+        for phase in ((1, 1, 1, 1), (-1, 1, 1, -1)):
+            acc = torch.zeros_like(src_flat)
+            for d in range(4):
+                mp = tb.give_hopping_plus_torch(
+                    d, u, kappa=0.125, boundary_phase=phase)
+                mm = tb.give_hopping_minus_torch(
+                    d, u, kappa=0.125, boundary_phase=phase)
+                self.assertEqual(tuple(mp.shape), (12, 12, x, y, z, t))
+                self.assertEqual(tuple(mm.shape), (12, 12, x, y, z, t))
+                sp = torch.roll(src_flat, -1, 1 + d)
+                sm = torch.roll(src_flat, 1, 1 + d)
+                acc = acc + torch.einsum("ijxyzt,jxyzt->ixyzt", mp, sp)
+                acc = acc + torch.einsum("ijxyzt,jxyzt->ixyzt", mm, sm)
+            ref = tb.give_wilson_torch(
+                src, u, kappa=0.125, with_I=False, boundary_phase=phase)
+            self.assertTrue(bool(torch.allclose(
+                acc.reshape(4, 3, x, y, z, t), ref, atol=1e-5)))
+        for d in range(4):
+            sel = [slice(None)] * 7
+            sel[3 + d] = -1
+            u_head = u[tuple(sel)]
+            a = tb.give_hopping_minus_torch(d, u, kappa=0.125)
+            b = tb.give_hopping_minus_torch(
+                d, u, U_head=u_head, kappa=0.125)
+            self.assertTrue(bool(torch.allclose(a, b, atol=1e-5)))
+
 
 if __name__ == "__main__":
     unittest.main()

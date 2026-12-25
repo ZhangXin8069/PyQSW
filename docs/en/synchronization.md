@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3689 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3741 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -478,3 +478,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > t_boundary consistency).  Local smoke verifies compact eo/oe equal compact
 > extraction of full Wilson hopping for periodic and antiperiodic-t phases
 > (max diff 0.0), and with_I/hopping relation; 58 tests.
+
+
+> 2026-12-26 07:40 torch-qsw parity increment: `give_hopping_plus_torch` and
+> `give_hopping_minus_torch` build directional Wilson hopping matrices
+> ``[12,12,X,Y,Z,T]`` (kappa/u_0 factor, gamma projection, boundary phase,
+> optional U_head face halo).  Local smoke: summing all directions contracted
+> with rolled spinor equals `give_wilson_torch(with_I=False)` to <=2.4e-7 for
+> periodic and antiperiodic phases; U_head face matches periodic roll exactly;
+> 59 tests.

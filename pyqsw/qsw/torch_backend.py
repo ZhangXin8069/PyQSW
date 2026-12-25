@@ -3687,3 +3687,55 @@ def give_wilson_oe_torch(src_e: torch.Tensor, U_eo: torch.Tensor, kappa=0.1,
     hop = qcu_wilson_dslash_torch(src_e, U_eo, parity=1,
                                   boundary_phase=phase)
     return -factor * hop
+
+
+def give_hopping_plus_torch(ward: int, U: torch.Tensor, kappa=0.1,
+                            u_0=1.0, verbose: bool = False,
+                            boundary_phase=None, t_boundary=None):
+    """Directional Wilson hopping matrix ``M_mu^+ = -(kappa/u_0) (I-gamma_mu)
+    (x) U_mu`` in layout ``[12,12,X,Y,Z,T]`` (upstream ``give_hopping_plus``)."""
+    d = int(ward)
+    phase = normalize_boundary_phase_torch(boundary_phase, t_boundary)
+    g = _gamma(U.device, U.dtype)
+    eye = torch.eye(4, dtype=U.dtype, device=U.device)
+    i_minus = eye - g[d]
+    u_mu = U[:, :, d, ...]
+    if phase[d] < 0:
+        u_mu = u_mu.clone()
+        sel = [slice(None)] * u_mu.ndim
+        sel[2 + d] = -1
+        u_mu[tuple(sel)] = -u_mu[tuple(sel)]
+    factor = float(kappa) / float(u_0)
+    out = torch.einsum("Ss,Ccxyzt->SCscxyzt", i_minus, u_mu)
+    return (-factor * out.reshape([12, 12] + list(U.shape[-4:])))
+
+
+def give_hopping_minus_torch(ward: int, U: torch.Tensor, U_head=None,
+                             kappa=0.1, u_0=1.0, verbose: bool = False,
+                             boundary_phase=None, t_boundary=None):
+    """Directional Wilson hopping matrix ``M_mu^- = -(kappa/u_0) (I+gamma_mu)
+    (x) U_mu^dag(x-mu)`` in layout ``[12,12,X,Y,Z,T]`` (upstream
+    ``give_hopping_minus``; optional ``U_head`` face supplies the local head
+    halo along direction ``ward``)."""
+    d = int(ward)
+    phase = normalize_boundary_phase_torch(boundary_phase, t_boundary)
+    g = _gamma(U.device, U.dtype)
+    eye = torch.eye(4, dtype=U.dtype, device=U.device)
+    i_plus = eye + g[d]
+    u_dag = U.permute(1, 0, 2, 3, 4, 5, 6).conj()
+    u_dag_mu = u_dag[:, :, d, ...]
+    u_dag_minus = torch.roll(u_dag_mu, shifts=1, dims=2 + d)
+    if U_head is not None:
+        u_head_dag = U_head.permute(1, 0, 2, 3, 4, 5).conj()
+        u_head_dag_mu = u_head_dag[:, :, d, ...]
+        sel = [slice(None)] * u_dag_minus.ndim
+        sel[2 + d] = 0
+        u_dag_minus[tuple(sel)] = u_head_dag_mu.clone()
+    if phase[d] < 0:
+        u_dag_minus = u_dag_minus.clone()
+        sel = [slice(None)] * u_dag_minus.ndim
+        sel[2 + d] = 0
+        u_dag_minus[tuple(sel)] = -u_dag_minus[tuple(sel)]
+    factor = float(kappa) / float(u_0)
+    out = torch.einsum("Ss,Ccxyzt->SCscxyzt", i_plus, u_dag_minus)
+    return (-factor * out.reshape([12, 12] + list(U.shape[-4:])))

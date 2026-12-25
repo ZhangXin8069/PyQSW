@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 07:40 (v20261226074000)
+阶段: torch-qsw 同步矩阵增量：方向 Wilson hopping 矩阵 API
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3689→3741行）:
+- give_hopping_plus_torch(ward,U,kappa=0.1,u_0=1.0,verbose=False,
+  boundary_phase=None,t_boundary=None): M_mu^+ = -(kappa/u0)(I-gamma_mu)⊗U_mu，
+  返回[12,12,X,Y,Z,T]；边界-1在d方向末端link加负号；
+- give_hopping_minus_torch(ward,U,U_head=None,kappa=0.1,u_0=1.0,...):
+  M_mu^- = -(kappa/u0)(I+gamma_mu)⊗U_mu^†(x-mu)，U_mu^† roll前移，可选
+  U_head [3,3,4,*other3] 面替换d轴head，边界-1在首端slice加负号。
+验证:
+- 本地torch 2x2x2x4随机SU3 gauge c64：phase周期与(-1,1,1,-1)下四个方向
+  hopping矩阵与roll自旋子收缩求和与give_wilson_torch(with_I=False)最大差
+  2.40e-7/2.38e-7；U_head=U[..., -1 along spatial d]时minus矩阵与None逐位0；
+- 新增 pyqsw/testing/test_qsw.py::test_hopping_matrices_torch_reference；
+  本地unittest 59 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

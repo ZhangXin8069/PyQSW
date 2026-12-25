@@ -1285,3 +1285,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→3689行）新增 normalize_boundary_phase_torch/give_wilson_torch/give_wilson_eo_torch/give_wilson_oe_torch（全格点with_I/hopping、紧凑eo/oe、kappa/u0、boundary_phase+t_boundary一致性）。
 - 本地冒烟：周期与x/t反周期相位下eo/oe与full Wilson投影最大差0.0；with_I=src+with_I=False；t_boundary冲突抛ValueError；新增test_wilson_hopping_api_torch_reference（58 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:40 — torch-qsw 补齐方向 Wilson hopping 矩阵 API
+- torch_backend.py（→3741行）新增 give_hopping_plus_torch/give_hopping_minus_torch（[12,12,X,Y,Z,T]、-(kappa/u0)(I∓gamma)U/U†(x-mu)、boundary_phase、可选U_head面halo）。
+- 本地冒烟：四方向hopping矩阵与roll自旋子收缩求和等于give_wilson_torch(with_I=False)，周期/反周期maxdiff≤2.4e-7；U_head面与周期roll逐位一致；新增test_hopping_matrices_torch_reference（59 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新。
