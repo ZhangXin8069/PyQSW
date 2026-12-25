@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2316行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用 BiCGStab、块 BiCGStab/block_vdot、two-stage 修正、TR-Lanczos/CA-GCR、单源/批量混合精度 BiCGStab 与批量归约辅助）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2603行；基础算子之外已含 MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -40,7 +40,7 @@
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、parity split |
 | Stout smear | OK（基础） | 缺 Wuppertal smear |
 | 分布式 rollout/MPI context/linalg helpers | MISSING | 无多rank torch上下文/块批点积 |
-| multigrid/Strict-Galerkin/hierarchical tools | MISSING | 无 build_strict_galerkin、层级/MG模块 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、block_norm_many 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、Galerkin构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | MISSING | 仅基础单源 BiCGStab/CG |
 | matul/einsum/tuning/session utilities | MISSING | 无矩阵乘/tuning辅助 |
 
@@ -285,3 +285,14 @@
 > 本地torch冒烟：4 RHS 24维复算子12迭代/1次刷新/1次高精度回退，独立真残差
 > 相对≤7.9e-11；零RHS列0迭代且原因zero_or_initial；新增
 > `test_mixed_bistabcg_batch_torch_reference`（46 tests）。
+
+
+> 2026-12-26 05:50 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增MG工具参考 `local_orthogonalize_torch`（块局部CGS2，10维blocked布局）、
+> `restrict_torch`/`prolong_torch`、`restrict_batch_torch`/`prolong_batch_torch`、
+> `block_norm_many_torch` 及duck-typed `MixedPrecisionVCycle_torch`/
+> `LegacyCyclePreconditioner_torch`，对齐上游mixed-MG类。本地torch冒烟：
+> 块正交误差2.2e-16；c64 restrict/prolong 对直接einsum误差≤9.3e-8/4.8e-8；
+> 批量与单源完全一致；混合V-cycle返回c128修正且恒等算子误差0；
+> LegacyCyclePreconditioner参数与状态重置契约验证通过；新增
+> `test_mg_tools_and_mixed_vcycle_torch_reference`（47 tests）。

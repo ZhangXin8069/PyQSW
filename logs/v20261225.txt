@@ -1134,3 +1134,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：4 RHS 24维复算子 tol1e-10 chunk8，12迭代/1刷新/1高精度回退，独立真残差相对≤7.9e-11；零RHS列0迭代/reason zero_or_initial/x=0；新增test_mixed_bistabcg_batch_torch_reference（46 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（混合精度BiCGStab单源+批量均已补；剩余Laplacian本征包装、Krylov驱动、层级混合MG/legacy-batch驱动、分布式torch上下文等）。
 - 监控 bmbj9h8ry(100s重新派发)+独立守护PID35685；远程库04:57:14/1502885B未变。
+
+
+### 2026-12-26 05:50 — torch-qsw 参考补齐MG工具与混合MG V-cycle类
+- torch_backend.py（→2603行）新增 local_orthogonalize_torch（块局部CGS2、10维blocked输出同上游）、restrict_torch/prolong_torch、restrict_batch_torch/prolong_batch_torch、block_norm_many_torch，以及 duck-typed MixedPrecisionVCycle_torch（MR预/后平滑+restrict+coarse MR+prolong，外精度转换）与LegacyCyclePreconditioner_torch（周期状态重置/参数/层回退契约）。
+- 本地torch冒烟：块正交误差2.2e-16；c64 restrict/prolong 对直接einsum误差≤9.3e-8/4.8e-8；batch与单源逐位一致；混合V-cycle返回c128且恒等算子误差0；Legacy mock参数(0.6,4)/history清空/_warm_x0=None验证；新增test_mg_tools_and_mixed_vcycle_torch_reference（47 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（torch MG工具与混合V-cycle类为PARTIAL；剩余Legacy/Strict MG层级、Galerkin构建器、Laplacian本征包装、Krylov驱动、分布式上下文）。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

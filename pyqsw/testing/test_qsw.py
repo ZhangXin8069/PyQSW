@@ -2107,6 +2107,133 @@ class TestQswTorchBackend(unittest.TestCase):
             tb.mixed_bistabcg_batch_torch(
                 b, lambda dtype: NoBatchOp(dtype), verbose=False)
 
+    def test_mg_tools_and_mixed_vcycle_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(14)
+        E, e = 2, 2
+        coarse = (2, 2, 1, 1)
+        fine_shape = (e, 4, 4, 2, 1)
+        shape = (E, e, 4, 4, 2, 1)
+        raw = (torch.randn(shape, dtype=torch.complex128) +
+               1j * torch.randn(shape, dtype=torch.complex128))
+        lonv = tb.local_orthogonalize_torch(raw, coarse)
+        # Verify block-local CGS2 orthonormality over all coarse blocks.
+        blocks = (lonv.reshape(E, e, 2, 2, 2, 2, 1, 2, 1, 1)
+                  .permute(2, 4, 6, 8, 0, 1, 3, 5, 7, 9)
+                  .contiguous().reshape(4, E, -1))
+        gram = torch.matmul(blocks.conj(), blocks.transpose(-2, -1))
+        orth_err = float((gram - torch.eye(E, dtype=gram.dtype)).abs().max())
+        self.assertLess(orth_err, 1e-13)
+        fine = (torch.randn(fine_shape, dtype=torch.complex64) +
+                1j * torch.randn(fine_shape, dtype=torch.complex64))
+        coarse_vec = tb.restrict_torch(lonv, fine)
+        self.assertEqual(tuple(coarse_vec.shape), (E,) + coarse)
+        self.assertEqual(coarse_vec.dtype, torch.complex64)
+        fine_back = tb.prolong_torch(lonv, coarse_vec)
+        self.assertEqual(tuple(fine_back.shape), fine_shape)
+        self.assertEqual(fine_back.dtype, torch.complex64)
+        # Reference contraction over the blocked fine layout.
+        fine10 = fine.to(torch.complex128).reshape(e, 2, 2, 2, 2, 1, 2, 1, 1)
+        ref_c = torch.einsum("eXxYyZzTt,EeXxYyZzTt->EXYZT",
+                             fine10, lonv.conj())
+        self.assertLess(float((coarse_vec.to(torch.complex128) -
+                               ref_c).abs().max()), 1e-6)
+        # Batched transfer matches single-vector path.
+        batch = 3
+        fbatch = (torch.randn((batch,) + fine_shape, dtype=torch.complex128) +
+                  1j * torch.randn((batch,) + fine_shape,
+                                   dtype=torch.complex128))
+        cb = tb.restrict_batch_torch(lonv, fbatch)
+        fb = tb.prolong_batch_torch(lonv, cb)
+        self.assertEqual(tuple(cb.shape), (batch, E) + coarse)
+        self.assertEqual(tuple(fb.shape), (batch,) + fine_shape)
+        self.assertLess(float((cb[1] - tb.restrict_torch(lonv, fbatch[1]))
+                              .abs().max()), 1e-12)
+        self.assertLess(float((fb[1] - tb.prolong_torch(lonv, cb[1]))
+                              .abs().max()), 1e-12)
+        self.assertEqual(len(tb.block_norm_many_torch(fbatch)), batch)
+
+        class Op:
+            def __init__(self, diag):
+                self.diag = diag
+
+            def matvec(self, x):
+                return self.diag * x
+
+        class MG:
+            num_level = 2
+            support_parity = False
+
+            def __init__(self):
+                self.dtype_list = [torch.complex64]
+                self.device_list = [torch.device("cpu")]
+                self.op_list = [
+                    Op(torch.ones(fine_shape, dtype=torch.complex64) * 1.1),
+                    Op(torch.ones((E,) + coarse,
+                                  dtype=torch.complex64) * 2.1),
+                ]
+                self.lonv_list = [lonv.to(torch.complex64)]
+
+        mg = MG()
+        vcycle = tb.MixedPrecisionVCycle_torch(
+            mg, nu_pre=2, nu_post=2, coarse_iters=8)
+        res = (torch.randn(fine_shape, dtype=torch.complex128) +
+               1j * torch.randn(fine_shape, dtype=torch.complex128))
+        out = vcycle.apply(res)
+        self.assertEqual(out.dtype, torch.complex128)
+        self.assertEqual(tuple(out.shape), fine_shape)
+        self.assertEqual(vcycle.applications, 1)
+        self.assertTrue(bool(torch.isfinite(out).all()))
+        # Fine identity operator: pre-smoothing from x=0 yields x=b already.
+        mg_id = MG()
+        mg_id.op_list[0] = Op(torch.ones(fine_shape, dtype=torch.complex64))
+        vc_id = tb.MixedPrecisionVCycle_torch(
+            mg_id, nu_pre=2, nu_post=2, coarse_iters=8)
+        ones = torch.ones(fine_shape, dtype=torch.complex128)
+        out_id = vc_id.apply(ones)
+        self.assertLess(float(torch.linalg.vector_norm(out_id - ones)), 1e-5)
+
+        class BadMG(MG):
+            support_parity = True
+
+        with self.assertRaises(ValueError):
+            tb.MixedPrecisionVCycle_torch(BadMG())
+
+        class MockLegacy:
+            num_level = 2
+            support_parity = False
+            dtype_list = [torch.complex64]
+            device_list = [torch.device("cpu")]
+
+            def __init__(self):
+                self.tol = 0.0
+                self.max_iter = 0
+                self.b_list = [None]
+                self._warm_x0 = object()
+                self.convergence_history = [1]
+                self.convergence_tol = 1
+
+            def levels_back(self):
+                self.levels_back_called = True
+
+            def cycle(self):
+                self.cycle_call = (self.tol, self.max_iter,
+                                   tuple(self.b_list[0].shape),
+                                   self._warm_x0)
+                return self.b_list[0] * 0.5
+
+        mock = MockLegacy()
+        precond = tb.LegacyCyclePreconditioner_torch(
+            mock, inner_tol=0.6, inner_iter=4)
+        out_p = precond.apply(res)
+        self.assertEqual(out_p.dtype, torch.complex128)
+        self.assertEqual(tuple(out_p.shape), fine_shape)
+        self.assertEqual(mock.cycle_call, (0.6, 4, fine_shape, None))
+        self.assertEqual(mock.convergence_history, [])
+        self.assertIsNone(mock._warm_x0)
+        self.assertEqual(precond.applications, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

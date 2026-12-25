@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2316 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic BiCGStab, block BiCGStab/block_vdot, two-stage refinement, TR-Lanczos/CA-GCR, mixed-precision BiCGStab single/batch and batched reduction helpers).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~2603 lines; basic operators plus MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR, mixed-precision BiCGStab single/batch, batched reduction helpers and local-orthogonalize/restrict/prolong plus mixed MG V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -42,7 +42,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split |
 | Stout smear | OK (basic) | Stout projection/exponential; no Wuppertal smear |
 | Distributed rollout / MPI context / linalg helpers | MISSING | No multi-rank torch context or block/batch dot helpers |
-| Multigrid / Strict-Galerkin / hierarchical tools | MISSING | No build_strict_galerkin, hierarchical or MG solver modules |
+| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), block_norm_many and mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, Galerkin builder and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | MISSING | No GPU/CPU matmul utility or tuning helpers |
 
@@ -319,3 +319,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > / 1 high fallback per RHS with independent relative true residuals
 > <=7.9e-11; zero-RHS column keeps 0 iterations and reason
 > `zero_or_initial`; `test_mixed_bistabcg_batch_torch_reference` added (46 tests).
+
+
+> 2026-12-26 05:50 torch-qsw parity increment: `pyqsw/qsw/torch_backend.py`
+> adds MG tool references `local_orthogonalize_torch` (block-local CGS2,
+> 10-dim blocked layout), `restrict_torch`/`prolong_torch`,
+> `restrict_batch_torch`/`prolong_batch_torch`, `block_norm_many_torch`, and
+> duck-typed `MixedPrecisionVCycle_torch`/`LegacyCyclePreconditioner_torch`
+> matching upstream mixed-MG classes.  Local torch smoke: block orthonormality
+> error 2.2e-16; c64 restrict/prolong match direct einsum to <=9.3e-8 / 4.8e-8;
+> batch matches single path exactly; mixed V-cycle returns c128 correction
+> with identity-operator exactness 0; LegacyCyclePreconditioner parameter and
+> state-reset contract verified;
+> `test_mg_tools_and_mixed_vcycle_torch_reference` added (47 tests).

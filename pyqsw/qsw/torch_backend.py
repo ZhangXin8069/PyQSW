@@ -2315,3 +2315,289 @@ def mixed_bistabcg_batch_torch(b: torch.Tensor, build_operator, *,
         "initial_residuals": [float(v) for v in initial_norm.tolist()],
     }
     return x_high, report
+
+
+def local_orthogonalize_torch(null_vecs: torch.Tensor,
+                              coarse_lat_size=(2, 2, 2, 2),
+                              normalize: bool = True,
+                              verbose: bool = False) -> torch.Tensor:
+    """Torch reference for upstream ``pyqcu.torch.tools.local_orthogonalize``:
+    block-local CGS2 orthonormalization of null vectors shaped
+    ``[E, e, X*x, Y*y, Z*z, T*t]`` into the blocked ``[E, e, ...]`` layout."""
+    assert null_vecs.ndim == 6, \
+        "PYQSW::TORCH_BACKEND::ORTHO:\n Expected [E,e,X*x,Y*y,Z*z,T*t]"
+    E, e, Xx, Yy, Zz, Tt = null_vecs.shape
+    X, Y, Z, T = [int(v) for v in coarse_lat_size]
+    assert Xx % X == 0 and Yy % Y == 0 and Zz % Z == 0 and Tt % T == 0, \
+        "PYQSW::TORCH_BACKEND::ORTHO:\n extents must be divisible by coarse factors"
+    x, y, z, t = Xx // X, Yy // Y, Zz // Z, Tt // T
+    local_dim = e * x * y * z * t
+    if E > local_dim:
+        raise ValueError(
+            f"PYQSW::TORCH_BACKEND::ORTHO:\n E={E} exceeds local_dim={local_dim}")
+    v = null_vecs.reshape(E, e, X, x, Y, y, Z, z, T, t).clone()
+    v = v.permute(2, 4, 6, 8, 0, 1, 3, 5, 7, 9).contiguous()
+    n_blocks = X * Y * Z * T
+    v = v.view(n_blocks, E, local_dim)
+    A = v.transpose(-2, -1)
+    Q = torch.zeros_like(A)
+    for column in range(int(E)):
+        vector = A[..., column]
+        if column:
+            previous = Q[..., :column]
+            for _ in range(2):
+                coefficients = torch.matmul(
+                    previous.conj().transpose(-2, -1),
+                    vector.unsqueeze(-1)).squeeze(-1)
+                vector = vector - torch.matmul(
+                    previous, coefficients.unsqueeze(-1)).squeeze(-1)
+        column_norm = torch.linalg.vector_norm(vector, dim=-1, keepdim=True)
+        real_dtype = vector.real.dtype
+        threshold = torch.finfo(real_dtype).eps * max(1, local_dim)
+        if bool((column_norm <= threshold).any()) or not bool(
+                torch.isfinite(column_norm).all()):
+            raise ValueError(
+                "PYQSW::TORCH_BACKEND::ORTHO:\n linearly dependent or "
+                "non-finite null-vector block")
+        if normalize:
+            Q[..., column] = vector / column_norm
+        else:
+            Q[..., column] = vector
+    Q = Q.view(X, Y, Z, T, e, x, y, z, t, E)
+    Q = Q.permute(9, 4, 0, 5, 1, 6, 2, 7, 3, 8).contiguous()
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::ORTHO:\n [local_orthogonalize] "
+              f"in={tuple(null_vecs.shape)}, coarse_lat_size="
+              f"(X,Y,Z,T)={(X, Y, Z, T)}, (x,y,z,t)={(x, y, z, t)}, "
+              f"local_dim={local_dim}, n_blocks={n_blocks}, method=CGS2")
+    return Q
+
+
+def restrict_torch(local_ortho_null_vecs: torch.Tensor,
+                   fine_vec: torch.Tensor) -> torch.Tensor:
+    """Galerkin restriction ``R = P^H`` from fine ``[e, Xx, Yy, Zz, Tt]`` to
+    coarse ``[E, X, Y, Z, T]`` (upstream ``pyqcu.torch.tools.restrict``)."""
+    dtype = fine_vec.dtype
+    device = fine_vec.device
+    _dtype = local_ortho_null_vecs.dtype
+    _device = local_ortho_null_vecs.device
+    if dtype != _dtype or device != _device:
+        fine_vec = fine_vec.to(dtype=_dtype, device=_device)
+    shape = local_ortho_null_vecs.shape
+    _fine_vec = fine_vec.reshape(shape[1:])
+    return torch.einsum(
+        "EeXxYyZzTt,eXxYyZzTt->EXYZT",
+        local_ortho_null_vecs.conj(), _fine_vec).to(dtype=dtype, device=device)
+
+
+def prolong_torch(local_ortho_null_vecs: torch.Tensor,
+                  coarse_vec: torch.Tensor) -> torch.Tensor:
+    """Galerkin prolongation ``P`` back to the flattened fine ``[e, ...]``
+    layout (upstream ``pyqcu.torch.tools.prolong``)."""
+    dtype = coarse_vec.dtype
+    device = coarse_vec.device
+    _dtype = local_ortho_null_vecs.dtype
+    _device = local_ortho_null_vecs.device
+    if dtype != _dtype or device != _device:
+        coarse_vec = coarse_vec.to(dtype=_dtype, device=_device)
+    shape = local_ortho_null_vecs.shape
+    _coarse_vec = coarse_vec.reshape(shape[0:1] + shape[-8:][::2])
+    return torch.einsum(
+        "EeXxYyZzTt,EXYZT->eXxYyZzTt",
+        local_ortho_null_vecs, _coarse_vec).reshape(
+            [shape[1], shape[-8] * shape[-7], shape[-6] * shape[-5],
+             shape[-4] * shape[-3], shape[-2] * shape[-1]]).to(
+                 dtype=dtype, device=device)
+
+
+def restrict_batch_torch(local_ortho_null_vecs: torch.Tensor,
+                         fine_vec: torch.Tensor) -> torch.Tensor:
+    """Batched Galerkin restriction on ``[B, e, Xf, Yf, Zf, Tf]`` fields."""
+    shape = local_ortho_null_vecs.shape
+    expected_fine = (
+        int(shape[1]), int(shape[2]) * int(shape[3]),
+        int(shape[4]) * int(shape[5]), int(shape[6]) * int(shape[7]),
+        int(shape[8]) * int(shape[9]))
+    if (fine_vec.ndim != 6 or
+            tuple(int(v) for v in fine_vec.shape[1:]) != expected_fine):
+        raise ValueError(
+            f"restrict_batch_torch expects fine_vec [B, e, Xf, Yf, Zf, Tf]="
+            f"{expected_fine}, got {tuple(fine_vec.shape)}")
+    dtype = fine_vec.dtype
+    device = fine_vec.device
+    _dtype = local_ortho_null_vecs.dtype
+    _device = local_ortho_null_vecs.device
+    work = fine_vec
+    if dtype != _dtype or device != _device:
+        work = work.to(dtype=_dtype, device=_device)
+    batch = int(work.shape[0])
+    flat = work.reshape(batch, *shape[1:])
+    out = torch.einsum("EeXxYyZzTt,beXxYyZzTt->bEXYZT",
+                       local_ortho_null_vecs.conj(), flat)
+    return out.to(dtype=dtype, device=device)
+
+
+def prolong_batch_torch(local_ortho_null_vecs: torch.Tensor,
+                        coarse_vec: torch.Tensor) -> torch.Tensor:
+    """Batched Galerkin prolongation on ``[B, E, Xc, Yc, Zc, Tc]`` fields."""
+    shape = local_ortho_null_vecs.shape
+    batch = int(coarse_vec.shape[0])
+    E = int(shape[0])
+    expected = (batch, E, int(shape[2]), int(shape[4]),
+                int(shape[6]), int(shape[8]))
+    if tuple(int(v) for v in coarse_vec.shape) != expected:
+        raise ValueError(
+            f"prolong_batch_torch coarse shape {tuple(coarse_vec.shape)} != "
+            f"{expected}")
+    dtype = coarse_vec.dtype
+    device = coarse_vec.device
+    _dtype = local_ortho_null_vecs.dtype
+    _device = local_ortho_null_vecs.device
+    work = coarse_vec
+    if dtype != _dtype or device != _device:
+        work = work.to(dtype=_dtype, device=_device)
+    out = torch.einsum("EeXxYyZzTt,bEXYZT->beXxYyZzTt",
+                       local_ortho_null_vecs, work)
+    return out.reshape(batch, int(shape[1]),
+                       int(shape[2] * shape[3]),
+                       int(shape[4] * shape[5]),
+                       int(shape[6] * shape[7]),
+                       int(shape[8] * shape[9])).to(dtype=dtype, device=device)
+
+
+def block_norm_many_torch(a: torch.Tensor):
+    """Per-block 2-norms from the diagonal of the Gram matrix."""
+    diagonal = torch.diagonal(block_vdot_torch(a, a)).real.clamp(min=0.0)
+    return tuple(float(torch.sqrt(value).item()) for value in diagonal.reshape(-1))
+
+
+def _mixed_mg_mr_smooth(operator, x, b, steps, residual=None):
+    count = max(0, int(steps))
+    if count == 0:
+        return x
+    current = b if residual is None else residual
+    for _ in range(count):
+        image = operator.matvec(current)
+        denominator = torch.vdot(image.reshape(-1), image.reshape(-1))
+        magnitude = float(torch.abs(denominator).item())
+        if magnitude < 1e-30:
+            break
+        alpha = torch.vdot(current.reshape(-1),
+                           image.reshape(-1)) / denominator
+        x = x + alpha * current
+        current = current - alpha * image
+    return x
+
+
+def _mixed_mg_coarse_mr_solve(operator, b, steps):
+    x = torch.zeros_like(b)
+    residual = b.clone()
+    for _ in range(max(0, int(steps))):
+        image = operator.matvec(residual)
+        denominator = torch.vdot(image.reshape(-1), image.reshape(-1))
+        magnitude = float(torch.abs(denominator).item())
+        if magnitude < 1e-30:
+            break
+        alpha = torch.vdot(residual.reshape(-1),
+                           image.reshape(-1)) / denominator
+        x = x + alpha * residual
+        residual = residual - alpha * image
+    return x
+
+
+class MixedPrecisionVCycle_torch:
+    """Torch reference for upstream ``pyqcu.torch.solver.MixedPrecisionVCycle``:
+    fixed-cost MR pre/post V-cycle on a Legacy-like hierarchy with
+    ``num_level/op_list/lonv_list/dtype_list/device_list`` duck-typed
+    attributes.  Casts the outer residual into the hierarchy precision and
+    returns the correction in the caller precision."""
+
+    def __init__(self, multigrid, *, nu_pre: int = 2, nu_post: int = 2,
+                 coarse_iters: int = 8, verbose: bool = False):
+        if int(getattr(multigrid, "num_level", 0)) < 2:
+            raise ValueError(
+                "MixedPrecisionVCycle_torch needs a hierarchy with at least "
+                "two levels; build with levels>=2 and call init()")
+        if bool(getattr(multigrid, "support_parity", False)):
+            raise ValueError(
+                "MixedPrecisionVCycle_torch requires support_parity=False: the "
+                "Torch parity hierarchy is broken for levels>=2")
+        self.multigrid = multigrid
+        self.nu_pre = int(nu_pre)
+        self.nu_post = int(nu_post)
+        self.coarse_iters = int(coarse_iters)
+        self.verbose = bool(verbose)
+        self.dtype = multigrid.dtype_list[0]
+        self.device = multigrid.device_list[0]
+        self.fine_operator = multigrid.op_list[0]
+        self.coarse_operator = multigrid.op_list[1]
+        self.null_vectors = multigrid.lonv_list[0]
+        self.applications = 0
+        self.seconds = 0.0
+
+    def apply(self, residual):
+        from time import perf_counter
+        started = perf_counter()
+        outer_dtype = residual.dtype
+        b = residual.to(dtype=self.dtype, device=self.device)
+        x = torch.zeros_like(b)
+        x = _mixed_mg_mr_smooth(self.fine_operator, x, b, self.nu_pre,
+                                residual=b)
+        coarse_rhs = restrict_torch(
+            self.null_vectors,
+            (b - self.fine_operator.matvec(x)).to(dtype=self.dtype))
+        coarse_error = _mixed_mg_coarse_mr_solve(
+            self.coarse_operator, coarse_rhs, self.coarse_iters)
+        correct = prolong_torch(self.null_vectors, coarse_error).to(
+            dtype=self.dtype)
+        x = x + correct.reshape(x.shape)
+        if self.nu_post > 0:
+            post_residual = b - self.fine_operator.matvec(x)
+            x = _mixed_mg_mr_smooth(self.fine_operator, x, b, self.nu_post,
+                                    residual=post_residual)
+        self.applications += 1
+        self.seconds += perf_counter() - started
+        return x.to(dtype=outer_dtype, device=residual.device)
+
+
+class LegacyCyclePreconditioner_torch:
+    """Torch reference for upstream ``LegacyCyclePreconditioner``: adaptive
+    Legacy cycle used as a flexible preconditioner over a duck-typed hierarchy
+    exposing ``cycle()``/``levels_back()``/``b_list``/``tol``/``max_iter``."""
+
+    def __init__(self, multigrid, *, inner_tol: float = 0.6,
+                 inner_iter: int = 4):
+        if int(getattr(multigrid, "num_level", 0)) < 2:
+            raise ValueError(
+                "LegacyCyclePreconditioner_torch needs a hierarchy with at "
+                "least two levels; build with levels>=2 and call init()")
+        if bool(getattr(multigrid, "support_parity", False)):
+            raise ValueError(
+                "LegacyCyclePreconditioner_torch requires support_parity=False")
+        self.multigrid = multigrid
+        self.inner_tol = float(inner_tol)
+        self.inner_iter = int(inner_iter)
+        self.dtype = multigrid.dtype_list[0]
+        self.device = multigrid.device_list[0]
+        self.applications = 0
+        self.seconds = 0.0
+
+    def apply(self, residual):
+        from time import perf_counter
+        started = perf_counter()
+        outer_dtype = residual.dtype
+        field = residual.to(dtype=self.dtype, device=self.device)
+        flat = (field.reshape([12] + list(field.shape)[2:])
+                if field.ndim == 6 and field.shape[0] == 4
+                and field.shape[1] == 3 else field)
+        self.multigrid.tol = self.inner_tol
+        self.multigrid.max_iter = self.inner_iter
+        self.multigrid.b_list[0] = flat.contiguous().clone()
+        self.multigrid._warm_x0 = None
+        self.multigrid.levels_back()
+        self.multigrid.convergence_history.clear()
+        self.multigrid.convergence_tol = 0
+        correction = self.multigrid.cycle()
+        self.applications += 1
+        self.seconds += perf_counter() - started
+        return correction.reshape(residual.shape).to(dtype=outer_dtype)

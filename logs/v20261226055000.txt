@@ -1,0 +1,31 @@
+================================================================================
+时间: 2026-12-26 05:50 (v20261226055000)
+阶段: torch-qsw 同步矩阵增量：MG传递工具与混合MG V-cycle类参考
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，2316→2603行）:
+- local_orthogonalize_torch(null_vecs, coarse_lat_size=(2,2,2,2),
+  normalize=True, verbose=False): 块局部两遍MGS/CGS2，输入6维[E,e,Xx,Yy,Zz,Tt]，
+  返回10维blocked[E,e,X,x,Y,y,Z,z,T,t]布局（同上游），奇异/非有限块拒绝；
+- restrict_torch/prolong_torch: Galerkin R=P^H/P，支持10维blocked lonv与
+  [e,Xx,Yy,Zz,Tt] fine布局，输入输出dtype/device转换同上游；
+- restrict_batch_torch/prolong_batch_torch: [B,...]字段批量einsum；
+- block_norm_many_torch: block_vdot对角线逐向量范数；
+- MixedPrecisionVCycle_torch: duck-typed hierarchy(num_level/op_list/
+  lonv_list/dtype_list/device_list/support_parity)；MR预平滑(残差=b省matvec)
+  ->restrict->coarse MR->prolong->加回->MR后平滑(重算一次真残差)，外精度转换、
+  applications/seconds统计；levels<2或support_parity=True抛ValueError；
+- LegacyCyclePreconditioner_torch: 校验层级，apply时设置tol/max_iter、写
+  b_list[0]、清_warm_x0与convergence_history/convergence_tol、levels_back/
+  cycle、形状与dtype恢复；支持canonical [4,3,...]扁平化。
+验证:
+- 本地torch E2,e2 coarse(2,2,1,1) fine(e2,4,4,2,1): 块正交误差2.2e-16；
+  c64 restrict/prolong 对直接einsum误差9.3e-8/4.8e-8；batch与单源逐位一致；
+  block_norm_many长度正确；MixedPrecisionVCycle c128返回/有限/恒等算子误差0；
+  LegacyCycle mock调用参数(0.6,4)、history清空、_warm_x0=None、输出形状dtype正确；
+- 新增 pyqsw/testing/test_qsw.py::test_mg_tools_and_mixed_vcycle_torch_reference；
+  本地unittest 47 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新torch-qsw参考表（MG工具/混合V-cycle类
+  PARTIAL；剩余Legacy/Strict层级、Galerkin构建器、Laplacian本征包装、
+  Krylov驱动、分布式torch上下文等）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。
