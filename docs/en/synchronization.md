@@ -42,7 +42,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
-| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, apply_strict_links, strict Galerkin memory models/result and single-rank build_strict_galerkin probe, plus mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, colored/local strict Galerkin builders and MG drivers still missing |
+| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, apply_strict_links, strict Galerkin memory models/result and single-rank site-batch/colored build_strict_galerkin probes, plus mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, local windowed strict Galerkin builder and MG drivers still missing |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; Laplacian eigensolver wrappers, Krylov drivers, hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators, HDF5 tensor save/load and hierarchical RAM/disk cache added; tilelang-dependent matul and tuning/session utilities still missing |
 
@@ -586,3 +586,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > blocks).  Local smoke on 2-color coarse 2^4/fine 4^4: `apply_raw(x)` matches
 > `restrict(lonv, matvec(prolong(lonv,x)))` to 4.0e-16 relative, support
 > leakage 0, MATPC shape and error paths verified; 68 tests.
+
+
+> 2026-12-26 10:45 torch-qsw parity increment:
+> `build_strict_galerkin_colored_torch` implements single-rank non-overlapping
+> colored source probes with column/projection batching, workspace budget
+> selection and offload hook.  Local smoke verifies exact block/apply_raw
+> equality against site-batch builder (2.6e-16), source_colors/calls=8,
+> retained blocks equality and budget/parameter errors; 69 tests.

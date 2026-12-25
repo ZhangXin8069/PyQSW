@@ -3211,6 +3211,73 @@ class TestQswTorchBackend(unittest.TestCase):
             bad.coarse_shape = (3, 2, 2, 2)
             tb.build_strict_galerkin_torch(bad, batch_mv)
 
+    def test_build_strict_galerkin_colored_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(39)
+        e_dof, fine_dof = 2, 2
+        coarse = (2, 2, 2, 2)
+        block = (2, 2, 2, 2)
+        fine = tuple(c * b for c, b in zip(coarse, block))
+        raw = (torch.randn(e_dof, fine_dof, *fine, dtype=torch.complex128) +
+               1j * torch.randn(e_dof, fine_dof, *fine,
+                                dtype=torch.complex128))
+        lonv = tb.local_orthogonalize_torch(raw, coarse)
+
+        class Transfer:
+            def __init__(self):
+                self.fine_shape = fine
+                self.coarse_shape = coarse
+                self.block_size = block
+                self.coarse_spin = 2
+                self.nvec = 1
+                self.spin_block_size = 1
+                self.coarse_dof = e_dof
+                self.fine_dof = fine_dof
+
+            def to_qcu_blocked(self):
+                return lonv
+
+        m = (torch.randn(fine_dof, fine_dof, dtype=torch.complex128) +
+             1j * torch.randn(fine_dof, fine_dof, dtype=torch.complex128)) / 10.0
+        c1 = torch.randn(4, dtype=torch.complex128) * 0.3
+        c2 = torch.randn(4, dtype=torch.complex128) * 0.2
+
+        def batch_mv(fb):
+            out = torch.einsum("ij,bjxyzt->bixyzt", m, fb)
+            for d in range(4):
+                out = out + c1[d] * torch.roll(fb, -1, 2 + d)
+                out = out + c2[d] * torch.roll(fb, 1, 2 + d)
+            return out
+
+        site = tb.build_strict_galerkin_torch(
+            Transfer(), batch_mv, site_batch_size=4, verbose=False)
+        colored = tb.build_strict_galerkin_colored_torch(
+            Transfer(), batch_mv, column_batch_size=2,
+            projection_site_batch_size=2, verbose=False)
+        self.assertEqual(colored.stats["probe_mode"], "colored")
+        self.assertEqual(colored.stats["source_colors"], 8)
+        self.assertEqual(colored.stats["operator_calls"], 8)
+        self.assertEqual(colored.stats["column_batch_size"], 2)
+        self.assertEqual(colored.stats["projection_site_batch_size"], 2)
+        x = (torch.randn(e_dof, *coarse, dtype=torch.complex128) +
+             1j * torch.randn(e_dof, *coarse, dtype=torch.complex128))
+        self.assertTrue(bool(torch.allclose(
+            colored.apply_raw(x), site.apply_raw(x), atol=1e-10)))
+        site_r = tb.build_strict_galerkin_torch(
+            Transfer(), batch_mv, retain_blocks=True, verbose=False)
+        colored_r = tb.build_strict_galerkin_colored_torch(
+            Transfer(), batch_mv, retain_blocks=True, verbose=False)
+        for key in site_r.blocks:
+            self.assertTrue(bool(torch.allclose(
+                site_r.blocks[key], colored_r.blocks[key], atol=1e-10)))
+        with self.assertRaises(MemoryError):
+            tb.build_strict_galerkin_colored_torch(
+                Transfer(), batch_mv, max_workspace_bytes=1)
+        with self.assertRaises(ValueError):
+            tb.build_strict_galerkin_colored_torch(
+                Transfer(), batch_mv, column_batch_size=0)
+
 
 if __name__ == "__main__":
     unittest.main()

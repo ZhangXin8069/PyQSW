@@ -1,0 +1,29 @@
+================================================================================
+时间: 2026-12-26 10:45 (v20261226104500)
+阶段: torch-qsw 同步矩阵增量：colored strict Galerkin 构建器
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，5200→5387行）:
+- build_strict_galerkin_colored_torch(transfer,batch_matvec,*,
+  column_batch_size=4,projection_site_batch_size=4,support_rtol=1e-6,
+  support_atol=1e-12,check_fine_support=True,include_raw_links=True,
+  retain_blocks=False,max_workspace_bytes=None,verbose=False,block_dtype=None,
+  block_device=None,offload_blocked=False):
+  * 源着色分组_source_color_groups_torch；按column_batch_size分列块构造
+    fine[columns,e,*fine_shape]，超级位置源填充；
+  * 一次batch_matvec得image[columns,e,*fine_shape]，support泄漏检查（颜色组
+    目标并集mask）；
+  * 每目标块投影proj[c,E]=sum_{e,block} conj(V[E,e,block]) I[c,e,block]，
+    写入blocks[key][:, col_start:col_stop, target] = proj.T；
+  * workspace预算循环选择Cmax/Kmax并校验operator_calls账本；
+  * offload_blocked调用transfer.offload_qcu_blocked()后重取blocked；
+  * 复用_finish_strict_galerkin_torch打包资产。
+验证:
+- 本地torch E2粗2^4细4^4 random lonv：colored stats operator_calls8/
+  source_colors8/column_batch2/projection_batch2；
+  apply_raw对site-batch maxdiff2.61e-16；retain_blocks=True时所有blocks[key]
+  torch.allclose(atol1e-10)；max_workspace_bytes=1 MemoryError；
+  column_batch_size=0 ValueError；新增
+  test_build_strict_galerkin_colored_torch_reference；
+  本地unittest 69 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

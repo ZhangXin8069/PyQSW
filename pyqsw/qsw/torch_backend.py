@@ -5198,3 +5198,190 @@ def build_strict_galerkin_torch(
         include_raw_links=include_raw_links, retain_blocks=retain_blocks,
         stats=stats, started_at=t0, verbose=verbose,
         output_dtype=blocked.dtype)
+
+
+def build_strict_galerkin_colored_torch(
+        transfer, batch_matvec, *, column_batch_size: int = 4,
+        projection_site_batch_size: int = 4,
+        support_rtol: float = 1e-6, support_atol: float = 1e-12,
+        check_fine_support: bool = True, include_raw_links: bool = True,
+        retain_blocks: bool = False, max_workspace_bytes=None,
+        verbose: bool = False, block_dtype=None, block_device=None,
+        offload_blocked: bool = False):
+    """Single-rank torch reference for upstream
+    ``build_strict_galerkin_colored``: non-overlapping colored source probes,
+    chunked projection-site batching and workspace budget selection."""
+    import math
+    from time import perf_counter
+    fine_shape = _strict_shape4_torch(transfer.fine_shape,
+                                      "transfer.fine_shape")
+    coarse_shape = _strict_shape4_torch(transfer.coarse_shape,
+                                        "transfer.coarse_shape")
+    block_size = _strict_shape4_torch(transfer.block_size,
+                                      "transfer.block_size")
+    if any(coarse_shape[d] * block_size[d] != fine_shape[d]
+           for d in range(4)):
+        raise ValueError("fine_shape != coarse_shape * block_size")
+    if int(transfer.coarse_spin) != 2:
+        raise ValueError("strict full-coarse prototype requires coarse_spin=2")
+    if int(getattr(transfer, "spin_block_size", 0)) == 0:
+        raise ValueError("staggered spin/parity mapping is unsupported")
+    blocked = transfer.to_qcu_blocked()
+    E = int(transfer.coarse_dof)
+    e = int(transfer.fine_dof)
+    nvec = int(transfer.nvec)
+    if tuple(int(x) for x in blocked.shape[:2]) != (E, e):
+        raise ValueError("blocked V E/e dimensions disagree with transfer")
+    if E != 2 * nvec:
+        raise ValueError(f"coarse_spin=2 requires E=2*nvec, got E={E}, nvec={nvec}")
+    block_dtype = blocked.dtype if block_dtype is None else block_dtype
+    block_device = blocked.device if block_device is None else block_device
+    requested_columns = min(E, int(column_batch_size))
+    requested_projection = int(projection_site_batch_size)
+    if requested_columns <= 0 or requested_projection <= 0:
+        raise ValueError("column/projection batch size must be positive")
+    groups = _strict_source_color_groups_torch(coarse_shape)
+    max_group_size = max(len(group) for group in groups)
+    requested_projection = min(requested_projection, max_group_size)
+    element_size = int(blocked.element_size())
+    budget = None if max_workspace_bytes is None else int(max_workspace_bytes)
+    if budget is not None and budget <= 0:
+        raise ValueError("max_workspace_bytes must be positive or None")
+    selected = None
+    for columns in range(requested_columns, 0, -1):
+        for projection_sites in range(requested_projection, 0, -1):
+            model = strict_galerkin_colored_memory_model_torch(
+                coarse_dof=E, fine_dof=e, fine_shape=fine_shape,
+                coarse_shape=coarse_shape, block_size=block_size,
+                column_batch_size=columns,
+                projection_site_batch_size=projection_sites,
+                element_size=element_size,
+                include_raw_links=include_raw_links,
+                retain_blocks=retain_blocks)
+            if budget is None or model["workspace_upper_bytes"] <= budget:
+                selected = (columns, projection_sites, model)
+                break
+        if selected is not None:
+            break
+    if selected is None:
+        minimum = strict_galerkin_colored_memory_model_torch(
+            coarse_dof=E, fine_dof=e, fine_shape=fine_shape,
+            coarse_shape=coarse_shape, block_size=block_size,
+            column_batch_size=1, projection_site_batch_size=1,
+            element_size=element_size, include_raw_links=include_raw_links,
+            retain_blocks=retain_blocks)["workspace_upper_bytes"]
+        raise MemoryError(
+            f"max_workspace_bytes={budget} smaller than colored single "
+            f"column/site estimate {minimum}")
+    Cmax, Kmax, memory = selected
+    zero_key = (0, 0, 0, 0)
+    keys = {key for _, key in _strict_target_entries_torch(
+        (0, 0, 0, 0), coarse_shape)}
+    blocks = {key: torch.zeros([E, E, *coarse_shape], dtype=block_dtype,
+                               device=block_device) for key in keys}
+    if zero_key not in blocks:
+        raise RuntimeError("strict stencil missing canonical zero block")
+    t0 = perf_counter()
+    calls = 0
+    worst_leakage = 0.0
+    worst_scale = 0.0
+    target_info = {}
+    for source in [c for group in groups for c in group]:
+        target_info[source] = _strict_target_entries_torch(
+            source, coarse_shape)
+    for sources in groups:
+        if check_fine_support:
+            coarse_mask = torch.zeros(list(coarse_shape),
+                                      dtype=blocked.real.dtype,
+                                      device=blocked.device)
+            for source in sources:
+                for target, _ in target_info[source]:
+                    coarse_mask[target] = 1.0
+            fine_mask = coarse_mask
+            for dim, extent in enumerate(block_size):
+                fine_mask = fine_mask.repeat_interleave(extent, dim=dim)
+        for column_start in range(0, E, Cmax):
+            column_stop = min(E, column_start + Cmax)
+            columns = column_stop - column_start
+            fine = torch.zeros([columns, e, *fine_shape],
+                               dtype=blocked.dtype, device=blocked.device)
+            for source in sources:
+                slices = tuple(
+                    slice(source[d] * block_size[d],
+                          (source[d] + 1) * block_size[d]) for d in range(4))
+                fine[(slice(None), slice(None), *slices)] = blocked[
+                    slice(column_start, column_stop), :,
+                    source[0], :, source[1], :,
+                    source[2], :, source[3], :]
+            image = _strict_call_batch_torch(
+                batch_matvec, fine, blocked.dtype, blocked.device)
+            calls += 1
+            expected_shape = (columns, e, *fine_shape)
+            if tuple(int(x) for x in image.shape) != expected_shape:
+                raise ValueError(
+                    f"batch_matvec output must be {expected_shape}, got "
+                    f"{tuple(image.shape)}")
+            image = image.reshape(columns, e, *fine_shape)
+            if check_fine_support:
+                magnitude = torch.abs(image)
+                scale = float(magnitude.max().item()) if image.numel() else 0.0
+                leakage = float(
+                    (magnitude * (1.0 - fine_mask[None, None])).max().item())
+                worst_leakage = max(worst_leakage, leakage)
+                worst_scale = max(worst_scale, scale)
+                threshold = float(support_atol) + float(support_rtol) * scale
+                if leakage > threshold:
+                    raise ValueError(
+                        "batch_matvec violates full nearest-neighbour support: "
+                        f"outside={leakage:.3e} > {threshold:.3e}")
+            for source in sources:
+                entries = target_info[source]
+                for target, key in entries:
+                    slices = tuple(
+                        slice(target[d] * block_size[d],
+                              (target[d] + 1) * block_size[d])
+                        for d in range(4))
+                    v_local = _strict_blocked_site_torch(blocked, target)
+                    image_local = image[(slice(None), slice(None), *slices)]
+                    v_flat = v_local.reshape(E, -1)
+                    i_flat = image_local.reshape(columns, -1)
+                    projected = torch.einsum(
+                        "Ev,cv->cE", v_flat.conj(), i_flat)
+                    blocks[key][:, slice(column_start, column_stop),
+                                *target] = projected.permute(1, 0)
+    stats = {
+        "scalar_columns": math.prod(coarse_shape) * E,
+        "operator_calls": calls, "probe_mode": "colored",
+        "support_checked": bool(check_fine_support),
+        "source_colors": len(groups),
+        "color_sizes": tuple(len(group) for group in groups),
+        "column_batch_size": Cmax,
+        "projection_site_batch_size": Kmax,
+        "coarse_sites": math.prod(coarse_shape),
+        "coarse_dof": E, "fine_dof": e,
+        "support_points": len(_strict_target_entries_torch(
+            (0, 0, 0, 0), coarse_shape)),
+        "worst_fine_support_leakage": worst_leakage,
+        "worst_image_scale": worst_scale,
+        "block_dtype": str(blocks[zero_key].dtype),
+        "memory": memory,
+    }
+    if calls != memory["operator_calls"]:
+        raise RuntimeError(
+            f"colored call accounting mismatch: actual={calls}, "
+            f"planned={memory['operator_calls']}")
+    output_dtype = blocked.dtype
+    output_device = blocked.device
+    if offload_blocked:
+        offload = getattr(transfer, "offload_qcu_blocked", None)
+        if offload is None:
+            raise TypeError(
+                "offload_blocked=True requires transfer.offload_qcu_blocked()")
+        offload()
+        blocked = transfer.to_qcu_blocked()
+    return _finish_strict_galerkin_torch(
+        blocks=blocks, fine_shape=fine_shape, coarse_shape=coarse_shape,
+        block_size=block_size, blocked=blocked, E=E, e=e, nvec=nvec,
+        include_raw_links=include_raw_links, retain_blocks=retain_blocks,
+        stats=stats, started_at=t0, verbose=verbose,
+        output_dtype=output_dtype, output_device=output_device)
