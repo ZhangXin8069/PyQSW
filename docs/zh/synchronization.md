@@ -499,3 +499,10 @@
 > 公式。本地冒烟验证 apply_strict_links 对显式roll/einsum差0，以及内存模型
 > 字段（support points5、canonical blocks5、packed bytes18432、colored calls8）；
 > 66 tests。
+
+
+> 2026-12-26 10:15 torch-qsw 同步矩阵增量：新增 `StrictGalerkinResultTorch`
+> dataclass（`coarse_dof`/`X`/`X_inv`、`assets`、`apply_raw`、
+> `apply_preconditioned_hopping`、`apply_matpc` 周期棋盘裁剪、`cache_payload`）。
+> 本地冒烟验证raw/preconditioned应用与MATPC显式组合、奇数粗shape/raw缺失报错
+> 与payload schema；67 tests。

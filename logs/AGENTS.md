@@ -1142,3 +1142,4 @@
 - `v20261226093000.txt` — torch-qsw同步增量：新增ResidualScope/LatticeGeometry/BackendCapabilities镜像与TorchLinearOperator适配器（full/schur/apply/adjoint/diagonal/capability；64 tests通过）。
 - `v20261226094500.txt` — torch-qsw同步增量：新增HDF5存取与HierarchicalTensor/Cache/offload/reload（往返与层级切换验证；新增test_hierarchical_cache_and_h5_torch_reference，本地65 tests通过）。
 - `v20261226100000.txt` — torch-qsw同步增量：新增apply_strict_links_torch/strict_galerkin_memory(+colored)_model_torch（链接应用差0、内存字段验证；新增test_strict_galerkin_links_and_models_torch_reference，本地66 tests通过）。
+- `v20261226101500.txt` — torch-qsw同步增量：新增StrictGalerkinResultTorch（assets/apply_raw/preconditioned/MATPC/cache_payload；验证一致；新增test_strict_galerkin_result_torch_reference，本地67 tests通过）。

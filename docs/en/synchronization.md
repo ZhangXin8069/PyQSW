@@ -570,3 +570,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > apply_strict_links against explicit roll/einsum reference (diff 0) and
 > memory-model fields (support points 5, canonical blocks 5, packed bytes
 > 18432, colored calls 8); 66 tests.
+
+
+> 2026-12-26 10:15 torch-qsw parity increment: adds
+> `StrictGalerkinResultTorch` dataclass with `coarse_dof`/`X`/`X_inv`,
+> `assets`, `apply_raw`, `apply_preconditioned_hopping`, `apply_matpc`
+> (periodic checkerboard parity cropping) and `cache_payload`.  Local smoke
+> verifies raw/preconditioned apply and MATPC composition against explicit
+> masking, odd-coarse-shape/raw-missing errors and payload schema; 67 tests.

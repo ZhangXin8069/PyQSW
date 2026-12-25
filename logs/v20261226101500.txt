@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 10:15 (v20261226101500)
+阶段: torch-qsw 同步矩阵增量：StrictGalerkinResult 资产对象
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，4828→4938行）:
+- @dataclass StrictGalerkinResultTorch(fine_shape,coarse_shape,block_size,
+  coarse_spin,nvec,fine_dof,raw_links,preconditioned_links,onsite_pair,
+  blocks,stats):
+  * coarse_dof/X/X_inv属性；assets(include_raw_links=True)检查与返回dict；
+  * apply_raw=apply_strict_links(raw,value,X)；
+  * apply_preconditioned_hopping=apply_strict_links(preconditioned,value)；
+  * apply_matpc(compact,parity)：检查偶coarse extent、目标checkerboard索引，
+    全格点展开→Hhat作用→裁剪other→Hhat→裁剪target→compact-second；
+  * cache_payload(null_vectors)：校验blocked shape并返回schema/assets字典。
+验证:
+- 本地torch E2粗2^4：对显式apply_strict_links逐位一致；MATPC对显式mask
+  组合一致；raw=None的assets/apply_raw抛RuntimeError；奇数coarse extent
+  apply_matpc抛ValueError；payload schema coarse_dof=2/null_vectors同一对象；
+  新增test_strict_galerkin_result_torch_reference；
+  本地unittest 67 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bcdf4m29y(100s)+独立守护PID35685。

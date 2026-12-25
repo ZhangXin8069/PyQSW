@@ -3061,6 +3061,83 @@ class TestQswTorchBackend(unittest.TestCase):
                 coarse_shape=(2, 2, 2, 2), block_size=(2, 2, 2, 2),
                 site_batch_size=0, element_size=16)
 
+    def test_strict_galerkin_result_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(37)
+        e_dof = 2
+        shape = (2, 2, 2, 2)
+        x_mat = (torch.randn(e_dof, e_dof, *shape, dtype=torch.complex64) +
+                 1j * torch.randn(e_dof, e_dof, *shape,
+                                  dtype=torch.complex64))
+        x_inv = (torch.linalg.inv(
+            x_mat.reshape(e_dof, e_dof, -1).permute(2, 0, 1))
+            .permute(1, 2, 0).reshape(e_dof, e_dof, *shape))
+        raw = (torch.randn(2, 4, e_dof, e_dof, *shape,
+                           dtype=torch.complex64) +
+               1j * torch.randn(2, 4, e_dof, e_dof, *shape,
+                                dtype=torch.complex64))
+        pre = (torch.randn(2, 4, e_dof, e_dof, *shape,
+                           dtype=torch.complex64) +
+               1j * torch.randn(2, 4, e_dof, e_dof, *shape,
+                                dtype=torch.complex64))
+        result = tb.StrictGalerkinResultTorch(
+            fine_shape=(4, 4, 4, 4), coarse_shape=shape,
+            block_size=(2, 2, 2, 2), coarse_spin=2, nvec=1, fine_dof=12,
+            raw_links=raw, preconditioned_links=pre,
+            onsite_pair=torch.stack([x_mat, x_inv]), blocks=None, stats={})
+        self.assertEqual(result.coarse_dof, 2)
+        self.assertTrue(bool(torch.equal(result.X, x_mat)))
+        self.assertTrue(bool(torch.equal(result.X_inv, x_inv)))
+        assets = result.assets()
+        self.assertIs(assets["raw_links"], raw)
+        self.assertIs(result.assets(include_raw_links=False)["raw_links"],
+                      None)
+        value = (torch.randn(e_dof, *shape, dtype=torch.complex64) +
+                 1j * torch.randn(e_dof, *shape, dtype=torch.complex64))
+        self.assertTrue(bool(torch.equal(
+            result.apply_raw(value),
+            tb.apply_strict_links_torch(raw, value, x_mat))))
+        self.assertTrue(bool(torch.equal(
+            result.apply_preconditioned_hopping(value),
+            tb.apply_strict_links_torch(pre, value))))
+        compact = (torch.randn(e_dof, 8, dtype=torch.complex64) +
+                   1j * torch.randn(e_dof, 8, dtype=torch.complex64))
+        out = result.apply_matpc(compact, 0)
+        coords = [(a, b, c, d) for a in range(2) for b in range(2)
+                  for c in range(2) for d in range(2)]
+        target = [i for i, c in enumerate(coords) if sum(c) % 2 == 0]
+        other = [i for i, c in enumerate(coords) if sum(c) % 2 == 1]
+        full = torch.zeros(e_dof, *shape, dtype=compact.dtype)
+        full.reshape(e_dof, -1)[:, target] = compact
+        first = result.apply_preconditioned_hopping(full).reshape(
+            e_dof, -1)[:, other]
+        full2 = torch.zeros_like(full)
+        full2.reshape(e_dof, -1)[:, other] = first
+        ref = compact - result.apply_preconditioned_hopping(full2).reshape(
+            e_dof, -1)[:, target]
+        self.assertTrue(bool(torch.allclose(out, ref)))
+        nv = torch.zeros(2, 12, 2, 2, 2, 2, 2, 2, 2, 2)
+        payload = result.cache_payload(nv)
+        self.assertEqual(payload["schema"]["coarse_dof"], 2)
+        self.assertIs(payload["null_vectors"], nv)
+        no_raw = tb.StrictGalerkinResultTorch(
+            fine_shape=(4, 4, 4, 4), coarse_shape=shape,
+            block_size=(2, 2, 2, 2), coarse_spin=2, nvec=1, fine_dof=12,
+            raw_links=None, preconditioned_links=pre,
+            onsite_pair=torch.stack([x_mat, x_inv]), blocks=None, stats={})
+        with self.assertRaises(RuntimeError):
+            no_raw.assets()
+        with self.assertRaises(RuntimeError):
+            no_raw.apply_raw(value)
+        odd = tb.StrictGalerkinResultTorch(
+            fine_shape=(4, 4, 4, 4), coarse_shape=(3, 2, 2, 2),
+            block_size=(2, 2, 2, 2), coarse_spin=2, nvec=1, fine_dof=12,
+            raw_links=raw, preconditioned_links=pre,
+            onsite_pair=torch.stack([x_mat, x_inv]), blocks=None, stats={})
+        with self.assertRaises(ValueError):
+            odd.apply_matpc(torch.zeros(2, 12, dtype=compact.dtype))
+
 
 if __name__ == "__main__":
     unittest.main()

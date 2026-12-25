@@ -4826,3 +4826,113 @@ def apply_strict_links_torch(links: torch.Tensor, value: torch.Tensor,
             stored_at_source.transpose(0, 1).conj(),
             torch.roll(value, 1, 1 + dim))
     return result
+
+
+@_dataclass
+class StrictGalerkinResultTorch:
+    """Packed strict Galerkin assets (reference of upstream
+    ``StrictGalerkinResult``): assets/apply_raw/apply_preconditioned_hopping/
+    apply_matpc/cache_payload (``install`` into a StrictCoarseOperator is not
+    provided here)."""
+
+    fine_shape: tuple
+    coarse_shape: tuple
+    block_size: tuple
+    coarse_spin: int
+    nvec: int
+    fine_dof: int
+    raw_links: object
+    preconditioned_links: object
+    onsite_pair: object
+    blocks: object
+    stats: object
+
+    @property
+    def coarse_dof(self):
+        return int(self.coarse_spin * self.nvec)
+
+    @property
+    def X(self):
+        return self.onsite_pair[0]
+
+    @property
+    def X_inv(self):
+        return self.onsite_pair[1]
+
+    def assets(self, include_raw_links: bool = True):
+        if include_raw_links and self.raw_links is None:
+            raise RuntimeError("raw_links unavailable (built with "
+                               "include_raw_links=False)")
+        return {
+            "raw_links": self.raw_links if include_raw_links else None,
+            "preconditioned_links": self.preconditioned_links,
+            "onsite_pair": self.onsite_pair,
+        }
+
+    def apply_raw(self, value):
+        if self.raw_links is None:
+            raise RuntimeError("raw Y was not retained")
+        return apply_strict_links_torch(self.raw_links, value, self.X)
+
+    def apply_preconditioned_hopping(self, value):
+        return apply_strict_links_torch(self.preconditioned_links, value)
+
+    def apply_matpc(self, compact, parity: int = 0):
+        from itertools import product
+        parity = int(parity)
+        if parity not in (0, 1):
+            raise ValueError("parity must be 0 or 1")
+        if any(extent > 1 and extent % 2 for extent in self.coarse_shape):
+            raise ValueError(
+                "periodic checkerboard requires every nontrivial coarse "
+                "extent to be even")
+        coords = list(product(*(range(int(e)) for e in self.coarse_shape)))
+        target = [i for i, c in enumerate(coords) if (sum(c) & 1) == parity]
+        other = [i for i, c in enumerate(coords) if (sum(c) & 1) != parity]
+        E = self.coarse_dof
+        if tuple(int(x) for x in compact.shape) != (E, len(target)):
+            raise ValueError(
+                f"MATPC field must be [{E},{len(target)}], got "
+                f"{tuple(compact.shape)}")
+        full = torch.zeros([E, *self.coarse_shape], dtype=compact.dtype,
+                           device=compact.device)
+        full.reshape(E, -1)[:, target] = compact
+        first_full = self.apply_preconditioned_hopping(full)
+        first = first_full.reshape(E, -1)[:, other]
+        other_full = torch.zeros_like(full)
+        other_full.reshape(E, -1)[:, other] = first
+        second = self.apply_preconditioned_hopping(other_full)
+        return compact - second.reshape(E, -1)[:, target]
+
+    def cache_payload(self, null_vectors):
+        expected = (self.coarse_dof, self.fine_dof,
+                    self.coarse_shape[0], self.block_size[0],
+                    self.coarse_shape[1], self.block_size[1],
+                    self.coarse_shape[2], self.block_size[2],
+                    self.coarse_shape[3], self.block_size[3])
+        if tuple(int(x) for x in null_vectors.shape) != expected:
+            raise ValueError(
+                f"null_vectors must have blocked shape {expected}, got "
+                f"{tuple(null_vectors.shape)}")
+        return {
+            "schema": {
+                "name": "pyqsw.strict_galerkin_torch",
+                "version": 1,
+                "layout": "C-order; matrix,row-col,...xyzt",
+                "parity_scope": "R/P views and MATPC only; assets full lattice",
+                "backward_storage": "link at q-mu; dagger on gather",
+                "coarse_spin": int(self.coarse_spin),
+                "nvec": int(self.nvec),
+                "coarse_dof": int(self.coarse_dof),
+                "fine_dof": int(self.fine_dof),
+                "dtype": str(self.onsite_pair.dtype),
+                "raw_links_present": self.raw_links is not None,
+                "fine_shape": self.fine_shape,
+                "coarse_shape": self.coarse_shape,
+                "block_size": self.block_size,
+            },
+            "null_vectors": null_vectors,
+            "raw_links": self.raw_links,
+            "preconditioned_links": self.preconditioned_links,
+            "onsite_pair": self.onsite_pair,
+        }

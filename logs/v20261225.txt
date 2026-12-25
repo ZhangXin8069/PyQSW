@@ -1350,3 +1350,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→4828行）新增 apply_strict_links_torch、strict_galerkin_memory_model_torch、strict_galerkin_colored_memory_model_torch 及 target/color/displacement 辅助。
 - 本地冒烟：apply_strict_links对显式roll/einsum误差0；内存模型support_points5/canonical_blocks5/packed18432/colored_calls8；onsite=None与错误shape校验；新增test_strict_galerkin_links_and_models_torch_reference（66 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（strict Galerkin builder仍缺）。
+
+
+### 2026-12-26 10:15 — torch-qsw 补齐 StrictGalerkinResult 资产对象
+- torch_backend.py（→4938行）新增 StrictGalerkinResultTorch（coarse_dof/X/X_inv/assets/apply_raw/apply_preconditioned_hopping/apply_matpc/cache_payload）。
+- 本地冒烟：apply_raw/preconditioned与apply_strict_links逐位一致；MATPC与显式mask组合一致；奇数coarse shape与raw=None报错；cache payload字段正确；新增test_strict_galerkin_result_torch_reference（67 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（strict builder本身仍缺）。
