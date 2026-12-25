@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约2962行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab、批量归约辅助与 local_orthogonalize/restrict/prolong 及混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约3043行；基础算子之外已含 Wuppertal 涂抹/Eexyzt 收缩、本地 linalg/stencil 辅助、MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage 修正、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与 MG 传递/混合V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -39,8 +39,8 @@
 | Laplacian | OK（基础） | 参考算子 |
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、parity split |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
-| 分布式 rollout/MPI context/linalg helpers | MISSING | 无多rank torch上下文/块批点积 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、block_norm_many 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、Galerkin构建器与MG驱动仍缺 |
+| 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、block_norm_many 与混合MG V-cycle/cycle预条件类；Legacy/Strict层级、Galerkin/stencil构建器与MG驱动仍缺 |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；Krylov驱动、混合求解驱动与Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助；依赖 tilelang 的 matul 与 tuning/session 仍缺 |
 
@@ -317,3 +317,11 @@
 > 抛TypeError；U=I常量场5步保持误差7.8e-15；非均匀相位规范与显式逐步参考
 > 差0；形状断言验证；`test_wuppertal_and_onsite_einsum_torch_reference`
 > （49 tests）。
+
+
+> 2026-12-26 06:05 torch-qsw 同步矩阵增量：`pyqsw/qsw/torch_backend.py`
+> 新增本地标量 linalg 参考 `vdot_torch`、`vdot_many_torch`、`norm_torch`、
+> `norm_many_torch`、常量 `PAIRS`/`SIGN` 及33点粗算子 `apply_stencil_torch`
+> （单源与批量周期roll路径）。本地torch冒烟：vdot/norm与torch直接一致；
+> 33点stencil单源与直接einsum参考误差0，批量与单源差2.9e-6；新增
+> `test_linalg_and_stencil_torch_reference`（50 tests）。

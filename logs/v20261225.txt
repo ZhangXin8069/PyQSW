@@ -1155,3 +1155,10 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 本地torch冒烟：Eexyzt与einsum逐位一致、dtype不匹配TypeError；U=I常量场5步误差7.8e-15；非均匀相位规范与显式Python逐步参考差0；shape断言触发；新增test_wuppertal_and_onsite_einsum_torch_reference（49 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新（Stout/Wuppertal行与einsum工具行更新；matul/tuning/session仍缺）。
 - 监控 bmbj9h8ry(100s)+独立守护PID35685。
+
+
+### 2026-12-26 06:05 — torch-qsw 参考补齐本地linalg辅助与33点apply_stencil
+- torch_backend.py（→3043行）新增 vdot_torch/vdot_many_torch/norm_torch/norm_many_torch、PAIRS/SIGN 与 apply_stencil_torch（33-tensor粗算子、单源/批量周期roll路径、局域einsum对照）。
+- 本地torch冒烟：vdot/norm与torch直接一致；apply_stencil单源对显式einsum+roll参考误差0，批量与单源差2.9e-6；新增test_linalg_and_stencil_torch_reference（50 tests通过，1 skipped）。
+- docs/en|zh/synchronization.md 更新（本地linalg工具PARTIAL/分布式上下文仍缺；MG工具含apply_stencil）。
+- 监控 bmbj9h8ry(100s)+独立守护PID35685。

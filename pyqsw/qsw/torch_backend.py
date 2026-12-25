@@ -2960,3 +2960,84 @@ def wuppertal_smear_torch(src: torch.Tensor, U: torch.Tensor,
             print(f"PYQSW::SMEAR::WUPPERTAL:\n step {step}: "
                   f"norm={float(torch.linalg.vector_norm(x).item())}")
     return x
+
+
+PAIRS = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+SIGN = [1, -1]
+
+
+def vdot_torch(a: torch.Tensor, b: torch.Tensor):
+    """Local reference for upstream ``pyqcu.torch.tools.vdot`` (single rank)."""
+    assert a.device == b.device, "a and b must be on the same device"
+    return torch.vdot(a.reshape(-1), b.reshape(-1))
+
+
+def vdot_many_torch(pairs):
+    """Local reference for ``vdot_many``: independent inner products as a
+    tuple of scalar tensors (one reduction per pair on one rank)."""
+    items = tuple(pairs)
+    if not items:
+        return ()
+    out = []
+    for pair in items:
+        try:
+            left, right = pair
+        except (TypeError, ValueError) as exc:
+            raise TypeError("vdot_many_torch entries must be (a, b) pairs") from exc
+        out.append(vdot_torch(left, right))
+    return tuple(out)
+
+
+def norm_torch(a: torch.Tensor) -> float:
+    """Local reference for upstream ``pyqcu.torch.tools.norm``."""
+    return float(torch.sqrt(vdot_torch(a, a).real).item())
+
+
+def norm_many_torch(values):
+    """Local reference for ``norm_many``: independent norms as a float tuple."""
+    items = tuple(values)
+    if not items:
+        return ()
+    squared = vdot_many_torch(tuple((value, value) for value in items))
+    return tuple(float(torch.sqrt(value.real).item()) for value in squared)
+
+
+def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
+    """Local single-rank reference for upstream ``pyqcu.torch.tools.apply_stencil``:
+    apply the 33-tensor coarse-grid operator A_c = P^H S P to an unbatched
+    ``[e, X, Y, Z, T]`` or batched ``[B, e, X, Y, Z, T]`` field (periodic
+    rolls replace distributed halo exchange on one rank)."""
+    batched = v_c.ndim == 6
+    space_offset = 2 if batched else 1
+    if batched:
+        out = torch.einsum("EeXYZT,beXYZT->bEXYZT", sit, v_c).clone()
+    else:
+        out = torch.einsum("EeXYZT,eXYZT->EXYZT", sit, v_c).clone()
+    dims = tuple(space_offset + axis for axis in range(4))
+    for d in range(4):
+        fwd = torch.roll(v_c, shifts=-1, dims=space_offset + d)
+        bwd = torch.roll(v_c, shifts=1, dims=space_offset + d)
+        if batched:
+            out += torch.einsum("EeXYZT,beXYZT->bEXYZT",
+                                hop_nn[0, d], fwd)
+            out += torch.einsum("EeXYZT,beXYZT->bEXYZT",
+                                hop_nn[1, d], bwd)
+        else:
+            out += torch.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[0, d], fwd)
+            out += torch.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[1, d], bwd)
+    for pi, (d1, d2) in enumerate(PAIRS):
+        for s1i, s1 in enumerate(SIGN):
+            for s2i, s2 in enumerate(SIGN):
+                shift = [0, 0, 0, 0]
+                shift[d1] = -s1
+                shift[d2] = -s2
+                v_shift = torch.roll(v_c, shifts=tuple(shift), dims=dims)
+                if batched:
+                    out += torch.einsum(
+                        "EeXYZT,beXYZT->bEXYZT", hop_diag[s1i, s2i, pi],
+                        v_shift)
+                else:
+                    out += torch.einsum(
+                        "EeXYZT,eXYZT->EXYZT", hop_diag[s1i, s2i, pi],
+                        v_shift)
+    return out

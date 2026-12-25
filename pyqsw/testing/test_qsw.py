@@ -2329,6 +2329,68 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(AssertionError):
             tb.wuppertal_smear_torch(src[:, :, 0], u)
 
+    def test_linalg_and_stencil_torch_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(16)
+        a = (torch.randn(3, 4, dtype=torch.complex128) +
+             1j * torch.randn(3, 4, dtype=torch.complex128))
+        b = (torch.randn(3, 4, dtype=torch.complex128) +
+             1j * torch.randn(3, 4, dtype=torch.complex128))
+        self.assertTrue(bool(torch.allclose(
+            tb.vdot_torch(a, b),
+            torch.vdot(a.reshape(-1), b.reshape(-1)))))
+        pairs = tb.vdot_many_torch([(a, b), (b, a)])
+        self.assertEqual(len(pairs), 2)
+        self.assertTrue(bool(torch.allclose(pairs[0], tb.vdot_torch(a, b))))
+        self.assertAlmostEqual(tb.norm_torch(a),
+                               float(torch.linalg.vector_norm(a)),
+                               places=12)
+        norms = tb.norm_many_torch([a, b])
+        self.assertAlmostEqual(norms[0], float(torch.linalg.vector_norm(a)),
+                               places=12)
+
+        e, x, y, z, t = 2, 2, 2, 2, 2
+        sit = (torch.randn(e, e, x, y, z, t, dtype=torch.complex64) +
+               1j * torch.randn(e, e, x, y, z, t, dtype=torch.complex64))
+        hop_nn = (torch.randn(2, 4, e, e, x, y, z, t,
+                              dtype=torch.complex64) +
+                  1j * torch.randn(2, 4, e, e, x, y, z, t,
+                                   dtype=torch.complex64))
+        hop_diag = (torch.randn(2, 2, 6, e, e, x, y, z, t,
+                                dtype=torch.complex64) +
+                    1j * torch.randn(2, 2, 6, e, e, x, y, z, t,
+                                     dtype=torch.complex64))
+        v = (torch.randn(e, x, y, z, t, dtype=torch.complex64) +
+             1j * torch.randn(e, x, y, z, t, dtype=torch.complex64))
+        out = tb.apply_stencil_torch(hop_nn, hop_diag, sit, v)
+        ref = torch.einsum("EeXYZT,eXYZT->EXYZT", sit, v)
+        for d in range(4):
+            ref = ref + torch.einsum(
+                "EeXYZT,eXYZT->EXYZT", hop_nn[0, d],
+                torch.roll(v, -1, d + 1))
+            ref = ref + torch.einsum(
+                "EeXYZT,eXYZT->EXYZT", hop_nn[1, d],
+                torch.roll(v, 1, d + 1))
+        for pi, (d1, d2) in enumerate(tb.PAIRS):
+            for s1i, s1 in enumerate(tb.SIGN):
+                for s2i, s2 in enumerate(tb.SIGN):
+                    shift = [0, 0, 0, 0]
+                    shift[d1] = -s1
+                    shift[d2] = -s2
+                    ref = ref + torch.einsum(
+                        "EeXYZT,eXYZT->EXYZT", hop_diag[s1i, s2i, pi],
+                        torch.roll(v, tuple(shift), [1, 2, 3, 4]))
+        self.assertLess(float((out - ref).abs().max()), 1e-4)
+        batch = 3
+        vb = (torch.randn(batch, e, x, y, z, t, dtype=torch.complex64) +
+              1j * torch.randn(batch, e, x, y, z, t,
+                               dtype=torch.complex64))
+        ob = tb.apply_stencil_torch(hop_nn, hop_diag, sit, vb)
+        self.assertEqual(tuple(ob.shape), (batch, e, x, y, z, t))
+        self.assertLess(float((ob[1] - tb.apply_stencil_torch(
+            hop_nn, hop_diag, sit, vb[1])).abs().max()), 1e-5)
+
 
 if __name__ == "__main__":
     unittest.main()

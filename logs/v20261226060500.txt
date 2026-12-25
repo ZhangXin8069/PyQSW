@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 06:05 (v20261226060500)
+阶段: torch-qsw 同步矩阵增量：本地 linalg 辅助与 33 点粗 stencil 应用
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，2962→3043行）:
+- PAIRS=[(0,1),(0,2),(0,3),(1,2),(1,3),(2,3)], SIGN=[1,-1]（同上游常量）；
+- vdot_torch(a,b): 同device断言+torch.vdot(flatten)；
+- vdot_many_torch(pairs): 逐对独立内积，返回标量tensor元组；错误pair抛TypeError；
+- norm_torch(a): sqrt(vdot(a,a).real) float；
+- norm_many_torch(values): 逐向量norm float元组；
+- apply_stencil_torch(hop_nn, hop_diag, sit, v_c): 33张量粗算子
+  A_c=P^H S P：sit局域项+4方向±nearest(hop_nn[0/1,d])+6对±diag
+  (hop_diag[s1i,s2i,pi]、shift[d1]=-s1,shift[d2]=-s2)；支持[e,X,Y,Z,T]
+  与[B,e,X,Y,Z,T]，周期roll替代单rank分布式halo。
+验证:
+- 本地torch: vdot/norm与torch直接一致；E2/2x2x2x2随机stencil单源对显式
+  einsum+roll参考误差0.0；批量(3 RHS)形状正确且[1]与单源差2.9e-6；
+- 新增 pyqsw/testing/test_qsw.py::test_linalg_and_stencil_torch_reference；
+  本地unittest 50 tests OK (skipped=1)。
+文档:
+- docs/en|zh/synchronization.md 更新（本地linalg辅助PARTIAL/分布式上下文仍缺；
+  MG工具行含apply_stencil）。
+监控 bmbj9h8ry(100s)+独立守护PID35685。

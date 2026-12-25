@@ -1117,3 +1117,4 @@
 - `v20261226055000.txt` — torch-qsw同步增量：新增local_orthogonalize_torch/restrict_torch/prolong_torch/批量版本/block_norm_many_torch与MixedPrecisionVCycle_torch/LegacyCyclePreconditioner_torch（冒烟：块正交2.2e-16、restrict/prolong≤9.3e-8/4.8e-8、batch一致、恒等V-cycle误差0；新增test_mg_tools_and_mixed_vcycle_torch_reference，本地47 tests通过）。
 - `v20261226055500.txt` — torch-qsw同步增量：新增laplacian_eigenpairs_torch/plain Lanczos辅助（4³色Laplacian最低4对[0,0,0,2]真残差≤5.6e-15/正交3.8e-15、highest12、反周期x 0.5857864376；默认atol1e-8；新增test_laplacian_eigenpairs_torch_reference，本地48 tests通过）。
 - `v20261226060000.txt` — torch-qsw同步增量：新增Eexyzt_exyzt2Exyzt_torch与单rank wuppertal_smear_torch（U=I常量场保持7.8e-15、随机相位与显式参考一致、dtype错误拒绝；新增test_wuppertal_and_onsite_einsum_torch_reference，本地49 tests通过）。
+- `v20261226060500.txt` — torch-qsw同步增量：新增vdot_torch/vdot_many_torch/norm_torch/norm_many_torch/PAIRS/SIGN/apply_stencil_torch（33点粗算子单源误差0/批量差2.9e-6；新增test_linalg_and_stencil_torch_reference，本地50 tests通过）。
