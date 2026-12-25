@@ -1291,3 +1291,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - torch_backend.py（→3741行）新增 give_hopping_plus_torch/give_hopping_minus_torch（[12,12,X,Y,Z,T]、-(kappa/u0)(I∓gamma)U/U†(x-mu)、boundary_phase、可选U_head面halo）。
 - 本地冒烟：四方向hopping矩阵与roll自旋子收缩求和等于give_wilson_torch(with_I=False)，周期/反周期maxdiff≤2.4e-7；U_head面与周期roll逐位一致；新增test_hopping_matrices_torch_reference（59 tests通过，1 skipped）。
 - docs/en|zh/synchronization.md 更新。
+
+
+### 2026-12-26 07:50 — torch-qsw 补齐 Wilson plus/minus 应用辅助
+- torch_backend.py（→3797行）新增 _eo_mask_torch、give_wilson_plus_torch、give_wilson_minus_torch（扁平[12,X,Y,Z,T]、roll、src_tail/src_head面替换、parity空间mask）。
+- 测试扩展test_hopping_matrices_torch_reference：四方向plus/minus求和与完整Wilson hopping一致(maxdiff≤2.4e-7)，face替换与周期roll逐位一致，parity=0 mask与显式参考一致；59 tests通过（1 skipped）。
+- docs/en|zh/synchronization.md 更新。

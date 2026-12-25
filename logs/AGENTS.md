@@ -1132,3 +1132,4 @@
 - `v20261226072000.txt` — torch-qsw同步增量：新增gamma_torch/gamma5_torch/gamma_gamma_torch（gamma5²=I/厄米/六乘积验证；新增test_gamma_constants_torch_reference，本地57 tests通过）。
 - `v20261226073000.txt` — torch-qsw同步增量：新增normalize_boundary_phase_torch/give_wilson_torch/give_wilson_eo/oe_torch（eo/oe与full投影逐位一致，with_I关系与边相位冲突检查；新增test_wilson_hopping_api_torch_reference，本地58 tests通过）。
 - `v20261226074000.txt` — torch-qsw同步增量：新增give_hopping_plus/minus_torch（四方向收缩=Wilson hopping差≤2.4e-7；U_head面一致；新增test_hopping_matrices_torch_reference，本地59 tests通过）。
+- `v20261226075000.txt` — torch-qsw同步增量：新增_eo_mask_torch/give_wilson_plus_torch/give_wilson_minus_torch（四方向求和=Wilson hopping≤2.4e-7、face一致、parity mask一致；测试扩展，本地59 tests通过）。

@@ -33,7 +33,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3741 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
+`pyqsw/qsw/torch_backend.py` is an incremental reference subset (~3797 lines; basic operators plus Wuppertal smear/Eexyzt contraction, SU(3) gauge generator/checker, lattice source generators, local linalg/stencil apply, 33-tensor Galerkin stencil builder (single/mt sequential) and near-null-vector builders (single/mt sequential/batch), MR, FGMRES, CACG, multi-shift CG, generic/block BiCGStab, two-stage refinement, TR-Lanczos/CA-GCR/Laplacian eigenpairs, mixed-precision BiCGStab single/batch and MG transfer/mixed V-cycle classes).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
@@ -487,3 +487,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > with rolled spinor equals `give_wilson_torch(with_I=False)` to <=2.4e-7 for
 > periodic and antiperiodic phases; U_head face matches periodic roll exactly;
 > 59 tests.
+
+
+> 2026-12-26 07:50 torch-qsw parity increment: `give_wilson_plus_torch`,
+> `give_wilson_minus_torch` and `_eo_mask_torch` apply directional hopping
+> matrices to flattened ``[12,X,Y,Z,T]`` spinors with periodic rolls,
+> optional ``src_tail``/``src_head`` face replacement and spatial parity masks
+> matching upstream `give_wilson_plus`/`give_wilson_minus`.  Local smoke
+> verifies the four-direction sum equals full Wilson hopping (max diff
+> 2.4e-7), face halo replacement equals periodic roll exactly, and parity mask
+> matches an explicit reference; 59 tests.

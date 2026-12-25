@@ -2713,6 +2713,38 @@ class TestQswTorchBackend(unittest.TestCase):
             b = tb.give_hopping_minus_torch(
                 d, u, U_head=u_head, kappa=0.125)
             self.assertTrue(bool(torch.allclose(a, b, atol=1e-5)))
+        # Application helpers produce the full hopping sum and halo/parity masks.
+        acc = torch.zeros_like(src_flat)
+        for d in range(4):
+            mp = tb.give_hopping_plus_torch(d, u, kappa=0.125)
+            mm = tb.give_hopping_minus_torch(d, u, kappa=0.125)
+            acc = acc + tb.give_wilson_plus_torch(d, src_flat, mp)
+            acc = acc + tb.give_wilson_minus_torch(d, src_flat, mm)
+            sel = [slice(None)] * 5
+            sel[1 + d] = 0
+            tail = src_flat[tuple(sel)].clone()
+            sel[1 + d] = -1
+            head = src_flat[tuple(sel)].clone()
+            self.assertTrue(bool(torch.allclose(
+                tb.give_wilson_plus_torch(d, src_flat, mp),
+                tb.give_wilson_plus_torch(d, src_flat, mp, src_tail=tail),
+                atol=1e-6)))
+            self.assertTrue(bool(torch.allclose(
+                tb.give_wilson_minus_torch(d, src_flat, mm),
+                tb.give_wilson_minus_torch(d, src_flat, mm,
+                                           src_head=head),
+                atol=1e-6)))
+        ref_flat = tb.give_wilson_torch(
+            src, u, kappa=0.125, with_I=False).reshape(12, x, y, z, t)
+        self.assertTrue(bool(torch.allclose(acc, ref_flat, atol=1e-5)))
+        d = 3
+        mp = tb.give_hopping_plus_torch(d, u, kappa=0.125)
+        out = tb.give_wilson_plus_torch(d, src_flat, mp, parity=0)
+        shifted = torch.roll(src_flat, -1, 1 + d)
+        mask = tb._eo_mask_torch(src_flat, 1)
+        shifted[..., mask] = src_flat[..., mask]
+        manual = torch.einsum("Eexyzt,exyzt->Exyzt", mp, shifted)
+        self.assertTrue(bool(torch.allclose(out, manual)))
 
 
 if __name__ == "__main__":

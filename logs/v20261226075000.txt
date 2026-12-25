@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 07:50 (v20261226075000)
+阶段: torch-qsw 同步矩阵增量：Wilson plus/minus 应用辅助
+================================================================================
+实现（pyqsw/qsw/torch_backend.py，3741→3797行）:
+- _eo_mask_torch(like, eo): 空间checkerboard掩码(x+y+z)%2==eo over last4 axes；
+- give_wilson_plus_torch(ward,src,hopping,src_tail=None,parity=None,verbose=False):
+  src[12,X,Y,Z,T] roll(-1,axis=1+d)；src_tail替换尾面；parity=0保持odd mask，
+  parity=1保持even mask；einsum("Eexyzt,exyzt->Exyzt",hopping,src_plus)；
+- give_wilson_minus_torch(...): roll(+1)，src_head替换首面；parity mask反号；
+  同einsum。
+验证:
+- 本地torch 2x2x2x4随机SU3 c64：四方向plus/minus求和等于full Wilson hopping
+  maxdiff 2.40e-7/1.79e-7；src_tail=head对周期roll面替换逐位0；parity=0输出
+  与显式mask参考逐位一致；测试扩展test_hopping_matrices_torch_reference；
+  本地unittest 59 tests OK (skipped=1)。
+文档: docs/en|zh/synchronization.md 更新。
+监控 bhynw300m(100s)+独立守护PID35685。

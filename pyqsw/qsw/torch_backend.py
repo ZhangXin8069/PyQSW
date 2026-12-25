@@ -3739,3 +3739,59 @@ def give_hopping_minus_torch(ward: int, U: torch.Tensor, U_head=None,
     factor = float(kappa) / float(u_0)
     out = torch.einsum("Ss,Ccxyzt->SCscxyzt", i_plus, u_dag_minus)
     return (-factor * out.reshape([12, 12] + list(U.shape[-4:])))
+
+
+def _eo_mask_torch(like: torch.Tensor, eo):
+    """Spatial checkerboard mask ``(x+y+z)%2 == eo`` over the last four axes,
+    matching upstream ``pyqcu.tools.give_eo_mask`` (time axis excluded)."""
+    if eo is None:
+        return None
+    x, y, z = [int(v) for v in like.shape[-4:-1]]
+    xs = torch.arange(x, device=like.device)[:, None, None, None]
+    ys = torch.arange(y, device=like.device)[None, :, None, None]
+    zs = torch.arange(z, device=like.device)[None, None, :, None]
+    return ((xs + ys + zs) % 2 == int(eo)).expand(x, y, z, like.shape[-1])
+
+
+def give_wilson_plus_torch(ward: int, src: torch.Tensor, hopping: torch.Tensor,
+                           src_tail=None, parity=None,
+                           verbose: bool = False) -> torch.Tensor:
+    """Apply directional ``+mu`` hopping to a flattened spinor
+    ``[12,X,Y,Z,T]`` (upstream ``give_wilson_plus``): roll ``src(x+mu)``,
+    optional ``src_tail`` face replacement and spatial parity mask."""
+    d = int(ward)
+    axis = 1 + d
+    src_plus = torch.roll(src, -1, axis)
+    if src_tail is not None:
+        sel = [slice(None)] * src_plus.ndim
+        sel[axis] = -1
+        src_plus[tuple(sel)] = src_tail.clone()
+    if parity == 0:
+        mask = _eo_mask_torch(src, 1)
+        src_plus[..., mask] = src[..., mask]
+    elif parity == 1:
+        mask = _eo_mask_torch(src, 0)
+        src_plus[..., mask] = src[..., mask]
+    return torch.einsum("Eexyzt,exyzt->Exyzt", hopping, src_plus)
+
+
+def give_wilson_minus_torch(ward: int, src: torch.Tensor, hopping: torch.Tensor,
+                            src_head=None, parity=None,
+                            verbose: bool = False) -> torch.Tensor:
+    """Apply directional ``-mu`` hopping to a flattened spinor
+    ``[12,X,Y,Z,T]`` (upstream ``give_wilson_minus``): roll ``src(x-mu)``,
+    optional ``src_head`` face replacement and spatial parity mask."""
+    d = int(ward)
+    axis = 1 + d
+    src_minus = torch.roll(src, 1, axis)
+    if src_head is not None:
+        sel = [slice(None)] * src_minus.ndim
+        sel[axis] = 0
+        src_minus[tuple(sel)] = src_head.clone()
+    if parity == 0:
+        mask = _eo_mask_torch(src, 0)
+        src_minus[..., mask] = src[..., mask]
+    elif parity == 1:
+        mask = _eo_mask_torch(src, 1)
+        src_minus[..., mask] = src[..., mask]
+    return torch.einsum("Eexyzt,exyzt->Exyzt", hopping, src_minus)
