@@ -759,3 +759,9 @@
 > 2026-12-26 SW L8 2-rank mixed Clover BiCGStab（Job11985409）：grid(2,1,1,1)，
 > local(4,8,8,16)，phase(1,1,1,-1)：plain c128 its9/39.535ms/true_rel2.968e-9；
 > mixed its11/68.519ms/true_rel3.151e-10，reldiff4.244e-9，finite=True。
+
+
+> 2026-12-26 SW L8 4-rank xz-split mixed Clover BiCGStab（Job11985526）：
+> grid(2,1,2,1)，local(4,8,4,16)，c128 API `PYQSW_CLOVER_MIXED=1`：plain its9/
+> 48.667ms/true_rel4.127e-9；mixed its11/71.539ms/true_rel2.237e-10，
+> reldiff5.950e-9，finite=True。

@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 14:01 (v20261226140100)
+阶段: A1 L8 4-rank xz-split mixed Clover BiCGStab SW 对齐
+================================================================================
+- Job11985526（4-rank grid(2,1,2,1)，local(4,8,4,16)，c128 API，
+  PYQSW_CLOVER_MIXED=1）：
+  * plain c128：its=9，48.667ms，true_rel=4.127e-9；
+  * mixed：its=11，71.539ms，true_rel=2.237e-10，vs plain reldiff=5.950e-9，
+    finite=True。
+- 说明：与 L8 2-rank/L16 多 rank mixed 共同覆盖 L8/L16 mixed 多 rank 拓扑；
+  任务书/双语同步矩阵/skills/日志同步。
