@@ -1,7 +1,7 @@
 """Torch reference backend for parity-compressed Wilson hopping.
 
-Synchronization status (updated 2026-12-26, see logs/v20261226.txt for the
-active L8/L16 alignment taskbook, plus logs/v20261225.txt and
+Synchronization status (updated 2026-12-27, see logs/v20261227.txt for the
+active taskbook, plus logs/v20261226.txt/logs/v20261225.txt and
 docs/{en,zh}/synchronization.md): this module provides both basic operators
 (Wilson dslash/Schur/BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout,
 Wuppertal smear, SU(3) gauge generation/checking, lattice sources) and the
@@ -5192,7 +5192,7 @@ def reload_to_vram_torch(path: str, dataset: str, device) -> torch.Tensor:
 # DEPRECATED upstream (2026-12-26): strict-MG / strict Galerkin reference
 # helpers were ported earlier; per user instruction deprecated paths are no
 # longer ported/expanded.  Keep these historical helpers frozen for existing
-# callers/tests; new alignment work uses logs/v20261226.txt (L8/L16) and the
+# callers/tests; new alignment work uses logs/v20261227.txt (taskbook) and the
 # supported Legacy-MG path only.
 # ---------------------------------------------------------------------------
 

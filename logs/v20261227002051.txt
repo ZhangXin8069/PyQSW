@@ -1,0 +1,47 @@
+================================================================================
+时间: 2026-12-27 00:20 (v20261227002051)
+阶段: 建立新任务书 logs/v20261227.txt、同步文档/代码注释/skills 并切换永久监控器
+================================================================================
+- 用户指令：将这些优化方案写入新任务书，同时整理并完善并更新任务书
+  `logs/v20261227.txt` 以及所有此次相关的文档与日志与代码注释与 skills，并派发
+  （如已派发则跳过）100 s 轮询永久监控器：`继续推进.任务书为[logs/v20261227.txt]`。
+- 新任务书 `logs/v20261227.txt`（当前唯一活动任务书）：
+  * §1 总目标/当前阶段/硬性优先级（L8→L16→L24→L32/L48，逐一功能与数值比对）；
+  * §2 全部硬性工程与安全约束（refer 保密边界、子库只读、凭据占位符、form/
+    数据/日志/LDM 225024B/编译环境/算力节约/Git 交付/测试与审计/screen/永久监控）；
+  * §3 当前状态基线（HEAD c482664、stag11 target5700bb6、生产库 1520252B sha
+    b16ccc4f…b813ff、84 tests、L24 门禁与最新回归 Job12012476、B7/非均匀/
+    A1 缓存优化数据、B5/B6/B1 cache tools/C4 278/278、负结果与 SW 环境要点）；
+  * §4 下一阶段优化方案与未对齐项：A1 M1–M3 真正共享 LDM/DMA 批内核（保持
+    full z-tile，不重走 site-major/fused negative 路线）、A2 levels>2、
+    A4 builder 性能/去重、A5/A6 非均匀 fused allgatherv 与通信耗时、A10
+    配额门禁 L32/L48、B1/B3/B5 L16 规模实机对比、B6 持续上游差分、C1–C4
+    （含 C4 PYQCD_EINSUM_PROFILE=0 278/278）、SW 利用率/skills 吸收 KPI；
+  * §5 验收门禁/KPI/阶段交付；§6 工作方式与记录；§7 监控与保活（实际 ID/PID）；
+    §8 关键文件；§9 执行队列；§10 历史任务书与变更；§11 本轮同步记录。
+- 旧任务书 `logs/v20261226.txt` 末尾追加交接指针，归档保留历史，不再主动追加。
+- 同步更新：
+  * 代码注释：`pyqsw/qsw/torch_backend.py`（顶部状态/任务书引用与后续计划注释）、
+    `cpp/qsw/src/qsw_host.c`（M1–M3 注释更新为 logs/v20261227.txt 并说明
+    packing/workspace 缓存已完成；仅注释）、5 个 `qsw_mg_strict_*_ldm.h` 顶部
+    Active taskbook 注释；
+  * AGENTS：`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md` 活动任务书迁移；
+  * docs：`docs/en|zh/core.md` 任务书更新段落改写为 2026-12-27 新任务书与
+    优化方案；`docs/en|zh/synchronization.md` 追加 2026-12-27 新任务书/优化
+    计划/监控切换 note；
+  * skills：`skills/pyqsw-env-switp/SKILL.md` 与
+    `references/environment-facts.md` 追加 2026-12-27 新任务书、优化方案、
+    B2 N/A、监控切换与心跳日志说明。
+- 监控派发/切换：
+  * 旧会话 Monitor `bnjguuse5` 已通过 TaskStop 停止；
+  * 新会话 Monitor **`bozzp9tak`**（100 s 轮询，输出
+    `继续推进.任务书为[logs/v20261227.txt]`）；
+  * 新独立永久 OS 守护脚本 `data/tmp/self_monitor_20261227.sh`（PID 文件
+    `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
+    sleep 100，PPID 1），当前 PID **18585**；
+  * 旧独立守护 PID 2070（`self_monitor_20261226.sh`）已退出；旧日志保留；
+  * screen `1997.sw`/`75946.sw` 均 Attached，keepalive 正常。
+- 校验：本地 84 tests（1 skipped）、双语 Sphinx -W、form 审计、data 追踪、diff-check
+  验证；C++ 改动仅注释，未重编，生产库仍 1520252 B sha b16ccc4f…b813ff；源码
+  sha（注释后）`18178202…5cd85e`。
+- 本轮提交后推送 origin/gitlab；任务书/文档/日志/技能同步完成。

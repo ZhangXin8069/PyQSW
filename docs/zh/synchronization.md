@@ -1251,3 +1251,14 @@
 > Jobs11997653/11997974/11998298，B7 全偶 6CG grid(2,1,1,3) 的 L8/L16
 > 独立参考与 L24/L32 真实 gauge 验证全部完成；剩余 A10 L32 outer/post
 > 调优与 L48/跨节点按配额推进。
+
+
+> 2026-12-27 新任务书：当前活动任务书迁移至 `logs/v20261227.txt`
+> （2026-12-26 历史归档在 `logs/v20261226.txt`）。载入下一波优化方案：
+> A1 M1–M3 不缩小 full z-tile 的共享批 LDM/DMA 内核、A5/A6 非均匀
+> fused allgatherv、A2 levels>2、A4 local builder 性能/去重、配额门禁的
+> L32/L48 生产、B1/B3/B5 真实进程 L16 规模对比、B6 持续上游直接差分、
+> C4 PyQCD/einsum 278/278 回归（`PYQCD_EINSUM_PROFILE=0`）与 SW 利用率/
+> skills 吸收 KPI。B2 已弃用 local strict-windowed builder 组件保持 N/A。
+> 监控器已切换至新任务书（会话级 100 s Monitor `bozzp9tak`；独立 OS 守护
+> PID 18585）。

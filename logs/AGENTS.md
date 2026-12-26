@@ -1296,3 +1296,6 @@
 - `v20261227000411.txt` — B1 `pyqsw/tools/_legacy_mg_cache.py` 完整移植（上游1647行）：全局/ranked-slab HDF5 读写/manifest/patch/validate；TestLegacyMgCacheTools roundtrip/上游 diff0，本地 84 tests。
 - `v20261227000842.txt` — 新增 pyqsw.tools 后 sdist 验证：python3 -m build --sdist rc0，tar 含 pyqsw/tools/{__init__,_legacy_mg_cache}.py，twine check pyqsw-0.1.0 PASSED；未发布 PyPI/RTD。
 - `v20261227001125.txt` — C4 PyQCD/einsum 本地回归 `PYQCD_EINSUM_PROFILE=0`：278/278 PASS；记录家目录 profile.csv 污染致 276/278 的经验。
+
+- 新任务书 `logs/v20261227.txt` — 承接 `logs/v20261226.txt`；下一阶段优化方案（A1 M1–M3 共享批内核、A5/A6 非均匀 fused allgatherv、A2 levels>2、A4 builder、A10 配额门禁 L32/L48、B1/B3/B5 L16 实机对比、B6 持续差分、C1–C4、SW 利用率 KPI）；B2 弃用项 N/A；监控更新 bozzp9tak + 独立守护 PID18585（旧 2070/旧会话 bnjguuse5 退出）。
+- `v20261227002051.txt` — 建立新任务书 logs/v20261227.txt 并同步 docs/core/synchronization、skills、代码注释、AGENTS；旧任务书加交接指针；新会话 Monitor bozzp9tak、独立守护 PID18585；84 tests/Sphinx/form 通过。

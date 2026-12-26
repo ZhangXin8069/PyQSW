@@ -1,7 +1,7 @@
 /*
  * DEPRECATED (2026-12-26): upstream Strict-MG is deprecated per user
  * instruction; no longer ported/aligned to pyqsw; historical code kept frozen
- * (sync matrix N/A). Active taskbook: logs/v20261226.txt.
+ * (sync matrix N/A). Active taskbook: logs/v20261227.txt.
  * qsw_mg_strict_hop_ldm.h — LDM/DMA compact parity hopping for Strict-MG
  * prepare/reconstruct/matpc.
  *

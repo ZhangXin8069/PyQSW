@@ -605,10 +605,13 @@ coarse(2,12,12,1)，nsp32/Tf4使v8 transfer fine_b98KB满足LDM，Z48偶数time-
 share_size≥12000，本轮因算力额度未提交72CG作业。
 
 
-**任务书更新（2026-12-26）：** 当前任务书迁移至 `logs/v20261226.txt`，未对齐项
-采用 L8/L16 快速迭代差分对齐；上游已弃用路径（如 strict-MG）不再移植并标
-N/A。L24 门禁已过，L32 64CG 与 L48 单节点 B6 setup 已验证；L48 完整 MG
-生产实测待配额。
+**任务书更新（2026-12-27）：** 当前活动任务书迁移至 `logs/v20261227.txt`
+（2026-12-26 历史归档在 `logs/v20261226.txt`），载入下一阶段优化方案：A1 M1–M3
+共享批内核、A5/A6 非均匀 fused allgatherv、A2 levels>2、A4 builder 性能/去重、
+配额门禁的 L32/L48 生产、B1/B3/B5 真实进程 L16 规模对比、B6 持续上游直接差分、
+C4 einsum 回归与 SW 利用率 KPI。上游已弃用路径（strict-MG/local-windowed strict
+builder/BatchedLocalSchur/build_stencil_local）仍标 N/A 不移植。L24 门禁已过，
+L32 64CG 与 L48 单节点 B6 setup 已验证；L48 完整 MG 生产实测待配额。
 
 **旧 Clover MG 入口真 Legacy-MG 对齐（2026-12-26，A2）：** 旧
 `applyCloverMultigridQsw`/persistent preconditioner/group/multiRhs 生命周期入口的

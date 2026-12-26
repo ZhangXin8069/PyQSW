@@ -4139,12 +4139,13 @@ static QswPlainPackCache g_plain_pack;
  * with the single-RHS solver, then repacked and verified; rhs_tile is not yet
  * used and the gauge/Clover matrices are re-read per RHS.  Compact
  * block-diagonal inverse packing is cached once per call (g_plain_pack).
- * Priority acceleration (task book 4.E M1-M3): fused batch LDM dslash/Clover
- * apply kernels (load gauge / compact site-major inverse once for the whole
- * RHS tile, native c64 float/SIMD), a lockstep multi-RHS BiCGStab driver with
- * active masks and batched vector/dot/MPI reductions, and mixed multi-RHS
- * c64 sloppy iterations with per-RHS c128 residual refinement.  Keep the
- * planar batch layout and per-RHS iterations_out/relative_out contract. */
+ * Per-call packing/workspace caching is now implemented; remaining priority
+ * acceleration (task book logs/v20261227.txt A1 M1-M3): shared batch LDM
+ * dslash/Clover/vecdot kernels that keep the full z-tile (no extra 72-row
+ * site-major inverse), a lockstep multi-RHS BiCGStab driver with active masks
+ * and batched vector/dot/MPI reductions, and mixed multi-RHS c64 sloppy
+ * iterations with per-RHS c128 residual refinement.  Keep the planar batch
+ * layout and per-RHS iterations_out/relative_out contract. */
 QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
                                            long long fermion_in_batch,
                                            long long iterations_out,

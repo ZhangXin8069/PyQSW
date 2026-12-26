@@ -849,3 +849,23 @@ metadata:
 - 远程 host-only patch 上传后须用子 shell source SACA 编译器环境，避免污染 screen 登录
   shell 的 SWPython/PYTHONPATH；本次用 `(source ...; cd cpp/qsw && swgcc ... )` 保持
   bsub 环境正常。
+
+
+### 2026-12-27 — 新任务书 logs/v20261227.txt 与下一阶段优化方案
+- 活动任务书切换为 `logs/v20261227.txt`；`logs/v20261226.txt` 归档并保留 2026-12-26
+  完整历史。新任务书写入下一阶段优化方案：
+  * A1 M1–M3 真正共享 LDM/DMA 批 dslash/Clover/vecdot 内核（保持 full z-tile）、
+    lockstep multi-RHS BiCGStab 与 mixed 复用；
+  * A5/A6 非均匀 batch wide-MG/coarse 的 fused allgatherv 与通信耗时记录；
+  * A2 levels>2 多层级旧 Legacy-MG、A4 local builder 性能/去重；
+  * A10 配额门禁的 L32 outer/post 调优与 L48 生产/跨节点；
+  * B1/B3/B5 真实进程 L16 规模 torch-qsw 对比、B6 新函数持续上游差分；
+  * C4 `PYQCD_EINSUM_PROFILE=0` 278/278 回归与 SW 利用率/skills 吸收 KPI。
+- B2 弃用项（`BatchedLocalSchur`/`BatchedLocalWilsonClover`/`build_stencil_local`）
+  保持 N/A 不移植；旧任务书会话 Monitor `bnjguuse5` 已停止，新会话 Monitor
+  `bozzp9tak`（100 s）指向 `logs/v20261227.txt`；新独立 OS 守护
+  `data/tmp/self_monitor_20261227.sh`（PID 18585，PPID 1）运行，旧守护 PID 2070
+  已退出；旧日志保留。
+- 代码注释/AGENTS（`pyqsw/qsw/torch_backend.py`、`cpp/qsw/src/qsw_host.c`、
+  strict 头注释、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`）与双语 docs/core/
+  synchronization 已同步指向新任务书。

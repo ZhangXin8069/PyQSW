@@ -1436,3 +1436,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 11997974/11998298, B7 all-even 6CG grid(2,1,1,3) is validated on L8/L16
 > independent references and L24/L32 real gauges; remaining A10 L32 outer/
 > post tuning and L48/cross-node runs are quota-gated.
+
+
+> 2026-12-27 new taskbook: active taskbook moved to `logs/v20261227.txt`
+> (2026-12-26 history archived in `logs/v20261226.txt`).  It records the
+> next-wave optimization plans: A1 M1-M3 shared batch LDM/DMA kernels without
+> shrinking the full z-tile, A5/A6 nonuniform fused allgatherv, A2 levels>2,
+> A4 local builder perf/dedup, quota-gated L32/L48 production, B1/B3/B5
+> real-process L16-scale comparisons, B6 continuous upstream differentials,
+> C4 PyQCD/einsum 278/278 regression with `PYQCD_EINSUM_PROFILE=0`, and SW
+> utilization/skills absorption KPIs.  B2 deprecated local strict-windowed
+> builder components remain N/A.  Monitoring switched to the new taskbook
+> (session 100 s Monitor `bozzp9tak`; independent daemon PID 18585).

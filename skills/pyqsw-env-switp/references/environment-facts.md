@@ -2829,3 +2829,18 @@
   finite；两 rank/两 case 全 PASS；torch 导入14.79s，分布式调用约1.51–1.56s。
 - 说明 compact parity 多 rank roll/phase 在真实 SWPyTorch 两进程实机成立；
   剩余 build_stencil 等接入与更大规模真实进程对比。
+
+
+### 2026-12-27 — 新任务书 logs/v20261227.txt 与监控切换
+- 当前活动任务书：`logs/v20261227.txt`（历史 `logs/v20261226.txt` 归档，保留
+  Job11955629 L24 门禁、stab9/10/11、B5/B6、A1 打包/工作区缓存、B1 cache tools、
+  C4 278/278 等完整记录与负结果）。
+- 新任务书优化方案：A1 M1–M3 共享 LDM/DMA 批 dslash/Clover/vecdot（保持 full
+  z-tile）、A5/A6 非均匀 fused allgatherv、A2 levels>2、A4 builder 性能/去重、
+  A10 配额门禁 L32/L48、B1/B3/B5 L16 规模 torch 对比、B6 持续上游差分、C4
+  `PYQCD_EINSUM_PROFILE=0` 278/278、SW 利用率/skills 吸收 KPI；B2 弃用项仍 N/A。
+- 监控：旧会话 Monitor `bnjguuse5` 停止；新会话 Monitor `bozzp9tak`（100 s，
+  `继续推进.任务书为[logs/v20261227.txt]`）；新独立 OS 守护
+  `data/tmp/self_monitor_20261227.sh`（PID 文件 `data/tmp/self_monitor_20261227.pid`，
+  日志 `data/tmp/self_monitor_20261227.log`，PID 18585，PPID 1）；旧守护 PID 2070
+  退出；旧 shell sleep 守护脚本/日志保留。

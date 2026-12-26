@@ -802,11 +802,16 @@ batch8 restart20 needs `share_size>=12000`, but the 72CG job was not submitted
 this round to conserve quota.
 
 
-**Taskbook update (2026-12-26):** active taskbook moved to `logs/v20261226.txt`
-with L8/L16 fast-iteration differential alignment for remaining gaps; deprecated
-upstream paths (e.g. strict-MG) are not ported and marked N/A.  L24 gate passed,
-L32 64CG and L48 single-node B6 setup validated; L48 full MG production awaits
-quota.
+**Taskbook update (2026-12-27):** active taskbook moved to
+`logs/v20261227.txt` (2026-12-26 history archived in `logs/v20261226.txt`).
+It carries the next optimization plans: A1 M1-M3 shared batch kernels,
+A5/A6 nonuniform fused allgatherv, A2 levels>2, A4 builder perf/dedup,
+quota-gated L32/L48 production, B1/B3/B5 real-process L16-scale comparisons,
+B6 continuous upstream differentials, C4 einsum regression and SW utilization
+KPIs.  Deprecated upstream paths (e.g. strict-MG / local-windowed strict
+builder, `BatchedLocalSchur`/`build_stencil_local`) remain N/A and are not
+ported.  L24 gate passed; L32 64CG and L48 single-node B6 setup validated;
+L48 full MG production awaits quota.
 
 **Legacy Clover MG old-entry alignment (2026-12-26, A2):** the old
 `applyCloverMultigridQsw` / persistent preconditioner / group / multiRhs
