@@ -305,9 +305,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 #### A2 Legacy-MG 旧入口与多层级（部分完成）
 - 已支持：levels=1 fine-only 参考；levels=2 真 wide-MG/V-cycle（L8/L16 单/2/4-rank
   c128/c64、mixed fine64/coarse_c64）；levels>2 与不支持 outer mode 当前 fail-closed。
-- 待做：研究并实现 levels>2 递归层级/transition stencil/persistent V-cycle（若
-  上游契约明确且 L8/L16 可验证）；在此之前保持 fail-closed 不静默回退；更新文档/
-  同步矩阵与测试。
+- 2026-12-27 调研记录：上游 `pyqcu/testing/kupl/test_legacy_mg.py` 仅构造
+  levels=1/2 identity-state 用例（含 deflate/restart/fgmres mode bit），未覆盖
+  levels>2；PyQCU torch `LegacyMultigrid` 支持 max_level 多级（torch 参考可本地
+  差分），但 C Legacy-MG ABI 的多级资产/递归约定尚无上游 KUPL 用例锁定。当前
+  保留 levels>2 显式 fail-closed；若后续引入需先补通用 coarse-to-coarse
+  restrict/prolong 内核（当前 QswMgTransferArgs 固定 fine e=12）与递归 V-cycle，
+  并在 L8/L16 与 torch LegacyMultigrid 多级逐项差分。
 
 #### A4 local/windowed/transition stencil builder（部分完成）
 - 已对齐 23 参 KUPL ABI、local vs tagged 2-rank（Job11985812）、block4/degenerate
