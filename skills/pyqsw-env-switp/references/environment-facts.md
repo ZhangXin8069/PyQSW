@@ -2903,3 +2903,9 @@
   （cold/warm vs generic1047.2/1028.8ms -5.6–7.7%/-15–19%，maxdiff0）、
   L8 c64 81.561/73.183ms（cold/warm -16%/-24.8%，maxdiff1.192e-6）；
   仍 opt-in 默认 generic。
+
+- 2026-12-27 A1 M1 negative attempt：尝试 batch planar 路径 prepare 与单源一致
+  使用 dense clover_ee_inv+compact=0，首次误传 clover_ee 失败（Job12017370
+  残差2.887e1），修正 clover_ee_inv 后 Job12017485 性能/数值不变（L8
+  maxdiff 仍1.192e-6、multi81.56/73.13ms），已回退并恢复生产库
+  1528881B sha9709b465…81de；L8 差异非 prepare 来源。

@@ -450,3 +450,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   cold -5.6–7.7%、warm -15–19%，maxdiff0）、L8 81.561/73.183ms（-16%/-24.8%，
   maxdiff1.192e-6）；仍 opt-in 默认 generic；日志 v20261227011807.txt。
 - 2026-12-27 监控：会话 Monitor `bocg9x1v6` 到期重派 `bhls45ru6`（100s，指向本任务书）；独立守护 PID18585 存活。
+
+- 2026-12-27 A1 M1 排查负结果：dense prepare 匹配单源未能改变 L8 maxdiff
+  1.192e-6（Job12017370 误传 A_ee 失败；修正 Job12017485 后性能/数值不变），
+  已回退并恢复生产库 1528881B sha9709b465…81de、qsw_host.c 24de3ce9…e84f；
+  日志 v20261227012651.txt。
