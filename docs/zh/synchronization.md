@@ -1109,3 +1109,8 @@
 > BiCGStab its9/319.544ms/true_rel5.1276e-9 finite PASS；结合 Job11995320，
 > 偶数 origin 的非均匀 x/z 切分当前实现已可直接支持；奇数 local extent 仍需
 > 校验/奇偶原点/变尺寸 halo 支持。
+
+
+> 2026-12-26 A9 非均匀偶数 z 切分 Stout（SW Job11995654）：grid(1,1,3,1)
+> local Z=(6,6,4)，Stout finite 幺正误差1.075e-9；Clover solve 复现
+> its9/529.622ms/true_rel5.7065e-9。

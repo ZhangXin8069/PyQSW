@@ -1272,3 +1272,8 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > z-split Job11995320, even non-uniform x/z splits work without C changes when
 > origins are even; odd local extents still require validation/parity-origin/
 > variable-halo support.
+
+
+> 2026-12-26 A9 non-uniform even z-split Stout (SW Job 11995654):
+> grid(1,1,3,1) local Z=(6,6,4), Stout finite with compact->full unitarity
+> err1.075e-9; Clover solve reproduces its9/529.622ms/true_rel5.7065e-9.

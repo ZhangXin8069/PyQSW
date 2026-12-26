@@ -2511,3 +2511,6 @@
 ### 2026-12-26 — Python 3.10 语法回归测试
 - test_qsw.py 新增 test_torch_backend_python310_syntax（ast feature_version=(3,10)）；
   本地总 82 tests（1 skipped）OK。
+
+### 2026-12-26 — A9 非均匀偶数 z 切分 Stout
+- SW Job11995654：Stout unit_err1.075e-9；Clover solve 复现 PASS。
