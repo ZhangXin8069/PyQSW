@@ -804,8 +804,15 @@
     全部 finite=True/PASS（两 rank 一致）；torch 导入14.22/15.02s。
     修复后本地 `align_l8_torch_diff.py` 上游直接差分 L8 96/96 PASS
     （SUMMARY 76/76 + EXTRA_SUMMARY 20/20）。
-  剩余：真实多进程 L16 规模对比/性能；CPU/单 rank 数值面 4^4/4^3×8/8^3×8/
-  8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐。
+  * **L8 规模 2-rank 真实进程（Job12000507）**：全局 (8,8,8,8) c64，
+    grid(2,1,1,1)，local (4,8,8,8)（局部体积为4^4的8×），dof[12,4]，
+    min_size2 max_level2 tol1e-4 max_iter6 seed123 full-field：torch导入
+    14.77/14.76s；init37.685/37.687s、solve8.413/8.417s、it3；全局
+    OperatorTorch 残差 rel2.010879e-7 finite=True PASS。（Job12000438 为
+    wrapper双重后缀文件名错误 EXIT2，已修正，非数值失败。）
+  剩余：真实多进程 L16 规模对比/性能（按 SWPyTorch init~体积外推需配额）；
+  CPU/单 rank 数值面 4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及
+  3-level 已直接对齐。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

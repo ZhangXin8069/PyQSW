@@ -1258,3 +1258,4 @@
 - `v20261226191424.txt` — parity batch函数式加法修复后本地L8上游直接差分96/96 PASS（76/76+20/20）；82 tests；队列空。
 - `v20261226191630.txt` — 任务书A6归档6-rank非均匀x/T证据（Jobs11997653/11997441/11997974/11998298/11999757）；巡检队列空/screens/守护/monitor存活。
 - `v20261226191831.txt` — 会话monitor到期重派bi57c9vhi；任务书§7更新当前队列空/生产库1513485B/最近Job11999757 DONE；守护PID2070与screens存活。
+- `v20261226192505.txt` — B1 SWPyTorch真实2-rank L8规模8^3×8 Job12000507 PASS：local(4,8,8,8) dof[12,4]，import14.8s/init37.7s/solve8.4s/it3/全局残差2.011e-7 finite；Job12000438 wrapper文件名bug EXIT2已修；82 tests。

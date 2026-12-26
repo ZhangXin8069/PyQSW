@@ -2611,3 +2611,10 @@
   L32_GRID_2113_DONE。
 - `-share_size15000` 实机成功；L32/L48 内存评估应以进程 ru_maxrss 峰值
   （非仅Clover数组估算）为准。
+
+### 2026-12-26 — SWPyTorch 2-rank L8 规模 8^3×8 PASS
+- Job12000507（独立2 MPE进程+文件通信器，-n2 -share_size4096，SWPyTorch
+  1.13）：全局 (8,8,8,8) c64 grid(2,1,1,1) local(4,8,8,8) dof[12,4]
+  min_size2 max_level2 tol1e-4 max_iter6 seed123 full-field；torch导入
+  14.77s；init37.685/37.687s、solve8.413/8.417s、it3；全局残差2.010879e-7
+  finite PASS。相对4^4局部体积8×；L16按体积外推耗时显著增长，需配额安排。

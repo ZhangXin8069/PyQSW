@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 19:25 (v20261226192505)
+阶段: B1 SWPyTorch 真实 2-rank L8 规模（8^3×8）LegacyMultigrid PASS
+================================================================================
+- Job12000438（提交后立即 EXIT2，非数值失败）：wrapper 生成时双重替换导致
+  python3 打开 `probe_b1_torch_mg_sw_mpi2_l8scale_l8scale.py`（文件不存在）；
+  已修正 wrapper 文件路径并重提。
+- Job12000507（探针 `probe_b1_torch_mg_sw_mpi2_l8scale.py`，2 个独立 MPE
+  进程，文件通信器，`-n2 -share_size4096`，SWPyTorch 1.13 + SWDNN=OFF +
+  blacklist）：全局几何 (8,8,8,8) c64，grid `(2,1,1,1)`，local
+  (4,8,8,8)（相对首轮 4x4x4x4 局部体积 8×），dof[12,4]，min_size=2，
+  max_level=2，tol=1e-4，max_iter=6，num_restart=2，seed=123，full-field：
+  * 两 rank torch 导入 14.77/14.76 s；
+  * LegacyMultigrid init 37.685/37.687 s，solve 8.413/8.417 s，it=3；
+  * 拼回全局场后全局 OperatorTorch Dirac 真残差 rel=2.010879e-07 finite=True
+    （两 rank 一致），PASS。
+- 结论：B1 真实 SWPyTorch 多进程验证从 4^4 扩展到 L8 规模 8^3×8 2-rank
+  full-field PASS；文件通信器与独立 MPE 进程方案在更大体积下稳定。剩余
+  L16（16^3×32）规模对比/性能仍需更大算力/时间（本机 SWPyTorch 4x4x4x4
+  init约2.6s→8x8x8x8 init约37.7s，按体积线性外推 L16 将显著更长，需按配额
+  安排）。
+- 未改生产库/代码；本地 82 tests（1 skipped）通过；队列空。
