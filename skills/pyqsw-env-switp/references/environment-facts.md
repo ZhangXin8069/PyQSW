@@ -2600,3 +2600,14 @@
   init2.79/solve1.56s；p1_b1 rel3.790412e-5 init3.57/solve3.68s；均finite。
 - 独立 MPE 进程文件通信器方案可复用；探针交换目录应按 RMS_OUTPUTFILE 唯一化
   避免旧 ready 竞争。
+
+### 2026-12-26 — B7 L32 真实 gauge 6CG grid(2,1,1,3) PASS
+- SW Job11999757（-n6 -share_size15000，c128，phase(1,1,1,-1)，在线 L32x64
+  LIME）：grid(2,1,1,3)，X origins0/16 local X16，T origins0/22/44
+  local T22/22/20，Y/Z32；load20.507-21.439s，unitarity4.4e-16..8.9e-16；
+  Clover p0 5.08-6.20s/p1 4.32-4.54s，inv5.55e-16..6.66e-16 finite；
+  BiCGStab mass0.1 atol1e-6 its10 solve2.236-2.472s true_rel3.879e-7 finite；
+  ru_maxrss峰值2.74-3.00GB/rank（6 rank合计约17GB RSS，含solver工作区）；
+  L32_GRID_2113_DONE。
+- `-share_size15000` 实机成功；L32/L48 内存评估应以进程 ru_maxrss 峰值
+  （非仅Clover数组估算）为准。

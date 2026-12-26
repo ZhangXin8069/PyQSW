@@ -15,7 +15,7 @@
 | Wilson BiCGStab/CG+Schur | c128/c64、MPI | OK | SW 2/4-rank、L24 生产单源真残差通过；融合 dot 内核 |
 | Laplacian | 3D、MPI | grid[3]!=1 标 N/A（与上游一致） | 3D plan -2 Laplacian 物理 T=1，上游 CUDA/DCU 仅用 x/y/z 三方向 face 通信，时间进程轴对 3D 场无物理 slab 意义；SW 支持 grid[3]=1 单/多 rank，grid[3]!=1 显式返回 UNSUPPORTED。 |
 | Stout/Gauss | 单/多 rank | OK | LDM内核；多rank ghost halo；L24/L32/L48生产Stout验证 |
-| Clover make/inverse/apply | c64/c128、单/多rank | OK | block-diag compact；multi-rank direct_out 消除 clover_ext；L48 setup验证 |
+| Clover make/inverse/apply | c64/c128、单/多rank | OK | block-diag compact；multi-rank direct_out 消除 clover_ext；L48 setup验证；非均匀全偶 6CG grid(2,1,1,3) L24/L32 真实 gauge 验证（Jobs11998298/11999757，inv~1e-16 finite） |
 | Clover dslash/Dirac/reconstruct | S_p 契约 | OK | Schur 契约对齐、warm start params[57]、真残差 fail-closed |
 | Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL（功能多RHS/混合已对齐；plain multi-RHS 仍逐 RHS 串行） | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 ≈1.65×，Job11866162）；multi-RHS `rhs_tile=1/2` 与逐源单解 maxdiff=0（L8/L16 单/2/4-rank 与 time-split c128/c64；Jobs11975654/11976258/11976544/11976640/11977938）；mixed c64/c128 reliable update 已验证 L8/L16 1/2/4-rank/time-split（Jobs11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700，reldiff约2–8e-9）；B=4 all-in（含逐源 init/end/残差检查）1.85–2.34×，但隔离 solve-only 仅 0.881–0.966×：plain generic 驱动忽略 rhs_tile 逐 RHS 串行，仅 mixed 用 tiled c64 batch 内核；plain 共享批内核（M1–M3）待做（SW Jobs11991668/11990717/11990771，maxdiff0） |
 | base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2/4-rank 验证（L16 4-rank time-split Jobs11990917/11990983：Galerkin1.595e-11/4.829e-7、direct diff0、V-cycle2.343e-16/1.171e-7）；已接入两层 Clover MG FGMRES；wider halo/邻块缓存优化待验证 |
@@ -26,7 +26,7 @@
 | null-vector builder/block CGS2 | 逆迭代/正交化 | OK/IMPL | 已实现并接入生产 MG setup；L8/L16/L24/L32/L48 构建器运行验证（E2/E4/E8+block 变体）；退化奇数 local extent 与上游偶 local 要求一致 fail-closed；A4 进一步性能优化待续 |
 | 混合精度/coarse c64/fine64 | c64 Krylov+c128 reliable residual、coarse c64 | PARTIAL | C opt-in 混合驱动（c64解+c128残差修正）L24≈1.65×（Job11866162）；Clover BiCGStab mixed 已验证 L8/L16 单/2/4-rank/time-split（reldiff约2–8e-9）；Legacy-MG fine64/coarse_c64 mixed V-cycle L8/L16 单 rank 对齐（Jobs11982447/11982492）；mixed Legacy-MG 2/4-rank 已验证（Jobs11991131/11991253）；fine c64/coarse c128 反向 fail-closed |
 | tuning/cache/runtime knobs | solver/MG tuning cache | N/A（CUDA调优）/ SW env+缓存已审计 | 上游 tools.tune/QcuSession/block-size 调优属 CUDA 宿主机（A8 审计）；SW 内部 wide-MG/mixed 缓存与 env 开关已审计并在清空环境后跑生产 |
-| 多rank Stout/Clover halo | kernel内GPU halo | PARTIAL | host扩展ghost（direct_out消除clover_ext）；L8/L16/L24/L32/L48 多 rank Stout/Clover/Gauss 已验证；核内通信重叠/异步未实现 |
+| 多rank Stout/Clover halo | kernel内GPU halo | PARTIAL | host扩展ghost（direct_out消除clover_ext）；L8/L16/L24/L32/L48 多 rank Stout/Clover/Gauss 已验证；非均匀偶数 T 切分 6CG grid(2,1,1,3) 已在 L24/L32 真实 gauge 与 L8/L16 独立参考验证（Jobs11997653/11997974/11998298/11999757）；核内通信重叠/异步未实现 |
 | L24/L32/L48 性能同步 | AC9R stab88参考 | GAP | L24混合仍远慢于AC9R；L32/L48按L24门禁冻结 |
 
 ## torch-qcu → torch-qsw
@@ -1182,6 +1182,17 @@
 > 8.756..9.254s；gauge unitarity4.4e-16..6.7e-16；Clover p0
 > 2095.5..2716.9ms、p1 1348.7..1448.6ms，inverse 4.4e-16..7.77e-16
 > finite；Clover BiCGStab mass0.1/atol1e-6 its10，solve 949.3..1005.1ms，
-> 分布式 Dirac 真残差 rel5.589e-7 finite；全部 DONE。L32 6CG
-> grid(2,1,1,3) 因内存约12.3GiB（> -share_size 8192）且需阶段门禁/配额
-> 暂缓，需 -share_size≈15000 并改抽样 inverse 检查。
+> 分布式 Dirac 真残差 rel5.589e-7 finite；全部 DONE。此前 L32 内存预估
+> ~12.3GiB 曾暂缓；改用抽样 inverse 检查的内存优化探针后实机完成：
+>
+> 2026-12-26 B7 L32 真实 gauge 6CG grid(2,1,1,3)（SW Job11999757，PASS）：
+> 6 rank，-share_size 15000，c128，phase(1,1,1,-1)，在线 L32x64 LIME；
+> X origins0/16（local X16），T origins0/22/44（local T22/22/20），Y/Z=32。
+> LIME load 20.507..21.439s；gauge unitarity4.4e-16..8.9e-16；Clover p0
+> 5078.8..6203.6ms、p1 4321.1..4538.1ms，inv5.55e-16..6.66e-16 finite；
+> Clover BiCGStab mass0.1/atol1e-6 its10，solve2236.0..2471.9ms，分布式
+> Dirac 真残差 rel3.879e-7 finite=True；峰值 RSS2.74..3.00GB/rank
+> （6 rank 合计约17GB RSS，含 solver 工作区）；全部 DONE。结合
+> Jobs11997653/11997974/11998298，B7 全偶 6CG grid(2,1,1,3) 的 L8/L16
+> 独立参考与 L24/L32 真实 gauge 验证全部完成；剩余 A10 L32 outer/post
+> 调优与 L48/跨节点按配额推进。

@@ -449,7 +449,7 @@
     `PYQSW_NORM_CHECK`, `KUPL_REQUIRE_MG_CORRECTION`, `PYQCU_MG_MU_POST`。
     fail-closed 路径（混合 conc、真残差验收、unsupported mode/levels）已由 A1/A2/A5/B4
     测试覆盖；L8/L16 对齐作业均在清空 `PYQSW_*`/`KUPL_*`/`PROD_*` 环境后运行，数值不退化。
-- **A9 B7：L32 单节点 6 核组非均匀 local dims（已重定位：全偶 grid (2,1,1,3)，odd-local 不再实现）**
+- **A9 B7：L32 单节点 6 核组非均匀 local dims（已完成：全偶 grid (2,1,1,3) L8/L16/L24/L32 全通过；odd-local 与上游一致不实现）**
   - 先做 L8/L16 合成非均匀切分（如 6/5/5 奇偶/变尺寸 z/x）验证 C compact/halo/Clover/dslash
     内核与 local/global parity；再实现 L32 单节点 grid `(2,1,3,1)`（x16、z 11/11/10）
     所需的变尺寸与奇数 extent 支持；L8/L16 通过后（配额允许）提交单个 L32 6CG 作业验证
@@ -581,13 +581,24 @@
       inv 4.4e-16..7.77e-16 finite；Clover BiCGStab mass0.1/atol1e-6
       its=10，ms949.3–1005.1，分布式 Dirac 真残差 rel5.589e-7 finite；
       全 rank DONE。
-    * L32 6CG `(2,1,1,3)` 暂缓：local compact 180,224 sites，4 个 c128
+    * L32 6CG `(2,1,1,3)` 预评估：local compact 180,224 sites，4 个 c128
       Clover 数组约1.66 GB/rank，6 ranks 合计约9.3 GiB，加 gauge/向量/
       Python 运行时代理总峰值约12.3 GiB，超过 -share_size 8192（约8 GiB），
       需 -share_size≈15000 MB 并把 inverse 检查改为小样本拷贝；按
       “L8/L16 对齐关闭且配额允许”门禁留待阶段验收/配额确认后提交单个短作业。
     当前 B7 L8/L16 独立参考（Jobs11997653/11997974）与 L24 真实 gauge
     （Job11998298）均通过。
+  - **L32 真实 gauge 6CG `(2,1,1,3)` 实机通过（Job11999757，B7 完成）**：
+    生产库无 C 修改，`-share_size 15000`，c128，phase(1,1,1,-1)，
+    在线 L32 LIME：grid `(2,1,1,3)`，X origins 0/16（local X16），T origins
+    0/22/44（local T 22/22/20），Y/Z=32；LIME load 20.507–21.439 s，
+    gauge unitarity 4.4e-16..8.9e-16；Clover p0 5078.8–6203.6 ms、
+    p1 4321.1–4538.1 ms，inv 5.55e-16..6.66e-16 finite；Clover BiCGStab
+    mass0.1/atol1e-6 its=10，solve 2236.0–2471.9 ms，分布式 Dirac 真残差
+    rel=3.879e-7 finite=True；`ru_maxrss` 峰值约2.74–3.00 GB/rank（6 rank
+    合计约17 GB RSS），含 solver 工作区；全部 rank DONE。B7 的 L8/L16 独立
+    参考 + L24/L32 真实 gauge 验收全部完成；剩余 A10 L32 outer/post 性能
+    调优与 L48/跨节点按配额推进。
   - **实现拆解（已被上述重定位取代，保留作历史记录；不再实现 odd-local）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

@@ -17,7 +17,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Wilson BiCGStab / CG + Schur | c128/c64, MPI | OK | SW 2/4-rank and L24 production single source pass true residual; fused dot kernels |
 | Laplacian | 3D, MPI | N/A for grid[3]!=1 (aligned) | 3D plan -2 Laplacian has T=1 and upstream CUDA/DCU communicates only x/y/z faces; t-split process grid has no 3D slab meaning. SW supports grid[3]=1 (single/multi-rank) and fails closed on grid[3]!=1, matching upstream semantics. |
 | Stout / Gauss | single & multi-rank | OK | LDM kernels; multi-rank ghost halo; L24/L32/L48 production Stout verified |
-| Clover make / inverse / apply | c64/c128, single & multi-rank | OK | block-diag compact path; multi-rank direct_out removes extended clover temp; L48 setup verified |
+| Clover make / inverse / apply | c64/c128, single & multi-rank | OK | block-diag compact path; multi-rank direct_out removes extended clover temp; L48 setup verified; nonuniform all-even 6CG grid(2,1,1,3) validated L24/L32 real gauge (Jobs11998298/11999757, inv~1e-16 finite) |
 | Clover dslash / Dirac / reconstruction | S_p contract | OK | Schur contract aligned; warm start params[57]; true-residual fail-closed |
 | Clover BiCGStab / multi-RHS | fused mrhs / mixed precision / batches | PARTIAL (functional multi-RHS/mixed aligned; plain multi-RHS still serial per RHS) | Single-RHS c128 + opt-in C mixed c64/c128 (1.65x on L24, Job 11866162); multi-RHS entry `rhs_tile=1/2` matches per-source solves maxdiff=0 on L8/L16 single/2/4-rank + time-split c128/c64 (Jobs 11975654/11976258/11976544/11976640/11977938); mixed c64/c128 reliable update verified L8/L16 1/2/4-rank/time-split (Jobs 11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700, reldiff ~2-8e-9); B=4 all-in (incl. per-source init/end/residual checks) speedup 1.85-2.34x, but isolated solve-only speedup is 0.881-0.966x: generic plain driver is serial per RHS (rhs_tile ignored); only mixed path uses tiled c64 batch kernels; shared plain batch kernels (M1-M3) pending (SW Jobs 11991668/11990717/11990771, maxdiff0) |
 | Base MG transfer / coarse / wide / A-coarse solve | LDM + MPI halo | IMPL | Core kernels implemented and validated on small/2/4-rank cases (L16 4-rank time-split Jobs 11990917/11990983: Galerkin1.595e-11/4.829e-7, direct diff0, V-cycle2.343e-16/1.171e-7); wired into two-level Clover MG FGMRES; wider halo/neighbor-block cache optimization pending |
@@ -28,7 +28,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Null-vector builder / block-local CGS2 | inverse iteration / orthonormalization | OK/IMPL | Implemented and connected to production MG setup; L8/L16/L24/L32/L48 builder runs validated (E2/E4/E8+block variants); degenerate odd-local extent fail-closed consistent with upstream even-local requirement; A4 further performance optimization remains |
 | Mixed precision / coarse c64 / fine64 | c64 Krylov + c128 reliable residual, coarse c64 | PARTIAL | C opt-in mixed driver (c64 solve + c128 residual refinement) verified on L24 1.65x (Job 11866162); Clover BiCGStab mixed verified L8/L16 single/2/4-rank/time-split (reldiff ~2-8e-9); Legacy-MG fine64/coarse_c64 mixed V-cycle aligned L8/L16 single-rank (Jobs 11982447/11982492); mixed Legacy-MG multi-rank 2/4-rank verified (Jobs 11991131/11991253); fine c64/coarse c128 reverse fail-closed |
 | Tuning / cache / runtime knobs | solver/MG tuning cache | N/A (CUDA tuning) / SW env+cache audited | Upstream by_cuda tools.tune/QcuSession/block-size tuning are CUDA host-specific (A8 audit); SW internal wide-MG/mixed caches and env switches audited with clean-environment production runs; tolerance knobs in mixed/MG drivers |
-| Multi-rank Stout/Clover halo | kernel-local GPU halo | PARTIAL | Host extended ghost halo; free of clover_ext via direct_out; multi-rank Stout/Clover/Gauss verified on L8/L16/L24/L32/L48; kernel-internal overlap/async not implemented |
+| Multi-rank Stout/Clover halo | kernel-local GPU halo | PARTIAL | Host extended ghost halo; free of clover_ext via direct_out; multi-rank Stout/Clover/Gauss verified on L8/L16/L24/L32/L48; nonuniform even T split 6CG grid(2,1,1,3) verified on L24/L32 real gauge and L8/L16 independent refs (Jobs11997653/11997974/11998298/11999757); kernel-internal overlap/async not implemented |
 | Performance parity L24/L32/L48 | AC9R stab88 reference | GAP | L24 ~1.49× improved mixed still far from AC9R; L32/L48 frozen by L24-first gate |
 
 ## torch-qcu → torch-qsw
@@ -1359,8 +1359,18 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 8.756..9.254s; gauge unitarity 4.4e-16..6.7e-16; Clover make p0
 > 2095.5..2716.9ms, p1 1348.7..1448.6ms, inverse check 4.4e-16..7.77e-16
 > finite; Clover BiCGStab mass0.1/atol1e-6 its10, solve 949.3..1005.1ms,
-> distributed Dirac true_rel5.589e-7 finite; all ranks DONE.  L32 6CG
-> grid(2,1,1,3) is deferred until phase gate/quota: local compact 180,224
-> sites, four c128 Clover arrays ~1.66GB/rank, ~9.3GiB across 6 ranks and
-> ~12.3GiB peak incl. gauge/vectors/Python, exceeding -share_size 8192 (~8GB
-> task memory); needs -share_size~15000 and sample-only inverse checks.
+> distributed Dirac true_rel5.589e-7 finite; all ranks DONE.  Initial L32
+> memory estimate ~12.3GiB suggested arbitrary deferral; however the
+> memory-optimized sample-check probe succeeded on real L32 gauge below.
+>
+> 2026-12-26 B7 L32 real-gauge 6CG grid(2,1,1,3) (SW Job 11999757, PASS):
+> 6 ranks, -share_size 15000, c128, phase(1,1,1,-1), online L32x64 LIME;
+> X origins0/16 (local X16), T origins0/22/44 (local T22/22/20), Y/Z=32.
+> LIME load 20.507..21.439s; gauge unitarity4.4e-16..8.9e-16; Clover p0
+> 5078.8..6203.6ms, p1 4321.1..4538.1ms, inv5.55e-16..6.66e-16 finite;
+> Clover BiCGStab mass0.1/atol1e-6 its10, solve2236.0..2471.9ms, distributed
+> Dirac true_rel3.879e-7 finite=True; peak RSS2.74..3.00GB/rank (~17GB RSS
+> total incl. solver workspace); all DONE.  Together with Jobs11997653/
+> 11997974/11998298, B7 all-even 6CG grid(2,1,1,3) is validated on L8/L16
+> independent references and L24/L32 real gauges; remaining A10 L32 outer/
+> post tuning and L48/cross-node runs are quota-gated.
