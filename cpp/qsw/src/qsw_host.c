@@ -5531,7 +5531,7 @@ static int clover_mrhs_c64_plain_batch_impl(
     }
     rhs_full = malloc((size_t)n_rhs * full_bytes);
     out_full = malloc((size_t)n_rhs * full_bytes);
-    chk = malloc(full_bytes);
+    chk = malloc(vec_bytes);
     diff = malloc(full_bytes);
     if (rhs_full == 0 || out_full == 0 || chk == 0 || diff == 0) {
         status = QSW_STATUS_MEMORY;
@@ -5553,13 +5553,25 @@ static int clover_mrhs_c64_plain_batch_impl(
         char *xo = (char *)out_full + (size_t)r * full_bytes;
         qsw_acc r2, b2;
         double rnorm, bnorm, rel, floor, accept_tol, limit;
-        status = applyCloverDiracQsw(
-            (long long)(intptr_t)chk, (long long)(intptr_t)xo,
-            gauge, clover_ee, clover_oo, clover_ee_inv, clover_oo_inv,
-            set_ptrs, params);
+        /* Compute M*x into diff (reuse one temporary parity vector) with the
+         * same dense Clover Dirac formula as applyCloverDiracQsw, avoiding
+         * per-RHS state resolution and temp allocation. */
+        status = spawn_dslash(b, 0, 0, chk,
+                              (const void *)(xo + vec_bytes));
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply(
+                b, 1, (const void *)(intptr_t)clover_ee,
+                (const void *)xo, chk, diff, b->kappa);
+        if (status == QSW_STATUS_OK)
+            status = spawn_dslash(b, 1, 0, chk, (const void *)xo);
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply(
+                b, 1, (const void *)(intptr_t)clover_oo,
+                (const void *)(xo + vec_bytes), chk, diff + vec_bytes,
+                b->kappa);
         if (status != QSW_STATUS_OK) goto done;
         status = vec_add_scaled(QSW_LAT_C64, (int64_t)(2 * len), diff,
-                                bo, chk, qc_make(-1.0, 0.0));
+                                bo, diff, qc_make(-1.0, 0.0));
         if (status != QSW_STATUS_OK) goto done;
         status = dot_op(QSW_LAT_C64, (int64_t)(2 * len), diff, diff, &r2);
         if (status != QSW_STATUS_OK) goto done;

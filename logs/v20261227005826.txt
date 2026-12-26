@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-27 00:58 (v20261227005826)
+阶段: A1 M1 c64 batch 路径残差检查内联复用优化（Jobs12016061/12016144）
+================================================================================
+- 优化：`clover_mrhs_c64_plain_batch_impl` 原先对每个 RHS 调
+  `applyCloverDiracQsw`（每次 resolve_clover_state + malloc 一个 parity 临时
+  缓冲）；改为直接使用已解析的 `b`（含 b.gauge/b.kappa）和单个复用 `chk`
+  parity 临时缓冲执行相同的 `A x - κH x` 两 spawn 公式，并把残差写回
+  `diff` 全向量后一次 `vec_add_scaled`+`dot_op`；chk 分配从 full_bytes 降为
+  vec_bytes。语义/真残差阈值/错误打印不变。
+- 构建：host-only 重链（slave 复用上次新内核对象）rc=0；新生产库
+  `libpyqsw_qsw.so` **1522917 B**，sha256
+  `8a57832bda73bd37c61717f465077d18c62deb4a6e64451443210daad68ccd5b`；
+  `qsw_host.c` sha `99efa810…9286`；远端备份/patch/log 清理。
+- 验证：
+  * Job12016061（L8，PYQSW_MRHS_C64_BATCH=1）：c128 仍 161.133/155.111ms
+    （solve-only1.118/1.118）；c64 batch tile1/2 **83.638/86.086ms**
+    （前 84.130/86.854ms；generic97.326/97.395ms），solve-only **1.333/1.294**，
+    all-in3.273/3.175，its[8,7,7,7]、max_true2.116e-7、maxdiff1.192e-6、finite；
+  * Job12016144（L16 c64，batch）：tile1/2 **1055.851/1056.778ms**
+    （前 1064.787/1063.989ms；generic baseline Job12015535 1047.176/1028.805ms
+    仍略快约0.8–2.7%），solve-only1.409/1.411、all-in3.443/3.333，
+    its[7,7,7,7]、max_true2.768e-7、maxdiff0.0、finite。
+- 结论：残差内联回收约1%开销，L8 c64 opt-in 批路径进一步小幅提升；L16 仍
+  略慢于优化后的 generic，保持 `PYQSW_MRHS_C64_BATCH` opt-in 默认关闭；
+  下一步可继续去除 planar↔RHS-major 转换/切分残差或实现 c128 batch dslash。
+- 监控：会话 Monitor `bocg9x1v6`、独立守护 PID18585、screen 保活正常；
+  队列仅历史 DONE。

@@ -2874,3 +2874,12 @@
 - 监控更新：旧会话 `bozzp9tak` 到期，重派 `bocg9x1v6`（100s，任务书
   logs/v20261227.txt）；独立守护 PID18585 存活。后续：优化 lockstep 残差检查/
   转换开销、实现 c128 batch dslash/Clover/vecdot，评估按体积自动切换。
+
+- 2026-12-27 残差内联复用（Jobs12016061/12016144）：`clover_mrhs_c64_plain_batch_impl`
+  改为用已解析 b 与单个复用 parity 临时缓冲直接计算 `A x - κH x` 残差，避免每
+  RHS `applyCloverDiracQsw` 的 resolve/malloc；新生产库 1522917 B sha
+  `8a57832bda73bd37c61717f465077d18c62deb4a6e64451443210daad68ccd5b`
+  （qsw_host.c sha `99efa810…9286`）：L8 c64 batch 83.638/86.086ms
+  （solve-only1.333/1.294，maxdiff1.192e-6）、L16 c64 batch 1055.851/1056.778ms
+  （solve-only1.409/1.411，maxdiff0）；L16 generic 基线1047/1029ms仍略快
+  0.8–2.7%，opt-in 默认关闭保持。

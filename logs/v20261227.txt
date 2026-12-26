@@ -97,13 +97,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1523173 B**，sha256
-  `e4ab629708545f381d238a64c4f41e061c373cc1ce5859684e692ac604257bed`
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1522917 B**，sha256
+  `8a57832bda73bd37c61717f465077d18c62deb4a6e64451443210daad68ccd5b`
   （含非均匀 MG/Gauss/Stout、batch 顺序回退、plain/mixed 残差复用、plain
   multi-RHS compact Clover 逆打包缓存 + 单源 9-vec 工作区复用，以及 2026-12-27
   新增 c64 row-major batch compact Clover 内核 `compact=3` /
   `PYQSW_MRHS_C64_BATCH=1` opt-in lockstep 路径；默认仍走 generic）；对应源码
-  `qsw_host.c` sha256 `05711c52…f0d`、`qsw_slave.c` sha256 `3e3fa035…3aa`。
+  `qsw_host.c` sha256 `99efa810…9286`、`qsw_slave.c` sha256 `3e3fa035…3aa`。
 - 远程队列：最近提交 Job12012750 DONE 且负结果已回退；无活跃大作业；临时备份/
   patch/日志已清理。
 - 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
@@ -144,7 +144,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
       multi1064.787/1063.989ms（solve-only1.397/1.399，maxdiff0.0）；但
       Job12015535 L16 generic 基线1047.176/1028.805ms 略快2–3.4%，故保持
       opt-in 默认关闭；Job12015611 L16 mixed multi-RHS 回归未变
-      （its11 rel3.301e-10 maxdiff0）。详见 v20261227004945.txt。
+      （its11 rel3.301e-10 maxdiff0）；残差检查内联复用后新库 1522917B
+      sha8a57832：L8 batch 83.638/86.086ms、L16 1055.851/1056.778ms（仍略慢
+      generic 0.8–2.7%）。详见 v20261227004945.txt / v20261227005826.txt。
   * **L24 门禁**：Job11955629（48CG grid(6,1,1,8)，12 源 fresh，MG_CACHE_SAVE=0，
     batch 8+4，E4/block4/nv3/nv_tol=0.1，nu_pre=1/nu_post=28）prod_total
     46.433s ≤47.492s，per_source2.889s ≤3.231s；门禁后 restart20 估算45.46s。
@@ -347,8 +349,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `继续推进.任务书为[logs/20261227.txt]`；当前 PID：**18585**（PPID 1，已确认；
   旧任务书守护 PID 2070 已退出，旧日志保留在 `data/tmp/self_monitor_20261226.log`）。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前远程库：`1523173 B`，sha256 `e4ab6297…7bed`；最近作业 Job12015611 DONE
-  （L16 mixed multi-RHS 回归）；队列无活跃大作业。
+- 当前远程库：`1522917 B`，sha256 `8a57832b…5d5b`；最近作业 Job12016144 DONE
+  （L16 c64 batch 残差优化）；队列无活跃大作业。
 - 当前标签/HEAD：`stab11`（target `5700bb6`）、HEAD `c482664`；测试 84 tests；
   生产库源码/备份均按 §3 记录清理。
 
@@ -414,9 +416,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 - 2026-12-27 A1 M1 第一步落地：新增 c64 row-major batch Clover 内核
   (`compact=3`) 与 `PYQSW_MRHS_C64_BATCH=1` opt-in lockstep plain multi-RHS；
-  新生产库 1523173 B sha e4ab6297…7bed（host qsw_host.c 05711c52…f0d /
+  新生产库 1523173 B sha e4ab6297…7bed（host qsw_host.c 99efa810…9286 /
   qsw_slave.c 3e3fa035…3aa）；Job12015291 L8 c64 batch 84.13/86.85ms
   (solve-only1.338/1.275) vs generic 97.33/97.40ms；Job12015381 L16 c64
   batch1064.79/1063.99ms (solve-only1.397/1.399, maxdiff0)；Job12015535
   baseline1047.18/1028.81ms 更快，保持 opt-in；Job12015611 mixed 回归通过；
   会话 Monitor 到期重派 `bocg9x1v6`；日志 v20261227004945.txt。
+
+- 2026-12-27 A1 M1 c64 batch 残差检查内联复用（Jobs12016061/12016144）：
+  新生产库 1522917 B sha8a57832…5d5b（qsw_host.c 99efa810…9286）；L8 c64
+  batch 83.638/86.086ms（solve-only1.333/1.294，maxdiff1.192e-6）；L16 c64
+  batch1055.851/1056.778ms（solve-only1.409/1.411，maxdiff0）；仍略慢 generic
+  基线，保持 opt-in 默认关闭；日志 v20261227005826.txt。
