@@ -90,31 +90,35 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` 里程碑提交 `838001f`；最新里程碑标签 `stab17`（target
-  `838001f`，已推送 origin/gitlab）；前序标签 `stab16`（target `b5754c4`）、
-  `stab15`（target `8625ce6`）、`stab14`（target `04b57d3`）、`stab13`
-  （target `3132235`）、`stab12`（target `7ff81f9`）、`stab11`（target
-  `5700bb6`）、`stab10`（target `b41c67b`）/`stab9`（target `d0bbc18`）等均保留。
+- 仓库：`main` 里程碑提交 `f83b03c`；最新里程碑标签 `stab18`（target
+  `f83b03c`，已推送 origin/gitlab）；前序标签 `stab17`（target `838001f`）、
+  `stab16`（target `b5754c4`）、`stab15`（target `8625ce6`）、`stab14`
+  （target `04b57d3`）、`stab13`（target `3132235`）、`stab12`（target
+  `7ff81f9`）、`stab11`（target `5700bb6`）、`stab10`（target `b41c67b`）/
+  `stab9`（target `d0bbc18`）等均保留。
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
 - 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579946 B**，sha256
-  `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
+  `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
   （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
-  与 uniform batch coarse tol 早停；eligible c64/c128 plain multi-RHS 默认
-  lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
+  与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用
+  `PYQSW_MG_TAGGED_APPLY_BATCH` 默认4（L16 -14.5%/L8 -28.8%/c128 -16.1%，
+  数值逐位同基线）；eligible c64/c128 plain multi-RHS 默认 lockstep，
+  `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
   对应源码 `qsw_host.c`
-  `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`、
+  `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`、
   `qsw_slave.c` `966370236412c433b5b1d3ca26dbc2596c66210841aa98d7105d7f5ca067de82`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
-- 远程队列：最近 Job12028892/12028950/12028988（非均匀 B2/B8 与顺序基线）、
-  12028670/12028790（uniform L8 单/2-rank MRHS）、12029522/12029607（builder
-  融合负结果）全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
-- 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
-  通过；A5/A6 非均匀 B2/B8 与 uniform 回归 PASS（见 §3.2 与日志
-  v20261227060900.txt）；A4 builder 融合负结果已回退（v20261227062800.txt）。
+- 远程队列：最近 Job12030493（builder 批量 S 最终 smoke）、12030225（uniform
+  L8 2-rank MRHS）、12030291/12030337（L8 c128 新旧库 A/B）、12030395（chunk8
+  中性）等全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
+- 验证状态：本地 84 tests（1 skipped）OK、C4 einsum 278/278；双语 Sphinx `-W`、
+  form/data/diff/submodule 检查通过；A5/A6 非均匀 B2/B8 与 uniform 回归 PASS
+  （v20261227060900.txt）；A4 builder 融合负结果已回退（v20261227062800.txt），
+  批量 S 应用正结果（v20261227064200.txt）已默认启用并同步生产库。
 
 ### 3.2 SW-QSW 已达成与最新证据
 - ABI：51/51 符号导出；单/2/4-rank ABI 与数值检查通过。
