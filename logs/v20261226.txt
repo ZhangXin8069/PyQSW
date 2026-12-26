@@ -119,10 +119,17 @@
   Stout/Wuppertal）；**L16 9/9 PASS**（Laplacian 周期/反周期、point/wall/momentum sources、
   L16 local_orthogonalize/restrict/prolong、identity-gauge Wilson rel 6.22e-8）。
   L8/L16 max diff 多为 0 或 ≤1e-10（c64 Wilson/Clover ~1e-7–9e-7绝对；L16 Wilson 相对6.2e-8）。
+  **扩展直接差分：L8 extra 20/20 PASS**（mixed_bistabcg_batch、block_norm_many、
+  build_stencil_mt、give_null_vecs_mt 顺序+批量、TorchBiCGStabDriver/TorchCGDriver
+  x/迭代/相对残差、TorchLinearOperator full/adjoint/diagonal/schur、laplacian_eigenpairs
+  本征值/正交误差）；总计 L8 96/96 + L16 9/9 PASS。
+  `_vdot_compat` 与上游 `pyqcu.cann.vdot` 对齐（complex 使用显式
+  `sum(conj(a)*b)`）以消除长递推舍入分歧；`give_null_vecs_mt` 差分采用良态算子
+  （ill-conditioned 随机算子会放大内层 BiCGStab 的舍入敏感性，不误判实现差异），
   结果文件 `data/tmp/align_l8_l16_torch_diff.out`（未入库）。
-- 尚未纳入首轮上游直接差分的 torch API：`mixed_bistabcg_batch`、`give_null_vecs_mt`、
-  `TorchBiCGStabDriver`/`TorchCGDriver`、`TorchLinearOperator` 适配器、`laplacian_eigenpairs`、
-  `block_norm_many`/`build_stencil_mt` 等；strict-MG 已弃用不纳入。
+- 尚未纳入直接差分的 torch 细节：OperatorTorch 的 parity 方法
+  (`matvec_eo/oe/ee/oo/parity/all`) 与 TorchLinearOperator capability_report/geometry
+  字段逐项断言；strict-MG 已弃用不纳入。
 - `pyqsw/qsw/torch_backend.py` 约 **5958 行**，本地 **71 tests 通过（1 skipped）**；
   已覆盖单 rank：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
   CA-GCR/Laplacian 本征对、混合 MG V-cycle/preconditioner、Krylov 控制面驱动与 API 镜像；

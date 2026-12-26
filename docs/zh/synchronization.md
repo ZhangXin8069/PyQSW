@@ -560,3 +560,11 @@
 > 尚待直接差分：mixed_bistabcg_batch、give_null_vecs_mt、Krylov驱动、
 > TorchLinearOperator适配器、Laplacian eigenpairs、build_stencil_mt；strict-MG
 > 已弃用不纳入。
+
+
+> 2026-12-26 torch-qsw 扩展直接差分：L8 extra 20/20 PASS，覆盖
+> mixed_bistabcg_batch、block_norm_many、build_stencil_mt、give_null_vecs_mt
+> （顺序+批量）、TorchBiCGStabDriver/TorchCGDriver、TorchLinearOperator
+> （full/adjoint/diagonal/schur）与 laplacian_eigenpairs；总计 L8 96/96 +
+> L16 9/9 PASS。`_vdot_compat` 对齐上游 `pyqcu.cann.vdot` 复数显式求和语义；
+> 本地 71 tests 通过。

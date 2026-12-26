@@ -1162,3 +1162,4 @@
 - 新任务书 `logs/v20261226.txt` — 承接 `logs/v20261225.txt`；未对齐项 L8/L16 快速迭代对齐、优化方案汇总、Strict-MG 等弃用项 N/A、监控更新 bu865h3tn/PID2070。
 - `v20261226163000.txt` — 建立新任务书 logs/v20261226.txt；L8/L16 未对齐项对齐计划、优化方案汇总、Strict-MG 弃用/N/A、docs/skills/code comments 同步；监控更新 bu865h3tn+独立守护PID2070（旧35685退出）。
 - `v20261226164500.txt` — L8/L16 torch-qsw上游直接差分首轮（L8 76/76、L16 9/9 PASS；harness data/tmp/align_l8_torch_diff.py）；stab2本地tag注释格式修正（远端待授权）；文档/任务书/skills同步，71 tests。
+- `v20261226170000.txt` — L8/L16扩展直接差分 L8 96/96（原76+extra20）+L16 9/9 PASS；新增_vdot_compat对齐上游复数显式求和；null_mt用良态算子；71 tests通过；docs/skills/任务书同步。

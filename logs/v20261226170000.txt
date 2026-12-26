@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 17:00 (v20261226170000)
+阶段: torch-qsw L8/L16 扩展上游直接差分（L8 96/96 + L16 9/9）与 vdot 语义对齐
+================================================================================
+结果:
+- 扩展 data/tmp/align_l8_torch_diff.py --l16：
+  * L8 原有 76/76 PASS；新增 extra_tests 20/20 PASS：
+    mixed_bistabcg_batch (x/rel)、block_norm_many、build_stencil_mt (hop_nn/diag/sit)、
+    give_null_vecs_mt（顺序+批量，良态算子 2.7e-15/3.9e-15）、
+    TorchBiCGStabDriver/TorchCGDriver（x/迭代/相对残差）、
+    TorchLinearOperator（full/adjoint/diagonal/schur）、laplacian_eigenpairs
+    （evals/ortho_error）；
+  * L16 9/9 PASS（Laplacian 周期/反周期、sources、local_orthogonalize/restrict/prolong、
+    identity-gauge Wilson rel 6.219e-8）。
+  * 总计 L8 96/96 + L16 9/9 PASS，结果 data/tmp/align_l8_l16_torch_diff.out。
+- 代码修正：torch_backend.py 新增 _vdot_compat，复数内积采用
+  sum(conj(a)*b)（对齐 upstream pyqcu.cann.vdot 的显式求和），替换所有 torch.vdot
+  调用；本地 71 tests 通过（1 skipped）。
+- 说明：give_null_vecs_mt 的随机病态算子会导致内层 BiCGStab 舍入敏感性放大，
+  差分改为良态算子并记录；不是实现缺失。尚未直接断言 OperatorTorch parity 方法与
+  TorchLinearOperator capability 字段（后续补）。
+- docs/任务书/skills/日志同步；监控 bu865h3tn(100s)+独立守护PID2070；队列空。

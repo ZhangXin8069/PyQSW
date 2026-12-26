@@ -2137,3 +2137,13 @@
 - 未覆盖直接差分项（待补）：mixed_bistabcg_batch、give_null_vecs_mt、Krylov 驱动、
   TorchLinearOperator 适配器、Laplacian eigenpairs、build_stencil_mt；strict-MG
   为上游弃用项，不纳入移植/对齐。
+
+
+### 2026-12-26 — torch-qsw 扩展 L8/L16 直接差分（总计 L8 96/96 + L16 9/9）
+- L8 新增 extra 20/20 PASS：mixed_bistabcg_batch、block_norm_many、build_stencil_mt、
+  give_null_vecs_mt（顺序+批量，良态算子上 1e-15）、TorchBiCGStabDriver/TorchCGDriver、
+  TorchLinearOperator（full/adjoint/diagonal/schur）、laplacian_eigenpairs。
+- 发现并修正：`torch_backend` 复数内积改用与上游 `pyqcu.cann.vdot` 一致的显式
+  `sum(conj(a)*b)`（`_vdot_compat`），避免 `torch.vdot` 求和顺序差异在长 BiCGStab
+  递推中放大；ill-conditioned 随机算子不作为 null_mt 差分用例（改用良态算子）。
+- 结果文件 data/tmp/align_l8_l16_torch_diff.out；本地 71 tests 通过。

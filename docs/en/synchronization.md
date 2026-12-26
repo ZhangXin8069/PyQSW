@@ -642,3 +642,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Remaining direct-diff items: mixed_bistabcg_batch, give_null_vecs_mt, Krylov
 > drivers, TorchLinearOperator adapter, Laplacian eigenpairs, build_stencil_mt;
 > strict-MG excluded as deprecated.
+
+
+> 2026-12-26 torch-qsw direct differential (extended): L8 extra 20/20 PASS
+> covering mixed_bistabcg_batch, block_norm_many, build_stencil_mt,
+> give_null_vecs_mt (seq/batch), TorchBiCGStabDriver/TorchCGDriver,
+> TorchLinearOperator (full/adjoint/diagonal/schur) and laplacian_eigenpairs;
+> total L8 96/96 + L16 9/9 PASS.  `_vdot_compat` matches upstream
+> `pyqcu.cann.vdot` explicit complex sum semantics; local 71 tests pass.

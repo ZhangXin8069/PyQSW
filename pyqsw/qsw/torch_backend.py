@@ -33,6 +33,18 @@ import torch
 GAMMA = None
 
 
+def _vdot_compat(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """Conjugated inner product matching upstream ``pyqcu.cann.vdot``:
+    complex tensors use the explicit sum ``sum(conj(a)*b)`` instead of
+    ``torch.vdot`` (different summation order and historical complex-vdot
+    behavior); real tensors use ``torch.vdot``."""
+    a_flat = a.reshape(-1)
+    b_flat = b.reshape(-1)
+    if torch.is_complex(a_flat):
+        return torch.sum(torch.conj(a_flat) * b_flat)
+    return torch.vdot(a_flat, b_flat)
+
+
 def _gamma(device=None, dtype=torch.complex64):
     global GAMMA
     if GAMMA is None:
@@ -710,12 +722,12 @@ def mr_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     converged = False
     for i in range(int(max_iter)):
         p = dag(r)
-        pp = torch.vdot(p.reshape(-1), p.reshape(-1))
+        pp = _vdot_compat(p.reshape(-1), p.reshape(-1))
         if abs(float(pp.real)) < 1e-30:
             raise RuntimeError(
                 f"MR breakdown at iter {i}: <p,p> ~ 0 (residual already zero).")
         Ap = matvec(p)
-        ApAp = torch.vdot(Ap.reshape(-1), Ap.reshape(-1))
+        ApAp = _vdot_compat(Ap.reshape(-1), Ap.reshape(-1))
         if abs(float(ApAp.real)) < 1e-30:
             raise RuntimeError(
                 f"MR breakdown at iter {i}: <Ap,Ap> ~ 0 (A*p is zero).")
@@ -818,7 +830,7 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
             Z[j] = z_j
             w = matvec(z_j.reshape(shp)).reshape(-1)
             for i in range(j + 1):
-                h_ij = complex(torch.vdot(V[i].reshape(-1),
+                h_ij = complex(_vdot_compat(V[i].reshape(-1),
                                           w.reshape(-1)).item())
                 H[i][j] = h_ij
                 w = w - h_ij * V[i]
@@ -892,7 +904,7 @@ def cacg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
             w = raw[i].clone()
             aw = im[i].clone()
             for u, uw in zip(W, AW):
-                c = torch.vdot(u.reshape(-1), w.reshape(-1)).to(w.dtype)
+                c = _vdot_compat(u.reshape(-1), w.reshape(-1)).to(w.dtype)
                 w = w - c * u
                 aw = aw - c * uw
             nrm = float(torch.linalg.vector_norm(w).item())
@@ -901,7 +913,7 @@ def cacg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
             w = w / nrm
             aw = aw / nrm
             for u, uw in zip(W, AW):
-                c = torch.vdot(u.reshape(-1), w.reshape(-1)).to(w.dtype)
+                c = _vdot_compat(u.reshape(-1), w.reshape(-1)).to(w.dtype)
                 w = w - c * u
                 aw = aw - c * uw
             W.append(w)
@@ -959,7 +971,7 @@ def multishift_cg_torch(b: torch.Tensor, matvec, shifts,
     zeta_old = [1.0] * n
     beta = [0.0] * n
     alpha = [1.0] * n
-    r2 = float(torch.vdot(r.reshape(-1), r.reshape(-1)).real.item())
+    r2 = float(_vdot_compat(r.reshape(-1), r.reshape(-1)).real.item())
     converged_count = sum(1 for i in range(n) if zeta[i] * zeta[i] * r2 < stop)
     active = [zeta[i] * zeta[i] * r2 >= stop for i in range(n)]
     k = 0
@@ -968,7 +980,7 @@ def multishift_cg_torch(b: torch.Tensor, matvec, shifts,
         if sig[0] != 0.0:
             Ap = Ap + sig[0] * ps[0]
         p0 = ps[0]
-        pAp = float(torch.vdot(p0.reshape(-1), Ap.reshape(-1)).real.item())
+        pAp = float(_vdot_compat(p0.reshape(-1), Ap.reshape(-1)).real.item())
         if abs(pAp) < 1e-30:
             raise RuntimeError(
                 f"MultiShiftCG breakdown at iter {k}: <p,(A+sigma)p> ~ 0.")
@@ -991,7 +1003,7 @@ def multishift_cg_torch(b: torch.Tensor, matvec, shifts,
             alpha[j] = alpha[0] * zeta[j] / zeta_old[j] if zeta[j] != 0.0 else 0.0
         r2_old = r2
         r = r - alpha[0] * Ap
-        r2 = float(torch.vdot(r.reshape(-1), r.reshape(-1)).real.item())
+        r2 = float(_vdot_compat(r.reshape(-1), r.reshape(-1)).real.item())
         beta[0] = r2 / r2_old
         xs[0] = xs[0] + alpha[0] * p0
         ps[0] = r + beta[0] * p0
@@ -1047,7 +1059,7 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     alpha = 1.0 + 0.0j
     omega = 1.0 + 0.0j
     for i in range(int(max_iter)):
-        rho = complex(torch.vdot(r_tilde.reshape(-1), r.reshape(-1)).item())
+        rho = complex(_vdot_compat(r_tilde.reshape(-1), r.reshape(-1)).item())
         if abs(rho) < 1e-30:
             raise RuntimeError(
                 f"BiCGStab breakdown at iter {i}: rho ~ 0.")
@@ -1055,15 +1067,15 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
         rho_prev = rho
         p = r + beta * (p - omega * v)
         v = matvec(p)
-        rtv = complex(torch.vdot(r_tilde.reshape(-1), v.reshape(-1)).item())
+        rtv = complex(_vdot_compat(r_tilde.reshape(-1), v.reshape(-1)).item())
         if abs(rtv) < 1e-30:
             raise RuntimeError(
                 f"BiCGStab breakdown at iter {i}: <r_tilde,v> ~ 0.")
         alpha = rho / rtv
         s = r - alpha * v
         t = matvec(s)
-        tts = complex(torch.vdot(t.reshape(-1), t.reshape(-1)).item())
-        ts = complex(torch.vdot(t.reshape(-1), s.reshape(-1)).item())
+        tts = complex(_vdot_compat(t.reshape(-1), t.reshape(-1)).item())
+        ts = complex(_vdot_compat(t.reshape(-1), s.reshape(-1)).item())
         if abs(tts) < 1e-30:
             s_norm = float(torch.linalg.vector_norm(s).item())
             if s_norm < _tol:
@@ -1188,7 +1200,7 @@ def tr_lanczos_torch(matvec, v0: torch.Tensor, ncv: int = 32, k: int = 6,
     v0_normed = v0 / torch.linalg.vector_norm(v0.reshape(-1))
     V = [v0_normed]
     Vm = v0_normed.reshape(1, -1)
-    H = [[float(torch.vdot(v0_normed.reshape(-1),
+    H = [[float(_vdot_compat(v0_normed.reshape(-1),
                            matvec(v0_normed).reshape(-1)).real.item())]]
     n_mv = 1
     pending = False
@@ -1431,7 +1443,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
         k = 0
         for j in range(m):
             for i in range(k):
-                coefficient = complex(torch.vdot(raw[i], raw[j]).item())
+                coefficient = complex(_vdot_compat(raw[i], raw[j]).item())
                 if not _finite(coefficient):
                     fallback = True
                     break
@@ -1444,7 +1456,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
             raw[j] = raw[j] / qnorm
             image[j] = image[j] / qnorm
             for i in range(k):
-                coefficient = complex(torch.vdot(raw[i], raw[j]).item())
+                coefficient = complex(_vdot_compat(raw[i], raw[j]).item())
                 if not _finite(coefficient):
                     fallback = True
                     break
@@ -1467,7 +1479,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
         q = 0
         for j in range(k):
             for i in range(q):
-                coefficient = complex(torch.vdot(image[i], image[j]).item())
+                coefficient = complex(_vdot_compat(image[i], image[j]).item())
                 if not _finite(coefficient):
                     fallback = True
                     break
@@ -1491,8 +1503,8 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
             break
         image = image[:q]
         correction = correction[:q]
-        rhs = [complex(torch.vdot(image[i], r).item()) for i in range(q)]
-        gram = [[complex(torch.vdot(image[i], image[j]).item())
+        rhs = [complex(_vdot_compat(image[i], r).item()) for i in range(q)]
+        gram = [[complex(_vdot_compat(image[i], image[j]).item())
                  for j in range(q)] for i in range(q)]
         alpha = _ca_gcr_gram_solve(gram, rhs, q)
         if alpha is None:
@@ -2533,11 +2545,11 @@ def _mixed_mg_mr_smooth(operator, x, b, steps, residual=None):
     current = b if residual is None else residual
     for _ in range(count):
         image = operator.matvec(current)
-        denominator = torch.vdot(image.reshape(-1), image.reshape(-1))
+        denominator = _vdot_compat(image.reshape(-1), image.reshape(-1))
         magnitude = float(torch.abs(denominator).item())
         if magnitude < 1e-30:
             break
-        alpha = torch.vdot(current.reshape(-1),
+        alpha = _vdot_compat(current.reshape(-1),
                            image.reshape(-1)) / denominator
         x = x + alpha * current
         current = current - alpha * image
@@ -2549,11 +2561,11 @@ def _mixed_mg_coarse_mr_solve(operator, b, steps):
     residual = b.clone()
     for _ in range(max(0, int(steps))):
         image = operator.matvec(residual)
-        denominator = torch.vdot(image.reshape(-1), image.reshape(-1))
+        denominator = _vdot_compat(image.reshape(-1), image.reshape(-1))
         magnitude = float(torch.abs(denominator).item())
         if magnitude < 1e-30:
             break
-        alpha = torch.vdot(residual.reshape(-1),
+        alpha = _vdot_compat(residual.reshape(-1),
                            image.reshape(-1)) / denominator
         x = x + alpha * residual
         residual = residual - alpha * image
@@ -2751,7 +2763,7 @@ def _plain_lanczos_lowest_torch(matvec, v0, *, max_iter: int, tol: float,
     for j in range(int(max_iter)):
         w = matvec(basis[-1])
         n_mv += 1
-        alpha = float(torch.vdot(basis[-1].reshape(-1),
+        alpha = float(_vdot_compat(basis[-1].reshape(-1),
                                  w.reshape(-1)).real.item())
         alphas.append(alpha)
         w = w - alpha * basis[-1]
@@ -2881,7 +2893,7 @@ def laplacian_eigenpairs_torch(*, n_conv: int = 1, ncv: int = 32,
         out = base_matvec(x)
         if kept:
             for u in kept:
-                out = out + sigma * torch.vdot(
+                out = out + sigma * _vdot_compat(
                     u.reshape(-1), x.reshape(-1)) * u
         return out
 
@@ -2889,7 +2901,7 @@ def laplacian_eigenpairs_torch(*, n_conv: int = 1, ncv: int = 32,
         y = x
         for _ in range(2):
             for u in kept:
-                y = y - torch.vdot(u.reshape(-1), y.reshape(-1)) * u
+                y = y - _vdot_compat(u.reshape(-1), y.reshape(-1)) * u
         return y / torch.linalg.vector_norm(y.reshape(-1))
 
     generator = None
@@ -2935,7 +2947,7 @@ def laplacian_eigenpairs_torch(*, n_conv: int = 1, ncv: int = 32,
     ortho_error = 0.0
     for i in range(len(evecs)):
         for j in range(len(evecs)):
-            overlap = abs(complex(torch.vdot(
+            overlap = abs(complex(_vdot_compat(
                 evecs[i].reshape(-1), evecs[j].reshape(-1)).item()))
             target = 1.0 if i == j else 0.0
             ortho_error = max(ortho_error, abs(overlap - target))
@@ -3024,7 +3036,7 @@ SIGN = [1, -1]
 def vdot_torch(a: torch.Tensor, b: torch.Tensor):
     """Local reference for upstream ``pyqcu.torch.tools.vdot`` (single rank)."""
     assert a.device == b.device, "a and b must be on the same device"
-    return torch.vdot(a.reshape(-1), b.reshape(-1))
+    return _vdot_compat(a.reshape(-1), b.reshape(-1))
 
 
 def vdot_many_torch(pairs):
@@ -5664,7 +5676,7 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
 
     for iteration in range(control.max_iter):
         iterations = iteration + 1
-        rho = torch.vdot(shadow.reshape(-1), r.reshape(-1))
+        rho = _vdot_compat(shadow.reshape(-1), r.reshape(-1))
         if _driver_breakdown_torch(rho, shadow_norm * r_norm, r):
             if not restart():
                 status = SolveStatus.BREAKDOWN
@@ -5674,8 +5686,8 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
         rho_prev = rho
         p = r + beta * (p - omega * v)
         v = operator.apply(p)
-        denominator = torch.vdot(shadow.reshape(-1), v.reshape(-1))
-        v_norm_sq = torch.vdot(v.reshape(-1), v.reshape(-1))
+        denominator = _vdot_compat(shadow.reshape(-1), v.reshape(-1))
+        v_norm_sq = _vdot_compat(v.reshape(-1), v.reshape(-1))
         v_norm = float(torch.sqrt(torch.abs(v_norm_sq)).item())
         if _driver_breakdown_torch(denominator, shadow_norm * v_norm, v):
             if not restart():
@@ -5690,8 +5702,8 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
             continue
         s = r - alpha * v
         t = operator.apply(s)
-        t_dot_s = torch.vdot(t.reshape(-1), s.reshape(-1))
-        t_norm_sq = torch.vdot(t.reshape(-1), t.reshape(-1))
+        t_dot_s = _vdot_compat(t.reshape(-1), s.reshape(-1))
+        t_norm_sq = _vdot_compat(t.reshape(-1), t.reshape(-1))
         if abs(complex(t_norm_sq)) <= 1e-30:
             if not restart():
                 status = SolveStatus.BREAKDOWN
@@ -5724,8 +5736,8 @@ def _driver_cg_torch(operator, rhs, x0, control):
     x = _driver_initial_guess_torch(rhs, x0)
     r = rhs - operator.apply(x)
     p = r.clone()
-    rs_old_t = torch.vdot(r.reshape(-1), r.reshape(-1))
-    rhs_norm_sq = torch.vdot(rhs.reshape(-1), rhs.reshape(-1))
+    rs_old_t = _vdot_compat(r.reshape(-1), r.reshape(-1))
+    rhs_norm_sq = _vdot_compat(rhs.reshape(-1), rhs.reshape(-1))
     rs_old = float(torch.sqrt(torch.abs(rs_old_t)).item())
     rhs_norm = float(torch.sqrt(torch.abs(rhs_norm_sq)).item())
     threshold = control.convergence_threshold(rhs_norm)
@@ -5737,9 +5749,9 @@ def _driver_cg_torch(operator, rhs, x0, control):
     for iteration in range(control.max_iter):
         iterations = iteration + 1
         image = operator.apply(p)
-        denominator = torch.vdot(p.reshape(-1), image.reshape(-1))
-        p_norm_sq = torch.vdot(p.reshape(-1), p.reshape(-1))
-        image_norm_sq = torch.vdot(image.reshape(-1), image.reshape(-1))
+        denominator = _vdot_compat(p.reshape(-1), image.reshape(-1))
+        p_norm_sq = _vdot_compat(p.reshape(-1), p.reshape(-1))
+        image_norm_sq = _vdot_compat(image.reshape(-1), image.reshape(-1))
         pnorm = float(torch.sqrt(torch.abs(p_norm_sq)).item())
         inorm = float(torch.sqrt(torch.abs(image_norm_sq)).item())
         if _driver_breakdown_torch(denominator, pnorm * inorm, image):
@@ -5748,7 +5760,7 @@ def _driver_cg_torch(operator, rhs, x0, control):
         alpha = rs_old_t / denominator
         x = x + alpha * p
         r = r - alpha * image
-        rs_new_t = torch.vdot(r.reshape(-1), r.reshape(-1))
+        rs_new_t = _vdot_compat(r.reshape(-1), r.reshape(-1))
         r_norm = float(torch.sqrt(torch.abs(rs_new_t)).item())
         history.append(r_norm)
         if iterations >= control.min_iter and r_norm <= threshold:
