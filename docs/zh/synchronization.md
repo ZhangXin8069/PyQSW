@@ -738,3 +738,9 @@
 > local(8,16,8,32)，Galerkin rel5.642e-7，旧 MG its1 true_rel1.622e-7 vs
 > direct diff=0，V-cycle ref1.229e-7，Group1.622e-7，old-vs-BiCG6.051e-7；
 > warm0、finite。
+
+
+> 2026-12-26 A2/A6 L16 2-rank time-split c64（Job11985055）：grid(1,1,1,2)，
+> local(16,16,16,16)，Galerkin rel5.950e-7，旧 MG its1 true_rel1.620e-7 vs
+> direct diff=0，V-cycle ref1.310e-7，Group1.620e-7，old-vs-BiCG5.154e-7；
+> warm0、finite。

@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 13:49 (v20261226134900)
+阶段: A2/A6 L16 2-rank time-split Legacy-MG c64 扩展
+================================================================================
+- Job11985055（2-rank grid(1,1,1,2) local(16,16,16,16) c64）：
+  SETUP null_s~3.016/stencil_s2.081；Galerkin rel5.949886e-07；OLD_MG its1
+  true_rel1.620410e-07 s2.104；direct diff0；warm0；PRECOND ref_rel1.310e-07；
+  GROUP true_rel1.620410e-07；REF_BICG its9 true_rel3.519574e-07
+  old_vs_ref5.154e-07；finite。
+- 说明：与 Job11984724 c128 共同覆盖 L16 2-rank time-split c128/c64；任务书/
+  双语同步矩阵/skills/日志同步。

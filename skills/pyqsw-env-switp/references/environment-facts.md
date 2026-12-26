@@ -2283,3 +2283,7 @@
 ### 2026-12-26 — A2/A6 L16 4-rank xz-split c64
 - Job11984838：Galerkin5.642e-7、old its1/true_rel1.622e-7/direct diff0、
   V-cycle ref1.229e-7、Group1.622e-7、old-vs-BiCG6.051e-7，warm0 finite。
+
+### 2026-12-26 — A2/A6 L16 2-rank time-split c64
+- Job11985055：Galerkin5.950e-7、old its1/true_rel1.620e-7/direct diff0、
+  V-cycle ref1.310e-7、Group1.620e-7、old-vs-BiCG5.154e-7，warm0 finite。
