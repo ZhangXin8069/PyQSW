@@ -1228,3 +1228,4 @@
 - `v20261226161452.txt` — 同步矩阵 Clover BiCGStab/multi-RHS状态行口径同步（plain multi-RHS仍串行，Job11991668修正）。
 - `v20261226162010.txt` — A5反向c64-fine/c128-coarse SW Job11991970：unsupported dtype combination fine=2 coarse=3，QswNativeError status4 fail-closed。
 - `v20261226162526.txt` — A5缺PYQSW_MG_FINE64 env SW Job11992213：mixed coarse c64 requires...，QswNativeError status4 fail-closed；setup/Galerkin4.343e-7。
+- `v20261226163531.txt` — A1 c64 plain multi-RHS复用现有batch solver负结果 Job11992648：solve-only 0.548-0.557×、maxdiff1.39e-6、更慢；已回退并清理临时库，生产库未改。

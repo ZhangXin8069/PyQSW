@@ -1171,3 +1171,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > coarse assets without PYQSW_MG_FINE64=1 completes setup/Galerkin
 > (4.343e-7) but applyCloverMultigridQsw reports "mixed coarse c64 Legacy-MG
 > requires PYQSW_MG_FINE64=1" and raises status 4 fail-closed.
+
+
+> 2026-12-26 A1 c64 plain multi-RHS reuse of existing batch solver — negative
+> result (SW Job 11992648, temp PYQSW_QSW_LIB library not installed): routing
+> single-rank c64 multi-RHS to `clover_mrhs_c64_solve` gave L8 B=4 solve-only
+> ~200.6ms vs serial 111.8ms (0.557/0.548x), slower than generic path, with
+> maxdiff1.390e-6; reverted and temp sources/objects/library deleted; production
+> libpyqsw_qsw.so unchanged.

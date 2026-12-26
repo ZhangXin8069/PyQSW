@@ -2454,3 +2454,8 @@
 ### 2026-12-26 — A5 缺 env fail-closed
 - SW Job11992213：c128 API+c64 coarse assets 未设 PYQSW_MG_FINE64=1 -> status4
   fail-closed；setup/Galerkin4.343e-7。
+
+### 2026-12-26 — A1 c64 plain multi-RHS 复用 batch solver 负结果
+- SW Job11992648（临时 PYQSW_QSW_LIB 库）：c64 plain multi-RHS 复用
+  clover_mrhs_c64_solve 后 L8 B=4 solve-only 0.55×、maxdiff1.39e-6，更慢；
+  已回退并清理，生产库未改。

@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-26 16:35 (v20261226163531)
+阶段: A1 c64 plain multi-RHS 复用现有 batch solver 负结果（Job11992648）
+================================================================================
+- 临时实验：在 qsw_host.c 的 applyCloverBistabCgMultiRhsQsw 中为单 rank c64
+  plain multi-RHS 增加 fast path，复用现有 clover_mrhs_c64_solve（pack
+  clover_ee_inv/oo_inv site-major + lockstep batch solver + 原 full residual
+  计算）；上传编译临时库 libpyqsw_qsw_mrhsbatch.so（BUILD_RC=0，未安装生产库），
+  PYQSW_QSW_LIB 指向临时库运行 probe_a1_mrhs_perf_iso.py l8 4：
+  * c64 tile1/2：multi ~200.565/203.213ms vs 串行 solve-only 111.792/111.392ms
+    （speedup_solve 0.557/0.548，all_total 1.394/1.362），maxdiff1.390e-6，
+    true_rel2.116e-7 finite；较原 generic multi（115.8ms，maxdiff0）更慢；
+  * c128 路径未改（tile1/2 199.746/185.398ms，solve-only 0.874/0.942）。
+- 结论：现有 c64 batch solver 在 L8 小体积的固定/同步开销大于共享收益，且数值
+  不再与单解逐位一致；回退实验（本地源码 git restore，远端临时源/对象/库删除，
+  生产 libpyqsw_qsw.so 未改）。

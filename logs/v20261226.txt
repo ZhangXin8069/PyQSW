@@ -237,8 +237,16 @@
       使用 tiled c64 batch solver（v8/batch dslash），plain c128/c64 尚无共享批内核。
       因此 A1 共享 LDS/Clover 批处理内核（M1–M3）仍是真实缺口；当前 multi-RHS
       数值正确性、API 开销摊销已对齐，隔离 solve-only 性能尚未加速。
+    * **c64 plain multi-RHS 复用现有 batch solver 尝试（负结果，Job11992648）**：
+      临时库（PYQSW_QSW_LIB）把 c64 plain multi-RHS 路由到现有
+      `clover_mrhs_c64_solve`：L8 B=4 solve-only 约 200.6ms vs 串行 111.8ms
+      （speedup_solve0.557/0.548），较原串行 generic 更慢，且 maxdiff1.390e-6；
+      已回退（源码恢复、临时库删除、生产库未变）。说明现有 c64 batch solver
+      （site-major inverse+dot_batch 等）在 L8 小体积固定开销/同步开销大于共享
+      收益，需要新实现/仅在更大体积或专门优化后评估。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
-    实现/优化（当前 solve-only 0.88–0.97×，M1–M3 待做）、更多边界 phase 组合。
+    实现/优化（当前 solve-only 0.88–0.97×，现有 c64 batch solver 复用为负结果，
+    M1–M3 待做）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
     `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs

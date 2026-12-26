@@ -1022,3 +1022,10 @@
 > 未设 PYQSW_MG_FINE64=1 时 setup/Galerkin 完成（4.343e-7），但
 > applyCloverMultigridQsw 输出 mixed coarse c64 requires...并抛 status 4
 > fail-closed。
+
+
+> 2026-12-26 A1 c64 plain multi-RHS 复用现有 batch solver 负结果（SW Job11992648，
+> 临时 PYQSW_QSW_LIB 库未安装）：单 rank c64 multi-RHS 路由到
+> `clover_mrhs_c64_solve` 后 L8 B=4 solve-only 约200.6ms vs 串行111.8ms
+> （0.557/0.548×），慢于 generic 路径，maxdiff1.390e-6；已回退并删除临时源/
+> 对象/库，生产 libpyqsw_qsw.so 未改。
