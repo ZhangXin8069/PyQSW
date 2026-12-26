@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-27 04:57 (v20261227045700)
+阶段: mixed multi-RHS 2-rank 回归（当前生产库，Job12026163）
+================================================================================
+- 环境：当前生产库 `libpyqsw_qsw.so` 1579869 B sha256
+  `cc44aa57a6c67dcb6c852189f9a12288c6ef2899a2ad15025ed4b4ffbf8bd74d`，
+  2-rank x-split L16 grid(2,1,1,1) B=2，`PYQSW_CLOVER_MIXED=1`，
+  `probe_l16_mrhs_mpi_align.py 2,1,1,1`。
+- 结果（Job12026163 DONE）：
+  * c128 mixed tile1/2 **1084.393/721.043ms**，its[11,11]，
+    rel=[3.401e-10,3.065e-10]，max_true3.401e-10，**maxdiff0** finite；
+  * c64 plain（当前默认 batch）tile1/2 **245.074/245.059ms**，its[7,7]，
+    rel=[2.689e-7,2.737e-7]，max_true2.736e-7，**maxdiff0** finite。
+- 对比历史 Job12006606：mixed tile1/2 1104.983/720.168ms、c64 plain
+  315.885/314.817ms；mixed 保持，c64 plain 受益于默认 batch ~22% 提速；
+  mixed compact4 多 rank 无回归。

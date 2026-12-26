@@ -1315,3 +1315,4 @@
 - `v20261227043700.txt` — mixed 残差 matvec 复用 rfull scratch 去每 RHS malloc（中性）：L16 3281.73/2477.40ms、L8 252.70/186.04ms，maxdiff0 持平；最终生产库1579869B shaf81f83f0（host5ecbc396，其余同stab16）；Jobs12025456/12025516。
 - `v20261227044700.txt` — mixed multi-RHS 外层 mws_* workspace 缓存（QswMixedCache，按 chunk 容量惰性分配/复用）：L16 tile1 3281.73→3214.97ms（再-2.0%）、tile2 2462.29ms，L8 253.47/185.99ms，均 maxdiff0；最终生产库1579869B shacc44aa57（host7bf0905e）；Jobs12025864/12025902。
 - `v20261227045300.txt` — A5/A6 非均匀 batch MG 顺序回退回归 Job12026075：Galerkin4.870039e-7、single solve its2 true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771、V-cycle deterministic；与历史一致无回归；生产库1579869B shacc44aa57。
+- `v20261227045700.txt` — mixed multi-RHS 2-rank x-split L16 回归 Job12026163：c128 mixed 1084.39/721.04ms its[11,11] maxdiff0、c64 plain batch 245.07/245.06ms maxdiff0（较历史315.89/314.82ms ~22% 提速）；生产库1579869B shacc44aa57。

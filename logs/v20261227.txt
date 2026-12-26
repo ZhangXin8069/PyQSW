@@ -624,3 +624,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   6-rank grid(2,1,1,3) Galerkin4.870039e-7、single solve its2
   true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771、
   V-cycle deterministic，与历史一致无回归；日志 v20261227045300.txt。
+
+- 2026-12-27 mixed 2-rank x-split 回归（Job12026163，当前库 1579869B sha
+  cc44aa57）：c128 mixed 1084.39/721.04ms its[11,11] maxdiff0；c64 plain
+  245.07/245.06ms maxdiff0（历史 315.89/314.82ms）；日志 v20261227045700.txt。
