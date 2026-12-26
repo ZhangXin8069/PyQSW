@@ -1159,3 +1159,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > applyCloverBistabCgMultiRhsQsw ignores rhs_tile and loops RHS serially; only
 > mixed clover_mrhs_mixed_impl uses tiled c64 batch solver; plain shared-batch
 > kernels M1-M3 remain a real gap.
+
+
+> 2026-12-26 A5 reverse c64-fine/c128-coarse fail-closed (SW Job 11991970):
+> single-rank L8 c64 API with level1 dtype c128 reports "unsupported
+> Legacy-MG dtype combination fine=2 coarse=3" and raises QswNativeError
+> status 4 (not implemented) — explicit fail-closed.

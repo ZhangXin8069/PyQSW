@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 16:20 (v20261226162010)
+阶段: A5 反向 c64-fine/c128-coarse fail-closed SW 实测
+================================================================================
+- 探针 data/tmp/probe_a5_reverse_failclosed.py 上传 pyqsw_sw/probe/；SW Job11991970
+  （L8 单 rank，c64 API，level1 dtype c128，dummy level1 assets 指针）：
+  `applyCloverMultigridQsw` 输出 stderr
+  `PYQSW::CLOVER_MULTIGRID: unsupported Legacy-MG dtype combination fine=2 coarse=3`
+  并抛 `QswNativeError: applyCloverMultigridQsw failed with status 4 (operation not
+  implemented in this milestone)`。
+- 结论：反向组合按 host dtype 约束显式 fail-closed(status 4)，未静默退化。

@@ -2446,3 +2446,7 @@
   c128 0.881/0.948×、c64 0.966/0.961×（multi 略慢），all-in 1.85–2.34×。
 - generic applyCloverBistabCgMultiRhsQsw 忽略 rhs_tile 串行；仅 mixed
   clover_mrhs_mixed_impl 用 tiled c64 batch；plain 共享批内核 M1-M3 待做。
+
+### 2026-12-26 — A5 reverse combination fail-closed
+- SW Job11991970: fine c64/coarse c128 -> unsupported dtype combination
+  fine=2 coarse=3, QswNativeError status4 fail-closed.

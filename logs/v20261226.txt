@@ -348,9 +348,14 @@
       true_rel3.531188e-14 s=1.173 finite=True；mixed V-cycle st=0
       s=0.385 norm3.913e+02 deterministic finite；
     两者 setup null_s1.88-3.01s/stencil_s1.83-2.32s rc=0。
-  - 剩余：c64-fine/c128-coarse 反向组合（代码审计 `qsw_host.c` 要求
-    `PYQSW_MG_FINE64=1` 时 coarse dtype 必须 c64，不支持的组合需 fail-closed
-    记录），以及更多 mixed 配置/阈值。
+  - **反向 c64-fine/c128-coarse fail-closed 实测（SW Job11991970）**：探针
+    `probe_a5_reverse_failclosed.py`（L8 单 rank c64 API + level1 dtype c128）调
+    `applyCloverMultigridQsw` -> 两 rank? 单 rank 输出
+    `PYQSW::CLOVER_MULTIGRID: unsupported Legacy-MG dtype combination fine=2
+    coarse=3`，异常 `QswNativeError status 4 (operation not implemented in this
+    milestone)`，status 4 fail-closed；符合 host 代码约束（仅 fine c128/coarse c64
+    支持）。
+  - 剩余：更多 mixed 配置（首轮/修正轮阈值）与混合多 rank 批量/性能优化。
 - **A6 多 rank halo/通信/local-global rank 全路径**
   - **L16 首轮已验证（普通 Clover multi-RHS + Dirac 全局真残差，c128/c64）**：
     * x-split 2-rank grid(2,1,1,1) Job11976544（local (8,16,16,32)）：maxdiff 0.0，
