@@ -3971,6 +3971,118 @@ class TestQswTorchBackend(unittest.TestCase):
                 if os.path.exists(path):
                     os.remove(path)
 
+    def test_distributed_reductions_fake_mpi(self):
+        tb = self.tb
+        torch = self.torch
+        import threading
+        import numpy as np
+
+        class FakeWorld:
+            def __init__(self, size):
+                self.size = size
+                self.cond = threading.Condition()
+                self.calls = [0] * size
+                self.groups = {}
+
+            def allreduce(self, rank, sendbuf, recvbuf):
+                with self.cond:
+                    seq = self.calls[rank]
+                    self.calls[rank] += 1
+                    slot = self.groups.setdefault(seq, {"bufs": []})
+                    slot["bufs"].append(np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while len(slot["bufs"]) < self.size:
+                        self.cond.wait()
+                    result = np.sum(np.stack(slot["bufs"]), axis=0)
+                recvbuf[...] = result
+
+        class FakeComm:
+            def __init__(self, world, rank):
+                self.world = world
+                self.rank = rank
+
+            def Get_size(self):
+                return self.world.size
+
+            def Get_rank(self):
+                return self.rank
+
+            def Allreduce(self, sendbuf, recvbuf, op=None):
+                return self.world.allreduce(self.rank, sendbuf, recvbuf)
+
+        torch.manual_seed(48)
+        dt = torch.complex128
+        X, Y, Z, T = 4, 2, 2, 2
+        glob = (torch.randn(12, X, Y, Z, T, dtype=dt) +
+                1j * torch.randn(12, X, Y, Z, T, dtype=dt))
+        glob2 = (torch.randn(12, X, Y, Z, T, dtype=dt) +
+                 1j * torch.randn(12, X, Y, Z, T, dtype=dt))
+        batch = torch.stack(
+            [torch.randn(12, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(12, X, Y, Z, T, dtype=dt)
+             for _ in range(3)], dim=0)
+        batch2 = torch.stack(
+            [torch.randn(12, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(12, X, Y, Z, T, dtype=dt)
+             for _ in range(3)], dim=0)
+        ref = {
+            "vdot": tb.vdot_torch(glob, glob2),
+            "vdot_many": tb.vdot_many_torch(((glob, glob2),
+                                             (glob, glob))),
+            "norm": tb.norm_torch(glob),
+            "norm_many": tb.norm_many_torch((glob, glob2)),
+            "batch_vdot": tb.batch_vdot_torch(batch, batch2),
+            "batch_norm2": tb.batch_norm2_torch(batch),
+            "block_vdot": tb.block_vdot_torch(batch, batch2),
+        }
+        world = FakeWorld(2)
+        outputs = [None, None]
+
+        def worker(r):
+            sl = slice(r * (X // 2), (r + 1) * (X // 2))
+            lv = glob[:, sl].contiguous()
+            lv2 = glob2[:, sl].contiguous()
+            lb = batch[:, :, sl].contiguous()
+            lb2 = batch2[:, :, sl].contiguous()
+            with tb.distributed_roll(
+                    FakeComm(world, r), process_grid=(2, 1, 1, 1),
+                    local_extents=(X // 2, Y, Z, T)):
+                outputs[r] = {
+                    "vdot": tb.vdot_torch(lv, lv2),
+                    "vdot_many": tb.vdot_many_torch(((lv, lv2),
+                                                     (lv, lv))),
+                    "norm": tb.norm_torch(lv),
+                    "norm_many": tb.norm_many_torch((lv, lv2)),
+                    "batch_vdot": tb.batch_vdot_torch(lb, lb2),
+                    "batch_norm2": tb.batch_norm2_torch(lb),
+                    "block_vdot": tb.block_vdot_torch(lb, lb2),
+                }
+
+        threads = [threading.Thread(target=worker, args=(r,))
+                   for r in (0, 1)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        for r in (0, 1):
+            self.assertLess(
+                abs(complex(outputs[r]["vdot"]) - complex(ref["vdot"])),
+                1e-12)
+            self.assertLess(abs(outputs[r]["norm"] - ref["norm"]), 1e-12)
+            for a, b in zip(outputs[r]["vdot_many"], ref["vdot_many"]):
+                self.assertLess(abs(complex(a) - complex(b)), 1e-12)
+            for a, b in zip(outputs[r]["norm_many"], ref["norm_many"]):
+                self.assertLess(abs(a - b), 1e-12)
+            self.assertLess(
+                float((outputs[r]["batch_vdot"] -
+                       ref["batch_vdot"]).abs().max()), 1e-12)
+            self.assertLess(
+                float((outputs[r]["batch_norm2"] -
+                       ref["batch_norm2"]).abs().max()), 1e-12)
+            self.assertLess(
+                float((outputs[r]["block_vdot"] -
+                       ref["block_vdot"]).abs().max()), 1e-12)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

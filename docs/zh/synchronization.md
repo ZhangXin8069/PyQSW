@@ -855,3 +855,17 @@
 > L8 96/96 + L16 9/9。剩余 B1：ranked/slab 多 rank HDF5 manifest、torch 多 rank
 > 全局 reduction（vdot/norm/batch_vdot 目前单 rank）、真实多 rank 与 L8/L16 较大
 > 格点对比。
+
+
+> 2026-12-26 B3/B1 torch 分布式全局 reduction（伪 MPI）：新增
+> `_distributed_reduction_comm_torch`/`_allreduce_tensor_torch`；分布式 roll
+> 上下文激活时 `vdot_torch`、`vdot_many_torch`（打包一次 Allreduce）、
+> `norm_torch`/`norm_many_torch`、`batch_vdot_torch`、`batch_norm2_torch`、
+> `block_vdot_torch` 经 communicator 返回全局和（无上下文保持本地快路径；缺
+> mpi4py fail-closed）。伪 2-rank x-split 线程测试（c128）与全局单 rank 参考
+> 误差 <1e-12（新增 `test_distributed_reductions_fake_mpi`）；同一伪上下文与上游
+> `pyqcu.torch.tools` 直接差分 vdot/vdot_many/norm/norm_many/batch_vdot/
+> batch_norm2 均 diff=0.0（上游未从 tools 导出 block_vdot，按全局 Gram 参考验证）。
+> 本地 80 tests；上游差分 L8 96/96 + L16 9/9 保持。剩余 B3：build_stencil 接入与
+> 真实 MPI/SW-MPI 对比；剩余 B1：ranked/slab HDF5 manifest 与真实多 rank/L8/L16
+> 大格点对比。

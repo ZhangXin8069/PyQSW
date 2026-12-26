@@ -2362,3 +2362,10 @@
   diff=0（hist 一致）；parity 路径复现上游 oracle 自身 shape RuntimeError（保持
   fail-closed，不作门禁）。79 tests。剩余 ranked HDF5、多 rank reduction、多 rank/
   L8/L16。
+
+### 2026-12-26 — B3/B1 torch 分布式全局 reduction
+- `vdot_torch`/`vdot_many_torch`/`norm_torch`/`norm_many_torch`/`block_vdot_torch`/
+  `batch_vdot_torch`/`batch_norm2_torch` 在 roll 上下文分布式时经 communicator
+  Allreduce 求全局和；打包一次 collective；无 mpi4py 时 fail-closed。
+- 伪 2-rank 测试 vs 全局参考 <1e-12；上游 tools 直接差分 6 函数 diff=0.0；
+  80 tests；L8 96/96 + L16 9/9。

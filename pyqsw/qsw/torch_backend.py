@@ -27,9 +27,11 @@ assets (`load_legacy_mg_assets_torch` for mappings/global HDF5 caches,
 wired into full-field and parity hierarchies via coarse_assets) and the
 legacy absolute-tolerance regression oracle (`_cycle_absolute_tolerance_reference`,
 full-field aligned with upstream; upstream parity path raises the same shape
-RuntimeError).  Still missing for B1: ranked/slab multi-rank HDF5 cache
-manifests, real multi-rank reductions, and larger L8/L16 comparisons; CUDA
-host tuning/session utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
+RuntimeError), and distributed global reductions for vdot/vdot_many/norm/
+norm_many/block_vdot/batch_vdot/batch_norm2 using the active roll context
+communicator Allreduce.  Still missing for B1: ranked/slab multi-rank HDF5
+cache manifests and larger L8/L16 comparisons; CUDA host tuning/session
+utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -48,6 +50,42 @@ from __future__ import annotations
 import torch
 
 GAMMA = None
+
+
+def _distributed_reduction_comm_torch():
+    """Return the active distributed communicator when global reductions are
+    needed (mirrors upstream `tools._linalg._communicator` context rule)."""
+    context = current_context()
+    if context is None or not context.distributed:
+        return None
+    comm = getattr(context, "comm", None)
+    if comm is None or not hasattr(comm, "Allreduce"):
+        return None
+    return comm
+
+
+def _allreduce_tensor_torch(values):
+    """One blocking global sum for a local scalar/vector tensor.
+
+    Mirrors upstream `_allreduce_flat`: complex buffers pass through mpi4py
+    numpy complex types, dtype/device are preserved on return.  Without an
+    active distributed reduction communicator the local tensor is returned.
+    """
+    comm = _distributed_reduction_comm_torch()
+    if comm is None:
+        return values
+    try:
+        from mpi4py import MPI
+    except Exception as exc:
+        raise RuntimeError(
+            "distributed torch reductions require mpi4py") from exc
+    import numpy as np
+    device = values.device
+    dtype = values.dtype
+    sendbuf = values.detach().cpu().contiguous().numpy()
+    recvbuf = np.empty_like(sendbuf)
+    comm.Allreduce(sendbuf, recvbuf, op=MPI.SUM)
+    return torch.as_tensor(recvbuf, dtype=dtype, device=device)
 
 
 def _vdot_compat(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
@@ -1718,7 +1756,11 @@ def block_vdot_torch(a: torch.Tensor, b: torch.Tensor | None = None):
     if a_flat.shape[0] == 0 or b_flat.shape[0] == 0:
         return torch.zeros(a_flat.shape[0], b_flat.shape[0],
                            dtype=a_flat.dtype, device=a.device)
-    return torch.matmul(a_flat.conj(), b_flat.transpose(0, 1))
+    local = torch.matmul(a_flat.conj(), b_flat.transpose(0, 1))
+    if _distributed_reduction_comm_torch() is None:
+        return local
+    reduced = _allreduce_tensor_torch(local.reshape(-1))
+    return reduced.reshape(a_flat.shape[0], b_flat.shape[0])
 
 
 def _block_inner_size(shape):
@@ -2119,16 +2161,19 @@ def batch_vdot_torch(a: torch.Tensor, b: torch.Tensor):
     b_flat = b.reshape(batch, -1)
     if a_flat.shape[1] != b_flat.shape[1]:
         raise ValueError("batch_vdot_torch trailing dimensions must match")
-    return torch.sum(a_flat.conj() * b_flat, dim=1)
+    local = torch.sum(a_flat.conj() * b_flat, dim=1)
+    return _allreduce_tensor_torch(local)
 
 
 def batch_norm2_torch(a: torch.Tensor):
-    """Local per-RHS squared 2-norms as float64 for ``[B, ...]`` blocks."""
+    """Per-RHS squared 2-norms as float64 for ``[B, ...]`` blocks (global
+    Allreduce when a distributed reduction communicator is active)."""
     if a.ndim < 1:
         raise ValueError("batch_norm2_torch requires a leading batch dimension")
     batch = int(a.shape[0])
     a_flat = a.reshape(batch, -1)
-    return torch.sum((a_flat.conj() * a_flat).real, dim=1).to(torch.float64)
+    local = torch.sum((a_flat.conj() * a_flat).real, dim=1).to(torch.float64)
+    return _allreduce_tensor_torch(local)
 
 
 def _batched_bicgstab_torch(matvec, b, tolerance, max_iter, *, x0=None):
@@ -3050,14 +3095,19 @@ SIGN = [1, -1]
 
 
 def vdot_torch(a: torch.Tensor, b: torch.Tensor):
-    """Local reference for upstream ``pyqcu.torch.tools.vdot`` (single rank)."""
+    """Reference for upstream ``pyqcu.torch.tools.vdot``: conjugated inner
+    product, globally Allreduced when a distributed roll context is active."""
     assert a.device == b.device, "a and b must be on the same device"
-    return _vdot_compat(a.reshape(-1), b.reshape(-1))
+    local = _vdot_compat(a.reshape(-1), b.reshape(-1))
+    if _distributed_reduction_comm_torch() is None:
+        return local
+    return _allreduce_tensor_torch(local.reshape(1))[0]
 
 
 def vdot_many_torch(pairs):
-    """Local reference for ``vdot_many``: independent inner products as a
-    tuple of scalar tensors (one reduction per pair on one rank)."""
+    """Independent inner products as a tuple of scalar tensors; one stacked
+    Allreduce for all pairs when a distributed context is active (upstream
+    ``vdot_many`` batched-reduction path)."""
     items = tuple(pairs)
     if not items:
         return ()
@@ -3067,8 +3117,17 @@ def vdot_many_torch(pairs):
             left, right = pair
         except (TypeError, ValueError) as exc:
             raise TypeError("vdot_many_torch entries must be (a, b) pairs") from exc
-        out.append(vdot_torch(left, right))
-    return tuple(out)
+        if left.device != right.device:
+            raise ValueError("vdot_many a/b must be on the same device")
+        out.append(_vdot_compat(left.reshape(-1), right.reshape(-1)))
+    if _distributed_reduction_comm_torch() is None:
+        return tuple(out)
+    if any(v.device != out[0].device or v.dtype != out[0].dtype
+           for v in out[1:]):
+        raise ValueError(
+            "batched reduction scalars must share device/dtype")
+    reduced = _allreduce_tensor_torch(torch.stack(out))
+    return tuple(reduced[index] for index in range(len(out)))
 
 
 def norm_torch(a: torch.Tensor) -> float:

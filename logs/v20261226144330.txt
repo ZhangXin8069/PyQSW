@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 14:43 (v20261226144330)
+阶段: B3/B1 torch 多 rank 全局 reduction 接入（roll 上下文 communicator Allreduce）
+================================================================================
+- torch_backend 新增 `_distributed_reduction_comm_torch`/`_allreduce_tensor_torch`：
+  分布式 roll 上下文激活且 communicator 提供 Allreduce 时，经 mpi4py numpy 缓冲
+  做一次 Allreduce（保持 dtype/device）；无上下文/单 rank 保持本地快路径；缺少
+  mpi4py 时 fail-closed 抛 RuntimeError。
+- 接入函数：
+  * `vdot_torch`（标量 Allreduce）、`vdot_many_torch`（全部 pair 打包一次 Allreduce）、
+    `norm_torch`/`norm_many_torch` 经 vdot/vdot_many 自动全局；
+  * `batch_vdot_torch`/`batch_norm2_torch`（批量标量一次 Allreduce）；
+  * `block_vdot_torch`（B×B Gram 一次 Allreduce，上游同口径）。
+- 新增本地单测 test_distributed_reductions_fake_mpi：伪 2-rank x-split 线程
+  communicator（含 Allreduce），c128 下 vdot/vdot_many/norm/norm_many/
+  batch_vdot/batch_norm2/block_vdot 与全局单 rank 精确参考 diff<1e-12。
+- 直接差分探针（伪 2-rank 同时激活本库与上游 _mpi_roll 上下文）：与上游
+  pyqcu.torch.tools 同名函数 vdot/vdot_many/norm/norm_many/batch_vdot/batch_norm2
+  全部 diff=0.0；block_vdot 上游未从 tools 导出，按全局 Gram 参考验证。
+- 回归：本地 80 tests（1 skipped）OK；上游直接差分 L8 76/76+extra 20/20、--l16
+  L16 9/9 全部 PASS；独立监控守护 PID 2070 存活，session monitor 到期后重派
+  b4go98pd6（100s，任务书 logs/v20261226.txt）。
+- 结论：B3/B1 torch 多 rank 全局 reduction 对齐完成；B1 剩余 ranked/slab HDF5
+  manifest 与真实多 rank/L8/L16 大格点差分。

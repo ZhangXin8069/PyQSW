@@ -976,3 +976,20 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Remaining B1: ranked/slab multi-rank HDF5 manifests, multi-rank torch
 > global reductions (vdot/norm/batch_vdot currently single-rank), real
 > multi-rank and larger L8/L16 comparisons.
+
+
+> 2026-12-26 B3/B1 torch distributed global reductions (fake MPI): added
+> `_distributed_reduction_comm_torch`/`_allreduce_tensor_torch`; with an
+> active distributed roll context, `vdot_torch`, `vdot_many_torch` (one
+> packed Allreduce), `norm_torch`/`norm_many_torch`, `batch_vdot_torch`,
+> `batch_norm2_torch` and `block_vdot_torch` return global sums via the
+> communicator (local fast path without context; fail-closed without
+> mpi4py).  Fake 2-rank x-split thread test (c128) matches the global
+> single-rank reference within 1e-12 (new
+> `test_distributed_reductions_fake_mpi`); direct differential against
+> upstream `pyqcu.torch.tools` in the same fake context is diff=0.0 for
+> vdot/vdot_many/norm/norm_many/batch_vdot/batch_norm2 (upstream does not
+> export block_vdot from tools; checked against the global Gram reference).
+> 80 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B3:
+> build_stencil rollout and real MPI/SW-MPI comparison; remaining B1:
+> ranked/slab HDF5 manifests and real multi-rank/larger L8/L16 comparisons.

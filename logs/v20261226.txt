@@ -398,11 +398,19 @@
   既有缺陷；本地保持相同 fail-closed 行为并在日志记录，不作为回归门禁）。本地
   `test_legacy_multigrid_torch_reference` 增加 full-field oracle 断言，本地 79
   tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
+  **torch 多 rank 全局 reduction 已接入**：`vdot_torch`/`vdot_many_torch`/
+  `norm_torch`（经 vdot）/`norm_many_torch`/`block_vdot_torch`/`batch_vdot_torch`/
+  `batch_norm2_torch` 在分布式 roll 上下文激活时经 communicator Allreduce 求全局和
+  （无上下文/单 rank 保持本地快路径；缺 mpi4py 时 fail-closed 抛 RuntimeError）；
+  `vdot_many`/`block_vdot`/`batch_vdot`/`batch_norm2` 均为一次打包 Allreduce。
+  伪 2-rank x-split 线程测试（c128）与全局单 rank 精确参考一致（新增
+  `test_distributed_reductions_fake_mpi`）；与上游 pyqcu.torch.tools 同名函数在
+  同伪上下文直接差分 vdot/vdot_many/norm/norm_many/batch_vdot/batch_norm2 均
+  diff=0.0（block_vdot 上游未从 tools 导出，按全局 Gram 参考验证）。本地 80 tests
+  （1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
   剩余：ranked/slab 多 rank HDF5 manifest 缓存（当前未支持，形状校验 fail-closed）、
-  torch 多 rank 全局 reduction（vdot/norm/batch_vdot 目前单 rank，需接入
-  distributed roll 上下文 communicator Allreduce 才能与上游多 rank 对齐）、
-  真实多 rank（SW-MPI/假 MPI）与 L8/L16 较大格点差分（当前 4^4/4^3×8 小格点已对齐，
-  尚未宣称 L8/L16 数值等价）。
+  真实多 rank（SW-MPI/假 MPI）LegacyMultigrid/L8/L16 较大格点差分（当前 4^4/4^3×8
+  小格点已对齐，尚未宣称 L8/L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
@@ -418,8 +426,11 @@
   并按上游 `wrap_slice_is_global` 修正 `give_hopping_plus/minus_torch` 与
   `wilson_hopping_full`：多 rank 下仅拥有全局边界的 rank 施加 boundary phase 符号，
   修复 t/x-split antiperiodic 下局部边界误翻符号。上游直接差分保持 L8 96/96+L16 9/9；
-  本地 76 tests（1 skipped）。剩余：build_stencil 等其余工具接入、真实 MPI/SW-MPI
-  结果对比（需 mpi4py/fake MPI 或 SW 计算节点 torch 多 rank）。
+  本地 80 tests（1 skipped）。分布式全局 reduction（vdot/vdot_many/norm/
+  norm_many/block_vdot/batch_vdot/batch_norm2）已接入 roll 上下文 communicator
+  Allreduce，伪 2-rank 与全局参考及上游 tools 直接差分均一致。剩余：build_stencil
+  等其余工具接入、真实 MPI/SW-MPI 结果对比（需 mpi4py/fake MPI 或 SW 计算节点
+  torch 多 rank）。
 - **B4 tilelang matul / tuning / session 工具（部分完成）**：`torch_backend` 新增
   `TileLangUnavailable`、`_require_tilelang`、MMA legalize hotfix、`matmul_gpu`/
   `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测

@@ -1199,3 +1199,4 @@
 - `v20261226143300.txt` — B1 LegacyMultigrid批驱动移植（solve_batch_tensors/sources，BiCGStab/FGMRES，CA-GCR批抛错）；OperatorTorch批量 parity hop改为上游_parity_batch_hop口径；上游c64 4^4 B2 4组解/stats全diff0；78 tests；剩余coarse_assets/oracle/多rank/L8L16。
 - `v20261226143800.txt` — B1 coarse_assets：load_legacy_mg_assets_torch（Mapping/全局HDF5+sha身份+形状校验）接入LegacyMultigrid；上游c64 4^3x8 parity cached/HDF5/batch与full-field cached bicgstab+fgnres解diff0、identities一致；79 tests；剩余ranked HDF5/oracle/多rank/L8L16。
 - `v20261226144030.txt` — B1 LegacyMultigrid `_cycle_absolute_tolerance_reference` 回归oracle移植；full-field上游diff0（hist一致），parity复现上游oracle自身shape RuntimeError；79 tests；剩余ranked HDF5/多rank reduction/多rank/L8L16。
+- `v20261226144330.txt` — B3/B1 torch多rank全局reduction（vdot/vdot_many/norm/norm_many/block_vdot/batch_vdot/batch_norm2经roll上下文Allreduce）；伪2-rank vs全局参考<1e-12、与上游tools直接差分6函数diff0；80 tests；monitor重派b4go98pd6/PID2070存活。
