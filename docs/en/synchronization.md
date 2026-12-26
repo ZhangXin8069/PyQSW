@@ -760,3 +760,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > grid has no 3D slab meaning.  SW supports grid[3]=1 single/multi-rank and
 > fails closed (`UNSUPPORTED`) for grid[3]!=1 rather than silently producing
 > undefined results.
+
+
+> 2026-12-26 A8 tuning/cache/runtime audit: CUDA-only runtime session/block-size
+> tuning and host-side autotune cache entries have no SW ABI counterpart and are
+> marked N/A with rationale in the matrix; SW internal caches (wide-MG and mixed
+> Clover) and environment knobs (`PYQSW_CLOVER_MIXED*`, `PYQSW_CLOVER_SIMD`,
+> `PYQSW_MRHS_V8`, `PYQSW_NULL_NO_V8`, `PYQSW_MG_FINE64`, `PYQSW_MG_NO_V8`,
+> `PYQSW_V8_FUSE`, `PYQSW_V8_DOT`, profiling/contract flags,
+> `KUPL_REQUIRE_MG_CORRECTION`, `PYQCU_MG_MU_POST`) were audited for defaults and
+> fail-closed behavior; production/alignment jobs clear them explicitly.

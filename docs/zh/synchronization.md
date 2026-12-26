@@ -664,3 +664,12 @@
 > CUDA/DCU `LatticeLaplacian` 物理 `T=1`，仅使用 `_GRID_X_/Y/Z_` 的 x/y/z face
 > 通信；时间切分进程网格对 3D 场无 slab 意义。SW 支持 grid[3]=1 单/多 rank，
 > grid[3]!=1 显式返回 UNSUPPORTED，不产生未定义静默结果。
+
+
+> 2026-12-26 A8 tuning/cache/runtime 审计：上游 CUDA 专用 `QcuRuntime/QcuSession`、
+> `PYQCU_CUDA_BLOCK_SIZE` tuning 与宿主机 autotune cache 无 SW ABI 对应项，同步矩阵
+> 标 N/A 并记录理由；SW 内部 wide-MG/mixed Clover 缓存及 env 开关
+> （`PYQSW_CLOVER_MIXED*`、`PYQSW_CLOVER_SIMD`、`PYQSW_MRHS_V8`、
+> `PYQSW_NULL_NO_V8`、`PYQSW_MG_FINE64`、`PYQSW_MG_NO_V8`、`PYQSW_V8_FUSE`、
+> `PYQSW_V8_DOT`、profiling/contract 标志、`KUPL_REQUIRE_MG_CORRECTION`、
+> `PYQCU_MG_MU_POST`）完成默认值/fail-closed 审计，生产/对齐作业显式清空。

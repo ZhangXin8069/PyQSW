@@ -275,9 +275,20 @@
     对 3D 场无物理 slab 意义。SW 入口在 `grid[3]!=1 || coord[3]!=0` 时显式返回
     `UNSUPPORTED`（fail-closed，无静默错误）；L8/L16 3D Laplacian 单/多 rank（grid_t=1）
     已验证。同步矩阵已标 N/A/理由，不实现无定义的 t 切分。
-- **A8 tuning/cache/runtime API 兼容**
-  - 对齐 cuda-qcu 的 tuning/cache/runtime 入口（存在项）；检查 env 变量清理、默认值、
-    fail-closed；L8/L16 验证不改变数值；无对应后端项在同步矩阵标 N/A/原因。
+- **A8 tuning/cache/runtime API 兼容 — N/A（CUDA 专用入口）/ env 审计完成**
+  - 审计：上游 `pyqcu.cuda._runtime.QcuRuntime/QcuSession`（CUDA stream/device 同步、
+    block launch）、`PYQCU_CUDA_BLOCK_SIZE` tuning、`pyqcu.tools.tune` autotune cache
+    属于 CUDA stream/launch 与宿主机搜索框架；SW 后端无 CUDA stream/device/block-size
+    概念，也没有对应 tuning/cache/runtime ABI 导出，故在同步矩阵标 N/A（理由）。
+  - SW 实际 tuning/cache 入口为内部缓存 `g_wide_mg_cache`/`g_mixed_cache` + 探针级
+    null/stencil/Clover 缓存；env 开关已审计并保持默认关闭/production 前需清空：
+    `PYQSW_CLOVER_MIXED(_FIRST_ATOL/_CORR_ATOL/_MAX_ROUNDS)`, `PYQSW_CLOVER_SIMD`,
+    `PYQSW_CLOVER_PROF`, `PYQSW_MRHS_V8`, `PYQSW_NULL_NO_V8`, `PYQSW_MG_FINE64`,
+    `PYQSW_MG_NO_V8`, `PYQSW_V8_FUSE`, `PYQSW_V8_DOT`, `PYQSW_MG_FGMRES_PROF`,
+    `PYQSW_MG_TAGGED_PROF`, `PYQSW_MG_CONTRACT_BATCH`, `PYQSW_MG_NULL_SMOOTH`,
+    `PYQSW_NORM_CHECK`, `KUPL_REQUIRE_MG_CORRECTION`, `PYQCU_MG_MU_POST`。
+    fail-closed 路径（混合 conc、真残差验收、unsupported mode/levels）已由 A1/A2/A5/B4
+    测试覆盖；L8/L16 对齐作业均在清空 `PYQSW_*`/`KUPL_*`/`PROD_*` 环境后运行，数值不退化。
 - **A9 B7：L32 单节点 6 核组非均匀 local dims**
   - 先做 L8/L16 合成非均匀切分（如 6/5/5 奇偶/变尺寸 z/x）验证 C compact/halo/Clover/dslash
     内核与 local/global parity；再实现 L32 单节点 grid `(2,1,3,1)`（x16、z 11/11/10）

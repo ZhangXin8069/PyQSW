@@ -1177,3 +1177,4 @@
 - `v20261226125300.txt` — A5 mixed fine64/coarse_c64 Legacy-MG旧入口V-cycle实现与L8/L16对齐：c64镜像缓存+pre/restrict/coarse/prolong/post；Job11982447 L8（Galerkin4.343e-7、old true_rel1.684e-14、V-cycle ref1.354e-7、Group/MRHS1.687e-14、old-vs-BiCG5.476e-11）与Job11982492 L16（5.830e-7、1.675e-14、1.359e-7、1.680e-14、5.675e-11）PASS；同质回归Job11982563 PASS；72 tests。
 - `v20261226125800.txt` — B4 TileLang matmul参考面：TileLangUnavailable/matmul_gpu/matmul_cpu/Eexyzt alias；本地TileLang返回PrimFunc、缺失fail-closed、Eexyzt diff0；新增测试，73 tests；tuning/session待续。
 - `v20261226130200.txt` — A7 Laplacian time-split核查：上游3D plan -2 T=1仅x/y/z通信，SW grid[3]!=1 fail-closed保持，标N/A并同步任务书/同步矩阵/skills。
+- `v20261226130700.txt` — A8 tuning/cache/runtime审计：CUDA QcuSession/block-size/autotune cache无SW对应项标N/A；SW内部缓存与env开关默认/fail-closed审计完成；任务书/同步矩阵同步。

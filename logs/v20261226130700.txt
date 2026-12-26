@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 13:07 (v20261226130700)
+阶段: A8 tuning/cache/runtime API 审计（CUDA 专用项标 N/A）
+================================================================================
+- 审计上游 pyqcu/cuda/_runtime.py QcuRuntime/QcuSession、PYQCU_CUDA_BLOCK_SIZE
+  tuning 与 pyqcu/tools/tune.py autotune cache：均依赖 CUDA stream/device/block launch
+  或宿主机搜索框架，SW 后端无对应 ABI/runtime 概念，同步矩阵标 N/A 并记录理由。
+- SW 实际 tuning/cache 入口：内部 g_wide_mg_cache/g_mixed_cache、探针级 null/stencil/
+  Clover 缓存；env 开关全量审计（PYQSW_CLOVER_MIXED*、PYQSW_CLOVER_SIMD、
+  PYQSW_CLOVER_PROF、PYQSW_MRHS_V8、PYQSW_NULL_NO_V8、PYQSW_MG_FINE64、
+  PYQSW_MG_NO_V8、PYQSW_V8_FUSE、PYQSW_V8_DOT、PYQSW_MG_FGMRES_PROF、
+  PYQSW_MG_TAGGED_PROF、PYQSW_MG_CONTRACT_BATCH、PYQSW_MG_NULL_SMOOTH、
+  PYQSW_NORM_CHECK、KUPL_REQUIRE_MG_CORRECTION、PYQCU_MG_MU_POST），默认关闭或
+  legacy 路径；A1/A2/A5/B4 测试覆盖 fail-closed 与数值不退化，作业前显式清空。
+- 任务书/双语同步矩阵已更新；未新增运行时代码/ABI（与上游 CUDA 入口 N/A 对应）。
