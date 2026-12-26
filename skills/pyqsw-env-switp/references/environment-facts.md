@@ -2724,6 +2724,22 @@
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
 
+### 2026-12-26 — A5 6-rank 非均匀 MG profiling 与 bsub 环境要点（Job12009112）
+- `export PYQSW_MG_FGMRES_PROF=1 PYQSW_CLOVER_PROF=1` 后直接
+  `bsub ... python3 pyqsw_sw/probe/probe_a5_mixed_mg_mpi_nonuniform.py`
+  （不要 `env VAR=1 python3`：Job12008841 EXIT127 丢 LD_LIBRARY_PATH 缺
+  libpython3.10；不要把 python3 放入 bash wrapper/cd probe 目录或 source
+  swpytorch：Jobs12008906/12009007 EXIT139 segfault）。
+- L16 grid(2,1,1,3) local T12/12/8：setup null1.146–1.222/stencil0.889–
+  0.894s、Galerkin4.870039e-7；solve its2 rel3.540994e-14 s0.542；
+  profile pre0.022/restrict0.002/coarse0.066–0.067/prolong0.004–0.005/
+  post0.165–0.167/mat0.013/ortho0.002–0.003/p1=0.024–0.025/
+  mpi=0.015–0.023(spawns102)、p2=0.130–0.132；rank4/5（右半 x、T12/8）
+  mpi 首次0.149/0.152、后续0.061–0.065、p2=0.103–0.104。batch st0
+  its[2,2] s0.745、V-cycle st0 s0.137 norm3.388e2，均与 Job12004371 一致。
+- 结论：post（其中 phase2 dslash）主导 solve，非均匀右半 x rank 通信/负载
+  失衡是后续优化方向。
+
 ### 2026-12-26 — B5 compact parity 真实 SWPyTorch 2-MPE 实机（Job12008580）
 - 探针 `probe_b5_torch_compact_sw_mpi2.py`（-n2 -cgsp 64 -share_size4096，
   RMS_RANK/SJOB_STASK_NUM + 文件 Sendrecv/Allreduce/Barrier FileComm）：

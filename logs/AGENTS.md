@@ -1282,3 +1282,4 @@
 - `v20261226221901.txt` — 里程碑标签stab9创建并推送origin/gitlab（targetd0bbc18，tag对象a687c00）：mixed残差复用优化+L16 mixed 2/4rank对齐+fgmres核对+MG回归+负实验记录；82 tests/Sphinx/form通过。
 - `v20261226222500.txt` — 最新生产库 L24 真实 gauge 6CG grid(2,1,1,3) 回归 Job12008078：its10、rel5.589e-7 finite，与 Job11998298 一致；生产库 ba500013；无源码改动。
 - `v20261226223150.txt` — B5 真实 SWPyTorch 2-MPE compact parity 实机 Job12008580：x/t-split 8 方法 vs 全局单 rank maxdiff=0/rel=0 finite，两 case PASS；torch 导入14.79s；无源码改动。
+- `v20261226224340.txt` — A5 6-rank 非均匀 L16 MG profiling Job12009112：solve its2 rel3.540994e-14 s0.542，post0.165–0.167/p2 0.130–0.132/coarse0.066–0.067，rank4/5 mpi 偏高；env/wrapper 提交负结果。

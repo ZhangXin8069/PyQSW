@@ -471,7 +471,18 @@
     conv[1,1]/fres[3.625e-11,1.813e-11]/true_rel[3.541e-14,3.541e-14]/
     s0.743 finite，单源 its2 rel3.541e-14、V-cycle norm3.388e2 均 PASS；
     均匀 fused batch 路径不变。
-  - 剩余：更多 mixed 配置（首轮/修正轮阈值）、6-rank 非均匀性能 profiling、
+  - **6-rank 非均匀性能 profiling（Job12009112，已完成）**：最新生产库
+    `PYQSW_MG_FGMRES_PROF=1 PYQSW_CLOVER_PROF=1`，L16 grid(2,1,1,3) local
+    T12/12/8：setup null1.146–1.222/stencil0.889–0.894s、Galerkin4.870039e-7；
+    solve its2 rel3.540994e-14 s0.542，profile pre0.022/restrict0.002/
+    coarse0.066–0.067/prolong0.004–0.005/post0.165–0.167/mat0.013/ortho0.002–0.003/
+    p1=0.024–0.025/mpi=0.015–0.023（rank4/5 首次0.149/0.152、后续0.061–0.065）/
+    p2=0.130–0.132（rank4/5=0.103–0.104）/spawns102；batch st0 its[2,2]
+    s0.745、V-cycle st0 s0.137 norm3.388e2；post（其中 phase2）主导，右半
+    rank MPI 失衡是下一步非均匀性能优化方向。操作经验：`env VAR=1 python3`
+    提交丢 LD_LIBRARY_PATH（EXIT127）、bash wrapper/切 cwd/source swpytorch
+    会 segfault（EXIT139），须在 screen shell export 后直接 bsub python3。
+  - 剩余：更多 mixed 配置（首轮/修正轮阈值）、
     非均匀 batch coarse/wide-MG 的 fused allgatherv 支持（当前顺序单源回退
     功能正确）与混合多 rank 批量/性能优化。
 - **A6 多 rank halo/通信/local-global rank 全路径**
@@ -1066,7 +1077,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12008580 DONE（B5 真实 SWPyTorch 2-MPE compact parity 8 方法 maxdiff=0 PASS）；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12009112 DONE（A5 6-rank 非均匀 MG profiling，数值同 Job12004371）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1199,6 +1210,12 @@
   Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
   rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
   ba500013…af43 确认；monitor 重派 `b5ictvb16`。
+
+- 2026-12-26 A5 6-rank 非均匀 L16 MG profiling（Job12009112）：setup
+  null1.146–1.222/stencil0.889–0.894s、Galerkin4.870039e-7；solve its2
+  rel3.540994e-14 s0.542，post0.165–0.167/p2 0.130–0.132/coarse0.066–0.067，
+  rank4/5 mpi 偏高（首次0.149/0.152、后续0.061–0.065）；batch/V-cycle
+  数值与 Job12004371 一致。`env VAR=1`/bash wrapper 提交负结果已记录。
 
 - 2026-12-26 B5 真实 SWPyTorch 2-MPE compact parity 实机（Job12008580）：
   `probe_b5_torch_compact_sw_mpi2.py`（-n2 -share_size4096，FileComm）在
