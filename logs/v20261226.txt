@@ -205,14 +205,20 @@
   - 剩余：L16/L8 mixed 多配置（首轮/修正轮阈值、多 rank）、共享 LDS/Clover 性能优化
     （当前 multi-RHS 与逐源单解时间相近，共享批处理收益待测/实现）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
-  - 现状（2026-12-26 代码核查）：真两层宽 MG FGMRES（fine64/coarse 路径）与 gate 路径
+  - 现状（2026-12-26 代码核查 + 上游确认）：真两层宽 MG FGMRES（fine64/coarse 路径）
     可用（`applyCloverWideMgFgmresQsw`/Batch）；旧 `applyCloverMultigridQsw`、
     `applyCloverMultigridPreconditionerQsw`、`applyCloverMultigridGroupSolveQsw`、
     `applyCloverMultigridMultiRhsQsw` 当前显式转发到 fine Clover BiCGStab/MultiRhs
-    （无静默错误，但非真 MG）。需要确认上游是否已弃用旧 Legacy lifecycle 入口：
-    * 若已弃用（同 strict-MG）：任务书/同步矩阵标 N/A（deprecated），不再移植/清理；
-    * 若仍需支持：将旧入口改为真 MG 驱动或显式拒绝并写明 N/A，并在 L8/L16 与
-      torch/精确 Galerkin 的 coarse 算子、解、Dirac 真残差比对。
+    （无静默错误，但非真 MG）。
+  - **上游确认（2026-12-26）**：`refer/git-rep/PyQCU/cpp/cuda/qcu/src/apply_clover_multigrid.cu`
+    与 `pyqcu/_mrhs.py/test/native.py` 仍将 `applyCloverMultigridQcu` 作为 Legacy-MG
+    全解与 persistent preconditioner/group/multiRhs 主入口（非弃用；仅 strict-MG 弃用）。
+    因此 A2 **必须补齐**而非标 N/A：
+    * 目标：旧 lifecycle/preconditioner/group/multiRhs 入口走真 Legacy-MG（可复用
+      `applyCloverWideMgFgmresQsw`/Batch 内核与缓存；参数 E/Xc/.. 来自 `_MG_LEVEL1_*`，
+      资产来自 set_ptrs[30..33] 等约定，保持旧 ABI 签名）；
+    * 先 L8/L16（单 rank/2 rank）与 torch/精确 Galerkin 的 coarse 算子、解、Dirac
+      全局真残差比对，记录旧入口 fallback 消除；不允许静默回退 fine BiCGStab 冒充 MG。
 - **A3（已弃用，不移植）Strict-MG**
   - 用户 2026-12-26 指令：已弃用部分（例如 strict-MG）不再移植到 pyqsw。Strict-MG 的
     restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC、Init/End/VCycle/FGMRES、

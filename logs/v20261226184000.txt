@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 18:40 (v20261226184000)
+阶段: A2 上游 Legacy-MG lifecycle 活跃确认（非弃用，需补真 MG 路由）
+================================================================================
+- 上游核对：refer/git-rep/PyQCU/cpp/cuda/qcu/src/apply_clover_multigrid.cu、
+  pyqcu/_mrhs.py、pyqcu/test/native.py 将 applyCloverMultigridQcu 作为 Legacy-MG
+  全解/persistent preconditioner/group/multiRhs 主入口；上游未弃用该旧 lifecycle
+  （用户只指出 strict-MG 等已弃用项不再移植）。
+- 因此修正任务书 A2：旧 applyCloverMultigrid*/Preconditioner/Group/MultiRhs 不得标 N/A，
+  必须接入真 Legacy-MG（复用 applyCloverWideMgFgmresQsw/Batch 内核/缓存），并在
+  L8/L16 单/2 rank 与 torch/精确 Galerkin 比对；消除当前显式 fine BiCGStab 转发。
+- 未改代码/构建；本地 71 tests通过（1 skipped）。
+监控 bukowgh0v(100s)+独立守护PID2070；screens Attached；队列空。
