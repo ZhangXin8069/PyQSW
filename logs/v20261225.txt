@@ -1428,3 +1428,9 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 ### 2026-12-26 13:30 — torch-qsw 补齐配置镜像 dataclass
 - torch_backend.py（→5958行）新增CoarsenConfig/MRConfig/CycleConfig/StrictMultigridConfig/LegacyMultigridConfig（校验与默认outer FGMRES restart20/Legacy restart10）。
 - 本地测试新增test_api_config_mirrors_torch_reference；71 tests通过（1 skipped）。
+
+
+### 2026-12-26 14:00 — 监控器到期重派（bb8mjwaxs）
+- 原Monitor b9gzs3nub运行30m到期，已重新派发 bb8mjwaxs（100s interval）；
+  独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
+  最新提交 40d6d0e；本地71 tests通过。
