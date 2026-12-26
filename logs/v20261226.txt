@@ -376,6 +376,21 @@
     (8,8,8,16) ACCEPT。结论：A9 奇数 local extent 支持不能仅改 Python/probe，需
     重构 C 几何/半格点/奇偶布局与变尺寸 halo 交换；非均匀偶数仍待设计验证，
     在实现前的失败应保持 status1 fail-closed。
+  - **实现拆解（待启动）**：
+    1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
+       origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧
+       均匀路径兼容）；对体积奇/偏移冲突 fail-closed。
+    2) 奇偶布局/传递：compact parity 场用全局坐标棋盘格偏移；Clover split/
+       block-diag/inverse、restrict/prolong 与 MG transfer 支持奇数 local extent
+       与跨 rank 偏移；halo 交换按邻 rank 实际 face extent（变尺寸）而非固定
+       slab。
+    3) LDM/DMA/从核内核：检查并移除 z/x tile、half-spinor halo compression、
+       time-face 棋盘子集打包、v8 batch、wide coarse neighbor exchange 等对偶数
+       local extent 的隐含假设；用 L8/L16 合成奇数切分（如 z 3/5、5/5/6 或
+       x/y/z 变尺寸）先做单 rank/多 rank Clover/dslash/Stout/Dirac/CG 数值对齐。
+    4) 验收顺序：L8/L16 合成奇数/非均匀通过 → 单个 L32 6CG grid (2,1,3,1)
+       (x16,z 11/11/10) 短作业正确性/性能 → 再考虑生产用量；任何未覆盖路径
+       status/fail-closed 记录。
 - **A10 L32/L48 生产与跨节点（对齐完成后配额允许时）**
   - L32 outer/post 调优（当前 outer66 vs CUDA45–49；setup null7.8+s stencil1.2 是差距）；
   - L48 单节点 grid `(3,1,1,2)` 完整 MG/生产 solve（B6 setup 已关闭，可复用 direct_out）；
