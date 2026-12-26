@@ -1217,3 +1217,4 @@
 - `v20261226153338.txt` — 任务书A9补充四步实现拆解（几何/奇偶偏移/变尺寸halo/LDM内核偶数假设清理/L8L16→L32验收顺序）；未改代码。
 - `v20261226153551.txt` — B1 LegacyMultigrid antiperiodic phase单测断言补充（parity finite+full_rel<1e-5）；81 tests OK。
 - `v20261226153902.txt` — A9 SW Job11990257 2-rank odd local (4,8,7,16) applyInitQsw status1 invalid fail-closed（两rank）。
+- `v20261226154240.txt` — B1 LegacyMultigrid L16默认dof[12,24]全量直接差分：full/parity bicgstab解diff0、it/stop/full_rel一致（init247.1/90.4s,solve4.65/4.85s）；81 tests；剩余SW真实MPI torch。

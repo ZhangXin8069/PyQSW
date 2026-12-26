@@ -516,10 +516,16 @@
     solve 4.09s vs 6.06s；
   * parity bicgstab：解 diff=0.0，it2/full_residual，full_rel
     3.2858101642255983e-7 一致，init 15.9s vs 20.7s，solve 4.93s vs 5.90s。
+  **L16 默认 dof[12,24] 全量直接差分**：c64 16^3×32，min_size=8，
+  max_level=2，levels=[[16,16,16,32],[8,8,8,16]]，dof[12,24]，tol1e-6，
+  max_iter=4，num_restart=2，adaptive_correction=False，seed=123：
+  * full-field bicgstab：解 diff=0.0，it3/native_tolerance，init 247.1s vs
+    269.4s，solve 4.65s vs 4.56s；
+  * parity bicgstab：解 diff=0.0，it2/full_residual，full_rel
+    3.2858101642255983e-7 一致，init 90.4s vs 90.2s，solve 4.85s vs 5.54s。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
-  剩余：SW 计算节点真实 MPI torch 多 rank 对比与 L16 默认 dof[12,24] 全量差分
-  （4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4 及 3-level 已对齐，尚未宣称全 E24 L16
-  数值等价）。
+  剩余：SW 计算节点真实 MPI torch 多 rank 对比（CPU/单 rank 数值面
+  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

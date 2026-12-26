@@ -964,3 +964,12 @@
 > gtags(33*gvol*csize) + q(33*E*E*lvol*csize) + schur_batch(batch*vbytes)；
 > degenerate 重复 shift 由 mult[33] 模坐标合并。退化局部块（奇数/extent=1）受
 > A9 validate_geometry 偶数约束（Job11989681 status1 fail-closed）联动处理。
+
+
+> 2026-12-26 B1 LegacyMultigrid L16 默认 dof[12,24] 全量直接差分：c64
+> 16^3×32 min_size=8 levels 16^4/8^4：full bicgstab 解 diff=0.0（it3/
+> native_tolerance，init 247.1s vs 269.4s，solve 4.65s vs 4.56s）；parity
+> bicgstab diff=0.0（it2/full_residual，full_rel 3.2858e-7，init 90.4s vs
+> 90.2s，solve 4.85s vs 5.54s）。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
+> 剩余 B1：SW 计算节点真实 MPI torch 多 rank 对比（CPU 单 rank 数值面已覆盖
+> L8/L16 E4/E24、3-level、缓存、批驱动与边界相位）。

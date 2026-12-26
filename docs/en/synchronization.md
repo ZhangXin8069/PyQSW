@@ -1104,3 +1104,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > shifts merged via mult[33] modulo coordinates.  Degenerate odd/one local
 > extent remains linked to A9 even-extent validate_geometry fail-closed
 > (Job11989681).
+
+
+> 2026-12-26 B1 LegacyMultigrid L16 default dof[12,24] full differential:
+> c64 16^3x32 min_size=8 levels 16^4/8^4: full-field bicgstab solution
+> diff=0.0 (it3/native_tolerance, init 247.1s vs 269.4s, solve 4.65s vs
+> 4.56s); parity bicgstab diff=0.0 (it2/full_residual, full_rel 3.2858e-7,
+> init 90.4s vs 90.2s, solve 4.85s vs 5.54s).  81 local tests; upstream
+> differentials L8 96/96 + L16 9/9.  Remaining B1: real SW-MPI torch
+> multi-rank comparison (CPU single-rank numerical surface aligned across
+> L8/L16 E4/E24, 3-level, caches, batches and boundary phases).

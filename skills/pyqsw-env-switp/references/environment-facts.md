@@ -2418,3 +2418,7 @@
 - L8/L16 block4 E4 null/stencil 0.26-6.8s；tiny tagged 31.3ms vs local 8.1ms；
   tagged 工作区含 33*lvol tags + 33*E^2*lvol q + batch*vbytes，local 4*vbytes；
   退化 shift 用 mult[33] 合并；odd/1 local extent 受 A9 偶数约束 fail-closed。
+
+### 2026-12-26 — B1 LegacyMultigrid L16 默认 dof[12,24] 全量直接差分
+- c64 16^3×32 min_size=8：full/parity bicgstab 解 diff=0.0，it/stop/full_rel
+  一致（init247.1/90.4s，solve4.65/4.85s）；81 tests。
