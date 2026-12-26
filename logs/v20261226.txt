@@ -1021,3 +1021,12 @@
   A4 性能/内存基线；本地 81 tests、Sphinx -W 双语构建通过；tag `stab4` 已推送
   origin/gitlab（tag-chain origin PASS；gitlab 历史 stab2 标签对象差异为既有问题，
   peel 目标一致，未改写远端标签）。
+
+- **里程碑标签 stab5（2026-12-26）**：B7/A9 重定位全偶 6CG grid (2,1,1,3)
+  L8/L16 独立参考（vs_global_rel1.63e-16/1.84e-16）与 L24 真实 gauge 6CG
+  Job11998298（rel5.589e-7 finite）通过，odd-local 与上游一致 fail-closed，
+  L32 6CG 内存~12.3GiB 暂缓；B1 SWPyTorch 独立 MPE 2-rank 文件通信器
+  full/parity/batch 全 PASS（Jobs11998906/11999292，rel1.87e-5/3.79e-5），
+  修复 parity batch SWPyTorch complex `+=` 派发失败；本地 82 tests 与
+  Sphinx -W/form/data/diff-check 通过；tag `stab5` 已推送 origin/gitlab
+  （main=2207348，stab5 tag对象=483006a）。

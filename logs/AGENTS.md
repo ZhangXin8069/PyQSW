@@ -1252,3 +1252,4 @@
 - `v20261226183708.txt` — L24真实gauge 6CG grid(2,1,1,3) Job11998298：load8.8-9.3s、Clover p0 2.1-2.7s/p1 1.35-1.45s、solve its10 0.95-1.01s、rel5.589e-7 finite；修正L24为24^3×64/T(22,22,20)；L32 6CG内存~12.3GiB暂缓、需share_size~15000。
 - `v20261226185156.txt` — B1 SWPyTorch真实2-rank独立MPE进程LegacyMultigrid Job11998906：torch导入44.8s、init2.72s、solve1.10s/it2、全局真残差1.8699e-5 finite PASS；Job11998627 native qsw MPI segfault，改用RMS_RANK/SJOB_STASK_NUM+文件通信器；82 tests。
 - `v20261226190110.txt` — B1 SWPyTorch真实2-rank多场景全PASS：Job11999060 parity-batch在dest+=遇SWPyTorch complex __iadd__错误；torch_backend改函数式加法；Job11999292 p0_b0/p1_b0/p0_b1/p1_b1全PASS(rel1.87e-5/3.79e-5)，82 tests。
+- `v20261226190353.txt` — 里程碑标签stab5创建并推送origin/gitlab（target2207348，stab4..stab5 35commits）：B7/A9全偶6CG L8/L16/L24验证、B1 SWPyTorch真实2-rank全PASS与+=修复、82 tests/Sphinx/form通过。
