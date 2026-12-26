@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 20:06 (v20261226200624)
+阶段: 里程碑标签 stab7 创建并推送 origin/gitlab（非均匀 Legacy-MG 修复）
+================================================================================
+- 标签：`stab7`（annotated，target `885799d`，tag 对象
+  `0b5197fbaac730723d3f1dbb1e4165b64f16a61f`）；follow stab6：
+  1) 修复 axis-separable 非均匀 local dims Legacy-MG tagged stencil builder/
+  demux 全局 coarse 原点/global extent（MPI allgather `mg_axis_tables` +
+  `QswMgTaggedDemuxArgs OXc..OTc`），`applyMultigridACoarseSolveBatchQsw`
+  对非均匀 local dims fail-closed；2) 生产库重建 1514804B sha256
+  3954dae3…20d7：Job12002157 非均匀 6-rank L16 grid(2,1,1,3) Galerkin c64
+  rel4.870e-7、mixed solve its2 true_rel3.541e-14 s0.543 finite、V-cycle
+  deterministic；Job12002238 均匀 L8 2-rank 回归通过；3) 任务书/双语文档/
+  日志/技能同步，本地 82 tests/Sphinx -W/form/data/diff-check 通过；
+  [claude code].
+- 验证：`git rev-parse stab7`=0b5197f，main=885799d；origin/gitlab 均推送；
+  队列空，最近 Job12002238 DONE；screens 保活 PID5892/5893；独立守护 PID2070。

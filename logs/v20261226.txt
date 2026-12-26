@@ -1096,3 +1096,11 @@
   full/parity/batch 全 PASS（Jobs11998906/11999292）与 parity batch `+=`
   修复；本地 82 tests/Sphinx/form/data/diff-check 通过；tag `stab6` 已推送
   origin/gitlab（main=5831f18，stab6 tag对象=719fc78b）。
+
+- **里程碑标签 stab7（2026-12-26）**：修复 axis-separable 非均匀 local dims
+  Legacy-MG tagged builder/demux 全局 coarse 原点/global extent（`mg_axis_tables`
+  MPI allgather + `OXc..OTc`），非均匀 batch coarse solve fail-closed；生产库
+  重建 1514804 B（sha256 3954dae3…20d7）；Job12002157 非均匀 6-rank L16
+  grid(2,1,1,3) Galerkin4.870e-7/mixed solve rel3.541e-14/V-cycle deterministic
+  PASS，Job12002238 均匀 L8 2-rank 回归 PASS；本地 82 tests/Sphinx/form通过；
+  tag `stab7` 已推送 origin/gitlab（main=885799d，stab7 tag对象=0b5197f）。
