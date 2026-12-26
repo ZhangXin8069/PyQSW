@@ -1171,5 +1171,17 @@
 > 202.2..264.1ms/内部真残差3.0820e-11 finite，与全局参考
 > vs_global_rel1.8357e-16（各 rank 1.8298e-16..1.8415e-16）PASS。结合 L8
 > Job11997653，B7 全偶 6CG grid(2,1,1,3) 的 L8/L16 独立参考验证全部通过；
-> 下一步 L24 6CG grid(2,1,1,3)（local X12,Y24,Z24,T16/16/16）基线/性能，
+> 下一步 L24 6CG grid(2,1,1,3)（local X12,Y24,Z24,T22/22/20）基线/性能，
 > 再按配额提交单个 L32 6CG grid(2,1,1,3) 作业。
+
+> 2026-12-26 B7 L24 真实 gauge 6CG grid(2,1,1,3)（SW Job11998298）：
+> 几何修正：真实 L24 LIME 为 24^3×64（不是 ×48），grid(2,1,1,3) local
+> X12,Y24,Z24，T 切分 (22,22,20) origins0/22/44（均偶；此前 T16/16/16
+> 已改正）。6-rank 单节点生产库，-share_size 8192，c128，phase(1,1,1,-1)：
+> t-coord0/1 local (12,24,24,22)、t-coord2 (12,24,24,20)；LIME load
+> 8.756..9.254s；gauge unitarity4.4e-16..6.7e-16；Clover p0
+> 2095.5..2716.9ms、p1 1348.7..1448.6ms，inverse 4.4e-16..7.77e-16
+> finite；Clover BiCGStab mass0.1/atol1e-6 its10，solve 949.3..1005.1ms，
+> 分布式 Dirac 真残差 rel5.589e-7 finite；全部 DONE。L32 6CG
+> grid(2,1,1,3) 因内存约12.3GiB（> -share_size 8192）且需阶段门禁/配额
+> 暂缓，需 -share_size≈15000 并改抽样 inverse 检查。

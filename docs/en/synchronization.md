@@ -1347,5 +1347,20 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > reference at vs_global_rel1.8357e-16 (per-rank 1.8298e-16..1.8415e-16)
 > PASS.  Together with L8 Job11997653, B7 all-even 6CG grid(2,1,1,3) passes
 > L8/L16 independent-reference validation.  Next: L24 6CG grid(2,1,1,3)
-> (local X12,Y24,Z24,T16/16/16) baseline/performance, then one L32 6CG
+> (local X12,Y24,Z24,T22/22/20) baseline/performance, then one L32 6CG
 > grid(2,1,1,3) job when quota allows.
+
+> 2026-12-26 B7 L24 real-gauge 6CG grid(2,1,1,3) (SW Job 11998298):
+> geometry correction: the real L24 LIME is 24^3x64 (not x48), so grid
+> (2,1,1,3) has local X12,Y24,Z24 and T split (22,22,20) origins 0/22/44
+> (all even; earlier T16/16/16 notes corrected).  Six-rank single-node
+> production library, -share_size 8192, c128, phase(1,1,1,-1): local dims
+> (12,24,24,22) for t-coords 0/1 and (12,24,24,20) for t-coord 2; LIME load
+> 8.756..9.254s; gauge unitarity 4.4e-16..6.7e-16; Clover make p0
+> 2095.5..2716.9ms, p1 1348.7..1448.6ms, inverse check 4.4e-16..7.77e-16
+> finite; Clover BiCGStab mass0.1/atol1e-6 its10, solve 949.3..1005.1ms,
+> distributed Dirac true_rel5.589e-7 finite; all ranks DONE.  L32 6CG
+> grid(2,1,1,3) is deferred until phase gate/quota: local compact 180,224
+> sites, four c128 Clover arrays ~1.66GB/rank, ~9.3GiB across 6 ranks and
+> ~12.3GiB peak incl. gauge/vectors/Python, exceeding -share_size 8192 (~8GB
+> task memory); needs -share_size~15000 and sample-only inverse checks.

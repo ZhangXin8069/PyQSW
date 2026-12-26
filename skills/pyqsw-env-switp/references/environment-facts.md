@@ -2562,3 +2562,14 @@
   its12/202.2-264.1ms/internal3.0820e-11 finite；与全局参考
   vs_global_rel1.8357e-16 PASS。B7 全偶 6CG L8/L16 验证齐；下一步 L24
   grid(2,1,1,3) 基线，再配额允许时 L32 单短作业。
+
+### 2026-12-26 — L24 real-gauge 6CG grid(2,1,1,3) PASS；L32 内存预算
+- 几何纠正：真实 L24 LIME dims 24^3×64（非 ×48）；grid(2,1,1,3) local
+  X12,Y24,Z24,T(22,22,20) origins0/22/44（均偶）。
+- SW Job11998298（-n6 -share_size8192，c128，phase(1,1,1,-1)）：load
+  8.756-9.254s；gauge unitarity4.4e-16..6.7e-16；Clover p0
+  2095-2717ms/p1 1349-1449ms，inv4.4e-16..7.77e-16；BiCGStab mass0.1
+  atol1e-6 its10 solve949-1005ms true_rel5.589e-7 finite DONE。
+- L32 6CG local compact 180,224 sites，4 c128 Clover 数组约1.66GB/rank；
+  6 ranks约9.3GiB，峰值约12.3GiB > share_size8192；需 share_size≈15000
+  与样本拷贝 inverse 检查；因阶段门禁/配额暂缓单个短作业。
