@@ -1188,3 +1188,4 @@
 - `v20261226134300.txt` — A2/A6 L16多rank Legacy-MG：Job11984648 4-rank xz（Galerkin2.915e-11/old rel2.596e-14/direct0/ref2.234e-16/old_vs_BiCG1.127e-10）；Job11984724 2-rank time（2.231e-11/2.576e-14/0/2.355e-16/7.711e-11）；monitor重派bdjwgx03j。
 - `v20261226134600.txt` — A2/A6 L16 4-rank xz-split c64 Job11984838：Galerkin5.642e-7/old its1 rel1.622e-7/direct0/V-cycle1.229e-7/old_vs_BiCG6.051e-7。
 - `v20261226134900.txt` — A2/A6 L16 2-rank time-split c64 Job11985055：Galerkin5.950e-7/old its1 rel1.620e-7/direct0/V-cycle1.310e-7/old_vs_BiCG5.154e-7。
+- `v20261226135500.txt` — B3/B5 torch Hopping/Operator接入分布式roll上下文：伪2-rank communicator full-field matvec vs全局单rank diff0；新增测试，75 tests；上游差分L8 96/96+L16 9/9保持。

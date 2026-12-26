@@ -3743,7 +3743,7 @@ def give_hopping_minus_torch(ward: int, U: torch.Tensor, U_head=None,
     i_plus = eye + g[d]
     u_dag = U.permute(1, 0, 2, 3, 4, 5, 6).conj()
     u_dag_mu = u_dag[:, :, d, ...]
-    u_dag_minus = torch.roll(u_dag_mu, shifts=1, dims=2 + d)
+    u_dag_minus = roll(u_dag_mu, shifts=1, dims=2 + d)
     if U_head is not None:
         u_head_dag = U_head.permute(1, 0, 2, 3, 4, 5).conj()
         u_head_dag_mu = u_head_dag[:, :, d, ...]
@@ -3780,7 +3780,7 @@ def give_wilson_plus_torch(ward: int, src: torch.Tensor, hopping: torch.Tensor,
     optional ``src_tail`` face replacement and spatial parity mask."""
     d = int(ward)
     axis = 1 + d
-    src_plus = torch.roll(src, -1, axis)
+    src_plus = roll(src, -1, axis)
     if src_tail is not None:
         sel = [slice(None)] * src_plus.ndim
         sel[axis] = -1
@@ -3802,7 +3802,7 @@ def give_wilson_minus_torch(ward: int, src: torch.Tensor, hopping: torch.Tensor,
     optional ``src_head`` face replacement and spatial parity mask."""
     d = int(ward)
     axis = 1 + d
-    src_minus = torch.roll(src, 1, axis)
+    src_minus = roll(src, 1, axis)
     if src_head is not None:
         sel = [slice(None)] * src_minus.ndim
         sel[axis] = 0
@@ -4035,10 +4035,10 @@ class HoppingTorch:
         dest = torch.zeros_like(work)
         for ward in range(4):
             dim = ward - 4
-            sp = torch.roll(work, -1, dim)
+            sp = roll(work, -1, dim)
             dest = dest + torch.einsum(
                 "Eexyzt,bexyzt->bExyzt", self.M_plus_list[ward], sp)
-            sm = torch.roll(work, 1, dim)
+            sm = roll(work, 1, dim)
             dest = dest + torch.einsum(
                 "Eexyzt,bexyzt->bExyzt", self.M_minus_list[ward], sm)
         return dest.to(dtype=dtype, device=device)

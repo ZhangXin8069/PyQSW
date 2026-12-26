@@ -3513,6 +3513,81 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertEqual(tb.face_tag(0, "low"), 8448)
         self.assertEqual(tb.face_tag(3, "high"), 8707)
 
+    def test_distributed_hopping_operator_fake_mpi(self):
+        tb = self.tb
+        torch = self.torch
+        import threading
+        import numpy as np
+
+        class FakeWorld:
+            def __init__(self, size):
+                self.size = size
+                self.boxes = [{} for _ in range(size)]
+                self.cond = threading.Condition()
+
+            def sendrecv(self, rank, sendbuf, dest, tag, recvbuf, source):
+                with self.cond:
+                    self.boxes[dest].setdefault(tag, []).append(
+                        np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while not self.boxes[rank].get(tag):
+                        self.cond.wait()
+                    arr = self.boxes[rank][tag].pop(0)
+                recvbuf[...] = arr
+
+        class FakeComm:
+            def __init__(self, world, rank):
+                self.world = world
+                self.rank = rank
+
+            def Get_size(self):
+                return self.world.size
+
+            def Get_rank(self):
+                return self.rank
+
+            def Sendrecv(self, sendbuf, dest, sendtag, recvbuf, source,
+                         recvtag):
+                return self.world.sendrecv(
+                    self.rank, sendbuf, dest, sendtag, recvbuf, source)
+
+        torch.manual_seed(5)
+        X, Y, Z, T = 4, 2, 2, 2
+        dtype = torch.complex128
+        U = (torch.randn(3, 3, 4, X, Y, Z, T, dtype=dtype) +
+             1j * torch.randn(3, 3, 4, X, Y, Z, T, dtype=dtype)) * 0.1
+        cl = (torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dtype) +
+              1j * torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dtype)) * 0.01
+        cl = cl + torch.eye(12, dtype=dtype).reshape(4, 3, 4, 3, 1, 1, 1, 1)
+        src = (torch.randn(12, X, Y, Z, T, dtype=dtype) +
+               1j * torch.randn(12, X, Y, Z, T, dtype=dtype))
+        ref = tb.OperatorTorch(
+            U=U, clover_term=cl, kappa=0.125, u_0=1.0,
+            support_parity=False).matvec(src)
+        outputs = [None, None]
+        world = FakeWorld(2)
+
+        def worker(r):
+            sl = slice(r * 2, (r + 1) * 2)
+            lU = U[..., sl, :, :, :].contiguous()
+            lcl = cl[..., sl, :, :, :].contiguous()
+            lsrc = src[..., sl, :, :, :].contiguous()
+            with tb.distributed_roll(
+                    FakeComm(world, r), process_grid=(2, 1, 1, 1),
+                    local_extents=(2, 2, 2, 2)):
+                outputs[r] = tb.OperatorTorch(
+                    U=lU, clover_term=lcl, kappa=0.125, u_0=1.0,
+                    support_parity=False).matvec(lsrc)
+
+        threads = [threading.Thread(target=worker, args=(r,))
+                   for r in (0, 1)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        got = torch.cat(outputs, dim=1)
+        self.assertLess(float((got - ref).abs().max()), 1e-12)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

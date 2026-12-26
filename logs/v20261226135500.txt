@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 13:55 (v20261226135500)
+阶段: B3/B5 torch HoppingTorch/OperatorTorch 接入分布式 roll 上下文
+================================================================================
+- 实现（pyqsw/qsw/torch_backend.py）：give_hopping_minus_torch U_dag 平移、
+  give_wilson_plus/minus_torch 源平移、HoppingTorch.matvec_batch 源平移改用
+  roll 分布式上下文（无上下文精确回落 torch.roll）；结合已移植 distributed_roll
+  上下文，HoppingTorch/OperatorTorch full-field matvec 可在注入 communicator 下
+  跨 rank 交换 halo。
+- 验证：伪 2-rank communicator 线程测试，全局 x=4 lattice 切分 x=2/rank，c128
+  HoppingTorch/OperatorTorch local matvec 拼接 vs 全局单 rank 算子 diff=0；新增
+  test_distributed_hopping_operator_fake_mpi；本地全量 75 tests OK（1 skipped）；
+  上游直接差分 L8 96/96 + L16 9/9 保持。
+- 剩余：build_stencil 等工具接入、compact parity 多 rank 与真实 MPI/SW-MPI 对比。
+- 任务书/双语同步矩阵/AGENTS/skills/日志同步。
