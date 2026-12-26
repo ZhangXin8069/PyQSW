@@ -6077,3 +6077,134 @@ class LegacyMultigridConfig:
     def __post_init__(self):
         if self.outer is None:
             object.__setattr__(self, "outer", FGMRESControl(restart=10))
+
+
+# ---------------------------------------------------------------------------
+# TileLang optional surface (B4): mirror upstream pyqcu.torch.tools._matul /
+# _einsum behavior.  TileLang is optional; importing this module stays clean
+# when it is absent and the program factories raise TileLangUnavailable on
+# first use.  This backend is used on CPU/SWPyTorch where TileLang is absent,
+# so matmul_gpu/matmul_cpu have the same fail-closed surface as upstream.
+# ---------------------------------------------------------------------------
+try:
+    import tilelang as _tilelang_mod  # type: ignore
+except Exception:
+    _tilelang_mod = None
+
+
+class TileLangUnavailable(RuntimeError):
+    """Raised when a TileLang-only program factory is called without TileLang
+    (same exception name and base class as upstream pyqcu._tilelang)."""
+
+
+if _tilelang_mod is not None:
+    try:
+        import tilelang.language as _tilelang_language  # type: ignore
+    except Exception:
+        _tilelang_language = None
+else:
+    _tilelang_language = None
+
+
+def _require_tilelang():
+    if _tilelang_mod is None or _tilelang_language is None:
+        raise TileLangUnavailable("TileLang is unavailable")
+    return _tilelang_language
+
+
+def _patch_tilelang_mma_legalize():
+    """Port of upstream 0.1.7.post3 MMA legalize hotfix (applied only when
+    TileLang is installed; idempotent)."""
+    import importlib
+    try:
+        from tilelang.intrinsics import mfma_macro_generator as _mfma
+        _src = getattr(_mfma.MatrixCoreIntrinEmitter,
+                       "_legalize_to_buffer_region", None)
+        if _src is None:
+            return
+        _fn = getattr(_src, "__func__", _src)
+        for _mod_name in ("tilelang.intrinsics.mma_macro_generator",
+                          "tilelang.intrinsics.wgemma_macro_generator",
+                          "tilelang.intrinsics.wgmma_macro_generator",
+                          "tilelang.intrinsics.tcgen05_macro_generator",
+                          "tilelang.intrinsics.mma_sm70_macro_generator",
+                          "tilelang.intrinsics.mfma_macro_generator"):
+            try:
+                _mod = importlib.import_module(_mod_name)
+            except Exception:
+                continue
+            for _cls_name in ("TensorCoreIntrinEmitter", "MMAIntrinEmitter"):
+                _cls = getattr(_mod, _cls_name, None)
+                if (_cls is not None and
+                        not hasattr(_cls, "_legalize_to_buffer_region")):
+                    setattr(_cls, "_legalize_to_buffer_region",
+                            staticmethod(_fn))
+    except Exception:
+        pass
+
+
+if _tilelang_mod is not None:
+    _patch_tilelang_mma_legalize()
+
+
+def matmul_gpu(M, N, K, block_M=128, block_N=128, block_K=32,
+               dtype=None, accum_dtype=None):
+    """Upstream TileLang GPU matmul factory; raises TileLangUnavailable when
+    TileLang is not installed (port of pyqcu.torch.tools.matmul_gpu)."""
+    T = _require_tilelang()
+    if dtype is None:
+        dtype = T.float16
+    if accum_dtype is None:
+        accum_dtype = T.float32
+
+    @T.prim_func
+    def main(A: T.Tensor((M, K), dtype),
+             B: T.Tensor((N, K), dtype),
+             C: T.Tensor((M, N), dtype)):
+        with T.Kernel(T.ceildiv(N, block_N), T.ceildiv(M, block_M),
+                      threads=128) as (bx, by):
+            A_shared = T.alloc_shared((block_M, block_K), dtype)
+            B_shared = T.alloc_shared((block_N, block_K), dtype)
+            C_local = T.alloc_fragment((block_M, block_N), accum_dtype)
+            T.clear(C_local)
+            for ko in T.Pipelined(T.ceildiv(K, block_K), num_stages=3):
+                T.copy(A[by * block_M, ko * block_K], A_shared)
+                T.copy(B[bx * block_N, ko * block_K], B_shared)
+                T.gemm(A_shared, B_shared, C_local, transpose_B=True)
+            T.copy(C_local, C[by * block_M, bx * block_N])
+    return main
+
+
+def matmul_cpu(M, N, K, block_M=32, block_N=32, block_K=32,
+               dtype="float16", accum_dtype="float32"):
+    """Upstream TileLang CPU matmul factory; raises TileLangUnavailable when
+    TileLang is not installed (port of pyqcu.torch.tools.matmul_cpu)."""
+    T = _require_tilelang()
+
+    @T.prim_func
+    def main(A: T.Tensor((M, K), dtype),
+             B: T.Tensor((N, K), dtype),
+             C: T.Tensor((M, N), dtype)):
+        for bx, by in T.grid(T.ceildiv(N, block_N), T.ceildiv(M, block_M)):
+            acc = T.alloc_buffer((block_M, block_N), accum_dtype,
+                                 scope="local")
+            for i, j in T.grid(block_M, block_N):
+                acc[i, j] = T.cast(0.0, accum_dtype)
+            for ko in range(T.ceildiv(K, block_K)):
+                k_start = ko * block_K
+                k_end = T.min(k_start + block_K, K)
+                for i in range(block_M):
+                    row = by * block_M + i
+                    for k in range(k_start, k_end):
+                        val_a = T.cast(A[row, k], accum_dtype)
+                        for j in range(block_N):
+                            col = bx * block_N + j
+                            acc[i, j] += val_a * T.cast(B[col, k],
+                                                        accum_dtype)
+            for i, j in T.grid(block_M, block_N):
+                C[by * block_M + i, bx * block_N + j] = T.cast(
+                    acc[i, j], dtype)
+    return main
+
+
+Eexyzt_exyzt2Exyzt = Eexyzt_exyzt2Exyzt_torch

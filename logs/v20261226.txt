@@ -292,8 +292,13 @@
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
 - **B3 分布式 MPI rollout/多 rank 上下文**：移植 `mpi_roll`/分布式上下文（单 rank 目前可用）；
   L8/L16 多 rank 与 SW-MPI 结果对比，核对 local/global rank、halo、Allreduce。
-- **B4 tilelang matul / tuning / session 工具**：按环境存在性对齐（无 tilelang 时抛出
-  对应异常）；补齐 tuning/session API 参考；记录与上游差异。
+- **B4 tilelang matul / tuning / session 工具（部分完成）**：`torch_backend` 新增
+  `TileLangUnavailable`、`_require_tilelang`、MMA legalize hotfix、`matmul_gpu`/
+  `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测
+  `tvm.tir.function.PrimFunc`），缺失时首用抛 `TileLangUnavailable`；`Eexyzt` 对上游
+  c64/c128 diff=0；本地测试 `test_tilelang_matul_surface_torch_reference`。剩余：
+  `pyqcu.tools.tune`/CUDA `QcuSession` 在 torch-qsw 的显式参考/差异记录（tuning cache
+  非 SW 运行必需，后续补或标 N/A）。
 - **B5 OperatorTorch 粗 Galerkin / parity_only 分支；HoppingTorch MPI halo（部分完成）**：
   OperatorTorch `parity_only` 释放与粗 Galerkin `P^H D_fine P`（factor2 blocked stencil）
   分支已按上游实现，直接差分（c64/c128 × periodic/t-antiperiodic × Wilson/Clover）

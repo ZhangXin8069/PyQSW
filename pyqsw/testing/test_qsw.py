@@ -3400,6 +3400,36 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.MRHSControl(convergence_policy="bad")
 
+    def test_tilelang_matul_surface_torch_reference(self):
+        tb = self.tb
+        torch = self.torch
+        self.assertTrue(issubclass(tb.TileLangUnavailable, RuntimeError))
+        self.assertIs(tb.Eexyzt_exyzt2Exyzt, tb.Eexyzt_exyzt2Exyzt_torch)
+        e = torch.randn(2, 3, 2, 2, 2, 2, dtype=torch.complex64)
+        b = torch.randn(3, 2, 2, 2, 2, dtype=torch.complex64)
+        full = torch.randn(2, 2, 2, 2, 2, dtype=torch.complex64)
+        flat = torch.randn(12, 2, 2, 2, 2, dtype=torch.complex64)
+        got = tb.Eexyzt_exyzt2Exyzt(e, b)
+        self.assertEqual(tuple(got.shape), (2, 2, 2, 2, 2))
+        manual = torch.einsum("Eexyzt,exyzt->Exyzt", e, b)
+        self.assertTrue(bool(torch.allclose(got, manual)))
+        saved_mod, saved_lang = tb._tilelang_mod, tb._tilelang_language
+        try:
+            tb._tilelang_mod = None
+            tb._tilelang_language = None
+            for fn in (tb.matmul_gpu, tb.matmul_cpu):
+                with self.assertRaises(tb.TileLangUnavailable):
+                    fn(8, 8, 8)
+        finally:
+            tb._tilelang_mod = saved_mod
+            tb._tilelang_language = saved_lang
+        if saved_mod is not None and saved_lang is not None:
+            # When TileLang is available locally, factories return a PrimFunc
+            # (same behavior as upstream pyqcu.torch.tools.matmul_*).
+            self.assertIsNotNone(tb.matmul_gpu(4, 4, 4))
+            self.assertIsNotNone(tb.matmul_cpu(4, 4, 4))
+        del full, flat
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

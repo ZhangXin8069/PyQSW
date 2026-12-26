@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 12:58 (v20261226125800)
+阶段: B4 TileLang matmul 参考工具面补齐（部分完成）
+================================================================================
+- 实现（pyqsw/qsw/torch_backend.py）：
+  * 新增 TileLangUnavailable、可选 TileLang 导入、_require_tilelang、
+    _patch_tilelang_mma_legalize（上游 0.1.7.post3 hotfix 移植）、matmul_gpu/
+    matmul_cpu 程序工厂（TileLang 缺失时首用抛 TileLangUnavailable("TileLang
+    is unavailable")；本地安装 TileLang 时返回 PrimFunc）。
+  * 新增 Eexyzt_exyzt2Exyzt 别名（Eexyzt_exyzt2Exyzt_torch）。
+- 验证：本地有 TileLang，matmul_gpu/matmul_cpu 返回 tvm.tir.function.PrimFunc；
+  monkeypatch 缺失时两函数均抛 TileLangUnavailable；Eexyzt 对上游 c64/c128 diff=0；
+  新增 test_tilelang_matul_surface_torch_reference，本地全量 73 tests OK（1 skipped）。
+- 剩余：pyqcu.tools.tune/CUDA QcuSession 的 torch-qsw 参考或 SW N/A 记录；本地/远程
+  检查与提交；monitor b6fje6a2w(100s)+独立守护 PID2070；screens Attached；队列空。

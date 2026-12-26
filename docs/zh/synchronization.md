@@ -651,3 +651,10 @@
 > V-cycle ref_rel1.359e-7，Group rel1.675e-14，MultiRhs trel1.680e-14/1.681e-14，
 > old-vs-BiCG5.675e-11。剩余：mixed 多 rank/MG 组合及 c64-fine/c128-coarse 反向组合
 > （不支持则 fail-closed 记录）。
+
+
+> 2026-12-26 B4 部分完成（TileLang matmul 面）：`torch_backend` 新增
+> `TileLangUnavailable`、`matmul_gpu`/`matmul_cpu`（可选导入 TileLang；本地有
+> TileLang 时返回 PrimFunc，缺失时首用抛 `TileLangUnavailable("TileLang is unavailable")`）
+> 及 `Eexyzt_exyzt2Exyzt` alias（c64/c128 直接差分 diff=0）。tuning cache/session
+> 参考工具待补或按 SW 运行标 N/A。

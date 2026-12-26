@@ -508,3 +508,8 @@
   `data/tmp/align_b5_op_torch.py` 对上游 `pyqcu.torch` 直接差分 44/44 PASS
   （c64/c128 × periodic/(1,1,1,-1) × Wilson/Clover，diff=0）；本地 72 tests OK。
   HoppingTorch 多 rank MPI halo 仍待 MPI 环境注入验证。
+
+- 2026-12-26 B4（部分）：`torch_backend` 增加 `TileLangUnavailable`/`matmul_gpu`/
+  `matmul_cpu`/`Eexyzt_exyzt2Exyzt` 别名（TileLang 缺失 fail-closed；本地有
+  TileLang 时返回 PrimFunc；Eexyzt c64/c128 diff=0）；本地 73 tests（含新增
+  `test_tilelang_matul_surface_torch_reference`）。tuning/session 参考待续。

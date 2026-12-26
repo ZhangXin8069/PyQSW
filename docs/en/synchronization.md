@@ -744,3 +744,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > direct diff=0, V-cycle ref_rel1.359e-7, Group rel1.675e-14, MultiRhs trel
 > 1.680e-14/1.682e-14, old-vs-BiCG5.675e-11.  Remaining: mixed multi-rank MG
 > combinations and reverse c64-fine/c128-coarse (fail-closed if unsupported).
+
+
+> 2026-12-26 B4 partial (TileLang matmul surface): `torch_backend` now exposes
+> `TileLangUnavailable`, `matmul_gpu`/`matmul_cpu` (optional TileLang import;
+> returns PrimFunc when TileLang is available locally, raises
+> `TileLangUnavailable("TileLang is unavailable")` when absent) and
+> `Eexyzt_exyzt2Exyzt` alias (direct differential c64/c128 diff=0).  Tuning
+> cache/session reference utilities remain pending/N/A for SW runtime.

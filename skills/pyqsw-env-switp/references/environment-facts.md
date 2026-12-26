@@ -2225,3 +2225,9 @@
   5.476e-11）；L16 Job11982492（Galerkin5.830e-7，old true_rel1.675e-14，V-cycle
   ref1.359e-7，Group1.675e-14，MultiRhs1.680e-14/1.682e-14，old-vs-BiCG5.675e-11）；
   warm0；同质回归 L8 c128 Job11982563。
+
+### 2026-12-26 — B4 TileLang matmul 参考面
+- `torch_backend` 新增 `TileLangUnavailable`/`matmul_gpu`/`matmul_cpu`/
+  `Eexyzt_exyzt2Exyzt`；本地环境实际安装了 TileLang（返回 PrimFunc），缺失时
+  `_require_tilelang` 抛 `TileLangUnavailable("TileLang is unavailable")`；Eexyzt
+  c64/c128 与上游 diff=0；新增本地测试（总计 73 tests）。tuning/session 参考待续。
