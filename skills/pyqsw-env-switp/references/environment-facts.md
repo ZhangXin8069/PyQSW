@@ -2356,3 +2356,9 @@
   LegacyMultigrid coarse_assets 全字段/parity 分支接入。上游 c64 4^3×8 直接差分
   parity/HDF5/batch/full-field cached 解 diff=0、identities 一致；79 tests。
   剩余 ranked/slab HDF5 manifest、oracle、多 rank、L8/L16 大格点。
+
+### 2026-12-26 — B1 LegacyMultigrid absolute-tolerance oracle
+- 移植 `_cycle_absolute_tolerance_reference(level=0)`；full-field 上游直接差分
+  diff=0（hist 一致）；parity 路径复现上游 oracle 自身 shape RuntimeError（保持
+  fail-closed，不作门禁）。79 tests。剩余 ranked HDF5、多 rank reduction、多 rank/
+  L8/L16。

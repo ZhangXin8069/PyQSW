@@ -3849,6 +3849,13 @@ class TestQswTorchBackend(unittest.TestCase):
             self.assertIn("torch_batched", row["residual_source"])
         x_warm = mg.solve(b, x0=x)
         self.assertTrue(bool(torch.isfinite(x_warm).all()))
+        mg.b = b.reshape(12, X, Y, Z, T).clone()
+        mg.b_list[0] = mg.b.clone()
+        mg.convergence_history = []
+        x_oracle = mg._cycle_absolute_tolerance_reference(level=0)
+        self.assertEqual(tuple(x_oracle.shape), (12, X, Y, Z, T))
+        self.assertTrue(bool(torch.isfinite(x_oracle).all()))
+        self.assertGreater(len(mg.convergence_history), 0)
 
         for outer in ("fgmres", "ca-gcr"):
             mg2 = build(outer_solver=outer, max_iter=6, tol=1e-6)

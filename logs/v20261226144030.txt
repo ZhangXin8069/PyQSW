@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 14:40 (v20261226144030)
+阶段: B1 LegacyMultigrid _cycle_absolute_tolerance_reference 回归 oracle 移植
+================================================================================
+- torch_backend LegacyMultigrid 新增 `_cycle_absolute_tolerance_reference(level=0)`
+  （上游 pre-parity absolute-tolerance 控制路径回归 oracle）：支持全字段/parity
+  RHS 预处理、BiCGStab breakdown restart、周期粗网格校正（level<num_level-1 且
+  count_restart>num_restart）、adaptive 调用、convergence_history 记录与 parity
+  解回填；使用 norm_torch/vdot_torch/vdot_many_torch 与上游 tools 同口径。
+- 上游直接差分（c64 4^4，tol=1e-5，max_iter=8，num_restart=2，seed=123）：
+  * full-field：解 maxdiff=0.0，convergence_history 长度一致（9）。
+  * parity：本地复现上游 oracle 自身的 RuntimeError（shape [12,2,2,2,2,2,2,1,2]
+    invalid for input size 3072）：上游在 parity 分支重算 full-field residual 后
+    仍用 compact lonv 调 restrict；属上游 oracle 既有缺陷，本地保持相同 fail-closed
+    行为，不作为回归门禁。
+- 本地单测 test_legacy_multigrid_torch_reference 增加 full-field oracle 断言；
+  本地 79 tests（1 skipped）OK；上游直接差分 L8 76/76+extra 20/20、--l16 L16 9/9
+  全部 PASS。
+- 剩余 B1：ranked/slab 多 rank HDF5 manifest 缓存、torch 多 rank 全局 reduction
+  （vdot/norm/batch_vdot 单 rank，需接入 communicator Allreduce）、真实多 rank 与
+  L8/L16 较大格点差分。

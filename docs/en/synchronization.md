@@ -963,3 +963,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 79 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B1:
 > ranked/slab multi-rank HDF5 cache manifests, _cycle_absolute_tolerance_reference
 > oracle, real multi-rank and larger L8/L16 comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid absolute-tolerance oracle: ported
+> `_cycle_absolute_tolerance_reference(level=0)` (pre-parity control path,
+> BiCGStab breakdown restart, periodic coarse correction, adaptive call,
+> history, parity finalize).  Direct upstream diff c64 4^4 tol1e-5 max_iter8:
+> full-field solution diff=0.0 with matching convergence_history length;
+> parity path inherits upstream oracle's own shape RuntimeError (full-field
+> residual restricted with compact lonv; mirrored fail-closed, not used as a
+> gate).  79 local tests; upstream differentials L8 96/96 + L16 9/9.
+> Remaining B1: ranked/slab multi-rank HDF5 manifests, multi-rank torch
+> global reductions (vdot/norm/batch_vdot currently single-rank), real
+> multi-rank and larger L8/L16 comparisons.

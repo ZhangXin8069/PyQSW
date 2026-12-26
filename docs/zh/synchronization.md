@@ -844,3 +844,14 @@
 > `test_legacy_multigrid_cached_assets_torch_reference`；本地 79 tests；上游
 > 差分 L8 96/96 + L16 9/9 保持。剩余 B1：ranked/slab 多 rank HDF5 缓存 manifest、
 > _cycle_absolute_tolerance_reference、真实多 rank 与 L8/L16 较大格点对比。
+
+
+> 2026-12-26 B1 LegacyMultigrid absolute-tolerance 回归 oracle：移植
+> `_cycle_absolute_tolerance_reference(level=0)`（pre-parity 控制路径、BiCGStab
+> breakdown restart、周期粗校正、adaptive、history、parity 回填）。上游直接差分
+> c64 4^4 tol1e-5 max_iter8：full-field 解 diff=0.0 且 convergence_history 长度
+> 一致；parity 路径复现上游 oracle 自身 shape RuntimeError（full-field 残差用
+> compact lonv restrict），保持 fail-closed、不作门禁。本地 79 tests；上游差分
+> L8 96/96 + L16 9/9。剩余 B1：ranked/slab 多 rank HDF5 manifest、torch 多 rank
+> 全局 reduction（vdot/norm/batch_vdot 目前单 rank）、真实多 rank 与 L8/L16 较大
+> 格点对比。

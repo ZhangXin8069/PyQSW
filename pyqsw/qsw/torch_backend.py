@@ -24,10 +24,12 @@ differentials), the batched LegacyMG driver (`solve_batch_tensors_torch`/
 `solve_batch_sources_torch` for BiCGStab/FGMRES, with upstream-matching
 batched parity hops; `OperatorTorch.matvec_*_batch`), and cached coarse
 assets (`load_legacy_mg_assets_torch` for mappings/global HDF5 caches,
-wired into full-field and parity hierarchies via coarse_assets).  Still
-missing for B1: ranked/slab multi-rank HDF5 cache manifests and the legacy
-absolute-tolerance regression oracle; CUDA host tuning/session utilities
-remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
+wired into full-field and parity hierarchies via coarse_assets) and the
+legacy absolute-tolerance regression oracle (`_cycle_absolute_tolerance_reference`,
+full-field aligned with upstream; upstream parity path raises the same shape
+RuntimeError).  Still missing for B1: ranked/slab multi-rank HDF5 cache
+manifests, real multi-rank reductions, and larger L8/L16 comparisons; CUDA
+host tuning/session utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -7173,6 +7175,164 @@ class LegacyMultigrid:
             self._cycle_stats["full_residual_norm"] = r_origin_norm
             self._cycle_stats["full_relative_residual"] = (
                 r_origin_norm / max(b_origin_norm, 1e-30))
+        return x
+
+    def _cycle_absolute_tolerance_reference(self, level=0):
+        """Regression oracle for the pre-parity absolute-tolerance control path."""
+        matvec = self.op_list[level].matvec
+        b = self.b_list[level].clone()
+        if level == 0 and self.support_parity:
+            b_origin = b.clone()
+            b_eo = oooxyzt2poooxyzt_torch(b)
+            b_e = b_eo[0]
+            b_o = b_eo[1]
+            b = self.op_list[0].give_b_parity(b_e=b_e, b_o=b_o)
+            matvec = self.op_list[0].matvec_parity
+        x = torch.zeros_like(b)
+        r = b - matvec(x)
+        r_norm = norm_torch(r)
+        _tol = (r_norm * 0.5 if level != self.num_level - 1
+                else r_norm * 0.1)
+        if self.verbose:
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of b:{norm_torch(b)}")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of r:{r_norm}")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of x0:{norm_torch(x)}")
+        if level == 0:
+            self.convergence_history.append(r_norm)
+            _tol = self.tol
+        if r_norm < _tol:
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n x0 is just right!")
+            return x
+        r_tilde = r.clone()
+        p = torch.zeros_like(b)
+        v = torch.zeros_like(b)
+        s = torch.zeros_like(b)
+        t = torch.zeros_like(b)
+        rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        from time import perf_counter
+        start_time = perf_counter()
+        iter_times = []
+        count_restart = 0
+        print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Starting Iterations")
+        for i in range(self.max_iter):
+            iter_start_time = perf_counter()
+            try:
+                rho = vdot_torch(r_tilde, r)
+                if abs(rho) < 1e-20:
+                    raise RuntimeError("rho")
+                beta = (rho / rho_prev) * (alpha / omega)
+                rho_prev = rho
+                p = r + beta * (p - omega * v)
+                v = matvec(p)
+                rtv = vdot_torch(r_tilde, v)
+                if abs(rtv) < 1e-20:
+                    raise RuntimeError("rtv")
+                alpha = rho / rtv
+                if not bool(torch.isfinite(alpha)):
+                    raise RuntimeError("alpha non-finite")
+                s = r - alpha * v
+                t = matvec(s)
+                tts, ts = vdot_many_torch(((t, t), (t, s)))
+                if abs(tts) < 1e-20:
+                    raise RuntimeError("tts")
+                omega = ts / tts
+                if not bool(torch.isfinite(omega)):
+                    raise RuntimeError("omega non-finite")
+            except RuntimeError:
+                if self.verbose:
+                    print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:"
+                          f"BiCGStab breakdown at iter {i}, restarting...")
+                r_tilde = r.clone()
+                p = torch.zeros_like(b)
+                v = torch.zeros_like(b)
+                s = torch.zeros_like(b)
+                t = torch.zeros_like(b)
+                rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                r_norm = norm_torch(r)
+                if level == 0:
+                    self.convergence_history.append(r_norm)
+                continue
+            x = x + alpha * p + omega * s
+            r = s - omega * t
+            r_norm = norm_torch(r)
+            if level == 0:
+                self.convergence_history.append(r_norm)
+            if self.verbose:
+                print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                      f"B-{level}-bistabcg-Iteration {i}: Residual = {r_norm:.6e}")
+            count_restart += 1
+            if level < self.num_level - 1 and count_restart > self.num_restart:
+                if level == 0 and self.support_parity:
+                    x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+                    x_origin = poooxyzt2oooxyzt_torch(
+                        torch.stack([x_e, x], dim=0))
+                    r = b_origin - self.op_list[0].matvec(src=x_origin)
+                r_coarse = restrict_torch(
+                    local_ortho_null_vecs=self.lonv_list[level], fine_vec=r)
+                self.b_list[level + 1] = r_coarse.to(
+                    dtype=self.dtype_list[level + 1],
+                    device=self.device_list[level + 1])
+                e_coarse = self.cycle(level=level + 1).to(
+                    dtype=self.dtype_list[level],
+                    device=self.device_list[level])
+                e_fine = prolong_torch(
+                    local_ortho_null_vecs=self.lonv_list[level],
+                    coarse_vec=e_coarse)
+                if level == 0 and self.support_parity:
+                    e_fine_eo = oooxyzt2poooxyzt_torch(e_fine)
+                    e_fine = e_fine_eo[1]
+                x = x + e_fine
+                r = b - matvec(x)
+                count_restart = 0
+                r_tilde = r.clone()
+                p = torch.zeros_like(b)
+                v = torch.zeros_like(b)
+                s = torch.zeros_like(b)
+                t = torch.zeros_like(b)
+                rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+            r_norm = norm_torch(r)
+            if level == 0:
+                self.convergence_history.append(r_norm)
+                self.adaptive(iter=i)
+            iter_time = perf_counter() - iter_start_time
+            iter_times.append(iter_time)
+            if self.verbose:
+                print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                      f"F-{level}-bistabcg-Iteration {i}: Residual = "
+                      f"{r_norm:.6e}, Time = {iter_time:.6f} s")
+            if r_norm < _tol:
+                if self.verbose:
+                    print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n Converged at "
+                          f"iteration {i} with residual {r_norm:.6e}")
+                break
+        else:
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n Warning: Maximum "
+                  "iterations reached, may not have converged")
+        total_time = perf_counter() - start_time
+        avg_iter_time = sum(iter_times) / len(iter_times)
+        print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n Performance Statistics:")
+        print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n Total iterations: {len(iter_times)}")
+        print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n Total time: {total_time:.6f} seconds")
+        print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n Average time per iteration: {avg_iter_time:.6f} s")
+        print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n Final residual: {r_norm:.2e}")
+        if level == 0 and self.support_parity:
+            x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+            x_origin = poooxyzt2oooxyzt_torch(
+                torch.stack([x_e, x], dim=0))
+            r_origin = b_origin - self.op_list[0].matvec(src=x_origin)
+            r_norm_origin, _ = norm_many_torch((r_origin, b_origin))
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Final residual(origin): {r_norm_origin:.2e}")
+            x = x_origin.clone()
         return x
 
     def fused_batch_available(self):
