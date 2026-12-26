@@ -103,6 +103,18 @@ rollout/context, multigrid/Strict-Galerkin, mixed/block Krylov, GMRES/CA-GCR/CAC
 Lanczos, Wuppertal smear and matul/einsum tooling are not synchronized.  A per-API
 synchronization matrix with numerical and performance status is required for both backends.
 
+2026-12-26 status update (torch-qsw, B1/B3/B4/B5): the torch reference backend now
+includes the distributed roll context (`_mpi_roll` port) with global-boundary phase
+gating, distributed global reductions for vdot/vdot_many/norm/norm_many/block_vdot/
+batch_vdot/batch_norm2, OperatorTorch parity_only/coarse-Galerkin and batch parity
+hops, optional TileLang matmul surface, and the LegacyMultigrid hierarchy core
+(init/cycle with BiCGStab+periodic coarse correction, CA-GCR, FGMRES(10), MR V-cycle
+preconditioner, warm start, parity finalization, cached coarse assets and batched
+solve_batch driver).  Direct upstream torch-qcu differentials on standard L8
+(c64 8^3x16 dof[12,24]) and 3-level small-lattice cases are 0.0; Strict-MG remains
+N/A (deprecated).  A per-API synchronization matrix is maintained in
+`synchronization.md`.
+
 Second, SW compute-potential utilization and absorption of the local confidential SW
 documentation skill are still low: single-core-group microbenchmarks reach 23.89 GB/s
 strided DMA (28.54 GB/s contiguous read+write, 43.61 GB/s read) and 116.85 GFLOPS double,

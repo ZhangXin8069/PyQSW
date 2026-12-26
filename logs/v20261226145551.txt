@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 14:55 (v20261226145551)
+阶段: 文档同步（docs/en|zh/core.md torch-qsw 当前状态）
+================================================================================
+- docs/en/core.md 与 docs/zh/core.md 在 2026-12-25 历史缺口段落之后追加
+  2026-12-26 torch-qsw 状态更新：roll 上下文与全局边界 phase、分布式全局
+  reduction、OperatorTorch parity_only/粗 Galerkin/批量 parity hop、TileLang
+  可选面、LegacyMultigrid 核心（init/cycle/CA-GCR/FGMRES/V-cycle/warm/parity/
+  coarse_assets/solve_batch）；标准 L8 与 3-level 直接差分 0.0；Strict-MG N/A；
+  同步矩阵见 synchronization.md。
+- form 审计通过；无代码/测试变更。

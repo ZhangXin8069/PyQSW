@@ -87,7 +87,19 @@ BiCGStab，stencil builder 为单 rank/full-grid spawn + host 收缩，多 RHS �
 不支持；torch-qsw（`pyqsw/qsw/torch_backend.py`）仅覆盖上游 torch-qcu 的基础算子，缺
 分布式 rollout/context、multigrid/Strict-Galerkin、混合/块 Krylov、GMRES/CA-GCR/CACG/
 two-stage/Lanczos、Wuppertal/matul 等模块。需建立逐 API 的同步矩阵（实现状态、数值测试、
-性能数据）。其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
+性能数据）。
+
+2026-12-26 状态更新（torch-qsw，B1/B3/B4/B5）：torch 参考后端现已包含分布式 roll
+上下文（`_mpi_roll` 移植）与全局边界 phase 限定、vdot/vdot_many/norm/norm_many/
+block_vdot/batch_vdot/batch_norm2 的分布式全局 reduction、OperatorTorch
+parity_only/粗 Galerkin 与批量 parity hop、可选 TileLang matmul 面，以及
+LegacyMultigrid 核心层级（init/cycle：BiCGStab+周期粗网格校正、CA-GCR、FGMRES(10)、
+MR V-cycle 预条件、warm start、parity 回填、coarse_assets 缓存与 solve_batch 批
+驱动）。标准 L8（c64 8^3×16 dof[12,24]）与 3-level 小格点上与上游 torch-qcu 直接
+差分均为 0.0；Strict-MG 仍为 N/A（已弃用）。逐 API 同步矩阵维护在
+`synchronization.md`。
+
+其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、double 计算 116.85 GFLOPS，
 而当前内核有效带宽 15–19 GB/s、无显式 SIMD、无 DMA/计算异步双缓冲、无通信-计算重叠、
 L32 单节点仅用 4/6 核组、L48 LIME 读入 93s 等；每个 benchmark 需记录活跃核组/从核、

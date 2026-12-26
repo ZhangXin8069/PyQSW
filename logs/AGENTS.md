@@ -1204,3 +1204,4 @@
 - `v20261226145032.txt` — B1 LegacyMultigrid标准L8 8^3x16 c64 dof[12,24]上游直接差分：full/parity bicgstab及parity batch解/stop/it/残差全diff0（init12.9/4.6s,solve0.26/0.6s）；8^3x8 dof8/24也diff0；81 tests；剩余ranked HDF5/SW真实MPI/L16。
 - `v20261226145211.txt` — B1 LegacyMultigrid 3-level（8^3x8 min_size2 max_level3 dof[12,4,4]）full/parity×bicgstab/fgmres上游直接差分解/stop/it/残差全diff0；81 tests；剩余ranked HDF5/SW真实MPI/L16。
 - `v20261226145347.txt` — B1 LegacyMultigrid warm start/deflate/adaptive行为上游直接差分：full/parity warm解/it一致、deflate record/vcycles一致、adaptive bicgstab/fgmres it/stop一致，全部diff0；81 tests。
+- `v20261226145551.txt` — docs/en|zh/core.md追加2026-12-26 torch-qsw状态更新（B1/B3/B4/B5已完成项、L8/3-level diff0、Strict-MG N/A）；form审计通过。
