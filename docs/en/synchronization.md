@@ -15,7 +15,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | ABI symbol surface | 51 symbols | OK | 51/51 exported; upstream ABI tests and SW 1/2/4-rank checks pass |
 | Wilson dslash / test dslash | c64/c128, parity, phase, dagger | OK | LDM/DMA z-tile + span hop; SW 8³×16 c128 0.874 ms; L24 6-rank 9.0 ms; general 3×3 gauge fallback |
 | Wilson BiCGStab / CG + Schur | c128/c64, MPI | OK | SW 2/4-rank and L24 production single source pass true residual; fused dot kernels |
-| Laplacian | 3D, MPI | PARTIAL | Supported for grid[3]=1; time-split grid returns unsupported (upstream test_new_abi time grid: laplacian=1.0) |
+| Laplacian | 3D, MPI | N/A for grid[3]!=1 (aligned) | 3D plan -2 Laplacian has T=1 and upstream CUDA/DCU communicates only x/y/z faces; t-split process grid has no 3D slab meaning. SW supports grid[3]=1 (single/multi-rank) and fails closed on grid[3]!=1, matching upstream semantics. |
 | Stout / Gauss | single & multi-rank | OK | LDM kernels; multi-rank ghost halo; L24/L32/L48 production Stout verified |
 | Clover make / inverse / apply | c64/c128, single & multi-rank | OK | block-diag compact path; multi-rank direct_out removes extended clover temp; L48 setup verified |
 | Clover dslash / Dirac / reconstruction | S_p contract | OK | Schur contract aligned; warm start params[57]; true-residual fail-closed |
@@ -752,3 +752,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `TileLangUnavailable("TileLang is unavailable")` when absent) and
 > `Eexyzt_exyzt2Exyzt` alias (direct differential c64/c128 diff=0).  Tuning
 > cache/session reference utilities remain pending/N/A for SW runtime.
+
+
+> 2026-12-26 A7 Laplacian time-split: marked N/A (aligned with upstream
+> 3D plan -2 semantics).  Upstream CUDA/DCU `LatticeLaplacian` has physical
+> `T=1` and only x/y/z face communication (`_GRID_X_/Y/Z_`); a t-split process
+> grid has no 3D slab meaning.  SW supports grid[3]=1 single/multi-rank and
+> fails closed (`UNSUPPORTED`) for grid[3]!=1 rather than silently producing
+> undefined results.

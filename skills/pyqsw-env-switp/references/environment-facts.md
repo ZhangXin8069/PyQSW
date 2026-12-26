@@ -2231,3 +2231,7 @@
   `Eexyzt_exyzt2Exyzt`；本地环境实际安装了 TileLang（返回 PrimFunc），缺失时
   `_require_tilelang` 抛 `TileLangUnavailable("TileLang is unavailable")`；Eexyzt
   c64/c128 与上游 diff=0；新增本地测试（总计 73 tests）。tuning/session 参考待续。
+
+### 2026-12-26 — A7 Laplacian time-grid
+- 3D plan -2 Laplacian（物理 T=1）上游 CUDA/DCU 仅做 x/y/z face 通信；t-split 进程
+  网格无物理意义，SW 维持 fail-closed UNSUPPORTED，并在任务书/同步矩阵标 N/A 与理由。

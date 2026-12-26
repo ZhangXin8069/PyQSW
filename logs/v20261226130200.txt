@@ -1,0 +1,10 @@
+================================================================================
+时间: 2026-12-26 13:02 (v20261226130200)
+阶段: A7 Laplacian time-split 语义核查并标 N/A（与上游一致）
+================================================================================
+- 核查 refer/git-rep/PyQCU/cpp/cuda/qcu/include/lattice_laplacian.h：3D plan -2
+  Laplacian 物理 T=1，仅使用 _GRID_X_/_GRID_Y_/_GRID_Z_ 与 x/y/z 三方向 face 通信
+  （laplacian_inside / laplacian_{x,y,z}_{send,recv}），无 t 方向通信。
+- SW `applyLaplacianQsw` 对 grid[3]!=1 || coord[3]!=0 显式返回 UNSUPPORTED；grid[3]=1
+  单 rank/多 rank 已由 L8/L16 及既有 L24/L8 作业验证。结论：A7 标 N/A（与上游语义一致），
+  不实现无定义的 t 切分；任务书/双语同步矩阵/skills 同步。

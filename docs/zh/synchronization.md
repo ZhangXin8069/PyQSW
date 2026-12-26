@@ -13,7 +13,7 @@
 | ABI 符号表面 | 51 符号 | OK | 51/51 导出；上游 ABI 测试及 SW 1/2/4-rank 检查通过 |
 | Wilson dslash/test | c64/c128、parity、phase、dagger | OK | LDM/DMA z-tile+span hop；SW 8³×16 c128 0.874ms；L24 6-rank 9.0ms；通用3×3 gauge回退 |
 | Wilson BiCGStab/CG+Schur | c128/c64、MPI | OK | SW 2/4-rank、L24 生产单源真残差通过；融合 dot 内核 |
-| Laplacian | 3D、MPI | PARTIAL | grid[3]=1 支持；time-split grid 返回 unsupported（test_new_abi time grid laplacian=1.0） |
+| Laplacian | 3D、MPI | grid[3]!=1 标 N/A（与上游一致） | 3D plan -2 Laplacian 物理 T=1，上游 CUDA/DCU 仅用 x/y/z 三方向 face 通信，时间进程轴对 3D 场无物理 slab 意义；SW 支持 grid[3]=1 单/多 rank，grid[3]!=1 显式返回 UNSUPPORTED。 |
 | Stout/Gauss | 单/多 rank | OK | LDM内核；多rank ghost halo；L24/L32/L48生产Stout验证 |
 | Clover make/inverse/apply | c64/c128、单/多rank | OK | block-diag compact；multi-rank direct_out 消除 clover_ext；L48 setup验证 |
 | Clover dslash/Dirac/reconstruct | S_p 契约 | OK | Schur 契约对齐、warm start params[57]、真残差 fail-closed |
@@ -658,3 +658,9 @@
 > TileLang 时返回 PrimFunc，缺失时首用抛 `TileLangUnavailable("TileLang is unavailable")`）
 > 及 `Eexyzt_exyzt2Exyzt` alias（c64/c128 直接差分 diff=0）。tuning cache/session
 > 参考工具待补或按 SW 运行标 N/A。
+
+
+> 2026-12-26 A7 Laplacian time-split：按上游 3D plan -2 语义标 N/A。上游
+> CUDA/DCU `LatticeLaplacian` 物理 `T=1`，仅使用 `_GRID_X_/Y/Z_` 的 x/y/z face
+> 通信；时间切分进程网格对 3D 场无 slab 意义。SW 支持 grid[3]=1 单/多 rank，
+> grid[3]!=1 显式返回 UNSUPPORTED，不产生未定义静默结果。

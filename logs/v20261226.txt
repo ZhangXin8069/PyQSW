@@ -268,9 +268,13 @@
     三者 rhs_tile=1/2 与逐源单解逐位一致，finite=True。
   - 剩余：L8/L16 6 rank/非均匀、Stout/Clover halo/Stout/MPI 细项、MG transfer/coarse
     neighbor exchange 全 rank 组合与更多 phase 组合；记录通信耗时但不以性能替代正确性。
-- **A7 Laplacian time-split grid[3]!=1**
-  - L8/L16 多 rank 时间切分（如 grid `(1,1,1,2)` 或 `(2,1,1,2)`）与参考 3D Laplacian 比对
-    （phase、边界、输出布局）；当前 `grid[3]!=1` unsupported 项需实现或明确 N/A 并同步矩阵。
+- **A7 Laplacian time-split grid[3]!=1 — N/A（与上游 3D plan -2 语义一致）**
+  - 依据：上游 CUDA/DCU `LatticeLaplacian`（plan -2）物理 dims 为 `T=1` 的 3D 色空间
+    Laplacian（`laplacian_inside`/`laplacian_{x,y,z}_{send,recv}`），MPI 只使用
+    `_GRID_X_/_GRID_Y_/_GRID_Z_` 与 x/y/z 三方向 face 交换，不含 t 方向通信；时间进程轴
+    对 3D 场无物理 slab 意义。SW 入口在 `grid[3]!=1 || coord[3]!=0` 时显式返回
+    `UNSUPPORTED`（fail-closed，无静默错误）；L8/L16 3D Laplacian 单/多 rank（grid_t=1）
+    已验证。同步矩阵已标 N/A/理由，不实现无定义的 t 切分。
 - **A8 tuning/cache/runtime API 兼容**
   - 对齐 cuda-qcu 的 tuning/cache/runtime 入口（存在项）；检查 env 变量清理、默认值、
     fail-closed；L8/L16 验证不改变数值；无对应后端项在同步矩阵标 N/A/原因。
