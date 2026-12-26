@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 19:28 (v20261226192853)
+阶段: A1/A5 L16 单 rank mixed multi-RHS B=4 性能与一致性
+================================================================================
+- SW Job12000692（单 rank 1CG，L16 16^3×32，c128 API +
+  `PYQSW_CLOVER_MIXED=1`，B=4，`probe_a1_mrhs_perf_iso.py l16 4`，生产库未改）：
+  * Clover make c128 p0 0.550s / p1 0.360s；
+  * tile=1：multi 3646.092 ms，its[11,11,11,11]，
+    rel=[2.791e-10,3.301e-10,2.951e-10,2.624e-10]，max_true_rel3.301e-10
+    finite=True；vs 逐源 mixed 单解 maxdiff=0.0；single solve_total
+    2642.657 ms，all_total 5334.995 ms；speedup_solve=0.725，
+    speedup_all=1.463；
+  * tile=2：multi 2926.620 ms，its/rel 同上，max_true_rel3.301e-10
+    finite=True；maxdiff=0.0；single solve_total2598.573 ms，all_total
+    5265.416ms；speedup_solve=0.888，speedup_all=1.799；
+  * 全部 finite、与逐源 mixed 单解逐位一致；mixed multi-RHS 功能正确，但
+    L16 单 rank 上 solve-only 仍慢于逐源（0.725–0.888×），仅含 init/检查的
+    all-in 因摊销显示 1.46–1.80×；与 L8 结论一致（共享批 solve 仍待优化）。
+- 生产库未改；本地 82 tests（1 skipped）通过；队列空。

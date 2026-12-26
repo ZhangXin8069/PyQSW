@@ -2618,3 +2618,10 @@
   min_size2 max_level2 tol1e-4 max_iter6 seed123 full-field；torch导入
   14.77s；init37.685/37.687s、solve8.413/8.417s、it3；全局残差2.010879e-7
   finite PASS。相对4^4局部体积8×；L16按体积外推耗时显著增长，需配额安排。
+
+### 2026-12-26 — L16 单 rank mixed multi-RHS B=4（Job12000692）
+- L16 16^3×32，c128 API + PYQSW_CLOVER_MIXED=1，probe_a1_mrhs_perf_iso.py
+  l16 4：Clover make p0 0.550s/p1 0.360s；tile1 multi3646.1ms vs 逐源
+  solve2642.7ms（0.725×，all-in1.463）；tile2 2926.6ms vs 2598.6ms
+  （0.888×，all-in1.799）；its[11×4]，max_true_rel3.301e-10 finite，
+  maxdiff0.0；功能正确但 shared solve 仍无加速。

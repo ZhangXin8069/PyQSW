@@ -1259,3 +1259,4 @@
 - `v20261226191630.txt` — 任务书A6归档6-rank非均匀x/T证据（Jobs11997653/11997441/11997974/11998298/11999757）；巡检队列空/screens/守护/monitor存活。
 - `v20261226191831.txt` — 会话monitor到期重派bi57c9vhi；任务书§7更新当前队列空/生产库1513485B/最近Job11999757 DONE；守护PID2070与screens存活。
 - `v20261226192505.txt` — B1 SWPyTorch真实2-rank L8规模8^3×8 Job12000507 PASS：local(4,8,8,8) dof[12,4]，import14.8s/init37.7s/solve8.4s/it3/全局残差2.011e-7 finite；Job12000438 wrapper文件名bug EXIT2已修；82 tests。
+- `v20261226192853.txt` — A1/A5 L16单rank mixed multi-RHS B4 Job12000692：tile1/2 multi3.646/2.927s vs逐源2.643/2.599s，speedup_solve0.725/0.888、all-in1.463/1.799，its11×4 rel3.301e-10 maxdiff0 finite。
