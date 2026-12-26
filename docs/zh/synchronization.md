@@ -732,3 +732,9 @@
 > （grid(1,1,1,2)，local(16,16,16,16)）Galerkin2.231e-11，old MG its2
 > true_rel2.576e-14 vs direct diff=0，V-cycle ref2.355e-16，old-vs-BiCG
 > 7.711e-11；全部 warm0、finite。
+
+
+> 2026-12-26 A2/A6 L16 4-rank xz-split c64（Job11984838）：grid(2,1,2,1)，
+> local(8,16,8,32)，Galerkin rel5.642e-7，旧 MG its1 true_rel1.622e-7 vs
+> direct diff=0，V-cycle ref1.229e-7，Group1.622e-7，old-vs-BiCG6.051e-7；
+> warm0、finite。

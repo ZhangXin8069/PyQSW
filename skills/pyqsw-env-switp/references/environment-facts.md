@@ -2279,3 +2279,7 @@
   true_rel2.596e-14/direct diff0、V-cycle ref2.234e-16、old-vs-BiCG1.127e-10。
 - Job11984724 2-rank time-split (1,1,1,2)：Galerkin2.231e-11、old its2/
   true_rel2.576e-14/direct diff0、V-cycle ref2.355e-16、old-vs-BiCG7.711e-11。
+
+### 2026-12-26 — A2/A6 L16 4-rank xz-split c64
+- Job11984838：Galerkin5.642e-7、old its1/true_rel1.622e-7/direct diff0、
+  V-cycle ref1.229e-7、Group1.622e-7、old-vs-BiCG6.051e-7，warm0 finite。

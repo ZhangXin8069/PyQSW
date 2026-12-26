@@ -232,7 +232,9 @@
       及新增 Job11984648 4-rank grid(2,1,2,1) local(8,16,8,32) c128：Galerkin2.915e-11/
       old its2 rel2.596e-14/direct0/precond2.234e-16/old_vs_ref1.127e-10；Job11984724
       2-rank time-split grid(1,1,1,2) local(16,16,16,16) c128：Galerkin2.231e-11/
-      old its2 rel2.576e-14/direct0/precond2.355e-16/old_vs_ref7.711e-11）：
+      old its2 rel2.576e-14/direct0/precond2.355e-16/old_vs_ref7.711e-11；Job11984838
+      同 4-rank grid(2,1,2,1) c64：Galerkin5.642e-7/old its1 rel1.622e-7/direct0/
+      precond1.229e-7/old_vs_ref6.051e-7）：
       L8/L16 单 rank c128/c64、2-rank x-split、4-rank xz-split 与 time-split 全部 PASS：
       精确 Galerkin rel 9.2e-13–5.6e-7；旧 MG 解 vs direct wide MG diff=0.0；Dirac 全局
       真残差 3.3e-16–1.6e-7（新增作业 ~2.6e-14）；vs 独立 Clover BiCGStab 解 rel
