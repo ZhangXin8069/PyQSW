@@ -143,19 +143,23 @@ multi-RHS driver (Jobs12011625/12011728/12012163/12012209) removes per-RHS
 repacking and workspace allocation, raising plain solve-only to 1.12-1.35x
 serial (L16 c128 1.349/1.352x, L8 c64 1.154x, all-in 2.36-2.80x, maxdiff0),
 with production SW library 1520252 B sha b16ccc4f…b813ff (pack/workspace cache).
-A c64 row-major batch compact Clover kernel (`compact=3`) and a default-on
-eligible c64 plain lockstep path (single-rank or x/t-split multi-rank with
-`grid[1]=grid[2]=1` and even T; `PYQSW_MRHS_C64_BATCH=0` falls back to
-generic) are now in production SW library 1528881 B sha256 8d5e2dae…3be9
-(direct planar I/O, workspace cache); the single-source alpha half-step early
-convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 -> 0).
-L8 B=4 c64 multi81.20/72.79ms vs generic97.33/97.40ms (solve-only1.361/1.521,
-all-in3.326/3.706, its[8,7,7,7], max_true2.116e-7, maxdiff0), L16 B=4 c64
-968.51/835.43ms vs generic1047.18/1028.81ms (solve-only1.535/1.777,
-all-in3.758/4.214, its[7,7,7,7], max_true2.768e-7, maxdiff0); L8 B=2/B=8
-also maxdiff0 (Jobs12018052/12018105/12018166/12018258/12018405); L16
-2-rank x/t-split and 4-rank x-split c64 also maxdiff0/fail-closed true
-residual (Jobs12018867/12018944/12019045); c128 unaffected (L8 maxdiff0).  Real SWPyTorch 2-MPE compact parity matches the
+A c64/c128 row-major batch compact Clover kernel (`compact=3`) and default-on
+eligible plain lockstep paths (single-rank or x/t-split multi-rank with
+`grid[1]=grid[2]=1` and even T; `PYQSW_MRHS_C64_BATCH=0` /
+`PYQSW_MRHS_C128_BATCH=0` fall back to generic) are now in production SW
+library **1562805 B** sha256 `75ec81e9…c69a`; the single-source alpha half-step
+early convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 ->
+0). c128 adds `qsw_dslash_batch_ldm_c128.h` (RHS chunking preserving full
+z-tile), a c128 batch Clover kernel and an 8-vector persistent workspace
+(<=512 MB).  L8 default c128 multi134.87/114.90ms (solve-only1.421/1.578,
+all-in2.830/3.234, its[10,9,10,9], max_true3.085e-9, maxdiff0), c64
+80.14/71.63ms (maxdiff0); L16 c128 2019.84/1763.52ms vs generic2064.87/
+2058.11ms (cold -2.2%/warm -14.3%, solve-only1.393/1.594, all-in2.737/3.084,
+its[9,9,10,9], max_true7.256e-9, maxdiff0); L16 2-rank x-split c128
+560.21/499.69ms vs generic619.01/606.29ms, 4-rank x-split 316.59/263.90ms vs
+generic337.25/307.51ms, maxdiff0; c64 L8/L16/2-rank/4-rank all maxdiff0
+(Jobs12018052/12018105/12018166/12018258/12018405/12018867/12018944/12019045/
+12020091/12020291/12020579).  Real SWPyTorch 2-MPE compact parity matches the
 global reference maxdiff=0 (Job12008580), and antiperiodic multi-rank
 Legacy-MG phases pass L16 2/4-rank (Jobs12010478/12010554).  Remaining major
 gaps: shared c128 batch dslash/Clover/vecdot kernels and multi-rank plain batch

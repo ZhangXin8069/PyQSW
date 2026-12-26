@@ -900,3 +900,21 @@ metadata:
   `qsw_host.c` sha256 与本地一致（本轮 `a4b6a6b5…6c5c`，库 1528881B
   sha256 `8d5e2dae…3be9`），并清理 `.bak_*`/patch/log；L8 默认复核
   Job12019154 c64 81.086/72.501ms、maxdiff0。
+
+### 2026-12-27 — A1 M1 c128 共享批与 c64/c128 默认启用
+
+- c128 共享批：`qsw_dslash_batch_ldm_c128.h` 按 LDM 预算分组 RHS（tile 选择
+  用最小 33 行保留 full z-tile），新增 c128 batch Clover 内核；host 新增
+  c128 lockstep（`clover_mrhs_c128_solve`/helper），c64 与 c128 的 eligible
+  plain（单 rank 或 x/t-split 多 rank，grid[1]=grid[2]=1、偶 T）均默认启用，
+  `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic。
+- c128 工作区 8 batch vectors（初始化 b__o=v、rhs_sym=pvec，iter0 pvec 直接
+  copy rv，持久 static ≤512MB）；8-vec 初版误别名 sv/tv 导致 Job12019903
+  真残差 1.32e3 fail-closed，改别名后通过。最终生产库 1562805B sha256
+  `75ec81e9…c69a`；L8 默认 c128 134.87/114.90ms、L16 2019.84/1763.52ms
+  (vs generic2064.87/2058.11)、2-rank x 560.21/499.69ms、4-rank x
+  316.59/263.90ms，均 maxdiff0（Jobs12019541/12019650/12019977/12020012/
+  12020091/12020291/12020579）；日志 v20261227023842.txt。
+- 运维：远端源码必须与本地逐字节一致（本轮用 compressed slow upload 直接
+  覆盖 host 后重编，避免 patch offset 留下 2 行差异）；Monitor 重派
+  `bs43nu2vo`；独立守护 PID18585 存活。

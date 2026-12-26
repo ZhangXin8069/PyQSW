@@ -2948,3 +2948,26 @@
   qsw_host.c `a4b6a6b5…6c5c`；L8 默认复核 Job12019154 c64 81.086/72.501ms、
   maxdiff0。注意远端源仅注释缺失也会导致库 hash 不同；结束前核对源码
   sha256 与本地一致并清理 `.bak_*`/patch/log。
+
+### 2026-12-27 — A1 M1 c128 共享批与默认启用
+
+- 新增 `qsw_dslash_batch_ldm_c128.h`：按 `b_chunk=(QSW_LDM_POOL_BYTES/
+  (span*elem)-21)/12` 把 RHS 分组，tile 选择用最小 33 行保留 full z-tile；
+  `clover_apply_compact_ldm_batch_c128` row-major 共享逆；host 新增
+  `spawn_dslash_batch_c128`/`clover_mrhs_*_c128`，c64/c128 eligible plain
+  均默认启用（`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退）；
+  geometry gate 单 rank 或 x/t-split 多 rank（grid[1]=grid[2]=1、偶 T）。
+- c128 lockstep 工作区 8 vectors（x_o/rv/r_tilde/pvec/v/sv/tv/tmp；初始化
+  b__o=v、rhs_sym=pvec；iter0 pvec copy rv；持久≤512MB）。踩坑：8-vec
+  初版误把 b__o/rhs_sym 别名到 prepare 临时 sv/tv，Job12019903 true residual
+  1.32e3 被 fail-closed 拦截；改别名 v/pvec 后通过（日志 v20261227023842.txt）。
+- 最终生产库 1562805 B sha256
+  `75ec81e995cb53f949c05276e2bd95dd17ef7ccb8285ecb6a5320544d76ec69a`
+  （host `41b5f546…ace60`、slave `0ef60461…f109`、新头 `330b4cd8…4d0d`）。
+  L8 默认 c128 134.87/114.90ms；L16 c128 2019.84/1763.52ms vs generic
+  2064.87/2058.11ms（cold -2.2%/warm -14.3%，maxdiff0，solve-only1.393/
+  1.594）；2-rank x 560.21/499.69ms vs generic619.01/606.29ms；4-rank x
+  316.59/263.90ms vs generic337.25/307.51ms；c64 同路径均 maxdiff0
+  （Jobs12019541/12019650/12019977/12020012/12020091/12020291/12020579）。
+- 运维：远端源与本地逐字节同步后必须核对 sha256（本轮通过 slow_upload 直接
+  覆盖 host 文件实现精确同步）；会话 Monitor 重派 `bs43nu2vo`（100s）。

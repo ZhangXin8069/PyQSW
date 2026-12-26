@@ -121,19 +121,22 @@ plain multi-RHS 增加 per-call compact Clover 逆打包缓存 + 9-vec 工作区
 复用（Jobs12011625/12011728/12012163/12012209）去除逐 RHS 重复打包与
 工作区分配，solve-only 提升至 1.12–1.35× 串行（L16 c128 1.349/1.352×、
 L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），生产库 1520252B
-sha256 b16ccc4f…b813ff；2026-12-27 新增 c64 row-major batch compact
-Clover 内核 `compact=3` 与默认启用的 eligible c64 plain lockstep 路径
-（单 rank 或 `grid[1]=grid[2]=1` 且偶 T 的 x/t-split 多 rank；`PYQSW_MRHS_C64_BATCH=0`
-可回退 generic），并补齐与单源一致的 alpha 半步提前收敛判定，消除 L8 maxdiff
-（1.192e-6→0）。生产库 1528881B sha256
-9d4c5ed7…94de0（直接 planar I/O+工作区缓存）：L8 B=4 c64 multi81.20/72.79ms
-（vs generic97.33/97.40ms，solve-only1.361/1.521、all-in3.326/3.706，
-its[8,7,7,7]，max_true2.116e-7，maxdiff0）、L16 B=4 c64 968.51/835.43ms
-（vs generic1047.18/1028.81ms，solve-only1.535/1.777、all-in3.758/4.214，
-its[7,7,7,7]，max_true2.768e-7，maxdiff0）；L8 B=2/B=8 亦 maxdiff0
-（Jobs12018052/12018105/12018166/12018258/12018405）；L16 多 rank 2-rank
-x-split/t-split 与 4-rank x-split c64 均 maxdiff0/真残差（Jobs12018867/
-12018944/12019045），c128 未受影响（L8 maxdiff0）。真实 SWPyTorch 2-MPE compact parity maxdiff0（Job12008580）、
+sha256 b16ccc4f…b813ff；2026-12-27 新增 c64/c128 row-major batch compact
+Clover 内核（`compact=3`）与默认启用的 eligible plain lockstep 路径
+（单 rank 或 `grid[1]=grid[2]=1` 且偶 T 的 x/t-split 多 rank；
+`PYQSW_MRHS_C64_BATCH=0` / `PYQSW_MRHS_C128_BATCH=0` 可回退 generic），并补齐
+与单源一致的 alpha 半步提前收敛判定，消除 L8 maxdiff（1.192e-6→0）。c128
+新增 `qsw_dslash_batch_ldm_c128.h`（保持 full z-tile 的 RHS 分块）、c128
+batch Clover 内核与 8-vec 持久工作区（≤512MB）。生产库 **1562805B** sha256
+`75ec81e9…c69a`：L8 默认 c128 multi134.87/114.90ms（solve-only1.421/1.578，
+all-in2.830/3.234，its[10,9,10,9]，max_true3.085e-9，maxdiff0）、c64
+80.14/71.63ms（maxdiff0）；L16 c128 2019.84/1763.52ms（vs generic2064.87/
+2058.11ms，cold -2.2%/warm -14.3%，solve-only1.393/1.594、all-in2.737/3.084，
+its[9,9,10,9]，max_true7.256e-9，maxdiff0）；L16 2-rank x-split c128
+560.21/499.69ms（vs generic619.01/606.29ms）、4-rank x-split 316.59/263.90ms
+（vs generic337.25/307.51ms），maxdiff0；c64 L8/L16/2-rank/4-rank 均
+maxdiff0（Jobs12018052/12018105/12018166/12018258/12018405/12018867/
+12018944/12019045/12020091/12020291/12020579）。真实 SWPyTorch 2-MPE compact parity maxdiff0（Job12008580）、
 多 rank Legacy-MG 反周期相位 L16 2/4-rank PASS（Jobs12010478/12010554）。
 剩余主要缺口：c128 batch dslash/Clover/vecdot 共享内核与多 rank plain 批路径、
 真实进程 L16 规模 torch 对比、配额受限的 L32/L48 生产调优。

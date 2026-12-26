@@ -547,3 +547,15 @@
   x-split 均 maxdiff0/真残差/its/finite（Jobs12018867/12018944/12019045；
   2-rank x c64 278.60/243.54ms vs 旧 generic315.89/314.82ms）；最终生产库
   1528881B sha256 `8d5e2dae…3be9`。详见日志 v20261227020505.txt。
+
+## 2026-12-27 更新（c128 plain 共享批与 c64/c128 默认启用）
+
+- `applyCloverBistabCgMultiRhsQsw`：eligible c64/c128 plain（单 rank 或
+  x/t-split 多 rank，grid[1]=grid[2]=1、偶 T）默认走共享批 lockstep；
+  `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic；
+  xz-split 仍 generic。c128 共享批含 full-z-tile RHS 分块 dslash、batch
+  Clover 与 8-vec 工作区（≤512MB），c64 逻辑不变；`qsw.py` docstring 已同步。
+- 数值/性能：L8 默认 c128 134.87/114.90ms、L16 2019.84/1763.52ms（generic
+  2064.87/2058.11ms）、2-rank x 560.21/499.69ms、4-rank x 316.59/263.90ms，
+  maxdiff0/真残差 pass；最终生产库 1562805B sha256 `75ec81e9…c69a`。
+  详见日志 v20261227023842.txt。

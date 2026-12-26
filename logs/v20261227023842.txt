@@ -1,0 +1,55 @@
+================================================================================
+时间: 2026-12-27 02:38 (v20261227023842)
+阶段: A1 M1 c128 共享批内核对齐与默认启用（c64/c128 单 rank 与 x/t-split 多 rank）
+================================================================================
+- 实现（完整 c128 共享批内核，保持 full z-tile/LDM 预算）：
+  * 新增 `cpp/qsw/src/qsw_dslash_batch_ldm_c128.h`：
+    `dslash_batch_p2_c128`（qsw_hsp128/gauge_recon_ldm_c128），按 LDM 预算把
+    RHS 分成 `b_chunk=(QSW_LDM_POOL_BYTES/(span*elem)-21)/12` 组，逐组处理
+    所有方向并写回 global out；tile 选择用最小 33 行保留 full z-tile；
+    halo 缓冲仍 [n_rhs][12][face_sites]，支持 x/t-split 多 rank。
+  * `qsw_slave.c`：新增 `clover_apply_compact_ldm_batch_c128`（row-major
+    compact 逆 `[72][HS]` 每 tile 一次装载，固定 lV/lS/lOut 流式复用），
+    dtype=3 compact=3 派发；qsw_dslash_slave 在 `n_rhs>1 && grid[1]==1 &&
+    grid[2]==1` 下 dtype3 phase0/2 派发 dslash_batch_p2_c128，phase1 复用
+    通用 `dslash_halo_phase1_c128`（其本身支持 batch RHS）。
+  * `qsw_host.c`：新增 `spawn_dslash_batch_c128`（单 rank/DMA 与 SW-MPI
+    phase1/2、halo 缓冲按 16B/elem 分配）；`spawn_clover_apply_batch` 支持
+    c128 compact3；新增 `clover_mrhs_msym_apply_c128`、
+    `clover_mrhs_c128_solve`（lockstep BiCGStab、alpha 半步匹配、fail-closed
+    残差）、`clover_mrhs_c128_plain_batch_impl`，默认启用（`PYQSW_MRHS_C128_BATCH=0`
+    回退 generic；geometry gate 与 c64 一致：单 rank 或 x/t-split 多 rank，
+    grid[1]=grid[2]=1 且偶 T）；c128 路径工作区优化为 8 batch vectors
+    （x_o,rv,r_tilde,pvec,v,sv,tv,tmp；初始化用 b__o=v、rhs_sym=pvec，
+    pvec iter0 直接 copy rv；持久 static 上限 512MB，L16 B4 约403MB），
+    c64 逻辑保持不变。
+- 构建与同步：完整 host+slave 重编成功；期间经历一次 8-vec 别名错误
+  （Job12019903 true residual 1.32e3 fail-closed 拦截；根因为 b__o/rhs_sym
+  别名了 prepare 临时 sv/tv，改为别名 v/pvec 后通过）；最终远端源与本地
+  逐字节同步（host 41b5f546…ace60、slave 0ef60461…f109、新头
+  330b4cd8…4d0d），生产库 `libpyqsw_qsw.so` **1562805 B**，sha256
+  `75ec81e995cb53f949c05276e2bd95dd17ef7ccb8285ecb6a5320544d76ec69a`；
+  临时备份/patch/日志清理（保留生产源）。
+- 实测（单 rank B=4）：
+  * Job12020579 最终库默认 L8（无 env）：c128 tile1/2
+    **134.865/114.902ms**（its[10,9,10,9]，rel max3.085e-9，max_true
+    3.085e-9，**maxdiff0.0**，solve-only1.421/1.578，all-in2.830/3.234）；
+    c64 80.143/71.630ms，maxdiff0；
+  * Job12020012 L16 c128（8-vec）：tile1/2 **2019.843/1763.524ms**（generic
+    基线2064.867/2058.112ms；cold -2.2%/warm -14.3%），solve-only1.393/
+    1.594，all-in2.737/3.084，its[9,9,10,9]，rel=[5.673,7.256,6.870,
+    4.515]e-9，max_true7.256e-9，**maxdiff0.0** finite；首次9-vec版本
+    Job12019541/J12019650 为 L8 138.17/116.27ms、L16 2074.06/1784.16ms，
+    8-vec 有明显降温/内存收益；
+  * 多 rank（L16 B=2，默认/env=1）：Job12020091 2-rank x-split c128
+    **560.206/499.688ms**（旧 generic Job12018867 619.005/606.287ms，
+    -9.5%/-17.6%），maxdiff0；Job12020291 4-rank x-split 默认 c128
+    **316.589/263.895ms**（旧 generic 337.253/307.512ms，-6.1%/-14.2%），
+    max_true4.759e-9/maxdiff0；c64 Job12020291 148.016/134.811ms maxdiff0；
+  * 2-rank c64 Job12020091 277.596/242.609ms maxdiff0。
+- 结论：A1 M1 的 c64 与 c128 plain shared-batch lockstep 均已覆盖单 rank 与
+  x/t-split 多 rank，默认启用（env=0 回退 generic），L8/L16/2-rank/4-rank
+  maxdiff0/真残差 fail-closed/性能提升；下一步可继续优化 xz-split（Gz>1）
+  批 dslash 与 mixed multi-RHS 复用，或推进 A5/A6 fused allgatherv。
+- 监控：会话 Monitor 到期重派为 `bs43nu2vo`（100s）；独立守护 PID18585 存活；
+  队列仅历史 DONE。

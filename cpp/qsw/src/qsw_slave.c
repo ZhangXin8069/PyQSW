@@ -1085,6 +1085,7 @@ DEFINE_DSLASH_LDM_MR_RUN(dslash_ldm_mr_c64, qsw_c64, hop_ldm_c64,
 #undef DSLASH_TILE_RECON
 
 #include "qsw_dslash_batch_ldm.h"
+#include "qsw_dslash_batch_ldm_c128.h"
 
 
 
@@ -1749,16 +1750,23 @@ void qsw_dslash_slave(void *argp)
         }
         return;
     }
-    if (a->n_rhs > 1 && a->dtype == 2 &&
+    if (a->n_rhs > 1 &&
         a->grid[1] == 1 && a->grid[2] == 1) {
-        if (a->halo_phase == 1) {
-            dslash_halo_phase1_c64(a, tid);
-        } else if (a->halo_phase == 0 || a->halo_phase == 2) {
-            dslash_batch_p2_c64(a, tid);
-        } else if (tid == 0) {
-            a->error = 2;
+        if (a->dtype == 2) {
+            if (a->halo_phase == 1) {
+                dslash_halo_phase1_c64(a, tid);
+            } else if (a->halo_phase == 0 || a->halo_phase == 2) {
+                dslash_batch_p2_c64(a, tid);
+            } else if (tid == 0) {
+                a->error = 2;
+            }
+            return;
         }
-        return;
+        if (a->dtype == 3 &&
+            (a->halo_phase == 0 || a->halo_phase == 2)) {
+            dslash_batch_p2_c128(a, tid);
+            return;
+        }
     }
     cap = (elem > 0) ? (QSW_LDM_BUF_BYTES / (12 * elem)) : 0;
     if (a->halo_phase == 0 && !any_grid && ht > 0 && ht <= cap) {
@@ -3716,6 +3724,113 @@ static void clover_apply_compact_ldm_batch_c64(QswCloverApplyArgs *a, int tid)
     }
 }
 
+
+static void clover_apply_compact_ldm_batch_c128(QswCloverApplyArgs *a, int tid)
+{
+    const int mode = a->mode;
+    const double scale = a->scale;
+    const int64_t HS = a->half_sites;
+    const int elem = 16;
+    const int B = a->n_rhs;
+    const int64_t stride = a->rhs_stride;
+    const qsw_c128 *clover = (const qsw_c128 *)a->clover;
+    const char *src_b = (const char *)a->src;
+    const char *sub_b = (const char *)a->subtract;
+    char *out_b = (char *)a->out;
+    const int max_sites = (mode == 0)
+        ? (int)(QSW_LDM_POOL_SAFE_BYTES / ((72 + 12 + 12) * elem))
+        : (int)(QSW_LDM_POOL_SAFE_BYTES / ((72 + 12 + 12 + 12) * elem));
+    int64_t start = (HS * tid) / 64;
+    int64_t end = (HS * (tid + 1)) / 64;
+    int64_t pos;
+    if (B <= 0 || B > 16 || mode < 0 || mode > 2 || HS <= 0 ||
+        stride < HS * 12 || max_sites < 1) {
+        if (tid == 0) a->error = 1;
+        return;
+    }
+    for (pos = start; pos < end; pos += max_sites) {
+        int ns = (end - pos < max_sites) ? (int)(end - pos) : max_sites;
+        size_t a_bytes = (size_t)ns * 72 * elem;
+        size_t v_off = (a_bytes + 63u) & ~(size_t)63u;
+        size_t v_bytes = (size_t)ns * 12 * elem;
+        size_t out_off = (v_off + v_bytes + 63u) & ~(size_t)63u;
+        size_t s_off = (out_off + v_bytes + 63u) & ~(size_t)63u;
+        size_t end_off = s_off + ((mode != 0) ? v_bytes : 0u);
+        qsw_c128 *lA, *lV, *lOut, *lS;
+        int s, row, col, r;
+        const qsw_c128 *lX;
+        if (end_off > QSW_LDM_POOL_BYTES) { a->error = 1; return; }
+        lA = (qsw_c128 *)qsw_ldm_pool;
+        lV = (qsw_c128 *)(qsw_ldm_pool + v_off);
+        lOut = (qsw_c128 *)(qsw_ldm_pool + out_off);
+        lS = (qsw_c128 *)(qsw_ldm_pool + s_off);
+        if (qsw_dma_rows_get(lA, (const char *)clover + pos * elem, HS, 72,
+                             ns, elem) != 0) {
+            a->error = 1;
+            return;
+        }
+        for (r = 0; r < B; ++r) {
+            int64_t off = (int64_t)r * stride + pos;
+            if (qsw_dma_rows_get(lV, src_b + off * elem, HS, 12, ns,
+                                 elem) != 0) {
+                a->error = 1;
+                return;
+            }
+            if ((mode == 1 || mode == 2) &&
+                qsw_dma_rows_get(lS, sub_b + off * elem, HS, 12, ns,
+                                 elem) != 0) {
+                a->error = 1;
+                return;
+            }
+            lX = (mode == 2) ? lS : lV;
+            for (row = 0; row < 12; ++row) {
+                int cbase, bslot;
+                qsw_c128 *op = lOut + row * ns;
+                int blk = (row < 6) ? 0 : 1;
+                cbase = blk * 6;
+                bslot = blk * 36 + (row - cbase) * 6;
+                for (s = 0; s < ns; ++s) {
+                    op[s].re = 0;
+                    op[s].im = 0;
+                }
+                for (col = 0; col < 6; ++col) {
+                    const qsw_c128 *ap = lA + (bslot + col) * ns;
+                    const qsw_c128 *xp = lX + (cbase + col) * ns;
+                    for (s = 0; s < ns; ++s) {
+                        qsw_c128 av = ap[s];
+                        qsw_c128 xv = xp[s];
+                        op[s].re += av.re * xv.re - av.im * xv.im;
+                        op[s].im += av.re * xv.im + av.im * xv.re;
+                    }
+                }
+            }
+            if (mode == 1) {
+                for (row = 0; row < 12; ++row) {
+                    qsw_c128 *vp = lV + row * ns;
+                    const qsw_c128 *sp = lS + row * ns;
+                    const qsw_c128 *pp = lOut + row * ns;
+                    for (s = 0; s < ns; ++s) {
+                        vp[s].re = pp[s].re - scale * sp[s].re;
+                        vp[s].im = pp[s].im - scale * sp[s].im;
+                    }
+                }
+            } else if (mode == 2) {
+                int total = 12 * ns;
+                for (s = 0; s < total; ++s) {
+                    lV[s].re = lV[s].re - scale * lOut[s].re;
+                    lV[s].im = lV[s].im - scale * lOut[s].im;
+                }
+            }
+            if (qsw_dma_rows_put(out_b + off * elem,
+                                 (mode == 0) ? lOut : lV, HS, 12, ns,
+                                 elem) != 0) {
+                a->error = 1;
+                return;
+            }
+        }
+    }
+}
+
 void qsw_clover_apply_slave(void *argp)
 {
     QswCloverApplyArgs *a = (QswCloverApplyArgs *)argp;
@@ -3740,7 +3855,12 @@ void qsw_clover_apply_slave(void *argp)
     if (a->dtype == 3) {
         if (a->mode < 0 || a->mode > 2) { if (tid == 0) a->error = 1; return; }
         if (a->compact == 2) { if (tid == 0) a->error = 1; return; }
-        if (a->compact) clover_apply_compact_ldm_c128(a, tid);
+        if (a->compact == 3) {
+            if (a->n_rhs > 1)
+                clover_apply_compact_ldm_batch_c128(a, tid);
+            else
+                clover_apply_compact_ldm_c128(a, tid);
+        } else if (a->compact) clover_apply_compact_ldm_c128(a, tid);
         else clover_apply_ldm_c128(a, tid);
     } else if (a->dtype == 2) {
         if (a->mode < 0 || a->mode > 2) { if (tid == 0) a->error = 1; return; }

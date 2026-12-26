@@ -1011,3 +1011,25 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   真残差 fail-closed（Jobs12018867/12018944/12019045），2-rank x 278.60/243.54ms
   vs generic 315.89/314.82ms；L8 默认复核 Job12019154 maxdiff0。
 - 日志 `v20261227020505.txt`；待续 c128 batch dslash/Clover 与 xz-split。
+
+## 2026-12-27 — A1 M1 c128 共享批内核与 c64/c128 默认启用
+
+- 新增 `qsw_dslash_batch_ldm_c128.h`：`dslash_batch_p2_c128` 按
+  `b_chunk=(QSW_LDM_POOL_BYTES/(span*elem)-21)/12` 分组处理 RHS，tile 选择
+  以最小 33 行保留 full z-tile；halo 缓冲 `[n_rhs][12][face_sites]` 支持
+  x/t-split 多 rank。`qsw_slave.c` 新增 `clover_apply_compact_ldm_batch_c128`
+  并派发 dtype=3/compact=3；dtype3 phase0/2 派发 batch dslash，phase1 复用
+  通用 `dslash_halo_phase1_c128`（支持 batch RHS）。
+- `qsw_host.c`：`spawn_dslash_batch_c128`、`spawn_clover_apply_batch` 支持
+  c128；`clover_mrhs_msym_apply_c128`/`clover_mrhs_c128_solve`/
+  `clover_mrhs_c128_plain_batch_impl` 实现 c128 lockstep；8-vec 工作区
+  （x_o/rv/r_tilde/pvec/v/sv/tv/tmp；初始化 b__o=v、rhs_sym=pvec；iter0
+  pvec copy rv；持久 static ≤512MB）。c64/c128 eligible plain 均默认启用
+  （`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退），几何门禁
+  `grid[1]=grid[2]=1` 且偶 T。
+- 最终生产库 **1562805 B** sha256 `75ec81e9…c69a`（host `41b5f546…ace60`、
+  slave `0ef60461…f109`、新头 `330b4cd8…4d0d`）；L8 c128 默认
+  134.87/114.90ms、L16 2019.84/1763.52ms（vs generic2064.87/2058.11ms）、
+  2-rank x 560.21/499.69ms、4-rank x 316.59/263.90ms，均 maxdiff0/真残差
+  pass（Jobs12019541/12019650/12019903/12019977/12020012/12020091/12020291/
+  12020579）。详见日志 v20261227023842.txt。

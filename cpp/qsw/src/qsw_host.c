@@ -1257,6 +1257,159 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
 #endif
 }
 
+
+static int spawn_dslash_batch_c128(const QswBase *b, int32_t parity,
+                                  int32_t dagger, void *out, const void *in,
+                                  int n_rhs, int64_t stride)
+{
+    QswDslashArgs args;
+    int status;
+    if (b == 0 || b->dtype != QSW_LAT_C128 || n_rhs < 1 || n_rhs > 16 ||
+        b->grid[1] != 1 || b->grid[2] != 1 || b->dims[3] <= 0 ||
+        (b->dims[3] & 1))
+        return QSW_STATUS_INVALID;
+    if (n_rhs == 1)
+        return spawn_dslash(b, parity, dagger, out, in);
+    fill_dslash_args(&args, b, parity, dagger, out, in);
+    args.n_rhs = n_rhs;
+    args.rhs_stride = stride;
+    args.clover_fuse = g_fuse_mode;
+    args.clover = g_fuse_clover;
+    args.src_vec = g_fuse_src;
+    args.clover_scale = g_fuse_scale;
+    if (!b->mpi_mode) {
+        args.halo_phase = 0;
+        if (athread_spawn(qsw_dslash_slave, &args) != 0)
+            return QSW_STATUS_INTERNAL;
+        if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+        if (args.error == 2) return QSW_STATUS_MEMORY;
+        return args.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
+    }
+#ifdef QSW_WITH_MPI
+    {
+        const int Ht = b->dims[3] / 2;
+        int64_t face_sites[4];
+        size_t bytes[4] = {0, 0, 0, 0};
+        size_t total = 0;
+        void *mem = 0;
+        char *cursor;
+        int d;
+        face_sites[0] = (int64_t)b->dims[1] * b->dims[2] * Ht;
+        face_sites[1] = (int64_t)b->dims[0] * b->dims[2] * Ht;
+        face_sites[2] = (int64_t)b->dims[0] * b->dims[1] * Ht;
+        face_sites[3] = (int64_t)b->dims[0] * b->dims[1] * b->dims[2];
+        for (d = 0; d < 4; ++d) {
+            if (b->grid[d] > 1) {
+                size_t one;
+                if ((uint64_t)face_sites[d] >
+                    (uint64_t)SIZE_MAX / (uint64_t)(12 * 16 * n_rhs))
+                    return QSW_STATUS_MEMORY;
+                one = (size_t)face_sites[d] * (size_t)(12 * 16 * n_rhs);
+                bytes[d] = one;
+                if (total > SIZE_MAX - 4 * one) return QSW_STATUS_MEMORY;
+                total += 4 * one;
+            }
+        }
+        if (total > 0) {
+            mem = malloc(total);
+            if (mem == 0) return QSW_STATUS_MEMORY;
+        }
+        cursor = (char *)mem;
+        for (d = 0; d < 4; ++d) {
+            if (b->grid[d] > 1) {
+                args.send_fwd[d] = cursor; cursor += bytes[d];
+                args.send_bwd[d] = cursor; cursor += bytes[d];
+                args.recv_fwd[d] = cursor; cursor += bytes[d];
+                args.recv_bwd[d] = cursor; cursor += bytes[d];
+            } else {
+                args.send_fwd[d] = 0; args.send_bwd[d] = 0;
+                args.recv_fwd[d] = 0; args.recv_bwd[d] = 0;
+            }
+        }
+        args.halo_phase = 1;
+        {
+            int prof = host_clover_prof_on();
+            double tp0 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0) {
+                free(mem);
+                return QSW_STATUS_INTERNAL;
+            }
+            if (prof) g_msym_p1_s += host_prof_now() - tp0;
+        }
+        {
+            int prof = host_clover_prof_on();
+            double tm0 = prof ? host_prof_now() : 0.0;
+            MPI_Request reqs[16];
+            int nreq = 0;
+            for (d = 0; d < 4; ++d) {
+                int cplus[4], cminus[4];
+                int rplus, rminus, count, tag_fwd, tag_bwd;
+                if (b->grid[d] <= 1) continue;
+                cplus[0] = b->coord[0]; cplus[1] = b->coord[1];
+                cplus[2] = b->coord[2]; cplus[3] = b->coord[3];
+                cminus[0] = cplus[0]; cminus[1] = cplus[1];
+                cminus[2] = cplus[2]; cminus[3] = cplus[3];
+                cplus[d] = (b->coord[d] + 1 == b->grid[d]) ? 0 : b->coord[d] + 1;
+                cminus[d] = (b->coord[d] == 0) ? b->grid[d] - 1 : b->coord[d] - 1;
+                rplus = linear_rank(cplus, b->grid);
+                rminus = linear_rank(cminus, b->grid);
+                if (bytes[d] > (size_t)INT_MAX) {
+                    free(mem);
+                    return QSW_STATUS_MEMORY;
+                }
+                count = (int)bytes[d];
+                tag_fwd = 1300 + d;
+                tag_bwd = 1400 + d;
+                {
+                    int rp_r, rm_r;
+                    MPI_Comm rp_c, rm_c;
+                    qsw_comm_for_rank(rplus, &rp_r, &rp_c);
+                    qsw_comm_for_rank(rminus, &rm_r, &rm_c);
+                    if (q_mpi_irecv((void *)args.recv_fwd[d], count, MPI_BYTE,
+                                    rp_r, tag_fwd, rp_c,
+                                    &reqs[nreq++]) != MPI_SUCCESS ||
+                        q_mpi_irecv((void *)args.recv_bwd[d], count, MPI_BYTE,
+                                    rm_r, tag_bwd, rm_c,
+                                    &reqs[nreq++]) != MPI_SUCCESS ||
+                        q_mpi_isend(args.send_fwd[d], count, MPI_BYTE, rm_r,
+                                    tag_fwd, rm_c,
+                                    &reqs[nreq++]) != MPI_SUCCESS ||
+                        q_mpi_isend(args.send_bwd[d], count, MPI_BYTE, rp_r,
+                                    tag_bwd, rp_c,
+                                    &reqs[nreq++]) != MPI_SUCCESS) {
+                        free(mem);
+                        return QSW_STATUS_INTERNAL;
+                    }
+                }
+            }
+            if (nreq > 0 &&
+                q_mpi_waitall(nreq, reqs, MPI_STATUSES_IGNORE) != MPI_SUCCESS) {
+                if (prof) g_msym_mpi_s += host_prof_now() - tm0;
+                free(mem);
+                return QSW_STATUS_INTERNAL;
+            }
+            if (prof) g_msym_mpi_s += host_prof_now() - tm0;
+        }
+        args.halo_phase = 2;
+        status = QSW_STATUS_OK;
+        {
+            int prof = host_clover_prof_on();
+            double tp2 = prof ? host_prof_now() : 0.0;
+            if (athread_spawn(qsw_dslash_slave, &args) != 0 ||
+                athread_join() != 0 || args.error != 0)
+                status = QSW_STATUS_INTERNAL;
+            if (prof) { g_msym_p2_s += host_prof_now() - tp2;
+                        g_msym_dslash_spawns++; }
+        }
+        free(mem);
+        return status;
+    }
+#else
+    return QSW_STATUS_UNSUPPORTED;
+#endif
+}
+
 static int spawn_dslash_clover_batch_c64(const QswBase *b, int32_t parity,
                                          int32_t dagger, void *out,
                                          const void *in, int n_rhs,
@@ -3598,9 +3751,12 @@ static int spawn_clover_apply_batch(const QswBase *b, int mode,
                                     int compact_mode)
 {
     QswCloverApplyArgs args;
-    if (b == 0 || b->dtype != QSW_LAT_C64 || clover == 0 ||
-        n_rhs < 1 || n_rhs > 16 ||
+    if (b == 0 ||
+        (b->dtype != QSW_LAT_C64 && b->dtype != QSW_LAT_C128) ||
+        clover == 0 || n_rhs < 1 || n_rhs > 16 ||
         (compact_mode != 2 && compact_mode != 3))
+        return QSW_STATUS_INVALID;
+    if (b->dtype == QSW_LAT_C128 && compact_mode != 3)
         return QSW_STATUS_INVALID;
     if (n_rhs == 1)
         return spawn_clover_apply_ex(b, mode, clover, src, subtract, out,
@@ -4165,6 +4321,14 @@ static int clover_mrhs_c64_plain_batch_impl(
     long long set_ptrs, long long params, int max_iter, double atol,
     int slot, int n_rhs);
 
+static int clover_mrhs_c128_plain_batch_impl(
+    const QswBase *b, long long fermion_out_batch,
+    long long fermion_in_batch, long long iterations_out,
+    long long relative_out, long long gauge, long long clover_ee,
+    long long clover_oo, long long clover_ee_inv, long long clover_oo_inv,
+    long long set_ptrs, long long params, int max_iter, double atol,
+    int slot, int n_rhs);
+
 /* Multi-RHS Clover BiCGStab entry point.
  * Current implementation is a correctness-first serial fallback: each RHS is
  * unpacked from the planar compact batch [2][n_rhs][12][half_sites], solved
@@ -4247,6 +4411,25 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
                 g_iterations[slot] = mx;
             }
             return mst;
+        }
+    }
+    if (b.dtype == QSW_LAT_C128 && n_rhs > 1 && n_rhs <= 16 &&
+        p[QSW_USE_INITIAL_GUESS] == 0 &&
+        b.grid[1] == 1 && b.grid[2] == 1 &&
+        b.dims[0] > 0 && b.dims[1] > 0 && b.dims[2] > 0 &&
+        b.dims[3] > 0 && (b.dims[3] & 1) == 0) {
+        /* Default-on for eligible c128 plain multi-RHS (single-rank or
+         * x/t-split multi-rank with grid[1]=grid[2]=1 and even T);
+         * PYQSW_MRHS_C128_BATCH=0 forces the generic serial path. */
+        const char *e128b = getenv("PYQSW_MRHS_C128_BATCH");
+        int batch128_on = !(e128b != 0 && e128b[0] == '0');
+        if (batch128_on) {
+            int bst = clover_mrhs_c128_plain_batch_impl(
+                &b, fermion_out_batch, fermion_in_batch, iterations_out,
+                relative_out, gauge, clover_ee, clover_oo, clover_ee_inv,
+                clover_oo_inv, set_ptrs, params, max_iter, atol, slot,
+                n_rhs);
+            if (bst != QSW_STATUS_UNSUPPORTED) return bst;
         }
     }
     nvec = b.half_sites * 12;
@@ -5680,6 +5863,434 @@ static int clover_mrhs_c64_plain_batch_impl(
                      (b2o.re > 0.0 ? b2o.re : 0.0));
         rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
         floor = 2048.0 * FLT_EPSILON;
+        accept_tol = atol > floor ? atol : floor;
+        limit = accept_tol * (bnorm > 1.0 ? bnorm : 1.0);
+        it_out[r] = iters[r];
+        rel_out[r] = rel;
+        if (iters[r] > max_iters) max_iters = iters[r];
+        if (!isfinite(rnorm) || !isfinite(limit) || rnorm > limit) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_BISTABCG:\n "
+                    "true residual %.6e exceeds tolerance %.6e "
+                    "(relative %.6e)\n",
+                    rnorm, limit, rel);
+            status = QSW_STATUS_INTERNAL;
+            goto done;
+        }
+    }
+    g_iterations[slot] = max_iters;
+    if (n_rhs > 0) g_true_rel[slot] = rel_out[n_rhs - 1];
+done:
+    free(ce);
+    free(co);
+    free(chk);
+    free(diff);
+    return status;
+}
+
+static int clover_mrhs_msym_apply_c128(const QswBase *b,
+                                      const void *ee_sm, const void *oo_sm,
+                                      const void *in, void *out, void *tmp,
+                                      int n_rhs, int64_t len,
+                                      int compact_mode)
+{
+    size_t vec_bytes = (size_t)len * 16u;
+    const char *in_b = (const char *)in;
+    char *out_b = (char *)out;
+    char *tmp_b = (char *)tmp;
+    int status;
+    (void)vec_bytes; (void)in_b; (void)out_b; (void)tmp_b;
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C128 &&
+        b->grid[1] == 1 && b->grid[2] == 1) {
+        status = spawn_dslash_batch_c128(b, 0, 0, tmp, in, n_rhs, len);
+    } else {
+        int r;
+        status = QSW_STATUS_OK;
+        for (r = 0; r < n_rhs && status == QSW_STATUS_OK; ++r)
+            status = spawn_dslash(b, 0, 0, tmp_b + (size_t)r * vec_bytes,
+                                  in_b + (size_t)r * vec_bytes);
+    }
+    if (status != QSW_STATUS_OK) return status;
+    status = spawn_clover_apply_batch(b, 0, ee_sm, tmp, 0, tmp, 0.0,
+                                      n_rhs, len, compact_mode);
+    if (status != QSW_STATUS_OK) return status;
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C128 &&
+        b->grid[1] == 1 && b->grid[2] == 1) {
+        status = spawn_dslash_batch_c128(b, 1, 0, out, tmp, n_rhs, len);
+    } else {
+        int r;
+        status = QSW_STATUS_OK;
+        for (r = 0; r < n_rhs && status == QSW_STATUS_OK; ++r)
+            status = spawn_dslash(b, 1, 0, out_b + (size_t)r * vec_bytes,
+                                  tmp_b + (size_t)r * vec_bytes);
+    }
+    if (status != QSW_STATUS_OK) return status;
+    return spawn_clover_apply_batch(b, 2, oo_sm, in, out, out,
+                                    b->kappa * b->kappa, n_rhs, len,
+                                    compact_mode);
+}
+
+/* Solve n_rhs c128 full-compact Clover systems in lockstep.  rhs_batch and
+ * out_batch have layout [n_rhs][2][12*half_sites] (each RHS full compact:
+ * even block then odd block).  active_in[r]==0 skips an already converged
+ * RHS; iters_out receives the per-RHS BiCGStab iteration count. */
+static int clover_mrhs_c128_solve(const QswBase *b128,
+                                 const void *ee_sm, const void *oo_sm,
+                                 int max_iter, double atol, int n_rhs,
+                                 const void *rhs_batch, void *out_batch,
+                                 int *iters_out,
+                                 const unsigned char *active_in,
+                                 int compact_mode, int planar_io)
+{
+    int64_t len = b128->half_sites * 12;
+    size_t vec_bytes = (size_t)len * 16u;
+    size_t batch_bytes = vec_bytes * (size_t)n_rhs;
+    void *mem = 0, *x_o, *b__o, *rhs_sym, *rv, *r_tilde, *pvec, *v, *sv, *tv, *tmp;
+    char *base;
+    unsigned char done[16];
+    int r, iter, status = QSW_STATUS_OK;
+    int iter_count[16];
+    double tol2[16], bnorm2[16], norm2_now[16];
+    qsw_acc rho_prev[16], alpha_s[16], omega_s[16], beta_b[16];
+    qsw_acc rho[16], den[16], neg_alpha[16], neg_omega[16];
+    qsw_acc ts[16], tt[16];
+    double eps = (double)DBL_EPSILON;
+    if (len <= 0 || n_rhs <= 0 || n_rhs > 16 || max_iter <= 0 ||
+        atol <= 0.0 || rhs_batch == 0 || out_batch == 0)
+        return QSW_STATUS_INVALID;
+    {
+        size_t work_need = batch_bytes * 8u;
+        if (compact_mode == 3 && work_need <= (size_t)512u * 1024u * 1024u) {
+            static void *ws_mem = 0;
+            static size_t ws_bytes = 0;
+            if (ws_bytes < work_need) {
+                void *fresh = malloc(work_need);
+                if (fresh == 0) return QSW_STATUS_MEMORY;
+                free(ws_mem);
+                ws_mem = fresh;
+                ws_bytes = work_need;
+            }
+            /* Only x_o (accumulated) needs zeroing; pvec is initialized by
+             * the iter-0 copy and every other vector is overwritten before
+             * first use. */
+            memset(ws_mem, 0, batch_bytes);
+            mem = ws_mem;
+        } else {
+            mem = calloc(1, work_need);
+            if (mem == 0) return QSW_STATUS_MEMORY;
+        }
+    }
+    base = (char *)mem;
+    x_o = base + 0 * batch_bytes;
+    rv = base + 1 * batch_bytes;
+    r_tilde = base + 2 * batch_bytes;
+    pvec = base + 3 * batch_bytes;
+    v = base + 4 * batch_bytes;
+    sv = base + 5 * batch_bytes;
+    tv = base + 6 * batch_bytes;
+    tmp = base + 7 * batch_bytes;
+    /* b__o is only live through initial rhs_sym preparation; rhs_sym is
+     * dead after initialization.  Reuse v/pvec storage during initialization
+     * (sv/tv remain prepare temps), then use tmp as the msym-apply scratch,
+     * reducing the lockstep workspace from 9 to 8 batch vectors. */
+    b__o = v;
+    rhs_sym = pvec;
+    if (!(compact_mode == 3 && active_in == 0))
+        memset(out_batch, 0, batch_bytes * 2u);
+    /* Prepare b__o and rhs_sym per RHS (prepare uses one full-compact RHS). */
+    for (r = 0; r < n_rhs; ++r) {
+        unsigned char act = active_in ? active_in[r] : 1;
+        done[r] = act ? 0 : 1;
+        iter_count[r] = 0;
+        tol2[r] = 0.0;
+        bnorm2[r] = 0.0;
+        rho_prev[r] = qc_make(1.0, 0.0);
+        alpha_s[r] = qc_make(1.0, 0.0);
+        omega_s[r] = qc_make(1.0, 0.0);
+        beta_b[r] = qc_make(0.0, 0.0);
+        if (!act) continue;
+        {
+            char *bo = (char *)b__o + (size_t)r * vec_bytes;
+            if (planar_io) {
+                const char *rbe = (const char *)rhs_batch +
+                                  (size_t)r * vec_bytes;
+                const char *rbo = (const char *)rhs_batch +
+                                  (size_t)(n_rhs + r) * vec_bytes;
+                status = clover_prepare_compact_ptrs(
+                    b128, bo, rbe, rbo, ee_sm,
+                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+            } else {
+                const char *rb = (const char *)rhs_batch +
+                                 (size_t)r * 2u * vec_bytes;
+                status = clover_prepare_compact(
+                    b128, bo, rb, b128->gauge, ee_sm,
+                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+            }
+            if (status != QSW_STATUS_OK) goto done;
+        }
+    }
+    /* rhs_sym = A_oo^{-1} b__o for the whole tile (shared inverse load). */
+    status = spawn_clover_apply_batch(b128, 0, oo_sm, b__o, 0, rhs_sym,
+                                      0.0, n_rhs, len, compact_mode);
+    if (status != QSW_STATUS_OK) goto done;
+    memcpy(rv, rhs_sym, batch_bytes);
+    memcpy(r_tilde, rhs_sym, batch_bytes);
+    status = dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                          rhs_sym, rhs_sym, rho);
+    if (status != QSW_STATUS_OK) goto done;
+    for (r = 0; r < n_rhs; ++r) {
+        double tol;
+        if (done[r]) continue;
+        bnorm2[r] = rho[r].re > 0.0 ? rho[r].re : 0.0;
+        if (!(bnorm2[r] > 0.0)) { done[r] = 1; continue; }
+        tol = 4.0 * eps;
+        if (atol > tol) tol = atol;
+        tol2[r] = tol * tol * bnorm2[r];
+    }
+    for (iter = 0; iter < max_iter; ++iter) {
+        int any = 0;
+        for (r = 0; r < n_rhs; ++r) if (!done[r]) any = 1;
+        if (!any) break;
+        status = dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                              r_tilde, rv, rho);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r]) {
+                beta_b[r] = qc_make(0.0, 0.0);
+                alpha_s[r] = qc_make(0.0, 0.0);
+                omega_s[r] = qc_make(0.0, 0.0);
+                rho_prev[r] = qc_make(1.0, 0.0);
+                continue;
+            }
+            if (iter == 0) {
+                beta_b[r] = qc_make(0.0, 0.0);
+                omega_s[r] = qc_make(1.0, 0.0);
+                alpha_s[r] = qc_make(1.0, 0.0);
+            } else {
+                qsw_acc rp = qc_div(rho[r], rho_prev[r]);
+                qsw_acc aw = qc_div(alpha_s[r], omega_s[r]);
+                beta_b[r] = qc_mul(rp, aw);
+                if (!qc_finite(beta_b[r])) beta_b[r] = qc_make(0.0, 0.0);
+            }
+            rho_prev[r] = rho[r];
+        }
+        if (iter == 0) {
+            status = vec_batch_op(QSW_LAT_C128, n_rhs, len, len, 1,
+                                  rv, 0, 0, pvec, 0, 0, 0);
+        } else {
+            status = vec_batch_op(QSW_LAT_C128, n_rhs, len, len, 4,
+                                  rv, pvec, v, pvec, 0, omega_s, beta_b);
+        }
+        if (status != QSW_STATUS_OK) goto done;
+        status = clover_mrhs_msym_apply_c128(
+            b128, ee_sm, oo_sm, pvec, v, tmp, n_rhs, len,
+            compact_mode);
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                              r_tilde, v, den);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r] || qc_abs2(den[r]) < 1.0e-300) {
+                alpha_s[r] = qc_make(0.0, 0.0);
+            } else {
+                alpha_s[r] = qc_div(rho[r], den[r]);
+                if (!qc_finite(alpha_s[r])) alpha_s[r] = qc_make(0.0, 0.0);
+            }
+            neg_alpha[r] = qc_neg(alpha_s[r]);
+        }
+        status = vec2_dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                                   rv, v, neg_alpha, sv, len, norm2_now);
+        if (status != QSW_STATUS_OK) goto done;
+        /* Match the single-source solver's early alpha half-step check:
+         * when ||r - alpha v|| <= tol, update x_o += alpha pvec and stop
+         * this RHS before the omega step. */
+        {
+            unsigned char half_done[16];
+            qsw_acc alpha_half[16];
+            int half_any = 0;
+            for (r = 0; r < n_rhs; ++r) {
+                half_done[r] = 0;
+                alpha_half[r] = qc_make(0.0, 0.0);
+                if (!done[r] && isfinite(norm2_now[r]) &&
+                    norm2_now[r] <= tol2[r]) {
+                    half_done[r] = 1;
+                    alpha_half[r] = alpha_s[r];
+                    half_any = 1;
+                }
+            }
+            if (half_any) {
+                status = vec_batch_op(QSW_LAT_C128, n_rhs, len, len, 2,
+                                      x_o, pvec, 0, x_o, alpha_half, 0, 0);
+                if (status != QSW_STATUS_OK) goto done;
+                for (r = 0; r < n_rhs; ++r) {
+                    if (!half_done[r]) continue;
+                    ++iter_count[r];
+                    done[r] = 1;
+                    alpha_s[r] = qc_make(0.0, 0.0);
+                    omega_s[r] = qc_make(0.0, 0.0);
+                }
+            }
+        }
+        status = clover_mrhs_msym_apply_c128(
+            b128, ee_sm, oo_sm, sv, tv, tmp, n_rhs, len,
+            compact_mode);
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot2_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                               tv, sv, ts, tt);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r] || qc_abs2(tt[r]) < 1.0e-300) {
+                omega_s[r] = qc_make(0.0, 0.0);
+            } else {
+                omega_s[r] = qc_div(ts[r], tt[r]);
+                if (!qc_finite(omega_s[r])) omega_s[r] = qc_make(0.0, 0.0);
+            }
+            neg_omega[r] = qc_neg(omega_s[r]);
+        }
+        status = vec2_dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                                   sv, tv, neg_omega, rv, len, norm2_now);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_batch_op(QSW_LAT_C128, n_rhs, len, len, 3,
+                              x_o, pvec, sv, x_o, alpha_s, omega_s, 0);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r]) continue;
+            ++iter_count[r];
+            if (!isfinite(norm2_now[r]) || norm2_now[r] <= tol2[r] ||
+                qc_abs2(alpha_s[r]) == 0.0 || qc_abs2(omega_s[r]) == 0.0)
+                done[r] = 1;
+        }
+    }
+    for (r = 0; r < n_rhs; ++r)
+        if (iters_out) iters_out[r] = iter_count[r];
+    /* Reconstruct x_e = A_ee^{-1}(b_e + kappa H_eo x_o), out_o = x_o. */
+    for (r = 0; r < n_rhs; ++r) {
+        unsigned char act = active_in ? active_in[r] : 1;
+        const char *rbe;
+        char *obe, *obo, *xo;
+        if (!act) continue;
+        if (planar_io) {
+            rbe = (const char *)rhs_batch + (size_t)r * vec_bytes;
+            obe = (char *)out_batch + (size_t)r * vec_bytes;
+            obo = (char *)out_batch + (size_t)(n_rhs + r) * vec_bytes;
+        } else {
+            rbe = (const char *)rhs_batch + (size_t)r * 2u * vec_bytes;
+            obe = (char *)out_batch + (size_t)r * 2u * vec_bytes;
+            obo = obe + vec_bytes;
+        }
+        xo = (char *)x_o + (size_t)r * vec_bytes;
+        status = spawn_dslash(b128, 0, 0, (char *)pvec, xo);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_copy(QSW_LAT_C128, len, (char *)v, rbe);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_add_scaled(QSW_LAT_C128, len, v, v, pvec,
+                                qc_make(b128->kappa, 0.0));
+        if (status != QSW_STATUS_OK) goto done;
+        status = spawn_clover_apply_ex(
+            b128, 0, ee_sm, v, 0, obe, 0.0, compact_mode == 3 ? 1 : 2);
+        if (status != QSW_STATUS_OK) goto done;
+        memcpy(obo, xo, vec_bytes);
+    }
+done:
+    if (compact_mode != 3 || batch_bytes * 8u > (size_t)512u * 1024u * 1024u)
+        free(mem);
+    return status;
+}
+
+/* Plain c128 multi-RHS lockstep path: row-major compact Clover inverses packed
+ * once per call (compact=3 batch kernel shares each inverse tile across the
+ * RHS batch), followed by the same fail-closed true-residual check contract as
+ * the single-source solver.  Enabled by default for eligible c128 plain
+ * multi-RHS calls (single-rank or supported x/t-split multi-rank geometry);
+ * PYQSW_MRHS_C128_BATCH=0 forces the generic path. */
+static int clover_mrhs_c128_plain_batch_impl(
+    const QswBase *b, long long fermion_out_batch,
+    long long fermion_in_batch, long long iterations_out,
+    long long relative_out, long long gauge, long long clover_ee,
+    long long clover_oo, long long clover_ee_inv, long long clover_oo_inv,
+    long long set_ptrs, long long params, int max_iter, double atol,
+    int slot, int n_rhs)
+{
+    int64_t len = b->half_sites * 12;
+    size_t vec_bytes, full_bytes;
+    void *ce = 0, *co = 0, *chk = 0, *diff = 0;
+    int iters[16];
+    int r, status = QSW_STATUS_OK, max_iters = 0;
+    int32_t *it_out = (int32_t *)(intptr_t)iterations_out;
+    double *rel_out = (double *)(intptr_t)relative_out;
+    const char *in_b = (const char *)(intptr_t)fermion_in_batch;
+    char *out_b = (char *)(intptr_t)fermion_out_batch;
+    if (len <= 0 || n_rhs <= 1 || n_rhs > 16)
+        return QSW_STATUS_UNSUPPORTED;
+    vec_bytes = (size_t)len * 16u;
+    full_bytes = 2u * vec_bytes;
+    {
+        int pe = pack_clover_blockdiag(
+            (const void *)(intptr_t)clover_ee_inv, QSW_LAT_C128,
+            b->half_sites, &ce);
+        int po = pack_clover_blockdiag(
+            (const void *)(intptr_t)clover_oo_inv, QSW_LAT_C128,
+            b->half_sites, &co);
+        if (pe < 0 || po < 0) {
+            free(ce);
+            free(co);
+            return QSW_STATUS_MEMORY;
+        }
+        if (pe != 1 || po != 1) {
+            free(ce);
+            free(co);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+    }
+    chk = malloc(vec_bytes);
+    diff = malloc(full_bytes);
+    if (chk == 0 || diff == 0) {
+        status = QSW_STATUS_MEMORY;
+        goto done;
+    }
+    for (r = 0; r < n_rhs; ++r) iters[r] = 0;
+    status = clover_mrhs_c128_solve(b, ce, co, max_iter, atol, n_rhs,
+                                   in_b, out_b, iters, 0, 3, 1);
+    if (status != QSW_STATUS_OK) goto done;
+    for (r = 0; r < n_rhs; ++r) {
+        const char *be = in_b + (size_t)r * vec_bytes;
+        const char *bo = in_b + (size_t)(n_rhs + r) * vec_bytes;
+        const char *xe = out_b + (size_t)r * vec_bytes;
+        const char *xo = out_b + (size_t)(n_rhs + r) * vec_bytes;
+        qsw_acc r2, b2e, b2o;
+        double rnorm, bnorm, rel, floor, accept_tol, limit;
+        /* Compute M*x into diff (reuse one temporary parity vector) with the
+         * same dense Clover Dirac formula as applyCloverDiracQsw, avoiding
+         * per-RHS state resolution and temp allocation. */
+        status = spawn_dslash(b, 0, 0, chk, (const void *)xo);
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply(
+                b, 1, (const void *)(intptr_t)clover_ee,
+                (const void *)xe, chk, diff, b->kappa);
+        if (status == QSW_STATUS_OK)
+            status = spawn_dslash(b, 1, 0, chk, (const void *)xe);
+        if (status == QSW_STATUS_OK)
+            status = spawn_clover_apply(
+                b, 1, (const void *)(intptr_t)clover_oo,
+                (const void *)xo, chk, diff + vec_bytes, b->kappa);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_add_scaled(QSW_LAT_C128, len, diff,
+                                diff, be, qc_make(-1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_add_scaled(QSW_LAT_C128, len, diff + vec_bytes,
+                                diff + vec_bytes, bo, qc_make(-1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot_op(QSW_LAT_C128, (int64_t)(2 * len), diff, diff, &r2);
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot_op(QSW_LAT_C128, len, be, be, &b2e);
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot_op(QSW_LAT_C128, len, bo, bo, &b2o);
+        if (status != QSW_STATUS_OK) goto done;
+        rnorm = sqrt(r2.re > 0.0 ? r2.re : 0.0);
+        bnorm = sqrt((b2e.re > 0.0 ? b2e.re : 0.0) +
+                     (b2o.re > 0.0 ? b2o.re : 0.0));
+        rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
+        floor = 128.0 * DBL_EPSILON;
         accept_tol = atol > floor ? atol : floor;
         limit = accept_tol * (bnorm > 1.0 ? bnorm : 1.0);
         it_out[r] = iters[r];
