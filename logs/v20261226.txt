@@ -592,11 +592,15 @@
     中运行 >3min 无进展，已 bkill；判断 SWPyTorch/Python 线程伪 MPI 不可靠（与
     native 混跑/线程调度差异），真实多 rank torch 对比需多进程/真实 MPI 方案，
     未完成。
-  * **SWPyTorch 单 rank LegacyMultigrid 验证（Job11993737）**：4^4 c64 full-field
+  * **SWPyTorch 单 rank LegacyMultigrid 验证（Jobs11993737/11993890）**：4^4 c64
     dof[12,4] min_size=2 levels=2，SWPyTorch 1.13 host 算子：
-    init_s=1.34s，solve_s=0.20s，it=3，Dirac 真残差 rel=1.941414e-7，finite=True，
-    PASS；证明 torch_backend LegacyMultigrid 在 SWPyTorch 单进程可运行，问题仅在
-    线程伪 MPI 场景。
+    - full-field Job11993737：init_s=1.34s，solve_s=0.20s，it=3，Dirac 真残差
+      rel=1.941414e-7，finite=True，PASS；
+    - parity Job11993890：init_s=1.81s，solve_s=0.63s，it=4，Dirac 真残差
+      rel=3.859624e-5，finite=True，PASS（<1e-4；残差高于本地 CPU 3.2858e-7，
+      符合 SWPyTorch 4^4 c64 Clover inverse/复杂算子约2e-4 精度限制的记录）；
+    证明 torch_backend LegacyMultigrid 在 SWPyTorch 单进程 full/parity 均可运行，
+    问题仅在 Python 线程伪 MPI 场景。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
   剩余：SW 计算节点真实 MPI torch 多 rank 对比（CPU/单 rank 数值面
   4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐；

@@ -1196,3 +1196,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Dirac true residual 1.9414e-7, finite=True PASS.  Earlier fake-MPI Python
 > thread probe stall is thread-specific; real multi-rank torch needs a
 > multi-process/MPI design.
+
+
+> 2026-12-26 B1 SWPyTorch single-rank parity LegacyMultigrid (SW Job 11993890):
+> c64 4^4 parity dof[12,4] under SWPyTorch 1.13: init1.81s, solve0.63s,
+> iterations4, Dirac true residual 3.8596e-5, finite=True PASS (<1e-4;
+> higher than local CPU 3.2858e-7 consistent with recorded SWPyTorch 4^4 c64
+> Clover inverse/complex op ~2e-4 precision).  Full-field Job11993737 also
+> passed; single-process SWPyTorch full/parity work; Python-thread fake MPI
+> remains unreliable.

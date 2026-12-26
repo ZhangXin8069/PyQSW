@@ -1042,3 +1042,11 @@
 > full-field dof[12,4] min_size=2 levels=2，SWPyTorch 1.13（SWDNN=OFF+黑名单）：
 > init1.34s，solve0.20s，it3，独立 Dirac 真残差1.9414e-7，finite=True PASS。
 > 先前 fake-MPI Python 线程挂起属线程场景问题；真实多 rank torch 需多进程/MPI。
+
+
+> 2026-12-26 B1 SWPyTorch 单 rank parity LegacyMultigrid（SW Job11993890）：c64
+> 4^4 parity dof[12,4]，SWPyTorch 1.13：init1.81s，solve0.63s，it4，Dirac 真残差
+> 3.8596e-5，finite=True PASS（<1e-4；高于本地 CPU 3.2858e-7，符合既有
+> SWPyTorch 4^4 c64 Clover inverse/复杂算子约2e-4 精度记录）。full-field
+> Job11993737 亦通过；SWPyTorch 单进程 full/parity 可运行，Python 线程 fake-MPI
+> 仍不可靠。

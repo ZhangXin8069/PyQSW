@@ -2469,3 +2469,7 @@
 ### 2026-12-26 — B1 SWPyTorch 单 rank LegacyMultigrid
 - SW Job11993737：c64 4^4 full-field dof[12,4] init1.34s/solve0.20s/it3/
   Dirac真残差1.9414e-7 finite PASS；线程 fake-MPI 挂起属线程场景问题。
+
+### 2026-12-26 — B1 SWPyTorch 单 rank parity LegacyMultigrid
+- SW Job11993890：c64 4^4 parity init1.81s/solve0.63s/it4/rel3.8596e-5 finite
+  PASS（<1e-4；SWPyTorch c64 精度限制）；full+parity 单进程均通过。
