@@ -2892,3 +2892,14 @@
   （warm vs generic97.3ms -22.5%）、L16 Job12016682 tile1/2 1054.067/932.469ms
   （warm vs generic1047.2/1028.8ms -9–11%；cold 略慢0.7–2.4%），maxdiff
   L8 1.192e-6/L16 0；默认仍 generic、opt-in 保持。
+
+- 2026-12-27 c64 batch 直接 planar I/O（Jobs12017124/12017174）：
+  `clover_mrhs_c64_solve` 增加 `planar_io` 参数（mixed=0）；新增
+  `clover_prepare_compact_ptrs` 分离 even/odd；helper 直接使用 API planar
+  in/out，去掉 rhs_full/out_full 100MB 分配与双向拷贝，残差也从 planar 指针
+  直接计算。新生产库 1528881 B sha
+  `9709b465834ee7c0d9111d533e963fc75f546887873027d2522929d4a59c81de`
+  （qsw_host.c sha `24de3ce9…e84f`）：L16 c64 tile1/2 967.084/830.902ms
+  （cold/warm vs generic1047.2/1028.8ms -5.6–7.7%/-15–19%，maxdiff0）、
+  L8 c64 81.561/73.183ms（cold/warm -16%/-24.8%，maxdiff1.192e-6）；
+  仍 opt-in 默认 generic。

@@ -3832,6 +3832,28 @@ static int clover_prepare_compact(const QswBase *b, void *compact_rhs,
                           qc_make(b->kappa, 0.0));
 }
 
+/* Same as clover_prepare_compact but with separate even/odd RHS pointers
+ * (planar batch input layout). */
+static int clover_prepare_compact_ptrs(const QswBase *b, void *compact_rhs,
+                                       const void *rhs_even,
+                                       const void *rhs_odd,
+                                       const void *clover_ee_inv,
+                                       int compact, void *tmp_e, void *tmp_o)
+{
+    int status;
+    status = spawn_clover_apply_ex(b, 0, clover_ee_inv, rhs_even, 0,
+                                   tmp_e, 0.0, compact);
+    if (status != QSW_STATUS_OK) return status;
+    status = spawn_dslash(b, 1, 0, tmp_o, tmp_e);
+    if (status != QSW_STATUS_OK) return status;
+    status = vec_copy(b->dtype, (int64_t)(b->half_sites * 12),
+                      compact_rhs, rhs_odd);
+    if (status != QSW_STATUS_OK) return status;
+    return vec_add_scaled(b->dtype, (int64_t)(b->half_sites * 12),
+                          compact_rhs, compact_rhs, tmp_o,
+                          qc_make(b->kappa, 0.0));
+}
+
 static double host_prof_now(void)
 {
     struct timeval tv;
@@ -5307,7 +5329,7 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
                                  const void *rhs_batch, void *out_batch,
                                  int *iters_out,
                                  const unsigned char *active_in,
-                                 int compact_mode)
+                                 int compact_mode, int planar_io)
 {
     int64_t len = b64->half_sites * 12;
     size_t vec_bytes = (size_t)len * 8u;
@@ -5374,12 +5396,22 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
         beta_b[r] = qc_make(0.0, 0.0);
         if (!act) continue;
         {
-            const char *rb = (const char *)rhs_batch +
-                             (size_t)r * 2u * vec_bytes;
             char *bo = (char *)b__o + (size_t)r * vec_bytes;
-            status = clover_prepare_compact(
-                b64, bo, rb, b64->gauge, ee_sm,
-                compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+            if (planar_io) {
+                const char *rbe = (const char *)rhs_batch +
+                                  (size_t)r * vec_bytes;
+                const char *rbo = (const char *)rhs_batch +
+                                  (size_t)(n_rhs + r) * vec_bytes;
+                status = clover_prepare_compact_ptrs(
+                    b64, bo, rbe, rbo, ee_sm,
+                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+            } else {
+                const char *rb = (const char *)rhs_batch +
+                                 (size_t)r * 2u * vec_bytes;
+                status = clover_prepare_compact(
+                    b64, bo, rb, b64->gauge, ee_sm,
+                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+            }
             if (status != QSW_STATUS_OK) goto done;
         }
     }
@@ -5485,23 +5517,30 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     /* Reconstruct x_e = A_ee^{-1}(b_e + kappa H_eo x_o), out_o = x_o. */
     for (r = 0; r < n_rhs; ++r) {
         unsigned char act = active_in ? active_in[r] : 1;
-        const char *rb;
-        char *ob, *xo;
+        const char *rbe;
+        char *obe, *obo, *xo;
         if (!act) continue;
-        rb = (const char *)rhs_batch + (size_t)r * 2u * vec_bytes;
-        ob = (char *)out_batch + (size_t)r * 2u * vec_bytes;
+        if (planar_io) {
+            rbe = (const char *)rhs_batch + (size_t)r * vec_bytes;
+            obe = (char *)out_batch + (size_t)r * vec_bytes;
+            obo = (char *)out_batch + (size_t)(n_rhs + r) * vec_bytes;
+        } else {
+            rbe = (const char *)rhs_batch + (size_t)r * 2u * vec_bytes;
+            obe = (char *)out_batch + (size_t)r * 2u * vec_bytes;
+            obo = obe + vec_bytes;
+        }
         xo = (char *)x_o + (size_t)r * vec_bytes;
         status = spawn_dslash(b64, 0, 0, (char *)pvec, xo);
         if (status != QSW_STATUS_OK) goto done;
-        status = vec_copy(QSW_LAT_C64, len, (char *)v, rb);
+        status = vec_copy(QSW_LAT_C64, len, (char *)v, rbe);
         if (status != QSW_STATUS_OK) goto done;
         status = vec_add_scaled(QSW_LAT_C64, len, v, v, pvec,
                                 qc_make(b64->kappa, 0.0));
         if (status != QSW_STATUS_OK) goto done;
         status = spawn_clover_apply_ex(
-            b64, 0, ee_sm, v, 0, ob, 0.0, compact_mode == 3 ? 1 : 2);
+            b64, 0, ee_sm, v, 0, obe, 0.0, compact_mode == 3 ? 1 : 2);
         if (status != QSW_STATUS_OK) goto done;
-        memcpy(ob + vec_bytes, xo, vec_bytes);
+        memcpy(obo, xo, vec_bytes);
     }
 done:
     if (compact_mode != 3 || batch_bytes * 9u > (size_t)300u * 1024u * 1024u)
@@ -5523,9 +5562,8 @@ static int clover_mrhs_c64_plain_batch_impl(
 {
     int64_t len = b->half_sites * 12;
     size_t vec_bytes, full_bytes;
-    void *ce = 0, *co = 0, *rhs_full = 0, *out_full = 0, *chk = 0, *diff = 0;
+    void *ce = 0, *co = 0, *chk = 0, *diff = 0;
     int iters[16];
-    unsigned char active[16];
     int r, status = QSW_STATUS_OK, max_iters = 0;
     int32_t *it_out = (int32_t *)(intptr_t)iterations_out;
     double *rel_out = (double *)(intptr_t)relative_out;
@@ -5553,56 +5591,53 @@ static int clover_mrhs_c64_plain_batch_impl(
             return QSW_STATUS_UNSUPPORTED;
         }
     }
-    rhs_full = malloc((size_t)n_rhs * full_bytes);
-    out_full = malloc((size_t)n_rhs * full_bytes);
     chk = malloc(vec_bytes);
     diff = malloc(full_bytes);
-    if (rhs_full == 0 || out_full == 0 || chk == 0 || diff == 0) {
+    if (chk == 0 || diff == 0) {
         status = QSW_STATUS_MEMORY;
         goto done;
     }
-    for (r = 0; r < n_rhs; ++r) {
-        memcpy((char *)rhs_full + (size_t)r * full_bytes,
-               in_b + (size_t)r * vec_bytes, vec_bytes);
-        memcpy((char *)rhs_full + (size_t)r * full_bytes + vec_bytes,
-               in_b + (size_t)(n_rhs + r) * vec_bytes, vec_bytes);
-        active[r] = 1;
-        iters[r] = 0;
-    }
+    for (r = 0; r < n_rhs; ++r) iters[r] = 0;
     status = clover_mrhs_c64_solve(b, ce, co, max_iter, atol, n_rhs,
-                                   rhs_full, out_full, iters, 0, 3);
+                                   in_b, out_b, iters, 0, 3, 1);
     if (status != QSW_STATUS_OK) goto done;
     for (r = 0; r < n_rhs; ++r) {
-        const char *bo = (const char *)rhs_full + (size_t)r * full_bytes;
-        char *xo = (char *)out_full + (size_t)r * full_bytes;
-        qsw_acc r2, b2;
+        const char *be = in_b + (size_t)r * vec_bytes;
+        const char *bo = in_b + (size_t)(n_rhs + r) * vec_bytes;
+        const char *xe = out_b + (size_t)r * vec_bytes;
+        const char *xo = out_b + (size_t)(n_rhs + r) * vec_bytes;
+        qsw_acc r2, b2e, b2o;
         double rnorm, bnorm, rel, floor, accept_tol, limit;
         /* Compute M*x into diff (reuse one temporary parity vector) with the
          * same dense Clover Dirac formula as applyCloverDiracQsw, avoiding
          * per-RHS state resolution and temp allocation. */
-        status = spawn_dslash(b, 0, 0, chk,
-                              (const void *)(xo + vec_bytes));
+        status = spawn_dslash(b, 0, 0, chk, (const void *)xo);
         if (status == QSW_STATUS_OK)
             status = spawn_clover_apply(
                 b, 1, (const void *)(intptr_t)clover_ee,
-                (const void *)xo, chk, diff, b->kappa);
+                (const void *)xe, chk, diff, b->kappa);
         if (status == QSW_STATUS_OK)
-            status = spawn_dslash(b, 1, 0, chk, (const void *)xo);
+            status = spawn_dslash(b, 1, 0, chk, (const void *)xe);
         if (status == QSW_STATUS_OK)
             status = spawn_clover_apply(
                 b, 1, (const void *)(intptr_t)clover_oo,
-                (const void *)(xo + vec_bytes), chk, diff + vec_bytes,
-                b->kappa);
+                (const void *)xo, chk, diff + vec_bytes, b->kappa);
         if (status != QSW_STATUS_OK) goto done;
-        status = vec_add_scaled(QSW_LAT_C64, (int64_t)(2 * len), diff,
-                                bo, diff, qc_make(-1.0, 0.0));
+        status = vec_add_scaled(QSW_LAT_C64, len, diff,
+                                diff, be, qc_make(-1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_add_scaled(QSW_LAT_C64, len, diff + vec_bytes,
+                                diff + vec_bytes, bo, qc_make(-1.0, 0.0));
         if (status != QSW_STATUS_OK) goto done;
         status = dot_op(QSW_LAT_C64, (int64_t)(2 * len), diff, diff, &r2);
         if (status != QSW_STATUS_OK) goto done;
-        status = dot_op(QSW_LAT_C64, (int64_t)(2 * len), bo, bo, &b2);
+        status = dot_op(QSW_LAT_C64, len, be, be, &b2e);
+        if (status != QSW_STATUS_OK) goto done;
+        status = dot_op(QSW_LAT_C64, len, bo, bo, &b2o);
         if (status != QSW_STATUS_OK) goto done;
         rnorm = sqrt(r2.re > 0.0 ? r2.re : 0.0);
-        bnorm = sqrt(b2.re > 0.0 ? b2.re : 0.0);
+        bnorm = sqrt((b2e.re > 0.0 ? b2e.re : 0.0) +
+                     (b2o.re > 0.0 ? b2o.re : 0.0));
         rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
         floor = 2048.0 * FLT_EPSILON;
         accept_tol = atol > floor ? atol : floor;
@@ -5619,17 +5654,12 @@ static int clover_mrhs_c64_plain_batch_impl(
             status = QSW_STATUS_INTERNAL;
             goto done;
         }
-        memcpy(out_b + (size_t)r * vec_bytes, xo, vec_bytes);
-        memcpy(out_b + (size_t)(n_rhs + r) * vec_bytes, xo + vec_bytes,
-               vec_bytes);
     }
     g_iterations[slot] = max_iters;
     if (n_rhs > 0) g_true_rel[slot] = rel_out[n_rhs - 1];
 done:
     free(ce);
     free(co);
-    free(rhs_full);
-    free(out_full);
     free(chk);
     free(diff);
     return status;
@@ -6050,7 +6080,7 @@ static int clover_mrhs_mixed_impl(
                         status = clover_mrhs_c64_solve(
                             &b64, g_mixed_cache.cei_sm, g_mixed_cache.coi_sm,
                             max_iter, round == 0 ? first_atol : corr_atol,
-                            B, rhs64, out64, iters_b, active, 2);
+                            B, rhs64, out64, iters_b, active, 2, 0);
                 }
                 if (status != QSW_STATUS_OK) goto tile_done;
                 for (r = 0; r < B; ++r) {

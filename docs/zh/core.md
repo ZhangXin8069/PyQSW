@@ -123,10 +123,11 @@ plain multi-RHS 增加 per-call compact Clover 逆打包缓存 + 9-vec 工作区
 L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），生产库 1520252B
 sha256 b16ccc4f…b813ff；2026-12-27 起新增 c64 row-major batch compact
 Clover 内核 `compact=3` 与 `PYQSW_MRHS_C64_BATCH=1` opt-in lockstep 路径，
-生产库 1523249B sha256 563ef5cc…7369（opt-in 工作区缓存）：L8 c64 multi84.10/75.45ms
-（generic97.33/97.40ms，warm -22.5%，solve-only1.322/1.474，maxdiff1.192e-6）、
-L16 c64 1054.07/932.47ms（warm -9–11%，solve-only1.429/1.640，maxdiff0），
-L16 cold 1054ms 略慢于 generic 基线1047–1029ms，默认仍 generic；mixed 回归未变。真实 SWPyTorch
+生产库 1528881B sha256 9709b465…81de（直接 planar I/O+工作区缓存）：L8 c64
+multi81.56/73.18ms（generic97.33/97.40ms，cold -16%/warm -24.8%，
+solve-only1.372/1.516，maxdiff1.192e-6）、L16 c64 967.08/830.90ms（generic
+1047.18/1028.81ms，cold -5.6–7.7%/warm -15–19%，solve-only1.536/1.788，
+maxdiff0），默认仍 generic（A1 maxdiff0 门禁），mixed 回归未变。真实 SWPyTorch
 2-MPE compact parity maxdiff0（Job12008580）、多 rank Legacy-MG 反周期相位
 L16 2/4-rank PASS（Jobs12010478/12010554）。剩余主要缺口：不缩小 LDM
 z-tile 的共享 fused M1–M3 multi-RHS 内核、真实进程 L16 规模 torch 对比、
