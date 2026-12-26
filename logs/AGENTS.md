@@ -1225,3 +1225,4 @@
 - `v20261226160432.txt` — 同步矩阵SW行补充A1 multi-RHS B4 speedup、A6 4-rank time-split Legacy-MG、A5 mixed 2/4-rank证据与reverse fail-closed；form通过。
 - `v20261226160657.txt` — A1 multi-RHS B=8 SW Job11991445 L8：c128 speedup1.965/1.975、c64 2.294/2.277，maxdiff0/rel6.785e-9/2.8e-7 finite；与B4收益接近。
 - `v20261226161232.txt` — A1多RHS性能口径修正SW Job11991668：隔离solve-only c128 0.881/0.948、c64 0.966/0.961（all-in含init/检查1.85-2.34）；plain generic串行无共享批内核，M1-M3待做。
+- `v20261226161452.txt` — 同步矩阵 Clover BiCGStab/multi-RHS状态行口径同步（plain multi-RHS仍串行，Job11991668修正）。
