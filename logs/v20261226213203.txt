@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 21:32 (v20261226213203)
+阶段: 单源 mixed Clover BiCGStab 复用已收敛轮残差优化（Job12006156）
+================================================================================
+- 优化：`clover_bistabcg_mixed_impl` 在 round>0 顶部计算 c128 真残差，
+  若满足收敛条件则记录 `last_rnorm/last_rel` 并设 `rel_valid=1` break；
+  最终 fail-closed 检查在 `rel_valid==1`（x 未再更新）时直接复用该残差，
+  跳过重复的 `applyCloverDiracQsw` + `vec_add_scaled` + `dot`；未收敛/
+  达到 max_rounds 仍重新计算，fail-closed 行为不变。
+- 验证（生产库重建 1520215 B，sha256
+  ba5000136aa052a0efeb73b11c372feb2ebf459f1bb9673f1b5ef5ef4c7daf43）：
+  * Job12006156（L16 16^3×32 单 rank c128 API + PYQSW_CLOVER_MIXED=1，B=4）：
+    - tile1：multi3501.698ms（前3500.518），逐源 mixed single solve_total
+      2527.087ms（前2642.671，单源混合约-4.4%），speedup_solve0.722，
+      all-in1.490；
+    - tile2：multi2797.546ms（前2798.773），single solve_total2482.795ms
+      （前2596.997，-4.4%），speedup_solve0.887，all-in1.840；
+    - its[11,11,11,11]，rel=[2.791e-10,3.301e-10,2.951e-10,2.624e-10]，
+      max_true_rel3.301e-10 finite=True，maxdiff0.0；单源 mixed 实测提速
+      约4.4%，multi 绝对耗时基本不变；speedup 相对值因单源基线改善而下降。
+- 远端备份库/源/build log 已清理；生产库保留优化版；本地 82 tests 通过；
+  会话 monitor `bto0me324`；队列空。

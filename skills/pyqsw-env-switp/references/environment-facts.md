@@ -2691,3 +2691,8 @@
   重复 c128 Dirac+dot；生产库 1520215B sha52041417…a0d3。
 - L16 mixed B4 tile1/2 solve-only0.755/0.928（前0.725/0.888），all-in
   1.524/1.880（前1.463/1.799）；its[11×4] rel3.301e-10 maxdiff0 finite。
+
+### 2026-12-26 — 单源 mixed 复用已收敛残差（Job12006156）
+- `clover_bistabcg_mixed_impl` 复用 round>0 收敛残差跳过最终 c128 Dirac；
+  生产库 1520215B sha ba500013…af43；L16 mixed B4 逐源 solve_total
+  2642.7→2527.1ms / 2597.0→2482.8ms（-4.4%）；its/rel/max_true/maxdiff0不变。

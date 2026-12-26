@@ -5005,6 +5005,8 @@ static int clover_bistabcg_mixed_impl(
     double first_atol = 1e-4, corr_atol = 1e-5, bnorm, accept_rel;
     double target_tol;
     int max_rounds = 4, round, total_it = 0;
+    int rel_valid = 0;
+    double last_rnorm = 0.0, last_rel = 0.0;
     int status = QSW_STATUS_OK;
     const char *e;
     qsw_acc b2, res2;
@@ -5079,6 +5081,9 @@ static int clover_bistabcg_mixed_impl(
             rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
             rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
             if (!isfinite(rnorm) || !isfinite(rel) || rnorm <= accept_rel) {
+                rel_valid = 1;
+                last_rnorm = rnorm;
+                last_rel = rel;
                 break;
             }
         }
@@ -5135,21 +5140,26 @@ static int clover_bistabcg_mixed_impl(
             /* final residual check below after loop exit */
         }
     }
-    /* Always compute final c128 true residual for fail-closed acceptance. */
-    status = applyCloverDiracQsw(
-        (long long)(intptr_t)chk, (long long)(intptr_t)x,
-        gauge, clover_ee, clover_oo, clover_ee_inv,
-        clover_oo_inv, set_ptrs, params);
-    if (status != QSW_STATUS_OK) goto cleanup;
-    status = vec_add_scaled(QSW_LAT_C128, (int64_t)(2u * nvec), r,
-                            (const void *)(intptr_t)fermion_in, chk,
-                            qc_make(-1.0, 0.0));
-    if (status != QSW_STATUS_OK) goto cleanup;
-    status = dot_op(QSW_LAT_C128, (int64_t)(2u * nvec), r, r, &res2);
-    if (status != QSW_STATUS_OK) goto cleanup;
+    /* Reuse the converged round residual when x was not updated after it;
+     * otherwise compute the final c128 true residual for fail-closed check. */
+    if (!rel_valid) {
+        status = applyCloverDiracQsw(
+            (long long)(intptr_t)chk, (long long)(intptr_t)x,
+            gauge, clover_ee, clover_oo, clover_ee_inv,
+            clover_oo_inv, set_ptrs, params);
+        if (status != QSW_STATUS_OK) goto cleanup;
+        status = vec_add_scaled(QSW_LAT_C128, (int64_t)(2u * nvec), r,
+                                (const void *)(intptr_t)fermion_in, chk,
+                                qc_make(-1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto cleanup;
+        status = dot_op(QSW_LAT_C128, (int64_t)(2u * nvec), r, r, &res2);
+        if (status != QSW_STATUS_OK) goto cleanup;
+        last_rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
+        last_rel = last_rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
+    }
     {
-        double rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
-        double rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
+        double rnorm = last_rnorm;
+        double rel = last_rel;
         target_tol = atol;
         if (!isfinite(rnorm) || !isfinite(rel) || rnorm > accept_rel) {
             if (!(g_mg_null_relax && isfinite(rnorm) && isfinite(rel))) {

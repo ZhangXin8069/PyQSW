@@ -300,6 +300,12 @@
     52041417…a0d3；L16 mixed B4 tile1/2 solve-only0.755/0.928（前0.725/
     0.888），all-in1.524/1.880（前1.463/1.799），its/rel/max_true/maxdiff0
     不变。
+  - **单源 mixed 复用已收敛残差优化（Job12006156）**：单源
+    `clover_bistabcg_mixed_impl` 在 round>0 收敛时复用 last_rnorm/last_rel，
+    跳过最终重复 c128 Dirac；生产库新 sha ba500013…af43；L16 mixed 单源
+    逐源 solve_total 2642.671→2527.087ms（-4.4%），tile2同样 -4.4%；
+    multi 绝对耗时基本不变（tile1 3501.698/tile2 2797.546ms），its/rel/
+    max_true/maxdiff0 不变。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。
@@ -1028,7 +1034,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 52041417…a0d3，2026-12-26 21:20 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 残差复用）；最近作业 Job12005808 DONE；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12006156 DONE；无活跃大作业。
 
 ## 8. 关键文件与索引
 
