@@ -1045,7 +1045,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bto0me324`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch` 已到期后重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`bo9ylztdd`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch`/`bto0me324` 已到期后重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
