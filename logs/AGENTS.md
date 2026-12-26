@@ -1316,3 +1316,4 @@
 - `v20261227044700.txt` — mixed multi-RHS 外层 mws_* workspace 缓存（QswMixedCache，按 chunk 容量惰性分配/复用）：L16 tile1 3281.73→3214.97ms（再-2.0%）、tile2 2462.29ms，L8 253.47/185.99ms，均 maxdiff0；最终生产库1579869B shacc44aa57（host7bf0905e）；Jobs12025864/12025902。
 - `v20261227045300.txt` — A5/A6 非均匀 batch MG 顺序回退回归 Job12026075：Galerkin4.870039e-7、single solve its2 true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771、V-cycle deterministic；与历史一致无回归；生产库1579869B shacc44aa57。
 - `v20261227045700.txt` — mixed multi-RHS 2-rank x-split L16 回归 Job12026163：c128 mixed 1084.39/721.04ms its[11,11] maxdiff0、c64 plain batch 245.07/245.06ms maxdiff0（较历史315.89/314.82ms ~22% 提速）；生产库1579869B shacc44aa57。
+- `v20261227050500.txt` — B5 真实 SWPyTorch 2-MPE compact parity 扩至 8x4x4x8（1024 sites，16×）：x-split/t-split 共16/16方法 maxdiff0/rel0 finite，x_p1 ~2.00s、t_p0 ~2.01s，SUMMARY PASS（Job12026434）；临时探针/日志清理。

@@ -628,3 +628,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 mixed 2-rank x-split 回归（Job12026163，当前库 1579869B sha
   cc44aa57）：c128 mixed 1084.39/721.04ms its[11,11] maxdiff0；c64 plain
   245.07/245.06ms maxdiff0（历史 315.89/314.82ms）；日志 v20261227045700.txt。
+
+- 2026-12-27 B5 真实 SWPyTorch 2-MPE compact parity 扩规模（Job12026434）：
+  全局8x4x4x8（1024 sites，16×）x-split/t-split 8 方法 16/16 maxdiff0/rel0
+  finite、SUMMARY PASS（x_p1~2.00s、t_p0~2.01s，torch导入13.68s）；L16标准
+  规模仍待配额；日志 v20261227050500.txt。

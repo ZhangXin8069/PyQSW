@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 05:05 (v20261227050500)
+阶段: B5 真实 SWPyTorch 2-MPE compact parity 扩大规模验证（1024 格点）
+================================================================================
+- 探针：基于 `probe_b5_torch_compact_sw_mpi2.py`，将全局格点由
+  4x2x2x4（64 sites）扩大至 **8x4x4x8（1024 sites，16×）**，仍使用
+  SWPyTorch 1.13（SWDNN=OFF+SWT_BLACKLIST）与独立 2-MPE 进程 FileComm；
+  x-split grid(2,1,1,1) local(4,4,4,8)、t-split grid(1,1,1,2)
+  local(8,4,4,4)，8 种 compact parity 方法（full/eo/oe/ee/oo/par/
+  give_b/give_x）对全局单 rank 参考。
+- 结果（Job12026434 DONE，2 rank，torch 导入 13.68s）：
+  * x_p1 local dist 1.9951–1.9956s finite=True，CASE PASS；
+  * t_p0 local dist 2.0134–2.0140s finite=True，CASE PASS；
+  * 16/16 RESULT 全部 maxdiff=0.000000e+00、rel=0、finite=True；
+  * SUMMARY PASS。
+- 结论：B5 真实多进程 OperatorTorch compact parity 由 64 sites 扩展到
+  1024 sites 仍逐位一致；L16 标准 16^3×32 规模仍按配额待后续安排。
+  远端探针临时副本/日志/exc 目录已清理，生产库未改。
