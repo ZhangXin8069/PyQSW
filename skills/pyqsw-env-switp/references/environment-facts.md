@@ -2172,3 +2172,11 @@
   maxdiff=0.0，its [10,10]，max_true_rel 4.041e-9，1.53s，finite；c64 maxdiff=0.0，
   its [7,7]，max_true_rel 2.809e-7，0.806s，finite。Clover make c128 0.47/0.28s，
   c64 0.24/0.24s。剩余 L16 多 rank/mixed。
+
+
+### 2026-12-26 — SW L16 A1 多 rank（2/4 rank）多 RHS 对齐
+- Job11976544（2-rank grid(2,1,1,1) local(8,16,16,32)）与 Job11976640（4-rank
+  grid(2,1,2,1) local(8,16,8,32)）：B=2 c128/c64，rhs_tile=1/2 与逐源单解全局
+  maxdiff=0.0；2-rank c128 its[9,9]/true_rel5.451e-9/0.79-0.81s，c64 [7,7]/
+  2.736e-7/0.33-0.35s；4-rank c128 [10,10]/2.406e-9/0.81-0.86s，c64 [7,7]/
+  2.801e-7/0.52s；finite=True。剩余 mixed 多配置与共享批处理性能。

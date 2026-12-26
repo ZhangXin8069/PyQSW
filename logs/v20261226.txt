@@ -184,8 +184,16 @@
       **4.041e-9**，finite=True，1.53s；
     * c64 rhs_tile=1/2：maxdiff **0.0**，its [7,7]，max_true_rel **2.809e-7**，
       finite=True，0.806s；Clover make c128 0.47/0.28s、c64 0.24/0.24s。
-  - 剩余：L16 多 rank 2/4 与 B>1 共享 LDS/Clover 矩阵复用、mixed 首轮/修正轮阈值、
-    与参考解相对差和迭代/残差历史、多 rank 无串扰；`rhs_tile`/共享批处理性能待测。
+  - **L16 多 rank 验证（Job11976544 2-rank grid(2,1,1,1)，Job11976640 4-rank
+    grid(2,1,2,1)，local (8,16,16,32)/(8,16,8,32)，B=2，rhs_tile=1/2）**：
+    * 2-rank：c128 maxdiff **0.0** vs 逐源单解，its [9,9]，max_true_rel **5.451e-9**，
+      finite=True，0.79–0.81s；c64 maxdiff **0.0**，its [7,7]，max_true_rel
+      **2.736e-7**，0.33–0.35s；
+    * 4-rank：c128 maxdiff **0.0**，its [10,10]，max_true_rel **2.406e-9**，
+      0.81–0.86s；c64 maxdiff **0.0**，its [7,7]，max_true_rel **2.801e-7**，0.52s；
+      全局真残差经 MPI Allreduce 检查。
+  - 剩余：L16/L8 mixed 多配置（首轮/修正轮阈值、多 rank）、共享 LDS/Clover 性能优化
+    （当前 multi-RHS 与逐源单解时间相近，共享批处理收益待测/实现）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - 现状：真两层宽 MG FGMRES（fine64/coarse 路径）与 gate 路径可用；旧 lifecycle/
     preconditioner 入口仍有回退 BiCGStab 项。

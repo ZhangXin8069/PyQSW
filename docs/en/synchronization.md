@@ -673,3 +673,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > exactly (maxdiff 0.0): c128 its [10,10], max true rel 4.041e-9, 1.53 s;
 > c64 its [7,7], max true rel 2.809e-7, 0.806 s; finite.  L16 multi-rank and
 > mixed configurations remain.
+
+
+> 2026-12-26 SW L16 A1 multi-rank: Job 11976544 (2-rank grid(2,1,1,1),
+> local (8,16,16,32)) and Job 11976640 (4-rank grid(2,1,2,1),
+> local (8,16,8,32)), B=2 c128/c64, rhs_tile=1/2, each matches per-source
+> single solves exactly (global maxdiff 0.0): 2-rank c128 its [9,9],
+> max true rel 5.451e-9, 0.79-0.81s; c64 [7,7], 2.736e-7, 0.33-0.35s;
+> 4-rank c128 [10,10], 2.406e-9, 0.81-0.86s; c64 [7,7], 2.801e-7, 0.52s;
+> finite=True.  Mixed multi-config/shared-batch performance remain.

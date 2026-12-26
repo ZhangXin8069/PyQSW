@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 18:15 (v20261226181500)
+阶段: SW L16 A1 多 rank 2/4 多 RHS 对齐 PASS（Job11976544/11976640）
+================================================================================
+- Job11976544（2-rank grid(2,1,1,1)，local(8,16,16,32)，B=2，rhs_tile=1/2）：
+  * c128: 与逐源单解全局 maxdiff=0.0；its [9,9]；max_true_rel=5.451e-9；
+    finite=True；809/788ms；
+  * c64: maxdiff=0.0；its [7,7]；max_true_rel=2.736e-7；finite；346/329ms。
+- Job11976640（4-rank grid(2,1,2,1)，local(8,16,8,32)，B=2，rhs_tile=1/2）：
+  * c128: maxdiff=0.0；its [10,10]；max_true_rel=2.406e-9；finite；860/809ms；
+  * c64: maxdiff=0.0；its [7,7]；max_true_rel=2.801e-7；finite；520ms；
+  * 真残差经全 rank MPI Allreduce（fakempi）检查。
+- 结论: A1 普通 Clover BiCGStab multi-RHS L8/L16 单 rank+2/4 rank c128/c64
+  与逐源单解逐位一致；mixed L8 单 rank 已通过。剩余 mixed 多配置/多 rank 及
+  共享 LDS/Clover 批处理性能收益测量/优化。
+- 任务书/双语文档/skills/日志同步；本地 71 tests通过（1 skipped）。
+监控 bukowgh0v(100s)+独立守护PID2070；screens Attached；队列空。

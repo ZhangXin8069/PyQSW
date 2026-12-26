@@ -1167,3 +1167,4 @@
 - `v20261226173000.txt` — SW L8 A1 mixed Job11976037：plain its9/58.9ms/rel3.728e-9；mixed its11/119.2ms/rel1.228e-10，vs plain maxdiff5.385e-8/reldiff4.857e-9，finite；小体积cast开销慢于plain；71 tests。
 - `v20261226174500.txt` — 监控器bu865h3tn到期重派bukowgh0v(100s，任务书logs/v20261226.txt)；PID2070存活/队列空/71 tests。
 - `v20261226180000.txt` — SW L16 A1 single-rank Job11976258：B2 rhs_tile1/2 vs单解 maxdiff0；c128 its10 rel4.041e-9/1.53s；c64 its7 rel2.809e-7/0.806s；finite；71 tests。
+- `v20261226181500.txt` — SW L16 A1 multi-rank 2/4 rank Job11976544/11976640：B2 c128/c64 rhs_tile1/2 与逐源单解全局 maxdiff0；2-rank true_rel5.451e-9/2.736e-7，4-rank 2.406e-9/2.801e-7；finite；71 tests。
