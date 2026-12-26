@@ -2490,3 +2490,7 @@
 ### 2026-12-26 — A1 L8 mixed multi-RHS
 - SW Job11994659：PYQSW_CLOVER_MIXED=1 B=4 c128 its11/rel1.021e-10/
   maxdiff5.634e-9 finite，solve-only0.77-0.95×；c64 同 plain。
+
+### 2026-12-26 — B1 多进程 fake-MPI 探测
+- 本地 fork+Queue 2-rank LegacyMultigrid PASS rel2.0966e-5；SWPyTorch Job11994818
+  fork torch 子进程180s无结果exit1。线程与fork伪MPI在SWPyTorch均不可靠。

@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 17:28 (v20261226172813)
+阶段: B1 多进程 fake-MPI 探测（本地通过；SWPyTorch fork 子进程失败）
+================================================================================
+- 本地 CPU 探针 probe_b1_torch_mp_local.py（multiprocessing fork+Queue 伪
+  communicator，2-rank c64 4^4 full-field LegacyMultigrid）：PASS，
+  rel=2.096618e-5，finite=True。
+- SW 计算节点 SWPyTorch 1.13 Job11994818（wrapper 同单 rank，fork 两子进程、
+  Queue 通信）：运行约3min后主进程 Queue.get(timeout=180) 抛 Empty，exit1，
+  无子进程 traceback；判断 SWPyTorch/SW 运行时对 fork+torch 子进程不兼容/阻塞。
+- 结论：SWPyTorch 上 Python 线程 fake-MPI（Job11993343）与 fork 多进程
+  fake-MPI（Job11994818）均不可靠；真实多 rank torch 需要独立进程+真实 MPI
+  启动/通信方案，暂未完成。

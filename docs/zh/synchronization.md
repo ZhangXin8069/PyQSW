@@ -1081,3 +1081,10 @@
 > finite；solve-only speedup0.768/0.949，all-in1.55/1.91。c64 路径不变（mixed
 > env 仅 c128 API）：maxdiff0，solve-only0.960，all-in2.22。mixed multi-RHS
 > 数值正确但共享批 solve 仍无加速。
+
+
+> 2026-12-26 B1 多进程 fake-MPI（SW Job11994818）：本地 CPU fork+Queue 2-rank
+> LegacyMultigrid 通过（rel2.0966e-5 finite），但 SWPyTorch 1.13 下 fork 的
+> torch 子进程无结果，主进程 Queue.get(180s) 抛 Empty（exit1，无子进程
+> traceback）。SWPyTorch 上线程与 fork 多进程 fake-MPI 均不可靠；真实多 rank
+> torch 需要独立进程+真实 MPI 启动/通信。

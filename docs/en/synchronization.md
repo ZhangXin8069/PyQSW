@@ -1242,3 +1242,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > all-in1.55/1.91.  c64 path unchanged (mixed env applies to c128 API):
 > maxdiff0, solve-only0.960, all-in2.22.  Mixed multi-RHS correct but shared-
 > batch solve still not accelerated.
+
+
+> 2026-12-26 B1 multi-process fake-MPI (SW Job 11994818): local CPU fork+Queue
+> 2-rank LegacyMultigrid passes (rel2.0966e-5 finite), but under SWPyTorch
+> 1.13 the forked torch child processes produced no result and the parent
+> Queue.get(180s) raised Empty (exit1, no child traceback).  Both Python-thread
+> and fork multi-process fake MPI are unreliable on SWPyTorch; real multi-rank
+> torch needs independent processes with a real MPI launch/comm layer.

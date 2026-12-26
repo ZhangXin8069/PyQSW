@@ -620,6 +620,13 @@
     中运行 >3min 无进展，已 bkill；判断 SWPyTorch/Python 线程伪 MPI 不可靠（与
     native 混跑/线程调度差异），真实多 rank torch 对比需多进程/真实 MPI 方案，
     未完成。
+  * **多进程 fake-MPI 探测（Job11994818，负结果/限制）**：本地 CPU
+    multiprocessing fork fake-MPI 2-rank full-field LegacyMultigrid 通过
+    （rel2.096618e-5 finite）；但 SWPyTorch 1.13 以同一 fork+Queue 方案运行
+    2 个 torch 子进程时，子进程无结果返回、主进程 Queue.get(180s) Empty
+    （exit1；无子进程 traceback，可能 SW 运行时/C++ 库不兼容 fork 或子进程
+    导入 torch 阻塞），已结束；结论：SWPyTorch 上 fake-MPI 线程与 fork 多进程
+    均不可靠，真实多 rank torch 对比需真正的独立进程/MPI 启动方式。
   * **SWPyTorch 单 rank LegacyMultigrid 验证（Jobs11993737/11993890）**：4^4 c64
     dof[12,4] min_size=2 levels=2，SWPyTorch 1.13 host 算子：
     - full-field Job11993737：init_s=1.34s，solve_s=0.20s，it=3，Dirac 真残差
