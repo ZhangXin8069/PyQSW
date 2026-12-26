@@ -306,6 +306,11 @@
     逐源 solve_total 2642.671→2527.087ms（-4.4%），tile2同样 -4.4%；
     multi 绝对耗时基本不变（tile1 3501.698/tile2 2797.546ms），its/rel/
     max_true/maxdiff0 不变。
+  - **L16 2-rank mixed multi-RHS B=2（Job12006606）**：grid(2,1,1,1)
+    local(8,16,16,32)，c128 API+PYQSW_CLOVER_MIXED=1：tile1/2
+    1104.983/720.168ms，its[11,11]，max_true_rel3.401e-10，
+    vs逐源单解 maxdiff0.0 finite；c64 plain tile1/2 315.885/314.817ms，
+    its[7,7]，max_true_rel2.736e-7 maxdiff0 finite。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

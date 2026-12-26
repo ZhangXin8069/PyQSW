@@ -2702,3 +2702,8 @@
   finite，达 iteration_limit rel7.132e-1/5.045e-1；本地 CPU 同配置
   7.133e-1/5.097e-1（max_iter30 仍 iter_limit3.679e-1/2.628e-1）。
   非通信崩溃；fgmres 用该小配置本身收敛慢，收敛验证应增大 max_iter。
+
+### 2026-12-26 — L16 2-rank mixed multi-RHS B=2（Job12006606）
+- grid(2,1,1,1) local(8,16,16,32) c128 API+PYQSW_CLOVER_MIXED=1：tile1/2
+  1104.983/720.168ms its[11,11] max_true_rel3.401e-10 maxdiff0；c64 plain
+  315.885/314.817ms its[7,7] rel2.736e-7 maxdiff0；均 finite。

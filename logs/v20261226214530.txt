@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 21:45 (v20261226214530)
+阶段: A1/A5 L16 2-rank mixed multi-RHS B=2 对齐通过（Job12006606）
+================================================================================
+- SW Job12006606（2-rank grid(2,1,1,1)，L16 16^3×32 local(8,16,16,32)，
+  生产库 1520215B sha ba500013…af43，c128 API + PYQSW_CLOVER_MIXED=1，
+  B=2，`probe_l16_mrhs_mpi_align.py 2,1,1,1`）：
+  * c128 mixed：tile1 ms1104.983、tile2 ms720.168，its[11,11]，
+    rel=[3.401e-10,3.065e-10]，max_true_rel=3.401e-10 finite=True；
+    与逐源 mixed 单解 maxdiff=0.0；single_true_rel=3.401e-10；
+    `L16_MRHS_MPI_CASE_DONE C128`。
+  * c64（mixed env 仅作用于 c128 API，此路径为 plain）：tile1/2
+    ms315.885/314.817，its[7,7]，rel=[2.689e-7,2.737e-7]，
+    max_true_rel=2.736e-7 finite=True，maxdiff=0.0；
+    `L16_MRHS_MPI_CASE_DONE C64`。
+  * `L16_MRHS_MPI_DONE`。
+- 结论：L16 多 rank mixed multi-RHS（2-rank x-split）功能数值与逐源 mixed
+  单解逐位一致，真残差 fail-closed；tile2 比 tile1 快约35%（c128 1105→720ms），
+  与带 2-RHS 共享 c64 batch 的 tile2 一致。未改代码/生产库；本地82 tests通过。
