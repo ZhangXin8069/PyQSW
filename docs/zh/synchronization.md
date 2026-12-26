@@ -998,3 +998,10 @@
 > old mixed MG its2 true_rel3.531e-14，V-cycle st0 finite（norm3.913e+02）。
 > 反向 c64-fine/c128-coarse 被 host 代码拒绝（PYQSW_MG_FINE64 要求 coarse c64）
 > fail-closed。
+
+
+> 2026-12-26 A1 multi-RHS B=8（SW Job11991445，L8）：c128 tile1 364.651ms vs
+> 逐源716.393ms（1.965），tile2 359.879ms vs 710.586ms（1.975），maxdiff0/
+> rel6.785e-9；c64 tile1 228.698ms vs 524.700ms（2.294），tile2 229.897ms vs
+> 523.554ms（2.277），maxdiff0/rel2.800e-7；finite。B=4→B=8 收益基本持平，
+> 共享批处理瓶颈仍待 profiling/优化。

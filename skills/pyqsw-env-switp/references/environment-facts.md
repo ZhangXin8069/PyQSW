@@ -2435,3 +2435,7 @@
 - Jobs11991131(2-rank x)/11991253(4-rank xz) L16 c128 API+c64 coarse assets：
   c64 Galerkin5.442e-7/6.168e-7、old its2 true_rel3.447e-14/3.531e-14、V-cycle
   st0 deterministic finite；反向组合按 host 约束 fail-closed。
+
+### 2026-12-26 — A1 multi-RHS B=8
+- SW Job11991445 L8：c128 speedup1.965/1.975、c64 2.294/2.277，maxdiff0；
+  B=4→B=8 收益持平。

@@ -1140,3 +1140,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Galerkin6.168e-7, old mixed MG its2 true_rel3.531e-14, V-cycle st0 finite
 > (norm3.913e+02).  Reverse c64-fine/c128-coarse is rejected by host code
 > (PYQSW_MG_FINE64 requires coarse c64) fail-closed.
+
+
+> 2026-12-26 A1 multi-RHS B=8 (SW Job 11991445, L8): c128 tile1 364.651ms
+> vs sequential 716.393ms (1.965), tile2 359.879ms vs 710.586ms (1.975),
+> maxdiff0/rel6.785e-9; c64 tile1 228.698ms vs 524.700ms (2.294), tile2
+> 229.897ms vs 523.554ms (2.277), maxdiff0/rel2.800e-7; finite.  Scaling
+> from B=4 to B=8 is flat (shared-batch bottleneck remains).

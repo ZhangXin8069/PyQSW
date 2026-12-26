@@ -1223,3 +1223,4 @@
 - `v20261226155543.txt` — A2/A6 L16 4-rank time-split Legacy-MG Jobs11990917(c128)/11990983(c64)：Galerkin1.595e-11/4.829e-7、old true_rel2.53e-14/1.617e-7、direct diff0、warm0、V-cycle2.343e-16/1.171e-7、Group/MRHS一致。
 - `v20261226160249.txt` — A5 mixed Legacy-MG多rank SW Jobs11991131(2-rank x)/11991253(4-rank xz)：c64 Galerkin5.44e-7/6.17e-7、old its2 true_rel3.45e-14/3.53e-14、V-cycle st0 deterministic finite。
 - `v20261226160432.txt` — 同步矩阵SW行补充A1 multi-RHS B4 speedup、A6 4-rank time-split Legacy-MG、A5 mixed 2/4-rank证据与reverse fail-closed；form通过。
+- `v20261226160657.txt` — A1 multi-RHS B=8 SW Job11991445 L8：c128 speedup1.965/1.975、c64 2.294/2.277，maxdiff0/rel6.785e-9/2.8e-7 finite；与B4收益接近。

@@ -226,8 +226,12 @@
     * L16 Job11990771：c128 tile1 2960.208ms vs 逐源总 5495.893ms（speedup 1.857），
       tile2 2946.969ms vs 5418.083ms（1.839），maxdiff0/max_true_rel7.256e-9；
       全部 finite=True，its 与逐源一致。
-  - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、共享批处理进一步增大 B/优化
-    （已实测 B=4 有 1.8–2.3× 共享收益）、更多边界 phase 组合。
+    * L8 Job11991445 B=8：c128 tile1 364.651ms vs 逐源总 716.393ms（1.965），
+      tile2 359.879ms vs 710.586ms（1.975），maxdiff0/max_true_rel6.785e-9；
+      c64 tile1 228.698ms vs 524.700ms（2.294），tile2 229.897ms vs 523.554ms
+      （2.277），maxdiff0/max_true_rel2.800e-7；finite=True。
+  - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、共享批处理进一步优化
+    （B=4/B=8 已实测 1.8–2.3× 共享收益，B=8 与 B=4 接近）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
     `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs
