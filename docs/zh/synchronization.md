@@ -1050,3 +1050,13 @@
 > SWPyTorch 4^4 c64 Clover inverse/复杂算子约2e-4 精度记录）。full-field
 > Job11993737 亦通过；SWPyTorch 单进程 full/parity 可运行，Python 线程 fake-MPI
 > 仍不可靠。
+
+
+> 2026-12-26 A9 奇数 extent 内核探索（临时库 SW Jobs11994210/11994333，未安装）：
+> 仅放开 validate_geometry 奇数 X/Y/Z（T 偶数），单 rank (8,8,7,16) c64：
+> Gauss finite；Stout finite 且幺正误差2.387e-7；Clover make/inverse finite 且
+> A*inv 误差2.980e-7；Wilson dslash 与 NumPy reference 失败 rel0.194。根因：
+> compact parity 布局 t=2*t2+(((x+y+z)&1)^p) 在奇数 Z wrap（z=0↔Z-1 不翻转
+> 空间奇偶而 target parity 翻转）时需偏移 t2，dslash wrap 路径未处理。后续需修
+> 全部 dslash/hopping 变体的奇数 wrap 时间折叠及多 rank 变尺寸 halo/全局奇偶
+> 原点；临时库已清理，生产库未改。

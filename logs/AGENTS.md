@@ -1233,3 +1233,4 @@
 - `v20261226165929.txt` — B1 SWPyTorch单rank LegacyMultigrid SW Job11993737：c64 4^4 dof[12,4] init1.34s/solve0.20s/it3/rel1.9414e-7 finite PASS；线程fake-MPI仍不可靠。
 - `v20261226170243.txt` — B1 SWPyTorch单rank parity LegacyMultigrid SW Job11993890：c64 4^4 init1.81s/solve0.63s/it4/rel3.8596e-5 finite PASS；full+parity均通过，线程fake-MPI仍不可靠。
 - `v20261226170333.txt` — core.md补充SWPyTorch单rank LegacyMultigrid full/parity验证（Jobs11993737/11993890）与线程fake-MPI限制说明；Sphinx通过。
+- `v20261226171327.txt` — A9奇数extent临时库SW Jobs11994210/11994333：Gauss/Stout/Clover通过（unit2.387e-7/inv2.980e-7），Wilson dslash rel0.194失败；根因奇数Z wrap parity fold需t2偏移；已回退清理。

@@ -1205,3 +1205,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Clover inverse/complex op ~2e-4 precision).  Full-field Job11993737 also
 > passed; single-process SWPyTorch full/parity work; Python-thread fake MPI
 > remains unreliable.
+
+
+> 2026-12-26 A9 odd-extent kernel exploration (temp library SW Jobs 11994210/
+> 11994333, not installed): relaxing validate_geometry to allow odd X/Y/Z
+> (T even) on single-rank (8,8,7,16) c64 gives finite Gauss, Stout (unitarity
+> 2.387e-7) and Clover make/inverse (A*inv 2.980e-7), but Wilson dslash vs
+> NumPy reference fails rel0.194.  Root cause: compact parity layout
+> t=2*t2+(((x+y+z)&1)^p) needs a t2 shift across odd-extent spatial wraps
+> (z=0<->Z-1 does not flip spatial parity while target parity flips), while
+> dslash wrappers keep the same t2.  Fix scope: odd-wrap temporal fold in all
+> dslash/hopping variants plus variable-size multi-rank halo/global parity
+> origin; temp library cleaned, production library unchanged.

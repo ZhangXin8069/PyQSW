@@ -436,6 +436,20 @@
     结论：A9 奇数 local extent 支持不能仅改 Python/probe，需
     重构 C 几何/半格点/奇偶布局与变尺寸 halo 交换；非均匀偶数仍待设计验证，
     在实现前的失败应保持 status1 fail-closed。
+  - **奇数 local extent 内核探索（临时库 Job11994333，未安装/已清理）**：
+    仅在临时库 `validate_geometry` 放开奇数 X/Y/Z（仍要求 T 偶数），单 rank
+    dims=(8,8,7,16) c64：
+    * Gauss 输出有限 norm2.932761e+02；Stout 有限 norm2.932760e+02，
+      compact→full 幺正误差 2.387e-7；Clover make/inverse 有限 norm2.084754e+02，
+      A*inv 误差 2.980e-7；
+    * Wilson dslash 与 NumPy reference 对比 target0 rel1.939e-1 / target1
+      rel1.942e-1（失败）：定位根因——compact parity 布局
+      `t=2*t2+(((x+y+z)&1)^p)` 在奇数 Z 方向跨边界 wrap（z=0↔Z-1，Z-1 为偶数）
+      时空间奇偶不翻转而 target parity 翻转，实际时间应移位 1，但 dslash kernel
+      各 wrap 路径仍保持同一 t2 索引；19.4% 误差量级与 2 个 z 方向占比一致。
+    * 结论：Gauss/Stout/Clover 对奇数空间 extent 已基本可用（数值验证在 c64 舍入
+      级），A9 关键修复集中在所有 compact dslash/hopping 变体的奇数 wrap 时间索引
+      折叠（及多 rank 变尺寸 halo/全局奇偶原点）；临时源/库已删除，生产库未改。
   - **实现拆解（待启动）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

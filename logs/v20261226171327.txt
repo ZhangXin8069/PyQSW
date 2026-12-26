@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 17:13 (v20261226171327)
+阶段: A9 奇数 local extent 内核探索（临时库 Job11994333，未安装）
+================================================================================
+- 临时实验：仅修改 validate_geometry 允许奇数 X/Y/Z（T 仍偶数），构建临时库
+  libpyqsw_qsw_odd.so（BUILD_RC=0，未安装生产库），SW Job11994210/11994333
+  单 rank dims=(8,8,7,16) c64：
+  * Job11994210：Gauss finite norm2.932761e+02；Stout finite norm2.932760e+02；
+    Clover make/inverse finite norm2.084754e+02。
+  * Job11994333（扩展数值检查）：Stout compact→full 幺正误差 2.387e-7；
+    Clover A*A^-1 误差 2.980e-7；Wilson dslash 与 NumPy reference
+    target0 rel=1.939e-1、target1 rel=1.942e-1（finite 但数值错）。
+- 根因分析：compact parity 映射 t=2*t2+(((x+y+z)&1)^p) 在奇数 Z wrap
+  z=0↔Z-1（Z-1=6 偶数）时空间奇偶不翻转但 target parity 翻转，实际时间索引
+  需偏移 1；dslash wrap 路径仍用同 t2，造成约 2 个 z 方向占比量级的误差。
+- 结论：Gauss/Stout/Clover 对奇数空间 extent 已可用；A9 后续需修所有 dslash/
+  hopping 变体的奇数 wrap 时间折叠，再加多 rank 变尺寸 halo 与全局奇偶原点。
+  实验回退：本地 C git restore；远端临时源/对象/库已删除；生产库未改。

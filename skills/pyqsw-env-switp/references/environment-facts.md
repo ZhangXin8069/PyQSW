@@ -2473,3 +2473,8 @@
 ### 2026-12-26 — B1 SWPyTorch 单 rank parity LegacyMultigrid
 - SW Job11993890：c64 4^4 parity init1.81s/solve0.63s/it4/rel3.8596e-5 finite
   PASS（<1e-4；SWPyTorch c64 精度限制）；full+parity 单进程均通过。
+
+### 2026-12-26 — A9 奇数 extent 内核探索
+- 临时库 Job11994210/11994333（(8,8,7,16) c64）：Gauss/Stout（unit2.387e-7）/
+  Clover inverse（2.980e-7）有限且通过；Wilson dslash rel0.194 失败，根因为奇数
+  空间 wrap 时 compact parity 时间索引需偏移 t2；所有 dslash 变体需修 wrap 折叠。
