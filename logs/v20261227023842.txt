@@ -53,3 +53,6 @@
   批 dslash 与 mixed multi-RHS 复用，或推进 A5/A6 fused allgatherv。
 - 监控：会话 Monitor 到期重派为 `bs43nu2vo`（100s）；独立守护 PID18585 存活；
   队列仅历史 DONE。
+
+- 里程碑标签：`stab13` 已创建并推送 origin/gitlab（target `3132235`，tag 对象 `b18ed18a801a1af5b8af96c30d06e9982a0dcc6a`；
+  tag message follow stab12 三点格式）。
