@@ -1195,3 +1195,4 @@
 - `v20261226141000.txt` — A4 local/windowed builder 2-rank vs tagged Job11985812：c64 sit_rel1.129e-8/hnn1.319e-8/hdg9.345e-7、c128 sit8.796e-16/hnn8.917e-16/hdg2.221e-14；双rank status0 finite；old tagged status0。
 - `v20261226141630.txt` — B3/B5 compact parity 伪2-rank（x-split phase(-1,1,1,-1)+parity_only、t-split phase(1,1,1,-1)）full/eo/oe/ee/oo/parity/give_b/give_x maxdiff0；新增 wrap_slice_is_global_torch 并在 give_hopping_plus/minus 与 wilson_hopping_full 仅全局边界翻界 phase 符号（修复 t-split 误翻）；76 tests；上游差分 L8 96/96+L16 9/9 PASS。
 - `v20261226141800.txt` — B1首批辅助类：torch_backend `_CachedLegacyCoarseOperator`/`_LazyGalerkinOperator` 移植；对上游同名类 matvec/matvec_batch diff0（c64）；新增单测，77 tests；B1标部分完成，剩余LegacyMultigrid层级/循环/驱动。
+- `v20261226142800.txt` — B1 LegacyMultigrid核心移植（init/cycle/BiCGStab+粗校正/CA-GCR/FGMRES/V-cycle/parity/solve）；修正bistabcg/fgmres/ca_gcr norm/标量口径；上游直接差分6组+强制校正组解/stop/it全diff0；78 tests；剩余coarse_assets/solve_batch/oracle/多rank/L8L16。

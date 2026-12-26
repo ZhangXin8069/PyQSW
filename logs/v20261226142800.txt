@@ -1,0 +1,40 @@
+================================================================================
+时间: 2026-12-26 14:28 (v20261226142800)
+阶段: B1 LegacyMultigrid 核心层级/循环/驱动移植与上游直接差分
+================================================================================
+- torch_backend 新增 `LegacyMultigrid`（上游 pyqcu.torch.solver.LegacyMultigrid
+  的 torch 参考移植，SW 无 CUDA 路径时 with_cuda_qcu=False）：
+  * `__init__`：outer_solver 校验/归一化（bicgstab/ca-gcr/fgmres）、mu_pre/post
+    默认、process_grid（无分布式上下文为串行 comm）、lat_size_list 粗化、dof/
+    dtype/device 截断、OperatorTorch 构造、seed 局部 Generator 生成 b/x0。
+  * `init/setup/end/close/enter/exit/__del__`：全字段层级 null 向量（
+    give_null_vecs_torch）→ local CGS2（local_orthogonalize_torch）→ 粗
+    OperatorTorch Galerkin；parity 奇数 Schur 层级（fine=compact odd [X,Y,Z,T/2]，
+    fine_matvec=matvec_parity / 上层 lazy matvec，_LazyGalerkinOperator）。
+  * `levels_back/adaptive/_level0_warm_start/_finalize_parity_solution`。
+  * `cycle`：parity 奇偶 RHS 预处理；BiCGStab+周期/去膨胀粗网格校正（reliable
+    refresh 48 步、自适应校正门、校正接受策略、breakdown restart、完整
+    _cycle_stats/convergence_history）；CA-GCR 与 FGMRES(10) 外层调用
+    ca_gcr_torch/fgmres_torch；V-cycle MR pre/post 右预条件；warm start。
+  * `solve`：b/x0 reshape、levels_back、报告字典与上游字段对齐；`plot`。
+  * 未移植 fail-closed：coarse_assets（init 抛 NotImplementedError）、
+    solve_batch/_legacy_batch（抛 NotImplementedError，fused_batch_available=False）。
+- 对齐修正（使直接差分由非零降为 0）：
+  * `bistabcg_torch`：rho/rho_prev/alpha/omega 使用 b.dtype tensor 标量、norm 改用
+    norm_torch（与上游 tools.norm=vdot.real 开方一致）；修复 c64 宽松 tol 下
+    null 向量偏差（此前 nv 0.04/lonv 0.156）。
+  * `fgmres_torch`/`ca_gcr_torch`：b_norm/err/h_jp1/qnorm/rn/final 改用
+    norm_torch，cf. 上游 tools.norm；修复 fgmres 约 1e-7 偏差与 CA-GCR
+    停止点（iteration_limit vs breakdown）不一致。
+- 直接上游差分（c64 4^4，min_size=2，levels=2，dof_list=[12,24]，
+  seed=123，verbose=False，U/cl 固定）：
+  * support_parity=False/True × outer bicgstab/fgmres/ca-gcr 共 6 组：
+    stop_reason/iterations/full_relative_residual 一致，解 maxdiff=0.0。
+  * tol=1e-12/max_iter=40/num_restart=1/adaptive_correction=False：full bicgstab
+    it=7/vcycles=1/corrections rejected=1 且 diff=0.0；parity bicgstab 与
+    fgmres 各组 it/stop 一致且 diff=0.0。
+- 回归：本地 78 tests（1 skipped）OK；上游直接差分 align_l8_torch_diff.py
+  L8 76/76+extra 20/20、--l16 L16 9/9 全部 PASS。
+- 结论：B1 LegacyMultigrid 核心层级/循环/驱动完成到可差分状态；剩余
+  coarse_assets、solve_batch/_legacy_batch、_cycle_absolute_tolerance_reference、
+  真实多 rank 与 L8/L16 较大格点差分。

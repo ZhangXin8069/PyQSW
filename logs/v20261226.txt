@@ -356,9 +356,21 @@
   `_LazyGalerkinOperator`（prolong→fine matvec→restrict 的懒惰 Galerkin/批处理），
   对上游同名类同输入 `matvec`/`matvec_batch` diff=0（c64 小格点；本地单测
   `test_legacy_mg_coarse_operator_helpers_torch_reference`，本地 77 tests）。
-  剩余：`LegacyMultigrid` 层级 __init__/init/setup/levels_back/cycle/
-  vcycle_preconditioner/ca_gcr_cycle/fgmres_cycle/solve/solve_batch/end、资产缓存与
-  多级递归驱动，逐项 L8/L16 对比。
+  **LegacyMultigrid 核心已移植（部分完成）**：`__init__/init/setup/levels_back/
+  adaptive/cycle（BiCGStab+周期/去膨胀粗网格校正、CA-GCR、FGMRES(10) 外层）/
+  _vcycle_preconditioner（MR pre/post）/warm start/parity 解回填/solve/end/
+  fused_batch_available/plot`；全字段与 parity 奇数 Schur 懒惰层级（null 向量 →
+  local CGS2 → _LazyGalerkinOperator/粗 Galerkin）均走 torch 参考路径；为对齐上游
+  修正 `bistabcg_torch` 标量为同 dtype tensor 与 `norm_torch`/`fgmres_torch`/
+  `ca_gcr_torch` norm 口径（此前 c64 宽松 tol 下 null 向量偏差 0.04、fgmres 差 1e-7、
+  CA-GCR 停止点不同）。直接差分：c64 4^4（min_size=2, levels=2, dof[12,24]）
+  support_parity=False/True × outer bicgstab/fgmres/ca-gcr 全部 diff=0.0（stop/it/
+  full_rel 一致）；强制校正配置（tol1e-12/num_restart=1/adaptive_correction=False）
+  full bicgstab vcycles=1 且 diff=0.0；本地 `test_legacy_multigrid_torch_reference`
+  新增，本地 78 tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
+  剩余：coarse_assets HDF5 加载、solve_batch/_legacy_batch 批驱动、
+  _cycle_absolute_tolerance_reference 回归 oracle、真实多 rank（SW-MPI/假 MPI）与
+  L8/L16 较大格点差分（当前 4^4 小格点已对齐，尚未宣称 L8/L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

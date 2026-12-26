@@ -911,3 +911,22 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > tests).  Remaining B1: LegacyMultigrid hierarchy __init__/init/setup/
 > levels_back/cycle/V-cycle preconditioner/CA-GCR/FGMRES/solve/solve_batch/
 > end and asset caches.
+
+
+> 2026-12-26 B1 LegacyMultigrid core (partial): ported upstream
+> `LegacyMultigrid` control plane to torch_backend: __init__/init/setup/
+> levels_back/adaptive/cycle (BiCGStab + periodic/deflation coarse
+> correction, CA-GCR, FGMRES(10)), MR V-cycle preconditioner, warm start,
+> parity odd-Schur finalization and solve/report/plot; full-field Galerkin
+> and lazy parity hierarchy built via give_null_vecs_torch, local CGS2 and
+> _LazyGalerkinOperator/OperatorTorch.  Aligned scalar/norm conventions in
+> bistabcg_torch (tensor scalars), fgmres_torch and ca_gcr_torch (norm_torch
+> = upstream tools.norm) so direct differentials match exactly.  c64 4^4
+> (min_size=2, levels=2, dof [12,24]): support_parity False/True x
+> bicgstab/fgmres/ca-gcr all diff=0.0 with identical stop/iterations; forced
+> correction (tol1e-12, num_restart=1, adaptive_correction=False) full
+> bicgstab vcycles=1 diff=0.0; 78 local tests; upstream differentials
+> remain L8 96/96 + L16 9/9.  Remaining B1: coarse_assets HDF5, solve_batch/
+> _legacy_batch, _cycle_absolute_tolerance_reference, real multi-rank and
+> larger L8/L16 comparisons (4^4 small-lattice alignment is not yet an
+> L8/L16 equivalence claim).

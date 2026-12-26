@@ -15,10 +15,15 @@ release plus coarse-Galerkin P^H D_fine P materialization (aligned with
 upstream, 44/44 direct differential), and the optional TileLang matmul
 surface (TileLangUnavailable/matmul_gpu/matmul_cpu; Eexyzt alias), the
 distributed roll context (`_mpi_roll` port) wired into Hopping/Operator/
-apply_stencil with global-boundary phase gating, and the Legacy MG cached/
-lazy coarse operator helpers.  Still missing: the LegacyMultigrid hierarchy
-init/cycle/solve drivers (B1); CUDA host tuning/session utilities remain N/A
-for the SW runtime (see A8 audit).  Upstream deprecated
+apply_stencil with global-boundary phase gating, the Legacy MG cached/lazy
+coarse operator helpers, and the LegacyMultigrid hierarchy core
+(__init__/init/setup/levels_back/cycle with BiCGStab+coarse correction,
+CA-GCR and FGMRES(10) outers, MR V-cycle preconditioner, warm start and
+parity finalization; aligned with upstream on small-lattice direct
+differentials).  Still missing for B1: coarse_assets HDF5 loading,
+solve_batch/_legacy_batch batched drivers and the legacy absolute-tolerance
+regression oracle; CUDA host tuning/session utilities remain N/A for the SW
+runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -794,9 +799,9 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     shp = b.shape
     x = x0.clone() if x0 is not None else torch.zeros_like(b)
     r = (b - matvec(x)).reshape(-1)
-    b_norm = float(torch.linalg.vector_norm(b.reshape(-1)).item())
+    b_norm = norm_torch(b.reshape(-1))
     _tol = b_norm * tol if if_rtol else tol
-    err = float(torch.linalg.vector_norm(r).item())
+    err = norm_torch(r)
     initial_err = err
     estimated = []
     true_res = [initial_err]
@@ -840,7 +845,7 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
                                           w.reshape(-1)).item())
                 H[i][j] = h_ij
                 w = w - h_ij * V[i]
-            h_jp1 = float(torch.linalg.vector_norm(w).item())
+            h_jp1 = norm_torch(w)
             H[j + 1][j] = h_jp1
             if h_jp1 > 0.0:
                 V[j + 1] = w / h_jp1
@@ -859,7 +864,7 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
         for jj in range(max_inner):
             x = x + eta[jj] * Z[jj].reshape(shp)
         r = (b - matvec(x)).reshape(-1)
-        err = float(torch.linalg.vector_norm(r).item())
+        err = norm_torch(r)
         true_res.append(err)
         if history is not None:
             history.append(err)
@@ -1049,8 +1054,8 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     (pass explicit zeros for a deterministic cold start)."""
     x = x0.clone() if x0 is not None else torch.randn_like(b)
     r = b - matvec(x)
-    r_norm = float(torch.linalg.vector_norm(r).item())
-    b_norm = float(torch.linalg.vector_norm(b).item())
+    r_norm = norm_torch(r)
+    b_norm = norm_torch(b)
     if history is not None:
         history.append(r_norm)
     _tol = b_norm * tol if if_rtol else tol
@@ -1061,11 +1066,11 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
     v = torch.zeros_like(b)
     s = torch.zeros_like(b)
     t = torch.zeros_like(b)
-    rho_prev = 1.0 + 0.0j
-    alpha = 1.0 + 0.0j
-    omega = 1.0 + 0.0j
+    rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+    alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+    omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
     for i in range(int(max_iter)):
-        rho = complex(_vdot_compat(r_tilde.reshape(-1), r.reshape(-1)).item())
+        rho = _vdot_compat(r_tilde.reshape(-1), r.reshape(-1))
         if abs(rho) < 1e-30:
             raise RuntimeError(
                 f"BiCGStab breakdown at iter {i}: rho ~ 0.")
@@ -1073,17 +1078,17 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
         rho_prev = rho
         p = r + beta * (p - omega * v)
         v = matvec(p)
-        rtv = complex(_vdot_compat(r_tilde.reshape(-1), v.reshape(-1)).item())
+        rtv = _vdot_compat(r_tilde.reshape(-1), v.reshape(-1))
         if abs(rtv) < 1e-30:
             raise RuntimeError(
                 f"BiCGStab breakdown at iter {i}: <r_tilde,v> ~ 0.")
         alpha = rho / rtv
         s = r - alpha * v
         t = matvec(s)
-        tts = complex(_vdot_compat(t.reshape(-1), t.reshape(-1)).item())
-        ts = complex(_vdot_compat(t.reshape(-1), s.reshape(-1)).item())
+        tts = _vdot_compat(t.reshape(-1), t.reshape(-1))
+        ts = _vdot_compat(t.reshape(-1), s.reshape(-1))
         if abs(tts) < 1e-30:
-            s_norm = float(torch.linalg.vector_norm(s).item())
+            s_norm = norm_torch(s)
             if s_norm < _tol:
                 x = x + alpha * p
                 r = s
@@ -1096,7 +1101,7 @@ def bistabcg_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
         omega = ts / tts
         x = x + alpha * p + omega * s
         r = s - omega * t
-        r_norm = float(torch.linalg.vector_norm(r).item())
+        r_norm = norm_torch(r)
         if history is not None:
             history.append(r_norm)
         if r_norm < _tol:
@@ -1387,9 +1392,9 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
     shp = tuple(b.shape)
     x = x0.clone() if x0 is not None else torch.zeros_like(b)
     r = (b - matvec(x)).reshape(-1)
-    b_norm = float(torch.linalg.vector_norm(b.reshape(-1)).item())
+    b_norm = norm_torch(b.reshape(-1))
     threshold = b_norm * tol if if_rtol else float(tol)
-    initial = float(torch.linalg.vector_norm(r).item())
+    initial = norm_torch(r)
     true_residuals = [initial]
     block_residuals = []
     if verbose:
@@ -1456,7 +1461,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
                 raw[j] = raw[j] - coefficient * raw[i]
             if fallback:
                 break
-            qnorm = float(torch.linalg.vector_norm(raw[j]).item())
+            qnorm = norm_torch(raw[j])
             if not _finite(qnorm) or qnorm <= floor:
                 break
             raw[j] = raw[j] / qnorm
@@ -1493,7 +1498,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
                 correction[j] = correction[j] - coefficient * correction[i]
             if fallback:
                 break
-            qnorm = float(torch.linalg.vector_norm(image[j]).item())
+            qnorm = norm_torch(image[j])
             if not _finite(qnorm):
                 fallback = True
                 break
@@ -1519,7 +1524,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
         for i, coefficient in enumerate(alpha):
             x = x + coefficient * correction[i].reshape(shp)
         r = (b - matvec(x)).reshape(-1)
-        rn = float(torch.linalg.vector_norm(r).item())
+        rn = norm_torch(r)
         true_residuals.append(rn)
         block_residuals.append(rn)
         if history is not None:
@@ -1541,8 +1546,7 @@ def ca_gcr_torch(b: torch.Tensor, matvec, tol: float = 1e-6,
     elapsed = perf_counter() - start
     if fallback:
         stop_reason = "breakdown"
-    final = float(torch.linalg.vector_norm(
-        (b - matvec(x)).reshape(-1)).item())
+    final = norm_torch((b - matvec(x)).reshape(-1))
     if verbose:
         status = ("Converged" if stop_reason == "native_tolerance"
                   else f"stopped: {stop_reason}")
@@ -6183,6 +6187,834 @@ class LegacyMultigridConfig:
     def __post_init__(self):
         if self.outer is None:
             object.__setattr__(self, "outer", FGMRESControl(restart=10))
+
+
+class _LegacySerialComm:
+    """Minimal serial communicator for single-rank LegacyMultigrid."""
+
+    @staticmethod
+    def Get_size():
+        return 1
+
+    @staticmethod
+    def Get_rank():
+        return 0
+
+    @staticmethod
+    def Barrier():
+        return None
+
+
+class LegacyMultigrid:
+    """Torch reference for upstream ``pyqcu.torch.solver.LegacyMultigrid``.
+
+    Port of the upstream Legacy hierarchy control plane (single-rank/current
+    distributed roll context): hierarchy construction from OperatorTorch,
+    per-column inverse-iteration null vectors, local CGS2 blocked basis,
+    lazy full-field Galerkin / parity odd-Schur levels, BiCGStab + periodic
+    additive coarse correction outer (default), CA-GCR and right-preconditioned
+    FGMRES(10) outers, MR-smoothed V-cycle right preconditioner, warm start and
+    parity solution finalization.
+
+    Not yet ported (fail-closed): ``coarse_assets`` HDF5 loading,
+    ``solve_batch``/``_legacy_batch`` batched drivers and the CUDA
+    ``with_cuda_qcu`` kernel shortcuts (SW has no CUDA runtime; the torch
+    path is used even if clover inverses are supplied).
+    """
+
+    variant = "legacy"
+
+    def __init__(self, dtype_list, device_list, U, clover_term,
+                 kappa=torch.Tensor([0.1]), u_0=torch.Tensor([1.0]),
+                 clover_ee_inv=None, clover_oo_inv=None, min_size=4,
+                 max_level=4, mg_grid_size=(2, 2, 2, 2),
+                 num_convergence_sample=50, dof_list=None, tol=1e-6,
+                 max_iter=1000, num_restart=5, root=0, support_parity=False,
+                 verbose=True, seed=None, coarse_assets=None,
+                 coarse_tol=1e-4, coarse_max_iter=200, deflate=False,
+                 adaptive_correction=True, correction_calibration=30,
+                 correction_window=12, process_grid=None,
+                 outer_solver="bicgstab", ca_gcr_block_dim=4,
+                 boundary_phase=None, t_boundary=None, mu_pre=None,
+                 mu_post=None):
+        if dof_list is None:
+            dof_list = [12] + [24] * 10
+        context = current_context()
+        self.comm = (context.comm if context is not None and
+                     context.distributed else _LegacySerialComm())
+        self.rank = self.comm.Get_rank()
+        outer_name = str(outer_solver).strip().lower().replace("_", "-")
+        if outer_name in {"bicgstab", "bistabcg", "bicgstab-default"}:
+            outer_name = "bicgstab"
+        elif outer_name in {"ca-gcr", "cagcr", "gcr"}:
+            outer_name = "ca-gcr"
+        elif outer_name in {"fgmres", "gmres"}:
+            outer_name = "fgmres"
+        else:
+            raise ValueError(
+                "outer_solver must be 'bicgstab', 'ca-gcr' or 'fgmres', got "
+                f"{outer_solver!r}.  CG is not an option: the Clover Schur "
+                "complement is gamma5-Hermitian but indefinite, so CG "
+                "diverges.")
+        self.outer_solver = outer_name
+        self.ca_gcr_block_dim = int(ca_gcr_block_dim)
+        if mu_pre is None:
+            mu_pre = 0
+        if mu_post is None:
+            mu_post = 20 if self.outer_solver == "fgmres" else 0
+        self.mu_pre = max(0, int(mu_pre))
+        self.mu_post = max(0, int(mu_post))
+        self.boundary_phase = boundary_phase
+        self.t_boundary = t_boundary
+        if self.ca_gcr_block_dim < 1:
+            raise ValueError("ca_gcr_block_dim must be >= 1")
+        if process_grid is None:
+            self.process_grid = (tuple(int(v) for v in context.process_grid)
+                                 if context is not None and context.distributed
+                                 else (1, 1, 1, 1))
+        else:
+            self.process_grid = tuple(int(value) for value in process_grid)
+        if len(self.process_grid) != 4 or any(
+                value <= 0 for value in self.process_grid):
+            raise ValueError("process_grid must contain four positive integers")
+        if int(prod(self.process_grid)) != int(self.comm.Get_size()):
+            raise ValueError(
+                f"process_grid {self.process_grid} does not match MPI size "
+                f"{self.comm.Get_size()}")
+        self.lat_size = list(U.shape[-4:])
+        self.min_size = min_size
+        self.max_level = max_level
+        self.kappa = kappa if kappa is not None else torch.Tensor([0.1])
+        self.clover_ee_inv = clover_ee_inv
+        self.clover_oo_inv = clover_oo_inv
+        self.mass = (1 / self.kappa - 8) / 2
+        self.u_0 = u_0
+        self.tol = tol
+        self.max_iter = max_iter
+        self.num_restart = num_restart
+        self.coarse_tol = float(coarse_tol)
+        self.coarse_max_iter = int(coarse_max_iter)
+        self.deflate = bool(deflate)
+        self.adaptive_correction = bool(adaptive_correction)
+        self.correction_calibration = max(0, int(correction_calibration))
+        self.correction_window = max(1, int(correction_window))
+        self.coarse_assets = (
+            list(coarse_assets) if coarse_assets is not None else [])
+        self.root = root
+        # SW torch reference: never dispatch native CUDA kernels.
+        self.with_cuda_qcu = False
+        self.support_parity = support_parity
+        self.verbose = verbose
+        self.lat_size_list = []
+        self.mg_grid_size = list(mg_grid_size)
+        _lat_size = list(self.lat_size)
+        while (all(v >= self.min_size for v in _lat_size) and
+               len(self.lat_size_list) < self.max_level):
+            self.lat_size_list.append(list(_lat_size))
+            _lat_size = [max(1, _lat_size[d] // self.mg_grid_size[d])
+                         for d in range(4)]
+        self.num_level = len(self.lat_size_list)
+        if self.num_level == 0:
+            raise ValueError(
+                f"local lattice {tuple(self.lat_size)} has no Legacy levels "
+                f"at min_size={self.min_size}; lower min_size to at most "
+                f"{min(self.lat_size)}")
+        self.dof_list = list(dof_list[:self.num_level])
+        self.dtype_list = list(dtype_list[:self.num_level])
+        self.device_list = list(device_list[:self.num_level])
+        if self.rank == self.root and self.verbose:
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"self.dof_list:{self.dof_list}")
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"self.dtype_list:{self.dtype_list}")
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"self.device_list:{self.device_list}")
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"self.lat_size_list:{self.lat_size_list}")
+        self.op_list = [OperatorTorch(
+            U=U, clover_term=clover_term, verbose=self.verbose,
+            kappa=self.kappa, u_0=self.u_0,
+            support_parity=self.support_parity,
+            parity_only=False, clover_ee_inv=self.clover_ee_inv,
+            clover_oo_inv=self.clover_oo_inv,
+            boundary_phase=self.boundary_phase, t_boundary=self.t_boundary)]
+        if seed is not None:
+            g_b = torch.Generator(device=self.device_list[0]).manual_seed(seed)
+            self.b = torch.randn(
+                size=[12] + self.lat_size, dtype=self.dtype_list[0],
+                device=self.device_list[0], generator=g_b)
+            g_x = torch.Generator(device=self.device_list[0]).manual_seed(
+                seed + 1_000_000)
+            self.x0 = torch.randn(
+                size=[12] + self.lat_size, dtype=self.dtype_list[0],
+                device=self.device_list[0], generator=g_x)
+        else:
+            self.b = torch.randn(
+                size=[12] + self.lat_size, dtype=self.dtype_list[0],
+                device=self.device_list[0])
+            self.x0 = torch.randn(
+                size=[12] + self.lat_size, dtype=self.dtype_list[0],
+                device=self.device_list[0])
+        self._warm_x0 = None
+        self.b_list = [self.b.clone()]
+        self.nv_list = []
+        self.lonv_list = []
+        self.num_convergence_sample = num_convergence_sample
+        self.convergence_history = []
+        self.convergence_tol = 0
+        self._setup_done = False
+        self.asset_identities = []
+        self.last_solve_report = {}
+        self._cycle_stats = {}
+        self._coarse_r0_ref = {}
+
+    def init(self):
+        if self._setup_done:
+            return self
+        if self.coarse_assets:
+            raise NotImplementedError(
+                "LegacyMultigrid coarse_assets HDF5 loading is not ported yet"
+                " (B1 partial); pass coarse_assets=None for the lazy hierarchy")
+        if hasattr(self.comm, "Barrier"):
+            self.comm.Barrier()
+        parity_fine = None
+        for i in range(1, len(self.lat_size_list)):
+            if self.support_parity:
+                fine = ([self.lat_size[0], self.lat_size[1],
+                         self.lat_size[2], self.lat_size[3] // 2]
+                        if i == 1 else parity_fine)
+                coarse = [fine[axis] // self.mg_grid_size[axis]
+                          for axis in range(4)]
+                _null_vecs = torch.randn(
+                    size=[self.dof_list[i], self.dof_list[i - 1]] + fine,
+                    dtype=self.dtype_list[i - 1],
+                    device=self.device_list[i - 1])
+                fine_matvec = (self.op_list[0].matvec_parity if i == 1
+                               else self.op_list[i - 1].matvec)
+                _null_vecs = give_null_vecs_torch(
+                    null_vecs=_null_vecs, matvec=fine_matvec,
+                    verbose=self.verbose).to(
+                        dtype=self.dtype_list[i],
+                        device=self.device_list[i])
+                self.nv_list.append(_null_vecs)
+                _local_ortho_null_vecs = local_orthogonalize_torch(
+                    null_vecs=_null_vecs, coarse_lat_size=coarse,
+                    verbose=self.verbose)
+                self.lonv_list.append(_local_ortho_null_vecs)
+                self.b_list.append(torch.zeros(
+                    size=[self.dof_list[i]] + coarse,
+                    dtype=self.dtype_list[i],
+                    device=self.device_list[i]))
+                fine_matvec_batch = (
+                    self.op_list[0].matvec_parity_batch if i == 1
+                    else self.op_list[i - 1].matvec_batch)
+                self.op_list.append(_LazyGalerkinOperator(
+                    fine_matvec, _local_ortho_null_vecs,
+                    fine_dtype=self.dtype_list[i - 1],
+                    fine_device=self.device_list[i - 1],
+                    fine_matvec_batch=fine_matvec_batch))
+                parity_fine = coarse
+                continue
+            _null_vecs = torch.randn(
+                size=[self.dof_list[i], self.dof_list[i - 1]] +
+                self.lat_size_list[i - 1],
+                dtype=self.dtype_list[i - 1],
+                device=self.device_list[i - 1])
+            _null_vecs = give_null_vecs_torch(
+                null_vecs=_null_vecs, matvec=self.op_list[i - 1].matvec,
+                verbose=self.verbose).to(
+                    dtype=self.dtype_list[i],
+                    device=self.device_list[i])
+            self.nv_list.append(_null_vecs)
+            _local_ortho_null_vecs = local_orthogonalize_torch(
+                null_vecs=_null_vecs,
+                coarse_lat_size=self.lat_size_list[i],
+                verbose=self.verbose)
+            self.lonv_list.append(_local_ortho_null_vecs)
+            self.b_list.append(torch.zeros(
+                size=[self.dof_list[i]] + self.lat_size_list[i],
+                dtype=self.dtype_list[i],
+                device=self.device_list[i]))
+            self.op_list.append(OperatorTorch(
+                fine_hopping=self.op_list[i - 1].hopping,
+                fine_sitting=self.op_list[i - 1].sitting,
+                local_ortho_null_vecs=_local_ortho_null_vecs,
+                verbose=self.verbose))
+        if hasattr(self.comm, "Barrier"):
+            self.comm.Barrier()
+        self._setup_done = True
+        return self
+
+    def end(self):
+        self._setup_done = False
+
+    def setup(self):
+        return self.init()
+
+    def close(self):
+        self.end()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.end()
+        return False
+
+    def __del__(self):
+        try:
+            self.end()
+        except Exception:
+            pass
+
+    def levels_back(self):
+        self.convergence_tol = 0
+        self.num_level = (len(self.op_list)
+                          if len(self.op_list) <= self.max_level
+                          else self.max_level)
+
+    def adaptive(self, iter=0):
+        if self.convergence_tol > 3:
+            self.num_level = 1
+        if (iter + 1) * 2 < self.num_convergence_sample + 1:
+            return
+        convergence_now = self.convergence_history[-1]
+        convergence_sample = self.convergence_history[-(
+            self.num_convergence_sample + 1):-1]
+        count = sum(1 for c in convergence_sample if c < convergence_now)
+        if count >= self.num_convergence_sample // 2:
+            self.convergence_tol += 1
+
+    def _level0_warm_start(self, b):
+        warm = self._warm_x0.to(b.device).clone()
+        if self.support_parity:
+            warm = oooxyzt2poooxyzt_torch(warm)[1]
+        return warm
+
+    def _finalize_parity_solution(self, x, b_e, b_origin):
+        x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+        x_origin = poooxyzt2oooxyzt_torch(torch.stack([x_e, x], dim=0))
+        r_origin = b_origin - self.op_list[0].matvec(src=x_origin)
+        r_origin_norm, b_origin_norm = norm_many_torch((r_origin, b_origin))
+        self._cycle_stats["full_residual_norm"] = r_origin_norm
+        self._cycle_stats["full_relative_residual"] = (
+            r_origin_norm / max(b_origin_norm, 1e-30))
+        return x_origin.clone()
+
+    def cycle(self, level=0):
+        from time import perf_counter
+        matvec = self.op_list[level].matvec
+        b = self.b_list[level].clone()
+        b_origin = None
+        b_e = None
+        if level == 0 and self.support_parity:
+            b_origin = b.clone()
+            b_eo = oooxyzt2poooxyzt_torch(b)
+            b_e = b_eo[0]
+            b = self.op_list[0].give_b_parity(b_e=b_e, b_o=b_eo[1])
+            matvec = self.op_list[0].matvec_parity
+        if level == 0:
+            self._cycle_stats = {
+                "iterations": 0,
+                "vcycles": 0,
+                "corrections": [],
+                "deflation": None,
+                "iteration_samples": [],
+                "stop_reason": None,
+            }
+            self._coarse_r0_ref = {}
+        if level == 0 and self.outer_solver == "ca-gcr":
+            return self._ca_gcr_cycle(b=b, matvec=matvec,
+                                      b_origin=b_origin, b_e=b_e)
+        if level == 0 and self.outer_solver == "fgmres":
+            return self._fgmres_cycle(b=b, matvec=matvec,
+                                      b_origin=b_origin, b_e=b_e)
+        if level == 0 and self._warm_x0 is not None:
+            x = self._level0_warm_start(b)
+        else:
+            x = torch.zeros_like(b)
+        r = b - matvec(x)
+        b_norm, r_norm = norm_many_torch((b, r))
+        if level == 0:
+            tolerance = self.tol * max(float(b_norm), 1e-30)
+            iteration_limit = self.max_iter
+            self.convergence_history.append(r_norm)
+        else:
+            self._coarse_r0_ref.setdefault(level, float(r_norm))
+            tolerance = self.coarse_tol * max(
+                float(self._coarse_r0_ref[level]), 1e-30)
+            iteration_limit = self.coarse_max_iter
+            if r_norm < 1e-4:
+                return x
+        if self.verbose:
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of b:{b_norm}")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of r:{r_norm}")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Norm of x0:{norm_torch(x)}")
+        if r_norm < tolerance:
+            if level == 0:
+                self._cycle_stats["stop_reason"] = "initial_residual"
+                if self.support_parity:
+                    return self._finalize_parity_solution(x, b_e, b_origin)
+            return x
+
+        def coarse_correct(current_x, current_r, reason):
+            pre_correction = float(norm_torch(current_r))
+            self._cycle_stats["vcycles"] += 1
+            restricted = restrict_torch(
+                local_ortho_null_vecs=self.lonv_list[level],
+                fine_vec=current_r)
+            self.b_list[level + 1] = restricted.to(
+                dtype=self.dtype_list[level + 1],
+                device=self.device_list[level + 1])
+            coarse_error = self.cycle(level=level + 1).to(
+                dtype=self.dtype_list[level],
+                device=self.device_list[level])
+            fine_error = prolong_torch(
+                local_ortho_null_vecs=self.lonv_list[level],
+                coarse_vec=coarse_error)
+            updated_x = current_x + fine_error
+            updated_r = b - matvec(updated_x)
+            post_correction = float(norm_torch(updated_r))
+            record = {
+                "reason": reason,
+                "pre_residual": pre_correction,
+                "post_residual": post_correction,
+                "accepted": post_correction < pre_correction,
+                "applied": False,
+                "acceptance_policy": "post_residual_must_improve",
+            }
+            self._cycle_stats["corrections"].append(record)
+            return updated_x, updated_r
+
+        def full_residual_relative():
+            x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+            x_origin = poooxyzt2oooxyzt_torch(
+                torch.stack([x_e, x], dim=0))
+            residual = b_origin - self.op_list[0].matvec(src=x_origin)
+            absolute, b_origin_norm = norm_many_torch(
+                (residual, b_origin))
+            relative = absolute / max(b_origin_norm, 1e-30)
+            return absolute, relative
+
+        corrections_enabled = (
+            level < self.num_level - 1 and self.num_restart > 0)
+        if (level == 0 and self.deflate and corrections_enabled and
+                r_norm > tolerance):
+            previous_x, previous_r = x, r
+            candidate_x, candidate_r = coarse_correct(x, r, "deflation")
+            record = self._cycle_stats["corrections"][-1]
+            if record["accepted"]:
+                x, r = candidate_x, candidate_r
+                record["applied"] = True
+            else:
+                corrections_enabled = False
+                x, r = previous_x, previous_r
+            r_norm = norm_torch(r)
+            self._cycle_stats["deflation"] = dict(
+                self._cycle_stats["corrections"][-1])
+        r_tilde = r.clone()
+        p = torch.zeros_like(b)
+        v = torch.zeros_like(b)
+        s = torch.zeros_like(b)
+        t = torch.zeros_like(b)
+        rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+        start_time = perf_counter()
+        iter_times = []
+        since_correction = 0
+        calibration_done = not (level == 0 and self.adaptive_correction)
+        check_stride = 4
+        stopped_by_tolerance = False
+        full_gate_checks = 0
+        full_gate_passed = False
+        near_tolerance = False
+        breakdown_restarts = 0
+        if self.verbose:
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:Starting Iterations")
+        for i in range(iteration_limit):
+            iter_start_time = perf_counter()
+            try:
+                rho = vdot_torch(r_tilde, r)
+                if abs(rho) < 1e-20:
+                    raise RuntimeError("rho")
+                beta = (rho / rho_prev) * (alpha / omega)
+                rho_prev = rho
+                p = r + beta * (p - omega * v)
+                v = matvec(p)
+                rtv = vdot_torch(r_tilde, v)
+                if abs(rtv) < 1e-20:
+                    raise RuntimeError("rtv")
+                alpha = rho / rtv
+                if not bool(torch.isfinite(alpha)):
+                    raise RuntimeError("alpha non-finite")
+                s = r - alpha * v
+                t = matvec(s)
+                tts, ts = vdot_many_torch(((t, t), (t, s)))
+                if abs(tts) < 1e-20:
+                    raise RuntimeError("tts")
+                omega = ts / tts
+                if not bool(torch.isfinite(omega)):
+                    raise RuntimeError("omega non-finite")
+            except RuntimeError:
+                breakdown_restarts += 1
+                if self.verbose:
+                    print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n {level}:"
+                          f"BiCGStab breakdown at iter {i}, restarting...")
+                r_tilde = r.clone()
+                p = torch.zeros_like(b)
+                v = torch.zeros_like(b)
+                s = torch.zeros_like(b)
+                t = torch.zeros_like(b)
+                rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                continue
+            x = x + alpha * p + omega * s
+            r = s - omega * t
+            r_norm = norm_torch(r)
+            since_correction += 1
+            total = i + 1
+            if level == 0:
+                self.convergence_history.append(r_norm)
+                self._cycle_stats["iterations"] = total
+                self._cycle_stats["iteration_samples"].append({
+                    "iteration": total,
+                    "residual": float(r_norm),
+                    "relative_residual": float(
+                        r_norm / max(float(b_norm), 1e-30)),
+                    "since_correction": since_correction,
+                })
+            if self.verbose:
+                print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                      f"B-{level}-bistabcg-Iteration {i}: Residual = {r_norm:.6e}")
+            if (level == 0 and total % 48 == 0 and
+                    self.comm.Get_size() == 1):
+                r = b - matvec(x)
+                r_norm = norm_torch(r)
+                r_tilde = r.clone()
+                p = torch.zeros_like(b)
+                v = torch.zeros_like(b)
+                s = torch.zeros_like(b)
+                t = torch.zeros_like(b)
+                rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                since_correction = 0
+                self.convergence_history[-1] = r_norm
+                sample = self._cycle_stats["iteration_samples"][-1]
+                sample["residual"] = float(r_norm)
+                sample["relative_residual"] = float(
+                    r_norm / max(float(b_norm), 1e-30))
+                sample["reliable_refresh"] = True
+            near_tolerance = near_tolerance or r_norm <= 4.0 * tolerance
+            do_check = near_tolerance or total % check_stride == 0
+            if level == 0 and corrections_enabled and not calibration_done:
+                if total >= self.correction_calibration:
+                    calibration_done = True
+            if do_check and r_norm <= tolerance:
+                if level == 0 and self.support_parity:
+                    full_absolute, full_relative = full_residual_relative()
+                    full_gate_checks += 1
+                    self._cycle_stats["last_full_gate"] = {
+                        "iteration": total,
+                        "absolute_residual": full_absolute,
+                        "relative_residual": full_relative,
+                    }
+                    if full_relative <= self.tol:
+                        full_gate_passed = True
+                        stopped_by_tolerance = True
+                        self._cycle_stats["stop_reason"] = "full_residual"
+                        break
+                else:
+                    stopped_by_tolerance = True
+                    self._cycle_stats["stop_reason"] = "native_tolerance"
+                    break
+            correction_due = (
+                corrections_enabled and do_check and
+                since_correction >= self.num_restart and
+                r_norm > 100.0 * tolerance)
+            if level == 0 and self.adaptive_correction:
+                correction_due = correction_due and calibration_done
+            if correction_due:
+                previous_x, previous_r = x, r
+                candidate_x, candidate_r = coarse_correct(
+                    x, r, "periodic")
+                record = self._cycle_stats["corrections"][-1]
+                if record["accepted"]:
+                    x, r = candidate_x, candidate_r
+                    record["applied"] = True
+                    r_tilde = r.clone()
+                    p = torch.zeros_like(b)
+                    v = torch.zeros_like(b)
+                    s = torch.zeros_like(b)
+                    t = torch.zeros_like(b)
+                    rho = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                    rho_prev = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                    alpha = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                    omega = torch.tensor(1.0, dtype=b.dtype, device=b.device)
+                else:
+                    corrections_enabled = False
+                    x, r = previous_x, previous_r
+                r_norm = norm_torch(r)
+                since_correction = 0
+                if level == 0:
+                    self.convergence_history.append(r_norm)
+                    self._cycle_stats["iteration_samples"][-1][
+                        "post_correction_residual"] = float(r_norm)
+            iter_times.append(perf_counter() - iter_start_time)
+            if self.verbose:
+                print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                      f"F-{level}-bistabcg-Iteration {i}: Residual = "
+                      f"{r_norm:.6e}, Time = {iter_times[-1]:.6f} s")
+        if level == 0:
+            if self._cycle_stats["stop_reason"] is None:
+                self._cycle_stats["stop_reason"] = (
+                    "full_residual" if stopped_by_tolerance else
+                    "iteration_limit")
+            corrections = self._cycle_stats["corrections"]
+            self._cycle_stats["correction_gate_disabled"] = not corrections_enabled
+            self._cycle_stats["calibration_done"] = calibration_done
+            self._cycle_stats["full_gate_checks"] = full_gate_checks
+            self._cycle_stats["full_gate_passed"] = full_gate_passed
+            self._cycle_stats["corrections_accepted"] = sum(
+                bool(item.get("accepted")) for item in corrections)
+            self._cycle_stats["corrections_rejected"] = sum(
+                not bool(item.get("accepted")) for item in corrections)
+            self._cycle_stats["breakdown_restarts"] = breakdown_restarts
+            self._cycle_stats["native_residual"] = float(r_norm)
+            self._cycle_stats["native_relative_residual"] = float(
+                r_norm / max(float(b_norm), 1e-30))
+        total_time = perf_counter() - start_time
+        if self.verbose:
+            avg_iter_time = (sum(iter_times) / len(iter_times)
+                             if iter_times else 0.0)
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n Performance Statistics:")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Total iterations: {len(iter_times)}")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Total time: {total_time:.6f} seconds")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Average time per iteration: {avg_iter_time:.6f} s")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Final residual: {r_norm:.2e}")
+        if level == 0 and self.support_parity:
+            x = self._finalize_parity_solution(x, b_e, b_origin)
+            if self.verbose:
+                print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                      f"Final residual(origin): "
+                      f"{self._cycle_stats['full_residual_norm']:.2e}")
+        return x
+
+    def _vcycle_preconditioner(self, level=0, matvec=None, mu_pre=None,
+                               mu_post=None):
+        if mu_pre is None:
+            mu_pre = self.mu_pre
+        if mu_post is None:
+            mu_post = self.mu_post
+        if matvec is None:
+            matvec = self.op_list[level].matvec
+
+        def mr_steps(rhs, start, steps):
+            x = start
+            residual = rhs - matvec(x)
+            for _ in range(max(0, int(steps))):
+                image = matvec(residual)
+                denominator = vdot_torch(image, image)
+                if (not bool(torch.isfinite(denominator)) or
+                        abs(denominator) < 1e-30):
+                    break
+                alpha = vdot_torch(image, residual) / denominator
+                if not bool(torch.isfinite(alpha)):
+                    break
+                x = x + alpha * residual
+                residual = residual - alpha * image
+            return x
+
+        def apply(residual):
+            x = mr_steps(residual, torch.zeros_like(residual), mu_pre)
+            residual_for_coarse = (residual - matvec(x) if mu_pre
+                                   else residual)
+            restricted = restrict_torch(
+                local_ortho_null_vecs=self.lonv_list[level],
+                fine_vec=residual_for_coarse)
+            self.b_list[level + 1] = restricted.to(
+                dtype=self.dtype_list[level + 1],
+                device=self.device_list[level + 1])
+            coarse_error = self.cycle(level=level + 1).to(
+                dtype=self.dtype_list[level],
+                device=self.device_list[level])
+            x = x + prolong_torch(
+                local_ortho_null_vecs=self.lonv_list[level],
+                coarse_vec=coarse_error)
+            if mu_post:
+                x = mr_steps(residual, x, mu_post)
+            return x
+        return apply
+
+    def _ca_gcr_cycle(self, b, matvec, b_origin, b_e):
+        history = []
+        stats = {}
+        tolerance = self.tol * max(float(norm_torch(b)), 1e-30)
+        self.convergence_history.append(
+            float(norm_torch(b - matvec(b * 0))))
+        precond = (self._vcycle_preconditioner(
+            level=0, matvec=matvec, mu_pre=self.mu_pre,
+            mu_post=self.mu_post) if self.num_level > 1 else None)
+        x = ca_gcr_torch(
+            b, matvec, tol=tolerance, max_iter=self.max_iter,
+            block_dim=self.ca_gcr_block_dim,
+            x0=(self._level0_warm_start(b) if self._warm_x0 is not None
+                else None),
+            precond=precond, if_rtol=False, verbose=self.verbose,
+            history=history, stats=stats)
+        self._cycle_stats.update(stats)
+        self._cycle_stats["outer_solver"] = "ca-gcr"
+        self._cycle_stats["block_dim"] = int(self.ca_gcr_block_dim)
+        self._cycle_stats["preconditioner"] = (
+            "v-cycle" if precond is not None else "none")
+        self._cycle_stats["iteration_samples"] = [
+            {"block": index + 1, "residual": float(value)}
+            for index, value in enumerate(
+                stats.get("block_residual_samples", []))]
+        self.convergence_history.extend(float(v) for v in history)
+        if self.support_parity:
+            x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+            x_origin = poooxyzt2oooxyzt_torch(
+                torch.stack([x_e, x], dim=0))
+            r_origin = b_origin - self.op_list[0].matvec(src=x_origin)
+            r_origin_norm, b_origin_norm = norm_many_torch(
+                (r_origin, b_origin))
+            self._cycle_stats["full_residual_norm"] = r_origin_norm
+            self._cycle_stats["full_relative_residual"] = (
+                r_origin_norm / max(b_origin_norm, 1e-30))
+            x = x_origin.clone()
+        else:
+            r_origin = b - matvec(x)
+            r_origin_norm, b_origin_norm = norm_many_torch((r_origin, b))
+            self._cycle_stats["full_residual_norm"] = r_origin_norm
+            self._cycle_stats["full_relative_residual"] = (
+                r_origin_norm / max(b_origin_norm, 1e-30))
+        return x
+
+    def _fgmres_cycle(self, b, matvec, b_origin, b_e):
+        history = []
+        stats = {}
+        self.convergence_history.append(
+            float(norm_torch(b - matvec(b * 0))))
+        precond = (self._vcycle_preconditioner(
+            level=0, matvec=matvec, mu_pre=self.mu_pre,
+            mu_post=self.mu_post) if self.num_level > 1 else None)
+        x = fgmres_torch(
+            b, matvec, tol=self.tol, max_iter=self.max_iter, restart=10,
+            x0=(self._level0_warm_start(b) if self._warm_x0 is not None
+                else None),
+            precond=precond, if_rtol=True, verbose=self.verbose,
+            history=history, stats=stats)
+        self._cycle_stats.update(stats)
+        self._cycle_stats["outer_solver"] = "fgmres"
+        self._cycle_stats["restart"] = 10
+        self._cycle_stats["restart_cycles"] = int(
+            stats.get("restart_cycles", 0))
+        self._cycle_stats["preconditioner"] = (
+            "v-cycle" if precond is not None else "none")
+        self._cycle_stats["iteration_samples"] = [
+            {"iteration": index + 1, "residual": float(value)}
+            for index, value in enumerate(
+                stats.get("estimated_residual_samples", []))]
+        self.convergence_history.extend(float(v) for v in history)
+        if self.support_parity:
+            x_e = self.op_list[0].give_x_e(b_e=b_e, x_o=x)
+            x_origin = poooxyzt2oooxyzt_torch(
+                torch.stack([x_e, x], dim=0))
+            r_origin = b_origin - self.op_list[0].matvec(src=x_origin)
+            r_origin_norm, b_origin_norm = norm_many_torch(
+                (r_origin, b_origin))
+            self._cycle_stats["full_residual_norm"] = r_origin_norm
+            self._cycle_stats["full_relative_residual"] = (
+                r_origin_norm / max(b_origin_norm, 1e-30))
+            x = x_origin.clone()
+        else:
+            r_origin = b - matvec(x)
+            r_origin_norm, b_origin_norm = norm_many_torch((r_origin, b))
+            self._cycle_stats["full_residual_norm"] = r_origin_norm
+            self._cycle_stats["full_relative_residual"] = (
+                r_origin_norm / max(b_origin_norm, 1e-30))
+        return x
+
+    def fused_batch_available(self):
+        return False
+
+    def solve_batch(self, sources, outputs, *, source_indices, batch_index,
+                    tolerance):
+        raise NotImplementedError(
+            "LegacyMultigrid.solve_batch (_legacy_batch driver) is not "
+            "ported yet (B1 partial)")
+
+    def solve(self, b=None, x0=None):
+        from time import perf_counter
+        if b is not None:
+            self.b = b.reshape([12] + list(b.shape)[2:]).contiguous().clone()
+            self.b_list[0] = self.b.clone()
+        if x0 is not None:
+            self._warm_x0 = x0.reshape(
+                [12] + list(x0.shape)[2:]).contiguous().clone()
+        else:
+            self._warm_x0 = None
+        self.levels_back()
+        start_time = perf_counter()
+        x = self.cycle()
+        total_time = perf_counter() - start_time
+        self.last_solve_report = {
+            **self._cycle_stats,
+            "backend": "torch",
+            "variant": "legacy",
+            "device": str(self.device_list[0]),
+            "outer_solver": (
+                "CA-GCR" if self.outer_solver == "ca-gcr" else
+                "FGMRES(10)" if self.outer_solver == "fgmres" else
+                "BiCGStab"),
+            "outer_solver_selection": self.outer_solver,
+            "residual_scope": "schur",
+            "stop_criterion": (
+                "native_absolute_residual"
+                if self.outer_solver == "ca-gcr"
+                else "relative_true_residual"
+                if self.outer_solver == "fgmres"
+                else "relative_schur_residual"),
+            "outer_solver_note": (
+                "Selected outer solver is recorded verbatim. The Torch "
+                "Legacy hierarchy has not been shown to reproduce the CUDA "
+                "MG-only iteration gains."),
+            "tolerance": float(self.tol),
+            "restart": int(self.num_restart),
+            "coarse_max_iter": int(self.coarse_max_iter),
+            "coarse_tolerance": float(self.coarse_tol),
+            "initial_guess": "zero",
+            "trace": False,
+            "asset_identities": list(self.asset_identities),
+            "solve_seconds": total_time,
+        }
+        if self.verbose and self.convergence_history:
+            print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n Performance Statistics:")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Total time: {total_time:.6f} seconds")
+            print(f"PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
+                  f"Final residual: {self.convergence_history[-1]:.2e}")
+        return x.reshape([4, 3] + list(x.shape[-4:]))
+
+    def plot(self, save_path=None):
+        import matplotlib.pyplot as plt
+        plt.figure(figsize=(10, 6))
+        plt.semilogy(range(1, len(self.convergence_history) + 1),
+                     self.convergence_history, "b-o", markersize=4,
+                     linewidth=2)
+        if save_path is not None:
+            plt.savefig(save_path)
+        return plt.gcf()
 
 
 # ---------------------------------------------------------------------------

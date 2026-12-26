@@ -2330,3 +2330,14 @@
 - torch_backend 新增 `_CachedLegacyCoarseOperator` 与 `_LazyGalerkinOperator`；
   对上游 refer/git-rep/PyQCU `_legacy_multigrid` 同名类同输入 c64 直接差分
   matvec/matvec_batch maxdiff=0.0；77 tests。剩余 LegacyMultigrid 层级与驱动。
+
+### 2026-12-26 — B1 LegacyMultigrid 核心移植与对齐修正
+- torch_backend 新增 `LegacyMultigrid`（init/cycle/BiCGStab+粗校正/CA-GCR/
+  FGMRES(10)/V-cycle/parity/solve）；未移植项 fail-closed：coarse_assets、
+  solve_batch/_legacy_batch、fused_batch_available=False。
+- 关键对齐：`bistabcg_torch` 标量须用 b.dtype tensor（非 Python complex），
+  bistabcg/fgmres/ca_gcr 的 norm 须用 `norm_torch`（vdot.real 开方），匹配上游
+  tools.norm；否则 c64 宽松 tol 下 null 向量偏差 0.04、fgmres 差 ~1e-7、
+  CA-GCR 停止点不一致。
+- 直接上游差分：4^4 c64 6 组 parity/outer diff=0.0；强制校正 vcycles=1 diff=0.0；
+  78 tests；上游差分 L8 96/96 + L16 9/9 PASS。

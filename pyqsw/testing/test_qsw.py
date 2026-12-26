@@ -1845,8 +1845,7 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertLess(rel, 1e-10)
         self.assertIn("iterations", stats)
         self.assertEqual(stats["true_residual_samples"][0],
-                         float(torch.linalg.vector_norm(
-                             b - a @ torch.zeros_like(b))))
+                         tb.norm_torch(b - a @ torch.zeros_like(b)))
 
     def test_cacg_and_multishift_torch_reference(self):
         torch = self.torch
@@ -3787,6 +3786,79 @@ class TestQswTorchBackend(unittest.TestCase):
 
         check((2, 1, 1, 1), 4, 2, 2, 4, (-1, 1, 1, -1), True, 11)
         check((1, 1, 1, 2), 2, 2, 2, 4, (1, 1, 1, -1), False, 12)
+
+    def test_legacy_multigrid_torch_reference(self):
+        tb = self.tb
+        torch = self.torch
+        torch.manual_seed(46)
+        dt = torch.complex64
+        X = Y = Z = T = 4
+        U = (torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt)) * 0.1
+        cl = (torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt) +
+              1j * torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt)) * 0.01
+        cl = cl + torch.eye(12, dtype=dt).reshape(
+            4, 3, 4, 3, 1, 1, 1, 1)
+        b = (torch.randn(4, 3, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(4, 3, X, Y, Z, T, dtype=dt))
+
+        def build(**overrides):
+            kwargs = dict(
+                dtype_list=[dt, dt],
+                device_list=[torch.device("cpu"), torch.device("cpu")],
+                U=U, clover_term=cl, kappa=0.125, u_0=1.0, min_size=2,
+                max_level=2, dof_list=[12, 24], tol=1e-8, max_iter=30,
+                num_restart=2, support_parity=False, verbose=False,
+                seed=123, outer_solver="bicgstab")
+            kwargs.update(overrides)
+            return tb.LegacyMultigrid(**kwargs)
+
+        with self.assertRaises(ValueError):
+            build(outer_solver="cg")
+        with self.assertRaises(NotImplementedError):
+            build(coarse_assets=["x"]).init()
+
+        mg = build()
+        self.assertEqual(mg.lat_size_list,
+                         [[4, 4, 4, 4], [2, 2, 2, 2]])
+        mg.init()
+        self.assertTrue(mg._setup_done)
+        self.assertEqual(len(mg.op_list), 2)
+        self.assertEqual(tuple(mg.lonv_list[0].shape),
+                         (24, 12, 2, 2, 2, 2, 2, 2, 2, 2))
+        self.assertEqual(tuple(mg.op_list[1].hopping.M_plus_list[0].shape),
+                         (24, 24, 2, 2, 2, 2))
+        x = mg.solve(b)
+        self.assertEqual(tuple(x.shape), (4, 3, X, Y, Z, T))
+        self.assertTrue(bool(torch.isfinite(x).all()))
+        residual = (b.reshape(12, X, Y, Z, T) -
+                    mg.op_list[0].matvec(x.reshape(12, X, Y, Z, T)))
+        self.assertLess(float(residual.norm() /
+                              b.reshape(12, X, Y, Z, T).norm()), 1e-5)
+        self.assertEqual(mg.last_solve_report["outer_solver"], "BiCGStab")
+        self.assertFalse(mg.fused_batch_available())
+        with self.assertRaises(NotImplementedError):
+            mg.solve_batch([b], [x], source_indices=[0], batch_index=0,
+                           tolerance=1e-6)
+        x_warm = mg.solve(b, x0=x)
+        self.assertTrue(bool(torch.isfinite(x_warm).all()))
+
+        for outer in ("fgmres", "ca-gcr"):
+            mg2 = build(outer_solver=outer, max_iter=6, tol=1e-6)
+            mg2.init()
+            x2 = mg2.solve(b)
+            self.assertTrue(bool(torch.isfinite(x2).all()))
+            self.assertEqual(mg2.last_solve_report["outer_solver_selection"],
+                             outer)
+
+        pmg = build(support_parity=True)
+        pmg.init()
+        xp = pmg.solve(b)
+        self.assertEqual(tuple(xp.shape), (4, 3, X, Y, Z, T))
+        self.assertTrue(bool(torch.isfinite(xp).all()))
+        self.assertIn("full_relative_residual", pmg.last_solve_report)
+        pmg.end()
+        self.assertFalse(pmg._setup_done)
 
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb

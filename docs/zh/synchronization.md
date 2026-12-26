@@ -801,3 +801,18 @@
 > `test_legacy_mg_coarse_operator_helpers_torch_reference`；本地 77 tests）。
 > 剩余 B1：LegacyMultigrid 层级 __init__/init/setup/levels_back/cycle/V-cycle
 > preconditioner/CA-GCR/FGMRES/solve/solve_batch/end 与资产缓存。
+
+
+> 2026-12-26 B1 LegacyMultigrid 核心（部分完成）：torch_backend 移植上游
+> `LegacyMultigrid` 控制面：__init__/init/setup/levels_back/adaptive/cycle
+> （BiCGStab+周期/去膨胀粗网格校正、CA-GCR、FGMRES(10)）、MR V-cycle 预条件、
+> warm start、parity 奇数 Schur 回填、solve/报告/plot；全字段 Galerkin 与
+> parity 懒惰层级经 give_null_vecs_torch/local CGS2/_LazyGalerkinOperator/
+> OperatorTorch 构建。对齐 bistabcg_torch 标量（同 dtype tensor）与
+> fgmres_torch/ca_gcr_torch norm 口径（norm_torch=上游 tools.norm）。c64 4^4
+> （min_size=2, levels=2, dof[12,24]）support_parity False/True ×
+> bicgstab/fgmres/ca-gcr 全部 diff=0.0 且 stop/迭代一致；强制校正配置
+> （tol1e-12/num_restart=1/adaptive_correction=False）full bicgstab vcycles=1
+> 且 diff=0.0；本地 78 tests；上游直接差分保持 L8 96/96 + L16 9/9。剩余：
+> coarse_assets HDF5、solve_batch/_legacy_batch、_cycle_absolute_tolerance_reference、
+> 真实多 rank 与 L8/L16 较大格点对比（4^4 小格点对齐尚不等同 L8/L16 数值等价声明）。
