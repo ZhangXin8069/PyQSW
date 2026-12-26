@@ -2883,3 +2883,12 @@
   （solve-only1.333/1.294，maxdiff1.192e-6）、L16 c64 batch 1055.851/1056.778ms
   （solve-only1.409/1.411，maxdiff0）；L16 generic 基线1047/1029ms仍略快
   0.8–2.7%，opt-in 默认关闭保持。
+
+- 2026-12-27 分钟级 A1 M1 优化续：opt-in c64 batch solver 增加 persistent 9-vec
+  workspace cache（仅 compact_mode3，≤300MB；fresh 只清零 x_o/pvec/v 共
+  3*batch_bytes，active_in==0 时跳过 out_batch memset），新生产库 1523249 B sha
+  `563ef5ccbcb19caf1c448fc5098a88d6c6a3e0d031a2b75b152eabeadeb87369`
+  （qsw_host.c sha `7f2df562…c236`）。L8 Job12016761 tile1/2 84.096/75.451ms
+  （warm vs generic97.3ms -22.5%）、L16 Job12016682 tile1/2 1054.067/932.469ms
+  （warm vs generic1047.2/1028.8ms -9–11%；cold 略慢0.7–2.4%），maxdiff
+  L8 1.192e-6/L16 0；默认仍 generic、opt-in 保持。

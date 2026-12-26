@@ -1,0 +1,43 @@
+================================================================================
+时间: 2026-12-27 01:09 (v20261227010913)
+阶段: A1 M1 c64 batch 锁步工作区缓存与零初始化精简（Jobs12016545/12016682/12016761）
+================================================================================
+- 背景：`clover_mrhs_c64_solve` 原先每次 `calloc(9*batch_bytes)`（L16 B=4 约
+  226MB）并在每次调用清零输出 `out_batch`（2*batch_bytes=50MB），是 L16 batch
+  cold 慢于 generic 的主因；普通 generic 单源路径已有复用工作区。
+- 优化（仅 `compact_mode==3` opt-in plain 路径；mixed compact_mode=2 不变）：
+  * 引入持久 static 9-vector 工作区（`work_need<=300MB` 时按需增长并复用；
+    超过上限走原 calloc/free 回退）；
+  * 新分配/复用时只清零 `x_o`（累计向量）、`pvec`、`v`（iter-0 beta=0 递推
+    读取）共 3*batch_bytes，其余向量在使用前均显式写入；fresh 全量 memset 从
+    226MB 降至 75MB；
+  * `compact_mode==3 && active_in==0`（helper 全 active）时跳过
+    `memset(out_batch,0,2*batch_bytes)`（每 RHS 重构均完整写回 even/odd）；
+    helper 调用改为 `active_in=0`（全 active）。
+- 构建：host-only 重链 rc=0；新生产库 `libpyqsw_qsw.so` **1523249 B**，sha256
+  `563ef5ccbcb19caf1c448fc5098a88d6c6a3e0d031a2b75b152eabeadeb87369`；
+  `qsw_host.c` sha `7f2df562…c236`（`qsw_slave.c` 保持 `3e3fa035…3aa`）；
+  远端备份/patch/日志清理。
+- 实测（`PYQSW_MRHS_C64_BATCH=1`，单 rank B=4）：
+  * Job12016545（L16 c64，首次工作区缓存但 fresh 仍全量 memset）：
+    tile1 1096.524ms（cold）、tile2 933.895ms（warm）；solve-only1.374/1.635；
+  * Job12016682（L16 c64，本次精简零化/跳过输出清零）：
+    tile1 **1054.067ms**（cold；较上版 -42.5ms）、tile2 **932.469ms**（warm；
+    较无工作区版 Job12016144 1055.851/1056.778ms 约 -11.7%）；vs generic 基线
+    Job12015535 1047.176/1028.805ms：cold 约 +0.7–2.4%，warm 约 -9–11%；
+    solve-only1.429/1.640、all-in3.466/3.816，its[7,7,7,7]、
+    max_true2.768e-7、maxdiff0.0、finite；
+  * Job12016761（L8）：c64 tile1 **84.096ms**（cold）、tile2 **75.451ms**
+    （warm；vs generic 参考97.326/97.395ms 分别 -13.6% / -22.5%）；
+    solve-only1.322/1.474、all-in3.253/3.618；its[8,7,7,7]、
+    max_true2.116e-7、maxdiff1.192e-6、finite；c128 未受影响
+    （161.350/155.208ms、solve-only1.120/1.118、maxdiff0）。
+- 结论：opt-in c64 batch 路径在 warm 调用（同进程重复 multi-RHS tile）显著快于
+  generic（L8 -22.5%、L16 -9–11%），L8 cold 也 -13.6%，L16 cold 仍略慢约
+  0.7–2.4%；持久工作区上限 300MB，仅 compact_mode=3 使用（mixed 路径不变）。
+  默认仍为 generic、opt-in 保持；后续：进一步消除 helper 转换/冷分配、扩展
+  c128 batch dslash 与 lockstep。
+- 监控 `bocg9x1v6`、独立守护 PID18585、screen 保活正常；队列仅历史 DONE。
+
+================================================================================
+补充记录：L8 workspace 校验 Job12016761（本日志同时覆盖；详见上方数据）。

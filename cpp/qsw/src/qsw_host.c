@@ -5325,8 +5325,30 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     if (len <= 0 || n_rhs <= 0 || n_rhs > 16 || max_iter <= 0 ||
         atol <= 0.0 || rhs_batch == 0 || out_batch == 0)
         return QSW_STATUS_INVALID;
-    mem = calloc(1, batch_bytes * 9u);
-    if (mem == 0) return QSW_STATUS_MEMORY;
+    {
+        size_t work_need = batch_bytes * 9u;
+        if (compact_mode == 3 && work_need <= (size_t)300u * 1024u * 1024u) {
+            static void *ws_mem = 0;
+            static size_t ws_bytes = 0;
+            if (ws_bytes < work_need) {
+                void *fresh = malloc(work_need);
+                if (fresh == 0) return QSW_STATUS_MEMORY;
+                free(ws_mem);
+                ws_mem = fresh;
+                ws_bytes = work_need;
+            }
+            /* Only x_o (accumulated), pvec and v (read in the iter-0
+             * beta=0 recurrence) need zeroing; other vectors are overwritten
+             * before use. */
+            memset(ws_mem, 0, batch_bytes);
+            memset((char *)ws_mem + 5u * batch_bytes, 0,
+                   2u * batch_bytes);
+            mem = ws_mem;
+        } else {
+            mem = calloc(1, work_need);
+            if (mem == 0) return QSW_STATUS_MEMORY;
+        }
+    }
     base = (char *)mem;
     x_o = base + 0 * batch_bytes;
     b__o = base + 1 * batch_bytes;
@@ -5337,7 +5359,8 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     v = base + 6 * batch_bytes;
     sv = base + 7 * batch_bytes;
     tv = base + 8 * batch_bytes;
-    memset(out_batch, 0, batch_bytes * 2u);
+    if (!(compact_mode == 3 && active_in == 0))
+        memset(out_batch, 0, batch_bytes * 2u);
     /* Prepare b__o and rhs_sym per RHS (prepare uses one full-compact RHS). */
     for (r = 0; r < n_rhs; ++r) {
         unsigned char act = active_in ? active_in[r] : 1;
@@ -5481,7 +5504,8 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
         memcpy(ob + vec_bytes, xo, vec_bytes);
     }
 done:
-    free(mem);
+    if (compact_mode != 3 || batch_bytes * 9u > (size_t)300u * 1024u * 1024u)
+        free(mem);
     return status;
 }
 
@@ -5546,7 +5570,7 @@ static int clover_mrhs_c64_plain_batch_impl(
         iters[r] = 0;
     }
     status = clover_mrhs_c64_solve(b, ce, co, max_iter, atol, n_rhs,
-                                   rhs_full, out_full, iters, active, 3);
+                                   rhs_full, out_full, iters, 0, 3);
     if (status != QSW_STATUS_OK) goto done;
     for (r = 0; r < n_rhs; ++r) {
         const char *bo = (const char *)rhs_full + (size_t)r * full_bytes;

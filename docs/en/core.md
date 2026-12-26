@@ -144,12 +144,12 @@ repacking and workspace allocation, raising plain solve-only to 1.12-1.35x
 serial (L16 c128 1.349/1.352x, L8 c64 1.154x, all-in 2.36-2.80x, maxdiff0),
 with production SW library 1520252 B sha b16ccc4f…b813ff (pack/workspace cache).
 An opt-in c64 row-major batch compact Clover kernel (`compact=3`) plus lockstep
-plain path (`PYQSW_MRHS_C64_BATCH=1`) is now in production SW library 1522917 B
-sha256 8a57832b…5d5b: L8 c64 multi83.64/86.09ms vs generic97.33/97.40ms
-(solve-only1.333/1.294, maxdiff1.192e-6), L16 c64 1055.85/1056.78ms
-(solve-only1.409/1.411, maxdiff0.0); L16 generic baseline 1047.18/1028.81ms
-remains slightly faster, so default stays generic; L16 mixed regression
-unchanged.  Real
+plain path (`PYQSW_MRHS_C64_BATCH=1`) is now in production SW library 1523249 B
+sha256 563ef5cc…7369 (persistent opt-in workspace cache): L8 c64 multi84.10/75.45ms
+vs generic97.33/97.40ms (warm -22.5%, solve-only1.322/1.474, maxdiff1.192e-6),
+L16 c64 1054.07/932.47ms (warm -9-11%, solve-only1.429/1.640, maxdiff0.0);
+L16 cold 1054ms vs generic baseline1047-1029ms slightly slower, so default
+stays generic; L16 mixed regression unchanged.  Real
 SWPyTorch 2-MPE compact parity matches the global reference maxdiff=0
 (Job12008580), and antiperiodic multi-rank Legacy-MG phases pass L16 2/4-rank
 (Jobs12010478/12010554).  Remaining major gaps: shared fused M1-M3
