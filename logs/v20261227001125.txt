@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-27 00:11 (v20261227001125)
+阶段: C4 PyQCD/einsum 本地 278/278 API 回归（profile 表隔离）
+================================================================================
+- 复测命令：`PYQCD_EINSUM_PROFILE=0 python3 data/tmp/l8_einsum_parity.py`
+  （本地 data/tmp harness，与只读 refer/git-rep/PyQCD 上游逐 API 比对）。
+- 结果：`EINSUM_PARITY total=278 pass=278 fail=0`（rc=0）。
+  覆盖 15 方程×4 dtype×4 optimize 数值比较 + path/contract_expression/
+  shared_intermediates/shape_only/format_const/query_specialization；
+  query_specialization 仅 PyQSW 有意的 `specialize_enabled=False` 缺省差异。
+- 发现并修正复测环境：首次直接运行得 276/278，2 个失败均为
+  `contract_exc ... ijk,jkl->il complex128 optimal/dp`，报“einsum 配置表命中行
+  与你的显式配置冲突（不猜、不覆盖）”；原因是用户家目录遗留
+  `~/.cache/pyqcd.einsum/pyqcd.einsum.profile.csv` 被上游 profile cache 读取，
+  与脚本显式配置冲突。设置 `PYQCD_EINSUM_PROFILE=0`（禁用 profile 表读取）后
+  278/278 全通过；非 pyqsw 实现回归。
+- 说明：本回归为本地 NumPy/torch harness；SW 原生 einsum 性能此前已记录，
+  本轮未新提交 SW 作业；生产库未改（仍 1520252 B sha256 b16ccc4f…b813ff）。
+- 记录同步任务书 C4 与 skills 环境事实（profile cache 隔离经验）。

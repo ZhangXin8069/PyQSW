@@ -2750,6 +2750,15 @@
   solve-only1.06 vs1.15）且 maxdiff9.54e-7（非逐位），故 plain plain c64
   保持 row-major compact=1；不要用 site-major 单源 Clover 代替 M1–M3 共享批内核。
 
+### 2026-12-27 — C4 PyQCD/einsum 278/278 回归与 profile 表隔离
+- 本地复测 `PYQCD_EINSUM_PROFILE=0 python3 data/tmp/l8_einsum_parity.py`
+  → `EINSUM_PARITY total=278 pass=278 fail=0`。
+- 经验：`~/.cache/pyqcd.einsum/pyqcd.einsum.profile.csv` 若存在，上游
+  `pyqcd.einsum` 默认会读取 profile 表；当脚本显式配置与其冲突时（如
+  `ijk,jkl->il complex128 optimal/dp`）会 fail-closed 报“配置表命中行与你
+  的显式配置冲突”，导致 parity 276/278；测上游/隔离回归时加
+  `PYQCD_EINSUM_PROFILE=0`（或隔离 `XDG_CACHE_HOME`）避免家目录遗留表污染。
+
 ### 2026-12-27 — B1 ranked/slab HDF5 Legacy-MG cache 工具移植
 - 新增 `pyqsw/tools/__init__.py` 与 `pyqsw/tools/_legacy_mg_cache.py`
   （上游 `pyqcu.tools._legacy_mg_cache.py` 完整移植，1647 行，仅依赖

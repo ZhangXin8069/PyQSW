@@ -1295,3 +1295,4 @@
 - `v20261226235713.txt` — A1 c64 plain multi-RHS site-major compact 负结果 Job12012750：L8 c64 变慢106.25 vs97.33ms 且 maxdiff9.537e-7，已回退恢复生产库 b16ccc4f/源码。
 - `v20261227000411.txt` — B1 `pyqsw/tools/_legacy_mg_cache.py` 完整移植（上游1647行）：全局/ranked-slab HDF5 读写/manifest/patch/validate；TestLegacyMgCacheTools roundtrip/上游 diff0，本地 84 tests。
 - `v20261227000842.txt` — 新增 pyqsw.tools 后 sdist 验证：python3 -m build --sdist rc0，tar 含 pyqsw/tools/{__init__,_legacy_mg_cache}.py，twine check pyqsw-0.1.0 PASSED；未发布 PyPI/RTD。
+- `v20261227001125.txt` — C4 PyQCD/einsum 本地回归 `PYQCD_EINSUM_PROFILE=0`：278/278 PASS；记录家目录 profile.csv 污染致 276/278 的经验。

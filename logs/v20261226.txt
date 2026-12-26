@@ -1075,6 +1075,9 @@
 - **C3** 对 `torch-qsw` 与 `sw-qsw` 的双向参考差分（L8/L16）记录解差/真残差/迭代；
   跨后端比较按相对差与真残差，不比较原始迭代序列。
 - **C4** 保持 `PyQCD/einsum` 既有 278/278 本地 API 回归与 SW 性能回归。
+  2026-12-27 复测：`PYQCD_EINSUM_PROFILE=0 python3 data/tmp/l8_einsum_parity.py`
+  → `EINSUM_PARITY total=278 pass=278 fail=0`（需禁用上游家目录遗留
+  profile.csv，否则 2 个显式配置冲突项失败；见 v20261227001125.txt）。
 
 ### 4.D 优化方案汇总（承接历史并服务当前未对齐项收束）
 
