@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 07:54 (v20261227075400)
+阶段: A4 tagged builder 批量 fill 试验（中性结果，已回退）
+================================================================================
+- 试验：在 apply_chunk=4 批量 S 应用基础上，新增 slave 端批量 fill
+  （QswMgTaggedFillArgs 增加 runs/out_stride），一次加载 null 向量并写
+  `runs` 个带不同 tag 的 source 向量，减少 fill spawn 与 null DMA 次数。
+- 结果（Job12033085，L16 6-rank 非均匀 grid(2,1,1,3)，temp 库 4ea3c061）：
+  * TAGGED_PROF Ht6 ranks fill=0.104-0.105（批量前 0.111）、apply=0.390-0.392
+    （批量前 0.384-0.386）、contract=0.208、stencil_s=0.799-0.800（批量前
+    0.800-0.806）；Ht4 ranks fill0.072 vs0.077、apply0.504 vs0.500、
+    stencil0.804 vs0.805；
+  * 数值逐位不变：Galerkin c64 rel=4.870039e-7、batch its[2,2]
+    true_rel3.541e-14、s0.700。
+- 结论：fill 中 null 读取占比小，批量 fill 收益被每 run 重复 tag/坐标计算与
+  输出 DMA 抵消，整体中性（约 -0.001~-0.003s，噪声级）；不保留额外复杂度，
+  已回退本地/远端源码与生产库到 stab18 最终版（host b3544e40、slave 96637023、
+  lib 1579946B sha 541070f9…c50e）。远端临时 patch/backup/日志清理。

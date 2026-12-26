@@ -1327,3 +1327,4 @@
 - `v20261227072600.txt` — B3 真实 SWPyTorch 2-MPE build_stencil 尝试：模块默认参数 torch.Tensor 导入期 8GB malloc error（临时 patch 后绕过），build_stencil 运行期仍同一 8GB malloc error（扩展 SWT_BLACKLIST 无效），B3 实机证据保持未完成；无生产改动，临时文件清理。
 - `v20261227073100.txt` — SWPyTorch 导入期默认张量修复：LegacyMultigrid.__init__ 的 kappa/u_0 torch.Tensor 默认参数改为 None 并在函数内构造；84 tests OK（上游差分通过）；B3 build_stencil 运行期阻塞仍在（v20261227072600）。
 - `v20261227074200.txt` — B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt PASS：wrapper 内 source env 避免直接继承 shell 的 8GB malloc error；apply_stencil 函数式加法修复；MT_FAST/SLOW/BATCH maxdiff0、Galerkin rel2.436953e-7、两 rank SHA 相同（Job12032626）；C 生产库不变。
+- `v20261227075400.txt` — A4 tagged builder 批量 fill 试验（Job12033085）：fill0.111→0.104、stencil0.799-0.800 与0.800-0.806 基本中性（数值逐位同），已回退；生产库恢复541070f9（host b3544e40/slave96637023）。

@@ -742,3 +742,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   函数式加法（SWPyTorch complex `__iadd__` 派发错误）；复测 MT_FAST/MT_SLOW/
   MT_BATCH maxdiff0、Galerkin rel2.436953e-7、两 rank stencil SHA 相同
   dfd1b254…；本地 84 tests OK；详见 logs/v20261227074200.txt。
+
+- 2026-12-27 A4 tagged builder 批量 fill 试验（Job12033085）：slave 端
+  runs/out_stride 批量 fill 使 Ht6 fill0.111→0.104、apply0.390 vs0.384、
+  stencil0.799-0.800 vs0.800-0.806（中性），数值逐位不变；收益不足以抵消
+  slave 改动复杂度，已回退生产源码/库至 stab18 541070f9（host b3544e40），
+  详见 logs/v20261227075400.txt。
