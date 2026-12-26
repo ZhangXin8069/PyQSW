@@ -581,9 +581,21 @@
     269.4s，solve 4.65s vs 4.56s；
   * parity bicgstab：解 diff=0.0，it2/full_residual，full_rel
     3.2858101642255983e-7 一致，init 90.4s vs 90.2s，solve 4.85s vs 5.54s。
+  **SWPyTorch 兼容性修复与多 rank 探测（Job11993343）**：
+  * `torch_backend.py` 中 6 处 PEP 646 starred subscript（`x[..., *slices]` 等，
+    位于 strict builder 辅助代码）在 SWPython 3.10 报 SyntaxError，已改为
+    `(slice(None), slice(None)) + tuple(slices)` 等 Python 3.9/3.10 兼容写法；
+    本地 `/usr/bin/python3`(3.9) py_compile 通过；81 tests/上游差分保持。
+  * SW 计算节点 SWPyTorch 1.13（SWDNN=OFF+blacklist，wrapper 正确 source）可
+    import `torch_backend_latest.py`（Job11993030 先暴露语法错误，修复后
+    Job11993343 import 通过），但当前 2-rank fake-MPI Python 线程测试在 SWPyTorch
+    中运行 >3min 无进展，已 bkill；判断 SWPyTorch/Python 线程伪 MPI 不可靠（与
+    native 混跑/线程调度差异），真实多 rank torch 对比需多进程/真实 MPI 方案，
+    未完成。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
   剩余：SW 计算节点真实 MPI torch 多 rank 对比（CPU/单 rank 数值面
-  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐）。
+  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐；
+  SWPyTorch fake-MPI 线程探测不可靠，需多进程 MPI/torch 方案）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

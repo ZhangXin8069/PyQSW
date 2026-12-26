@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-26 16:54 (v20261226165432)
+阶段: SWPyTorch 兼容性修复（Python 3.10 语法）与 fake-MPI 多 rank 探测
+================================================================================
+- 问题：Job11993030 在 SW 计算节点以 SWPython 3.10 导入 torch_backend_latest.py
+  报 SyntaxError: line 5898 `*target] = ...`（PEP 646 starred subscript 仅
+  Python 3.11+ 支持）。
+- 修复：torch_backend.py 中 6 处 starred tuple subscript 改为显式 tuple 拼接
+  （fine/coarse_mask/blocks/image 索引等）；本地 Python 3.9 py_compile 通过；
+  本地 81 tests（1 skipped）OK；上游差分 L8 96/96+L16 9/9 PASS。
+- 重新上传并提交 Job11993343（SWPyTorch 1.13，SWDNN=OFF+完整 SWT_BLACKLIST，
+  wrapper source setenv-swpython/setpytorch，n=1）：import 通过
+  （B1_SW_TORCH_IMPORTED torch=1.13.0a0），但 2-rank fake-MPI Python 线程
+  LegacyMultigrid 测试运行 >3min 无进一步输出，已 bkill 11993343；判断
+  SWPyTorch/Python 线程伪 MPI 不可靠（可能线程调度/运行时约束），真实多 rank
+  torch 对比需多进程/真实 MPI 方案，暂未完成。

@@ -1179,3 +1179,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > ~200.6ms vs serial 111.8ms (0.557/0.548x), slower than generic path, with
 > maxdiff1.390e-6; reverted and temp sources/objects/library deleted; production
 > libpyqsw_qsw.so unchanged.
+
+
+> 2026-12-26 SWPyTorch compatibility and multi-rank probe: fixed 6 PEP 646
+> starred tuple subscripts in torch_backend.py for Python 3.10 (SWPython
+> SyntaxError Job 11993030); local py3.9 compile, 81 tests and upstream
+> differentials pass.  Job 11993343 imported torch_backend on SWPyTorch 1.13
+> but the 2-rank fake-MPI Python-thread LegacyMultigrid probe made no
+> progress for >3 min and was killed; real multi-rank torch comparison needs
+> a multi-process/MPI design (still pending).

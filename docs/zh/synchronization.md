@@ -1029,3 +1029,10 @@
 > `clover_mrhs_c64_solve` 后 L8 B=4 solve-only 约200.6ms vs 串行111.8ms
 > （0.557/0.548×），慢于 generic 路径，maxdiff1.390e-6；已回退并删除临时源/
 > 对象/库，生产 libpyqsw_qsw.so 未改。
+
+
+> 2026-12-26 SWPyTorch 兼容修复与多 rank 探测：修正 torch_backend.py 中 6 处
+> PEP 646 starred subscript 以兼容 Python 3.10（SWPython 语法错误 Job11993030）；
+> 本地 Python3.9 py_compile、81 tests 与上游差分通过。Job11993343 在 SWPyTorch
+> 1.13 成功 import torch_backend，但 2-rank fake-MPI Python 线程 LegacyMultigrid
+> 测试运行 >3min 无进展，已 kill；真实多 rank torch 对比需多进程/MPI 方案（待续）。

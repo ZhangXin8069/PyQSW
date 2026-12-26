@@ -5666,7 +5666,7 @@ def build_strict_galerkin_torch(
             slices = tuple(
                 slice(source[d] * block_size[d],
                       (source[d] + 1) * block_size[d]) for d in range(4))
-            fine[(k, slice(None), slice(None), *slices)] = (
+            fine[(k, slice(None), slice(None)) + tuple(slices)] = (
                 _strict_blocked_site_torch(blocked, source))
             entries_by_source.append(
                 _strict_target_entries_torch(source, coarse_shape))
@@ -5686,7 +5686,7 @@ def build_strict_galerkin_torch(
                                       device=blocked.device)
             for k, entries in enumerate(entries_by_source):
                 for target, _ in entries:
-                    coarse_mask[(k, *target)] = 1.0
+                    coarse_mask[(k,) + tuple(target)] = 1.0
             fine_mask = coarse_mask
             for dim, extent in enumerate(block_size):
                 fine_mask = fine_mask.repeat_interleave(extent, dim=1 + dim)
@@ -5723,7 +5723,7 @@ def build_strict_galerkin_torch(
                          else projected)
         for k, entries in enumerate(entries_by_source):
             for point, (target, key) in enumerate(entries):
-                blocks[key][(slice(None), slice(None), *target)] = (
+                blocks[key][(slice(None), slice(None)) + tuple(target)] = (
                     projected_cpu[k, point])
     memory = strict_galerkin_memory_model_torch(
         coarse_dof=E, fine_dof=e, fine_shape=fine_shape,
@@ -5856,7 +5856,7 @@ def build_strict_galerkin_colored_torch(
                 slices = tuple(
                     slice(source[d] * block_size[d],
                           (source[d] + 1) * block_size[d]) for d in range(4))
-                fine[(slice(None), slice(None), *slices)] = blocked[
+                fine[(slice(None), slice(None)) + tuple(slices)] = blocked[
                     slice(column_start, column_stop), :,
                     source[0], :, source[1], :,
                     source[2], :, source[3], :]
@@ -5889,13 +5889,14 @@ def build_strict_galerkin_colored_torch(
                               (target[d] + 1) * block_size[d])
                         for d in range(4))
                     v_local = _strict_blocked_site_torch(blocked, target)
-                    image_local = image[(slice(None), slice(None), *slices)]
+                    image_local = image[(slice(None), slice(None)) + tuple(slices)]
                     v_flat = v_local.reshape(E, -1)
                     i_flat = image_local.reshape(columns, -1)
                     projected = torch.einsum(
                         "Ev,cv->cE", v_flat.conj(), i_flat)
-                    blocks[key][:, slice(column_start, column_stop),
-                                *target] = projected.permute(1, 0)
+                    blocks[key][(slice(None), slice(column_start,
+                                                   column_stop)) +
+                               tuple(target)] = projected.permute(1, 0)
     stats = {
         "scalar_columns": math.prod(coarse_shape) * E,
         "operator_calls": calls, "probe_mode": "colored",

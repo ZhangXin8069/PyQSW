@@ -2459,3 +2459,9 @@
 - SW Job11992648（临时 PYQSW_QSW_LIB 库）：c64 plain multi-RHS 复用
   clover_mrhs_c64_solve 后 L8 B=4 solve-only 0.55×、maxdiff1.39e-6，更慢；
   已回退并清理，生产库未改。
+
+### 2026-12-26 — SWPyTorch 兼容修复与 fake-MPI 探测
+- torch_backend.py 6 处 PEP 646 starred subscript 在 SWPython 3.10 报 SyntaxError；
+  已改 tuple 拼接（Py3.9/3.10 兼容），81 tests/上游差分通过。
+- SWPyTorch 1.13 import 通过（Job11993343），但 Python 线程 fake-MPI
+  LegacyMultigrid 测试 >3min 无进展已 bkill；真实多 rank 需多进程/MPI torch。
