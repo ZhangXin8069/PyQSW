@@ -714,3 +714,12 @@
 > 返回 status 2 fail-closed；奇数粗化 block3（fine 6^3×6 compact→coarse
 > (2,2,2,3) E2）支持（rc=0，Galerkin rel1.281e-15）。local/windowed/transition
 > builder 同算子 exact/torch 比对待续。
+
+
+> 2026-12-26 A4 local/windowed vs tagged 与 transition builder（最终库）：
+> Job11984435 同一 4^3×4 compact→coarse (2,2,2,1) E2 算子，local/windowed
+> builder vs tagged builder：c64 rel sit7.983e-9/hnn9.328e-9/hdg6.608e-7，
+> c128 rel sit6.220e-16/hnn6.305e-16/hdg1.570e-14（status0，finite）；
+> Job11984512 随机 parent 33-point 4^4→2^4（e=2,E=2）transition builder
+> 对精确 `R A_parent P` Galerkin err4.210e-16（status0，finite）。剩余：
+> local/windowed builder 多 rank 局部窗口/退化局部块与去重/内存/性能回归量化。

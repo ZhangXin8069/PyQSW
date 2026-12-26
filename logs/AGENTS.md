@@ -1184,3 +1184,4 @@
 - `v20261226132000.txt` — A1 L16 mixed Clover BiCGStab多rank：Job11983605 2-rank x、Job11983756 4-rank xz、Job11983820 2-rank time-split+phase；plain its9-10/426-456ms/rel2.4-5.8e-9，mixed its11/722-921ms/rel2.4-5.3e-10/reldiff3-8e-9，finite。
 - `v20261226132600.txt` — A4 tagged builder block4 L8/L16：Job11983972 c128 gram6.661e-15/gal2.278e-15、c64 gram1.669e-6/gal4.757e-8；Job11984034 c128 gram7.772e-15/gal1.354e-12、c64 gram2.623e-6/gal3.524e-7；rc0。
 - `v20261226133100.txt` — A4 tagged builder退化extent：extent1 fine4^3x4→1^4支持rc0/gal1.909e-15；8^3x8因LDM容量status2 fail-closed；odd block3 fine6^3x6→(2,2,2,3)支持rc0/gal1.281e-15。
+- `v20261226133600.txt` — A4 local vs tagged Job11984435（c64 sit7.983e-9/hnn9.328e-9/hdg6.608e-7；c128 sit6.220e-16/hnn6.305e-16/hdg1.570e-14）；transition builder Job11984512 exact Galerkin4.210e-16；status0 finite。

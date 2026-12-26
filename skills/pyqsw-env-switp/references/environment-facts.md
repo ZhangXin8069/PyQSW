@@ -2266,3 +2266,10 @@
 - Job11984307/11984182：c128 coarse extent=1 fine 4^3x4 compact→1^4 E2 支持
   rc0/gal1.909e-15；fine 8^3x8→1^4 因 K*elem>QSW_LDM_POOL_BYTES 返回 status2
   fail-closed；奇数 block3 fine6^3x6→(2,2,2,3) E2 支持 rc0/gal1.281e-15。
+
+### 2026-12-26 — A4 local vs tagged / transition builder 复验
+- Job11984435（4^3x4 compact→(2,2,2,1) E2）：local/windowed vs tagged c64
+  sit_rel7.983e-9/hnn9.328e-9/hdg6.608e-7，c128 sit6.220e-16/hnn6.305e-16/
+  hdg1.570e-14。
+- Job11984512（随机 parent 4^4→2^4 e2 E2）：transition builder exact
+  Galerkin err4.210e-16。

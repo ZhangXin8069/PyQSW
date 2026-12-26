@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 13:36 (v20261226133600)
+阶段: A4 local/windowed vs tagged 与 transition builder 复验（最终库）
+================================================================================
+- Job11984435（同一 4^3x4 compact→coarse (2,2,2,1) E2 算子）：
+  * c64：local/windowed builder vs tagged builder sit_rel7.983e-9/sit_max1.788e-6，
+    hnn_rel9.328e-9/hnn_max1.788e-6，hdg_rel6.608e-7/hdg_max8.172e-7；
+  * c128：sit_rel6.220e-16/sit_max1.990e-13，hnn_rel6.305e-16/hnn_max1.990e-13，
+    hdg_rel1.570e-14/hdg_max3.147e-14；两者 status0 finite=True。
+- Job11984512（随机 parent 33-point 4^4→2^4，e=2，E=2）：
+  transition builder status0 finite=True，对精确 R A_parent P Galerkin
+  err=4.210e-16。
+- 说明：A4 local/windowed 与 transition builder 数值一致性复验通过；剩余多 rank
+  局部窗口/退化局部块与去重/内存/性能回归量化；任务书/双语同步矩阵/skills/日志同步。

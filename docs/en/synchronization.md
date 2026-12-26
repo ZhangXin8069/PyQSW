@@ -816,3 +816,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > odd coarsening block3 fine 6^3x6 compact -> coarse (2,2,2,3) E=2 supported
 > (rc=0, Galerkin rel1.281e-15).  Local/windowed/transition builder exact/torch
 > comparisons remain.
+
+
+> 2026-12-26 A4 local/windowed vs tagged and transition builder (final lib):
+> Job11984435 same 4^3x4 compact -> coarse (2,2,2,1) E2 operator: local/windowed
+> builder vs tagged builder c64 rel sit7.983e-9/hnn9.328e-9/hdg6.608e-7,
+> c128 rel sit6.220e-16/hnn6.305e-16/hdg1.570e-14 (status0, finite);
+> Job11984512 random parent 33-point 4^4 -> 2^4 (e=2,E=2) transition builder
+> exact R A_parent P Galerkin err4.210e-16 (status0, finite).  Remaining:
+> multi-rank local windowed/degenerate local block and dedup/memory/perf
+> regression quantification.

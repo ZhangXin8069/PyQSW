@@ -260,8 +260,14 @@
       `K*elem > QSW_LDM_POOL_BYTES` 返回 status 2 fail-closed（不越界/不静默）；
     * 奇数粗化 block3（fine 6^3×6→coarse 2×2×2×3 E2）：支持 rc=0，Galerkin
       rel1.281e-15。
-  - 剩余：local/windowed/transition builder 同算子对 exact/torch 比对与去重/内存/
-    性能回归（tagged builder 任意整除/退化 extent 行为已记录支持或 fail-closed）。
+  - **local vs tagged 与 transition builder 复验（最终库）**：
+    * Job11984435：同一 4^3×4 compact→coarse (2,2,2,1) E2 算子，local/windowed
+      builder vs tagged builder：c64 sit_rel7.983e-9/hnn9.328e-9/hdg6.608e-7，
+      c128 sit6.220e-16/hnn6.305e-16/hdg1.570e-14；status0，finite。
+    * Job11984512：随机 parent 33-point 算子 4^4→2^4（e=2,E=2）transition builder
+      对精确 `R A_parent P` Galerkin err4.210e-16；status0，finite。
+  - 剩余：local/windowed builder 多 rank 局部窗口/degenerate 局部块、去重/内存/性能
+    回归量化（数值与 tagged/exact 一致性已有证据）。
 - **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
   - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
     `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、
