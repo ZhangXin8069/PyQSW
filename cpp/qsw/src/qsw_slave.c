@@ -3748,20 +3748,32 @@ static void clover_apply_compact_ldm_batch_c64(QswCloverApplyArgs *a, int tid)
                 }
             }
             if (mode == 1) {
+                const float scale_f = (float)a->scale;
                 for (row = 0; row < 12; ++row) {
                     qsw_c64 *vp = lV + row * ns;
                     const qsw_c64 *sp = lS + row * ns;
                     const qsw_c64 *pp = lOut + row * ns;
                     for (s = 0; s < ns; ++s) {
-                        vp[s].re = pp[s].re - scale * sp[s].re;
-                        vp[s].im = pp[s].im - scale * sp[s].im;
+                        if (a->compact == 4) {
+                            vp[s].re = pp[s].re - scale_f * sp[s].re;
+                            vp[s].im = pp[s].im - scale_f * sp[s].im;
+                        } else {
+                            vp[s].re = pp[s].re - scale * sp[s].re;
+                            vp[s].im = pp[s].im - scale * sp[s].im;
+                        }
                     }
                 }
             } else if (mode == 2) {
                 int total = 12 * ns;
+                const float scale_f = (float)a->scale;
                 for (s = 0; s < total; ++s) {
-                    lV[s].re = lV[s].re - scale * lOut[s].re;
-                    lV[s].im = lV[s].im - scale * lOut[s].im;
+                    if (a->compact == 4) {
+                        lV[s].re = lV[s].re - scale_f * lOut[s].re;
+                        lV[s].im = lV[s].im - scale_f * lOut[s].im;
+                    } else {
+                        lV[s].re = lV[s].re - scale * lOut[s].re;
+                        lV[s].im = lV[s].im - scale * lOut[s].im;
+                    }
                 }
             }
             if (qsw_dma_rows_put(out_b + off * elem,
@@ -3914,7 +3926,7 @@ void qsw_clover_apply_slave(void *argp)
         else clover_apply_ldm_c128(a, tid);
     } else if (a->dtype == 2) {
         if (a->mode < 0 || a->mode > 2) { if (tid == 0) a->error = 1; return; }
-        if (a->compact == 3) {
+        if (a->compact == 3 || a->compact == 4) {
             if (a->n_rhs > 1)
                 clover_apply_compact_ldm_batch_c64(a, tid);
             else

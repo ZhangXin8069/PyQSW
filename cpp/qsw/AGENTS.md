@@ -1060,3 +1060,16 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   305.80ms）、c64 156.24/138.40ms（vs generic162.83/161.17ms）；yz
   grid(1,2,2,1) c128 339.55/284.54ms、c64 160.52/141.69ms，均 maxdiff0
   （Jobs12022965/12023009/12023036/12023338）。详见 v20261227034600.txt。
+
+## 2026-12-27 — A1 M3 mixed multi-RHS 复用（workspace + compact4）
+
+- `clover_mrhs_c64_solve` persistent workspace 放宽到所有 compact_mode；
+  `QswMixedCache` 新增 `cei_rm/coi_rm`（从 site-major 缓存 16-site 分块
+  转置，`rhs_tile=1` 不创建），mixed B>=2 走 row-major compact4（float scale
+  匹配单源），B=1 保持 site-major compact2；`PYQSW_MRHS_V8=1` 不变。
+- 最终生产库 **1579821 B** sha256 `8cf622d2…557d`（host `286c36f8…166c`、
+  slave `96637023…de82`）；L16 mixed 3529.50/2803.27→**3283.44/2473.15ms**
+  （-7.0%/-11.8%，solve-only0.771/1.005，maxdiff0），L8 mixed
+  256.65/198.31→**252.34/186.71ms**（maxdiff0），plain L8 回归 maxdiff0
+  （Jobs12023613/12023706/12023805/12024749/12024815/12024910）。详见日志
+  v20261227042504.txt。

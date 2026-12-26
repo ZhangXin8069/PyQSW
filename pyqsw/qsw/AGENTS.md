@@ -575,3 +575,11 @@
   334.13/305.80ms）、c64 156.24/138.40ms（generic 162.83/161.17ms），yz
   grid(1,2,2,1) maxdiff0；生产库 1571820B sha256 `52c36dad…e24c`。详见日志
   v20261227034600.txt。
+
+## 2026-12-27 更新（mixed multi-RHS 复用）
+
+- mixed multi-RHS（`PYQSW_CLOVER_MIXED=1`）：c64 solver persistent workspace
+  覆盖 compact2/4；B>=2 用 row-major compact4（转置缓存 cei_rm/coi_rm、float
+  scale），B=1 保持 site-major compact2；L16 mixed 3529.50/2803.27→
+  3283.44/2473.15ms（-7.0%/-11.8%，maxdiff0），L8 mixed 256.65/198.31→
+  252.34/186.71ms（maxdiff0）；生产库 1579821B sha256 `8cf622d2…557d`。

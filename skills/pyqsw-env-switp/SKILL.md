@@ -940,3 +940,14 @@ metadata:
   generic334.13/305.80ms、c64 156.24/138.40ms vs generic162.83/161.17ms，
   yz grid(1,2,2,1) c128 339.55/284.54ms、c64 160.52/141.69ms，maxdiff0
   （Jobs12022965/12023009/12023036/12023338）；日志 v20261227034600.txt。
+
+### 2026-12-27 — A1 M3 mixed multi-RHS 复用
+
+- c64 solver persistent workspace 覆盖所有 compact_mode；mixed B>=2 走
+  row-major compact4（16-site 分块转置缓存 cei_rm/coi_rm、float scale 匹配
+  单源），B=1 保持 site-major compact2；`rhs_tile=1` 不建 cache；误用 Clover
+  矩阵 pack 导致真残差14.37 被 fail-closed 拦截后修正。
+- 最终生产库 1579821B sha256 `8cf622d2…557d`；L16 mixed
+  3529.50/2803.27→3283.44/2473.15ms（-7.0%/-11.8%），L8 mixed
+  256.65/198.31→252.34/186.71ms，均 maxdiff0；plain L8 回归 maxdiff0
+  （Jobs12023613/12023706/12024749/12024815/12024910）。

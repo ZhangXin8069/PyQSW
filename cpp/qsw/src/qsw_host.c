@@ -3754,13 +3754,13 @@ static int spawn_clover_apply_batch(const QswBase *b, int mode,
     if (b == 0 ||
         (b->dtype != QSW_LAT_C64 && b->dtype != QSW_LAT_C128) ||
         clover == 0 || n_rhs < 1 || n_rhs > 16 ||
-        (compact_mode != 2 && compact_mode != 3))
+        (compact_mode != 2 && compact_mode != 3 && compact_mode != 4))
         return QSW_STATUS_INVALID;
     if (b->dtype == QSW_LAT_C128 && compact_mode != 3)
         return QSW_STATUS_INVALID;
     if (n_rhs == 1)
         return spawn_clover_apply_ex(b, mode, clover, src, subtract, out,
-                                     scale, compact_mode == 3 ? 1 : 2);
+                                     scale, compact_mode >= 3 ? 1 : 2);
     memset(&args, 0, sizeof(args));
     args.dtype = b->dtype;
     args.mode = mode;
@@ -4601,6 +4601,7 @@ typedef struct {
     int32_t dims[4];
     int64_t half_sites;
     void *g64, *ce64, *co64, *cei_sm, *coi_sm;
+    void *cei_rm, *coi_rm;
     void *g64_soa, *cei_soa, *coi_soa;
     void *time_gauge;
     size_t time_gauge_bytes;
@@ -4627,6 +4628,8 @@ static void mixed_cache_clear(void)
     free(g_mixed_cache.co64);
     free(g_mixed_cache.cei_sm);
     free(g_mixed_cache.coi_sm);
+    free(g_mixed_cache.cei_rm);
+    free(g_mixed_cache.coi_rm);
     free(g_mixed_cache.g64_soa);
     free(g_mixed_cache.cei_soa);
     free(g_mixed_cache.coi_soa);
@@ -4764,6 +4767,39 @@ static int mixed_pack_inverse_sm(const void *src, void *dst, int64_t hs)
                (size_t)n * 72u * 2u * sizeof(float));
     }
     free(tmp);
+    return 1;
+}
+
+/* Transpose cached c64 site-major compact inverse [hs][72] into row-major
+ * compact [72][hs] for the shared batch Clover kernel (exact bit copy of the
+ * cached float values). */
+static int mixed_transpose_inverse_sm_to_rm(const void *src, void *dst,
+                                            int64_t hs)
+{
+    const float *s = (const float *)src;
+    float *d = (float *)dst;
+    int64_t site;
+    int slot;
+    if (hs <= 0) return 0;
+    {
+        enum { SBLK = 16 };
+        float tile[SBLK * 72 * 2];
+        int64_t sb;
+        for (sb = 0; sb < hs; sb += SBLK) {
+            int64_t n = (hs - sb < SBLK) ? (hs - sb) : SBLK;
+            int64_t j;
+            memcpy(tile, s + (size_t)sb * 72u * 2u,
+                   (size_t)n * 72u * 2u * sizeof(float));
+            for (slot = 0; slot < 72; ++slot) {
+                float *drow = d + (size_t)slot * (size_t)hs * 2u;
+                for (j = 0; j < n; ++j) {
+                    drow[2 * (sb + j)] = tile[(size_t)j * 72u * 2u + 2 * slot];
+                    drow[2 * (sb + j) + 1] =
+                        tile[(size_t)j * 72u * 2u + 2 * slot + 1];
+                }
+            }
+        }
+    }
     return 1;
 }
 
@@ -5536,7 +5572,7 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
         return QSW_STATUS_INVALID;
     {
         size_t work_need = batch_bytes * 9u;
-        if (compact_mode == 3 && work_need <= (size_t)300u * 1024u * 1024u) {
+        if (work_need <= (size_t)300u * 1024u * 1024u) {
             static void *ws_mem = 0;
             static size_t ws_bytes = 0;
             if (ws_bytes < work_need) {
@@ -5568,7 +5604,7 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     v = base + 6 * batch_bytes;
     sv = base + 7 * batch_bytes;
     tv = base + 8 * batch_bytes;
-    if (!(compact_mode == 3 && active_in == 0))
+    if (!((compact_mode == 3 || compact_mode == 4) && active_in == 0))
         memset(out_batch, 0, batch_bytes * 2u);
     /* Prepare b__o and rhs_sym per RHS (prepare uses one full-compact RHS). */
     for (r = 0; r < n_rhs; ++r) {
@@ -5591,13 +5627,13 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
                                   (size_t)(n_rhs + r) * vec_bytes;
                 status = clover_prepare_compact_ptrs(
                     b64, bo, rbe, rbo, ee_sm,
-                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+                    compact_mode >= 3 ? 1 : 2, (char *)sv, (char *)tv);
             } else {
                 const char *rb = (const char *)rhs_batch +
                                  (size_t)r * 2u * vec_bytes;
                 status = clover_prepare_compact(
                     b64, bo, rb, b64->gauge, ee_sm,
-                    compact_mode == 3 ? 1 : 2, (char *)sv, (char *)tv);
+                    compact_mode >= 3 ? 1 : 2, (char *)sv, (char *)tv);
             }
             if (status != QSW_STATUS_OK) goto done;
         }
@@ -5755,12 +5791,12 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
                                 qc_make(b64->kappa, 0.0));
         if (status != QSW_STATUS_OK) goto done;
         status = spawn_clover_apply_ex(
-            b64, 0, ee_sm, v, 0, obe, 0.0, compact_mode == 3 ? 1 : 2);
+            b64, 0, ee_sm, v, 0, obe, 0.0, compact_mode >= 3 ? 1 : 2);
         if (status != QSW_STATUS_OK) goto done;
         memcpy(obo, xo, vec_bytes);
     }
 done:
-    if (compact_mode != 3 || batch_bytes * 9u > (size_t)300u * 1024u * 1024u)
+    if (batch_bytes * 9u > (size_t)300u * 1024u * 1024u)
         free(mem);
     return status;
 }
@@ -6607,6 +6643,23 @@ static int clover_mrhs_mixed_impl(
     tile = rhs_tile > 0 ? rhs_tile : 4;
     if (tile > 8) tile = 8;
     if (tile > n_rhs) tile = n_rhs;
+    /* Mixed multi-RHS uses the row-major batch compact Clover path
+     * (compact=3): pack the cached c64 dense inverses into [72][hs] once per
+     * mixed-cache lifetime.  Single-source mixed keeps site-major compact=2. */
+    if (tile >= 2 && n_rhs >= 2 && g_mixed_cache.cei_rm == 0) {
+        void *ce_rm = malloc(g_mixed_cache.sm_bytes);
+        void *co_rm = malloc(g_mixed_cache.sm_bytes);
+        if (ce_rm == 0 || co_rm == 0 ||
+            !mixed_transpose_inverse_sm_to_rm(g_mixed_cache.cei_sm, ce_rm,
+                                              b.half_sites) ||
+            !mixed_transpose_inverse_sm_to_rm(g_mixed_cache.coi_sm, co_rm,
+                                              b.half_sites)) {
+            free(ce_rm); free(co_rm);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        g_mixed_cache.cei_rm = ce_rm;
+        g_mixed_cache.coi_rm = co_rm;
+    }
     {
         int r0;
         for (r0 = 0; r0 < n_rhs; r0 += tile) {
@@ -6721,11 +6774,16 @@ static int clover_mrhs_mixed_impl(
                             &b64, g_mixed_cache.cei_sm, g_mixed_cache.coi_sm,
                             max_iter, round == 0 ? first_atol : corr_atol,
                             B, rhs64, out64, iters_b, active);
-                    else
+                    else if (B == 1)
                         status = clover_mrhs_c64_solve(
                             &b64, g_mixed_cache.cei_sm, g_mixed_cache.coi_sm,
                             max_iter, round == 0 ? first_atol : corr_atol,
                             B, rhs64, out64, iters_b, active, 2, 0);
+                    else
+                        status = clover_mrhs_c64_solve(
+                            &b64, g_mixed_cache.cei_rm, g_mixed_cache.coi_rm,
+                            max_iter, round == 0 ? first_atol : corr_atol,
+                            B, rhs64, out64, iters_b, active, 4, 0);
                 }
                 if (status != QSW_STATUS_OK) goto tile_done;
                 for (r = 0; r < B; ++r) {

@@ -98,20 +98,20 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1571820 B**，sha256
-  `52c36dadd4155284bd4fd8be867f1f95097bc61941a65ccd0559544c5170e24c`
-  （含前述全部功能 + c64/c128 row-major batch compact Clover `compact=3` +
-  alpha 半步匹配 + c128 full-z-tile RHS 分块/8-vec 工作区 + phase1 任意 4D
-  halo；eligible c64/c128 plain multi-RHS（单 rank 或任意 4D 多 rank 分片，
-  偶 T）默认走 lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0`
-  回退 generic）；对应源码
-  `qsw_host.c` `defe7ee254e3a7ce48a4aa5fb107052120dea37f2239182d541e7744ae2b066a`、
-  `qsw_slave.c` `778cc0877c5df477b84e8f89a94a9969f2ac2fc196ba211b2d060bf0e97eee97`、
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579821 B**，sha256
+  `8cf622d2ed7c46ab6b8b5443db770fd93e968394a6c9f9594d9ab9afef71557d`
+  （含前述全部功能 + c64/c128 row-major batch compact Clover + c128 full-z-tile
+  RHS 分块/8-vec 工作区 + phase1 任意 4D halo + mixed multi-RHS persistent
+  workspace/row-major compact4 复用；eligible c64/c128 plain multi-RHS 默认
+  lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
+  对应源码 `qsw_host.c`
+  `286c36f8ab78f9401651fa9e8bc1df90d9f44b7b13d348a59285f6695021166c`、
+  `qsw_slave.c` `966370236412c433b5b1d3ca26dbc2596c66210841aa98d7105d7f5ca067de82`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
-- 远程队列：最近 Job12022965/12023009/12023036/12023338 等全 DONE；无活跃
-  大作业；本轮临时备份/patch/日志清理。
+- 远程队列：最近 Job12023613/12023706/12023805/12024749/12024815/12024910
+  等全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
 - 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
   通过；最新 L24 真实 gauge 回归 Job12012476（见 §3.2）。
 
@@ -207,6 +207,16 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
       **156.242/138.403ms**（vs generic162.826/161.173ms），yz grid(1,2,2,1)
       c128 339.551/284.540ms、c64 160.520/141.685ms，均 maxdiff0
       （Jobs12022965/12023009/12023036/12023338）。详见 v20261227034600.txt。
+    - **A1 M3 mixed multi-RHS 复用**：c64 求解器 persistent workspace 覆盖
+      compact2/4；mixed B>=2 使用 row-major compact4（16-site 分块转置缓存
+      `cei_rm/coi_rm`、float scale 匹配单源），B=1 保持 site-major compact2；
+      首次误用 Clover 矩阵 pack 逆被 fail-closed 拦截（Job12023805），改转置
+      后通过。最终生产库 1579821B sha256 `8cf622d2…557d`：L16 mixed
+      3529.495/2803.266→**3283.438/2473.146ms**（-7.0%/-11.8%，
+      solve-only0.771/1.005，maxdiff0），L8 mixed 256.652/198.311→
+      **252.344/186.712ms**（maxdiff0），plain L8 回归 maxdiff0
+      （Jobs12023613/12023706/12024749/12024815/12024910）。详见
+      v20261227042504.txt。
   * **L24 门禁**：Job11955629（48CG grid(6,1,1,8)，12 源 fresh，MG_CACHE_SAVE=0，
     batch 8+4，E4/block4/nv3/nv_tol=0.1，nu_pre=1/nu_post=28）prod_total
     46.433s ≤47.492s，per_source2.889s ≤3.231s；门禁后 restart20 估算45.46s。
@@ -262,7 +272,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   2-rank/4-rank maxdiff0/真残差/性能门禁通过（Jobs12018052/12018105/
   12018166/12018258/12018405/12018867/12018944/12019045/12019154/
   12019541/12019650/12019903/12019977/12020012/12020091/12020291/12020579）；
-  下一步重点转向 mixed multi-RHS 复用（Gy>1 与 xz-split 均已完成，plain c64/c128 已覆盖任意 4D 多 rank 分片）。
+  下一步重点转向 A5/A6 非均匀 batch fused allgatherv 与混合 multi-RHS 进一步优化（A1 M1 plain 与 mixed B>=2 复用已完成）。
 - 现状：plain multi-RHS 通过残差复用、compact 逆打包缓存（Jobs12011625/12011728）
   与单源 9-vec 工作区复用（Jobs12012163/12012209）达到 solve-only 1.12–1.35×串行
   （L16 c128 1.349/1.352×、L8 c128 1.117/1.131×、c64 1.154×），但仍逐 RHS 串行
@@ -408,18 +418,18 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 7. 监控器与保活（新任务书日志）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261227.txt]`；
-  30 分钟到期后立即重派；当前 Task ID：**`bq3seyebk`**（100 s；旧 `b50bd8xce`
-  到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/`b3li7pv7d`/`bhls45ru6`/`bocg9x1v6`/
-  `bnjguuse5` 已停止）。
+  30 分钟到期后立即重派；当前 Task ID：**`bqiiuw3bn`**（100 s；旧 `bq3seyebk`/
+  `b50bd8xce` 到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/`b3li7pv7d`/`bhls45ru6`/
+  `bocg9x1v6`/`bnjguuse5` 已停止）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261227.sh`，PID 文件
   `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
   `继续推进.任务书为[logs/20261227.txt]`；当前 PID：**18585**（PPID 1，已确认；
   旧任务书守护 PID 2070 已退出，旧日志保留在 `data/tmp/self_monitor_20261226.log`）。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前远程库：`1571820 B`，sha256 `52c36dad…e24c`；最近作业 Job12022965/
-  12023009/12023036/12023338 全 DONE（Gy/yz-split 4-rank 校验）；队列无活跃
-  大作业。
+- 当前远程库：`1579821 B`，sha256 `8cf622d2…557d`；最近作业 Job12023613/
+  12023706/12024749/12024815/12024910 全 DONE（mixed multi-RHS 与 plain 回归
+  校验）；队列无活跃大作业。
 - 当前标签/里程碑：最新里程碑标签 `stab15`（target `8625ce6`，tag 对象
   `b51ba28a…a686`，已推送 origin/gitlab）；`stab14`（target `04b57d3`）
   保留；测试 84 tests；生产库源码/备份均按 §3 记录清理。
@@ -445,12 +455,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
    lockstep 已默认启用（env=0 回退），覆盖单 rank 与任意 4D 多 rank 分片；
-   L8/L16/2/4-rank 与 x/y/z/xy/yz/xz 分片均 maxdiff0/真残差通过
-   （Jobs12018052/12018105/12018166/12018258/12018405/12018867/12018944/
-   12019045/12019154/12019541/12019650/12019903/12019977/12020012/12020091/
-   12020291/12020579/12021482/12022003/12022045/12022150/12022558/12022965/
-   12023009/12023036/12023338）；下一步重点 mixed multi-RHS 复用；保持
-   LDM z-tile、maxdiff0/真残差、每步 A/B 记录，负结果回退并记日志。
+   mixed multi-RHS 复用已优化（persistent workspace + row-major compact4/B=1
+   site-major）；L8/L16/2/4-rank 与 x/y/z/xy/yz/xz 分片及 mixed L8/L16 均
+   maxdiff0/真残差通过（Jobs12018052/.../12023338/12023613/12023706/
+   12024749/12024815/12024910）；下一步重点 A5/A6 非均匀 fused allgatherv；
+   保持 LDM z-tile、maxdiff0/真残差、每步 A/B 记录，负结果回退并记日志。
 2. **A5/A6 非均匀 batch fused allgatherv**：将 nonuniform wide-MG/coarse 的
    sequential fallback 扩展为 fused 变步长 halo/allgatherv（或先做好正确性/性能
    profiling 与不破坏 fallback 的增量），以 L16 6-rank grid(2,1,1,3) 验证。
@@ -582,3 +591,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 - 里程碑标签：`stab15` 已创建并推送 origin/gitlab（target `8625ce6`，tag 对象
   `b51ba28ad8fc6c62b13e612bef85c7157392a686`；tag message follow stab14 三点格式）。
+
+- 2026-12-27 A1 M3 mixed multi-RHS 复用（Jobs12023613/12023706/12023805/
+  12024749/12024815/12024910）：c64 solver persistent workspace 覆盖 compact2/4；
+  mixed B>=2 用 row-major compact4（16-site 分块转置缓存 cei_rm/coi_rm、float
+  scale），B=1 用 site-major compact2；首次误从 Clover 矩阵 pack 被 fail-closed
+  拦截后修正。最终生产库 1579821B sha256 8cf622d2…557d（host 286c36f8…166c、
+  slave 96637023…de82）；L16 mixed 3529.50/2803.27→3283.44/2473.15ms
+  （-7.0%/-11.8%，maxdiff0），L8 mixed 256.65/198.31→252.34/186.71ms
+  （maxdiff0），plain L8 回归 maxdiff0；docs/AGENTS/skills/注释同步；日志
+  v20261227042504.txt。

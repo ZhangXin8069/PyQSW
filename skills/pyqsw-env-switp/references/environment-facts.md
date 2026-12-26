@@ -3006,3 +3006,19 @@
   max_true2.782e-7，maxdiff0）；generic env=0 c128 334.127/305.804ms、c64
   162.826/161.173ms；yz grid(1,2,2,1) c128 339.551/284.540ms、c64
   160.520/141.685ms，maxdiff0（Jobs12022965/12023009/12023036/12023338）。
+
+### 2026-12-27 — A1 M3 mixed multi-RHS 复用
+
+- `clover_mrhs_c64_solve` 持久 workspace 放宽到所有 compact_mode；mixed
+  B>=2 改用 row-major compact4（`QswMixedCache` lazy `cei_rm/coi_rm` 由
+  site-major 缓存 16-site 栈缓冲分块转置；compact4 kernel mode1/2 用 float
+  scale 匹配 mixed 单源），B=1 保持 site-major compact2；`rhs_tile=1` 不建
+  row-major cache；`PYQSW_MRHS_V8=1` 不变。
+- 失败记录：首次误从 `ce64/co64`（Clover 矩阵非逆）pack row-major，Job12023805
+  真残差14.37 fail-closed 拦截；改转置 `cei_sm/coi_sm` 后正确。最终生产库
+  1579821 B sha256 `8cf622d2ed7c46ab6b8b5443db770fd93e968394a6c9f9594d9ab9afef71557d`
+  （host `286c36f8…166c`、slave `96637023…de82`）。
+- L16 mixed 3529.495/2803.266→3283.438/2473.146ms（-7.0%/-11.8%，
+  solve-only0.771/1.005，maxdiff0）；L8 mixed 256.652/198.311→252.344/186.712ms
+  （maxdiff0）；plain L8 默认回归 Job12024910 c128 140.25/120.54ms、c64
+  80.92/72.38ms maxdiff0（Jobs12023613/12023706/12024749/12024815）。
