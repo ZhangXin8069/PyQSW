@@ -355,6 +355,11 @@
     coarse=3`，异常 `QswNativeError status 4 (operation not implemented in this
     milestone)`，status 4 fail-closed；符合 host 代码约束（仅 fine c128/coarse c64
     支持）。
+  - **缺 env fail-closed（SW Job11992213）**：c128 API + c64 coarse assets 但未设
+    `PYQSW_MG_FINE64=1` 时，setup/Galerkin 通过（c64 Galerkin4.343403e-7），
+    `applyCloverMultigridQsw` 输出
+    `mixed coarse c64 Legacy-MG requires PYQSW_MG_FINE64=1` 并抛
+    `QswNativeError status 4` fail-closed。
   - 剩余：更多 mixed 配置（首轮/修正轮阈值）与混合多 rank 批量/性能优化。
 - **A6 多 rank halo/通信/local-global rank 全路径**
   - **L16 首轮已验证（普通 Clover multi-RHS + Dirac 全局真残差，c128/c64）**：

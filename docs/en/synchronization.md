@@ -1165,3 +1165,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > single-rank L8 c64 API with level1 dtype c128 reports "unsupported
 > Legacy-MG dtype combination fine=2 coarse=3" and raises QswNativeError
 > status 4 (not implemented) — explicit fail-closed.
+
+
+> 2026-12-26 A5 missing-env fail-closed (SW Job 11992213): c128 API + c64
+> coarse assets without PYQSW_MG_FINE64=1 completes setup/Galerkin
+> (4.343e-7) but applyCloverMultigridQsw reports "mixed coarse c64 Legacy-MG
+> requires PYQSW_MG_FINE64=1" and raises status 4 fail-closed.

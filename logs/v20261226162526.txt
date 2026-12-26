@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 16:25 (v20261226162526)
+阶段: A5 mixed Legacy-MG 缺 PYQSW_MG_FINE64 env fail-closed 实测
+================================================================================
+- 探针 data/tmp/probe_a5_missing_env.py（基于 mixed probe 去除 env 设置）上传
+  pyqsw_sw/probe/；SW Job11992213（L8 单 rank，c128 API + c64 coarse assets）：
+  * setup null_s=0.363 stencil_s=0.262 rc=0；Galerkin c64 rel=4.343403e-7；
+  * 调 applyCloverMultigridQsw 输出
+    `mixed coarse c64 Legacy-MG requires PYQSW_MG_FINE64=1`，抛 QswNativeError
+    status 4 (operation not implemented in this milestone)。
+- 结论：mixed coarse c64 必须显式 env 开启，否则 status4 fail-closed。

@@ -1016,3 +1016,9 @@
 > all-in 为 1.85–2.34×。generic applyCloverBistabCgMultiRhsQsw 忽略 rhs_tile
 > 串行循环，仅 mixed clover_mrhs_mixed_impl 使用 tiled c64 batch solver；
 > plain 共享批内核 M1–M3 仍为真实缺口。
+
+
+> 2026-12-26 A5 缺 env fail-closed（SW Job11992213）：c128 API + c64 coarse assets
+> 未设 PYQSW_MG_FINE64=1 时 setup/Galerkin 完成（4.343e-7），但
+> applyCloverMultigridQsw 输出 mixed coarse c64 requires...并抛 status 4
+> fail-closed。

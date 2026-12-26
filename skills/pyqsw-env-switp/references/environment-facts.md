@@ -2450,3 +2450,7 @@
 ### 2026-12-26 — A5 reverse combination fail-closed
 - SW Job11991970: fine c64/coarse c128 -> unsupported dtype combination
   fine=2 coarse=3, QswNativeError status4 fail-closed.
+
+### 2026-12-26 — A5 缺 env fail-closed
+- SW Job11992213：c128 API+c64 coarse assets 未设 PYQSW_MG_FINE64=1 -> status4
+  fail-closed；setup/Galerkin4.343e-7。
