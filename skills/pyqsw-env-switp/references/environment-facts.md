@@ -2422,3 +2422,7 @@
 ### 2026-12-26 — B1 LegacyMultigrid L16 默认 dof[12,24] 全量直接差分
 - c64 16^3×32 min_size=8：full/parity bicgstab 解 diff=0.0，it/stop/full_rel
   一致（init247.1/90.4s，solve4.65/4.85s）；81 tests。
+
+### 2026-12-26 — A1 multi-RHS 共享批处理性能量化
+- SW Jobs11990717(L8)/11990771(L16) B=4：c128 speedup 1.84–2.04×，c64 2.285×，
+  maxdiff0、true_rel 3.1e-9–2.1e-7；探针 `probe_a1_mrhs_perf.py`。

@@ -1114,3 +1114,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > differentials L8 96/96 + L16 9/9.  Remaining B1: real SW-MPI torch
 > multi-rank comparison (CPU single-rank numerical surface aligned across
 > L8/L16 E4/E24, 3-level, caches, batches and boundary phases).
+
+
+> 2026-12-26 A1 multi-RHS shared-batch performance (SW Jobs 11990717/11990771,
+> single rank B=4): L8 c128 tile1 196.853ms vs sequential 374.426ms
+> (speedup 1.902), tile2 182.522ms vs 373.022ms (2.044), maxdiff0/rel3.085e-9;
+> c64 tile1 116.189ms vs 265.945ms (2.289), tile2 116.322ms vs 265.812ms
+> (2.285), maxdiff0/rel2.116e-7.  L16 c128 tile1 2960.208ms vs 5495.893ms
+> (1.857), tile2 2946.969ms vs 5418.083ms (1.839), maxdiff0/rel7.256e-9; all
+> finite with matching iteration counts.

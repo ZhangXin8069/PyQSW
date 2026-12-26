@@ -973,3 +973,11 @@
 > 90.2s，solve 4.85s vs 5.54s）。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
 > 剩余 B1：SW 计算节点真实 MPI torch 多 rank 对比（CPU 单 rank 数值面已覆盖
 > L8/L16 E4/E24、3-level、缓存、批驱动与边界相位）。
+
+
+> 2026-12-26 A1 multi-RHS 共享批处理性能（SW Jobs11990717/11990771，单 rank B=4）：
+> L8 c128 tile1 196.853ms vs 逐源374.426ms（speedup1.902），tile2 182.522ms vs
+> 373.022ms（2.044），maxdiff0/rel3.085e-9；c64 tile1 116.189ms vs 265.945ms
+> （2.289），tile2 116.322ms vs 265.812ms（2.285），maxdiff0/rel2.116e-7；
+> L16 c128 tile1 2960.208ms vs 5495.893ms（1.857），tile2 2946.969ms vs
+> 5418.083ms（1.839），maxdiff0/rel7.256e-9；全部 finite、its 一致。

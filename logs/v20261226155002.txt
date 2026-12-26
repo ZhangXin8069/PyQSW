@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 15:50 (v20261226155002)
+阶段: A1 Clover BiCGStab multi-RHS 共享批处理性能量化（SW L8/L16 B=4）
+================================================================================
+- 探针 data/tmp/probe_a1_mrhs_perf.py（上传 pyqsw_sw/probe/），单 rank
+  q_sw_expr，plain c128/c64，Clover BiCGStab multi-RHS `rhs_tile=1/2` 与逐源
+  `applyCloverBistabCgQsw` 单解总时间对比：
+  * Job11990717 L8 8^3×16 B=4：
+    c128 tile1 196.853ms vs single_total 374.426ms（speedup1.902），tile2
+    182.522ms vs 373.022ms（2.044），its[10,9,10,9]，maxdiff0，max_true_rel
+    3.085e-9；
+    c64 tile1 116.189ms vs 265.945ms（2.289），tile2 116.322ms vs
+    265.812ms（2.285），its[8,7,7,7]，maxdiff0，max_true_rel2.116e-7；
+  * Job11990771 L16 16^3×32 B=4（c128）tile1 2960.208ms vs 5495.893ms（1.857），
+    tile2 2946.969ms vs 5418.083ms（1.839），its[9,9,10,9]，maxdiff0，
+    max_true_rel7.256e-9；
+  全部 finite=True。
+- 结论：普通 Clover BiCGStab multi-RHS B=4 共享批处理已有 1.84–2.29× 加速；
+  A1 性能项从"待测"转为已量化，后续可增大 B/进一步优化。

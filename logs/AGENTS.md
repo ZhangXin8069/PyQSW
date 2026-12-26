@@ -1219,3 +1219,4 @@
 - `v20261226153902.txt` — A9 SW Job11990257 2-rank odd local (4,8,7,16) applyInitQsw status1 invalid fail-closed（两rank）。
 - `v20261226154240.txt` — B1 LegacyMultigrid L16默认dof[12,24]全量直接差分：full/parity bicgstab解diff0、it/stop/full_rel一致（init247.1/90.4s,solve4.65/4.85s）；81 tests；剩余SW真实MPI torch。
 - `v20261226154447.txt` — 里程碑标签stab4创建并推送origin/gitlab（59文件+6202/-164，81 tests/Sphinx通过）；tag-chain origin PASS，gitlab既有stab2注释对象差异备注。
+- `v20261226155002.txt` — A1 multi-RHS性能量化SW Jobs11990717(L8)/11990771(L16) B=4：c128 speedup1.84-2.04、c64 2.285-2.289，maxdiff0/true_rel3.1e-9..2.1e-7 finite。
