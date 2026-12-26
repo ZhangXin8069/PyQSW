@@ -1,0 +1,10 @@
+================================================================================
+时间: 2026-12-26 22:18
+阶段: docs/core.md 双语添加 2026-12-26 晚间 SW 对齐状态汇总
+================================================================================
+- `docs/en/core.md` / `docs/zh/core.md` 在 SWPyTorch 更新段后追加晚间状态：
+  B7 全偶 6CG L8/L16 独立参考 + L24/L32 真实 gauge 通过；非均匀 MG
+  tagged/batch 回退与 Gauss/Stout 逐位验证；plain/mixed multi-RHS 真残差
+  复用优化与 2/4-rank mixed 对齐；生产库 1520215B sha ba500013…af43；
+  剩余 M1-M3 fused batch、L16 real-process torch、配额受限 L32/L48。
+- 未改代码/生产库；Sphinx -W 双语与 form/data/diff-check 通过；本地82 tests。

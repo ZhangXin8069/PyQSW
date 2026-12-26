@@ -124,6 +124,22 @@ parity-batch required replacing in-place `dest +=` with functional adds for
 SWPyTorch 1.13 complex tensors).  Python-thread/fork fake-MPI remains
 unreliable under SWPyTorch; L16-scale real-process runs are pending.
 
+2026-12-26 late status (SW qsw alignment): the all-even 6CG grid (2,1,1,3)
+(B7) was validated on L8/L16 independent references and on L24/L32 real
+gauges (Jobs11997653/11997441/11997974/11998298/11999757; L32 Clover+BiCGStab
+solve 2.24-2.47s, rel3.879e-7 finite).  Axis-separable nonuniform local dims
+are now supported across the legacy MG stack (tagged builder/demux global
+origins via MPI allgather, batch wide-MG sequential single-RHS fallback;
+Jobs12002157/12004371) and native Gauss/Stout match single-rank global
+references bitwise on nonuniform 6-rank grids (Jobs12002840/12004909).
+Plain and mixed multi-RHS solvers reuse already computed true residuals to
+remove duplicate Dirac matvecs, improving L16 mixed single-source solve by
+~4.4% and L16 plain c128 solve-only to 0.988x serial (L8 c64 1.018x);
+L16 mixed multi-RHS was aligned on 2/4-rank grids.  Current production SW
+library: 1520215 B, sha256 ba500013…af43.  Remaining major gaps: shared
+fused M1-M3 multi-RHS kernels without shrinking LDM z-tiles, real-process
+L16-scale torch comparison, and quota-gated L32/L48 production tuning.
+
 Second, SW compute-potential utilization and absorption of the local confidential SW
 documentation skill are still low: single-core-group microbenchmarks reach 23.89 GB/s
 strided DMA (28.54 GB/s contiguous read+write, 43.61 GB/s read) and 116.85 GFLOPS double,

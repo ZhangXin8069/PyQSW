@@ -106,6 +106,19 @@ Jobs11998906/11999292；parity-batch 需将原地 `dest +=` 改为函数式加�
 SWPyTorch 1.13 complex tensor 派发问题）。SWPyTorch 下 Python 线程/fork
 fake-MPI 仍不可靠，真实 L16 规模进程对比待续。
 
+2026-12-26 晚间状态（SW qsw 对齐）：全偶 6CG grid (2,1,1,3)（B7）已通过
+L8/L16 独立参考与 L24/L32 真实 gauge 验证（Jobs11997653/11997441/11997974/
+11998298/11999757；L32 Clover+BiCGStab solve2.24–2.47s、rel3.879e-7 finite）。
+axis-separable 非均匀 local dims 已贯通 Legacy-MG 栈（tagged builder/demux
+MPI allgather 全局原点、batch wide-MG 顺序单源回退；Jobs12002157/12004371），
+native Gauss/Stout 在非均匀 6-rank 上与单 rank 全局参考逐位 maxdiff0
+（Jobs12002840/12004909）。plain/mixed multi-RHS 复用已算真残差去除重复
+Dirac，使 L16 mixed 单源 solve 提升约4.4%、L16 plain c128 solve-only
+0.988× 串行（L8 c64 1.018×）；L16 mixed multi-RHS 已在 2/4-rank 对齐。
+当前生产库 1520215B sha256 ba500013…af43。剩余主要缺口：不缩小 LDM
+z-tile 的共享 fused M1–M3 multi-RHS 内核、真实进程 L16 规模 torch 对比、
+配额受限的 L32/L48 生产调优。
+
 其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、double 计算 116.85 GFLOPS，
 而当前内核有效带宽 15–19 GB/s、无显式 SIMD、无 DMA/计算异步双缓冲、无通信-计算重叠、
