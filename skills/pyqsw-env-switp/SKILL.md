@@ -999,3 +999,14 @@ metadata:
   Galerkin/true_rel 与旧库逐位相同；生产库1579946B sha `541070f9…c50e`。
   与前一负结果（`spawn_dslash_clover` mode1/3 融合 builder）区别：批量共享
   多个 run 的 gauge/Clover 流量而非单 run 内融合，后者在小粒度下更慢。
+
+- **2026-12-27 SWPyTorch 8GB cross malloc 经验（B3 build_stencil 尝试阻塞）**：
+  ① `torch_backend.py` 中 `LegacyMultigrid.__init__(..., kappa=torch.Tensor([0.1]),
+  u_0=torch.Tensor([1.0]))` 的默认张量在模块导入期即构造，SWPyTorch 2-MPE
+  下会直接报 `malloc error ... 8589934592`（临时副本改 None 可绕过）；写
+  SWPyTorch 可导入模块时应将默认参数改为 None 并在函数内创建。
+  ② `build_stencil_torch` 在真实 SWPyTorch 2-MPE（即使 raw/lonv/matvec 全用
+  numpy 生成、并扩展 SWT_BLACKLIST 包含 einsum/stack/matmul 等）仍于
+  `_probe_point_fast_torch` 内报同一 8GB malloc error；B3 实机 build_stencil
+  证据未完成，详见 `references/environment-facts.md` 与
+  `logs/v20261227072600.txt`。

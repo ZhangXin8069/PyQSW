@@ -1,0 +1,34 @@
+================================================================================
+时间: 2026-12-27 07:26 (v20261227072600)
+阶段: B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt — SWPyTorch 运行时阻塞
+================================================================================
+- 目标：在真实 2-MPE SWPyTorch 进程中对已移植 `build_stencil_torch` /
+  `build_stencil_mt_torch`（普通 E=2,e=2, coarse 2^4, fine 4^4, complex64）
+  做单 rank 口径实机验证，比较 fast/slow/batch 输出与 Galerkin 一致性。
+- 实测发现（未改动生产代码；临时探针/补丁/日志已清理）：
+  1. **模块导入时默认张量求值**：`from pyqsw.qsw import torch_backend` 或在
+     探针目录 `import torch_backend_latest` 时，原模块 `LegacyMultigrid.__init__`
+     的默认参数 `kappa=torch.Tensor([0.1])` / `u_0=torch.Tensor([1.0])` 在类定义
+     导入时即求值，SWPyTorch 下触发
+     `malloc error,please check <<bsub: -cross size>> !!!!!! 8589934592`
+     （Jobs12031058/12031120/12031261/12031301/12031345/12031477/12031522）。
+     将临时远端副本默认值改为 None 后可导入（本地源码未改；仅临时探针验证），
+     说明 SWPyTorch 上应避免模块级/函数默认参数中的 torch.Tensor 构造。
+  2. **build_stencil_torch 运行时仍触发同一 8GB cross malloc error**：
+     在顶部预导入 numpy、用 numpy 生成 raw/lonv/m 参数并用 numpy 实现 matvec
+     （绕过 torch 复数算术）后，raw/lonv/m 阶段正常（Job12031813/12031921），
+     但进入 `build_stencil_torch` 后两 rank 均在 `_probe_point_fast_torch`
+     内报 `malloc error ... 8589934592` 退出（STEP build 后）。
+     在 screen shell 额外扩展 `SWT_BLACKLIST`（empty/empty_like/zeros_like/
+     clone/contiguous/view/reshape/transpose/permute/squeeze/unsqueeze/stack/
+     conj/complex/real/imag/matmul/bmm/mv/dot/where/arange/eye/flatten/repeat/
+     roll/select/slice/to/div_/mul_/add_/sub_/copy_/einsum/tensordot/index_put/
+     index_select/nonzero/all/any/abs/isnan/isfinite）后 Job12032052 仍在
+     build_stencil 运行时同一 malloc error 退出；未定位具体缺失的 SWTensor
+     算子/切片赋值路径。
+- 结论：本地/CPU 的 `build_stencil_torch`/`build_stencil_mt_torch` 上游直接差分
+  已通过（L8 96/96 + extra/L16 9/9），但真实 SWPyTorch 2-MPE 实机对比仍被
+  SWPyTorch 运行时 8GB cross malloc error 阻塞；B3 该证据项保持未完成并记录
+  经验（导入期默认张量 + build_stencil 内部 op 两层阻塞）。未提交代码改动，
+  生产库保持 541070f9（stab18）；远端临时探针/日志清理、临时 backend 副本已
+  恢复原 sha256 `057e1269…c10`、SWT_BLACKLIST 恢复原值、队列空。

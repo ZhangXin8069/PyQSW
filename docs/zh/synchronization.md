@@ -1417,3 +1417,10 @@
 > L8 2-rank 0.212→0.151（-28.8%）、L8 c128 0.323→0.271（-16.1%），
 > Galerkin/true_rel 逐位同基线；chunk8 中性；最终生产库 1579946B sha
 > `541070f9…c50e`（host `b3544e40…79b1`）；详见 `logs/v20261227064200.txt`。
+
+> 2026-12-27 B3 真实 SWPyTorch 2-MPE `build_stencil` 尝试（无生产改动）：
+> 模块默认参数 `torch.Tensor(...)` 导入期触发 8GB cross malloc error（临时改
+> None 绕过）；numpy 生成输入/matvec 后 `build_stencil_torch` 在
+> `_probe_point_fast_torch` 仍触发同一 malloc error，扩展 SWT_BLACKLIST 无效
+> （Jobs12031813/12031921/12032052）。本地/CPU 上游差分已通过；实机多进程
+> 证据保持未完成；详见 logs/v20261227072600.txt。

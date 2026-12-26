@@ -1620,3 +1620,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > true_rel bit-identical to baseline; chunk8 neutral; final production library
 > 1579946 B sha `541070f9…c50e` (host `b3544e40…79b1`); see
 > `logs/v20261227064200.txt`.
+
+> 2026-12-27 B3 real SWPyTorch 2-MPE `build_stencil` attempt (no production
+> change): module-level default `torch.Tensor(...)` triggered an 8GB cross
+> malloc error at import (temporary None defaults bypassed it); after generating
+> inputs/matvec in numpy, `build_stencil_torch` still hit the same malloc error
+> inside `_probe_point_fast_torch`, and extending SWT_BLACKLIST did not help
+> (Jobs12031813/12031921/12032052).  Local/CPU upstream diffs remain PASS;
+> real multi-process evidence remains pending; see logs/v20261227072600.txt.

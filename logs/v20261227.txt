@@ -373,8 +373,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `BatchedLocalWilsonClover` / `build_stencil_local`；不移植/不对齐；已回退实验。
 - B3 分布式 MPI rollout/多 rank 上下文：核心 `_mpi_roll`、分布式全局 reduction、
   OperatorTorch parity/批量 hop、真实 2-MPE 进程 full/parity/batch/L8-scale/
-  fgmres/compact parity 已 PASS；剩余真实 SW-MPI torch L16 规模/更大规模对比、
-  已移植 build_stencil/build_stencil_mt 的实机多进程对比（单 rank 口径保持）。
+  fgmres/compact parity 已 PASS；2026-12-27 实机尝试 `build_stencil_torch`：
+  先遇模块级默认参数 `torch.Tensor([0.1])` 导入期 SWPyTorch 8GB cross malloc
+  error（临时 patch 默认值为 None 可绕过），再用 numpy 构造/实现 matvec 后
+  build_stencil 内部仍在 `_probe_point_fast_torch` 触发同一 8GB malloc error
+  （扩展 SWT_BLACKLIST 无效；Job12031813/12031921/12032052），实机多进程对比
+  仍被 SWPyTorch 运行时阻塞；剩余真实 SW-MPI torch L16 规模/更大规模对比、
+  build_stencil/build_stencil_mt 实机证据（见 logs/v20261227072600.txt）。
 - B4 TileLang matul / tuning / session：matul/Eexyzt/fail-closed 已移植；CUDA tuning/
   session 按 A8 N/A；剩余仅记录/测试面，不扩大 CUDA 专用实现。
 - B5 OperatorTorch parity_only/粗 Galerkin、HoppingTorch MPI halo：44/44 diff0；
@@ -706,3 +711,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   abatch=4、apply0.089、stencil_s0.216 vs 批量前0.212（中性无回归）；
   Galerkin4.343403e-7、OLD_MG true_rel1.683583e-14、MRHS rel1.681e-14/
   1.675e-14 与基线逐位一致；详见 logs/v20261227064900.txt。
+
+- 2026-12-27 B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt 尝试：
+  模块 `LegacyMultigrid.__init__` 默认参数 `torch.Tensor(...)` 导入期触发
+  8GB cross malloc error（临时副本改 None 绕过）；numpy 构造 raw/lonv/matvec
+  后进入 `build_stencil_torch` 的 `_probe_point_fast_torch` 仍在运行时触发
+  同一 malloc error，扩展 SWT_BLACKLIST 无效（Jobs12031813/12031921/12032052）。
+  本地/CPU 上游差分已通过；实机证据保持未完成，无生产改动，临时文件清理；
+  详见 logs/v20261227072600.txt。

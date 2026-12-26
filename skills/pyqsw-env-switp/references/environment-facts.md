@@ -3112,3 +3112,25 @@
 - 最终生产库 1579946B sha256
   `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
   （host `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`）。
+
+### 2026-12-27 — B3 真实 SWPyTorch 2-MPE build_stencil 阻塞经验
+
+- 模块级默认张量陷阱：`pyqsw/qsw/torch_backend.py` 的
+  `LegacyMultigrid.__init__(..., kappa=torch.Tensor([0.1]), u_0=torch.Tensor([1.0]))`
+  在**模块导入时**就求值构造 SW torch 张量；即使从不调用 LegacyMultigrid，
+  `import torch_backend_latest` / `from pyqsw.qsw import torch_backend` 在
+  真实 SWPyTorch 2-MPE 作业中即报
+  `malloc error,please check <<bsub: -cross size>> !!!!!! 8589934592`
+  （/tmp 临时副本把默认值改 None 后可继续导入）。后续若需在 SWPyTorch 使用该
+  模块，应把默认参数改为 `None` 并在 `__init__` 内按需构造（本地源码暂未改）。
+- 绕过模块导入后，用 numpy 生成 raw/lonv/m 参数并以 numpy 实现 matvec，
+  raw/lonv/m 阶段正常，但 `build_stencil_torch` 进入
+  `_probe_point_fast_torch` 后两 rank 仍报同一 8GB cross malloc error；
+  screen shell 追加扩展 `SWT_BLACKLIST`（empty/empty_like/zeros_like/clone/
+  contiguous/view/reshape/transpose/permute/squeeze/unsqueeze/stack/conj/
+  complex/real/imag/matmul/bmm/mv/dot/where/arange/eye/flatten/repeat/roll/
+  select/slice/to/div_/mul_/add_/sub_/copy_/einsum/tensordot/index_put/
+  index_select/nonzero/all/any/abs/isnan/isfinite）仍无效（Job12032052）。
+  B3 build_stencil 实机多进程证据保持未完成；不要误判为 pyqsw 逻辑错误
+  （本地 CPU/上游差分通过）。临时 backend 副本已恢复原 sha
+  `057e1269…c10`，SWT_BLACKLIST 恢复原值。
