@@ -255,6 +255,10 @@
       finite；c64 路径 mixed env 不生效，结果与 plain 相同（maxdiff0，
       speedup_solve0.960，all-in2.220）。mixed multi-RHS 功能正确但共享批 solve
       仍无加速。
+    * **PYQSW_MRHS_V8=1 mixed multi-RHS 负结果（Job11994997）**：L8 B=4 c128
+      tile1 497.866ms/tile2 268.684ms（vs 非 v8 263.580/208.636ms 更慢），
+      speedup_solve0.399/0.739，its/rel 正确（1.021e-10/maxdiff5.621e-9）；
+      v8 batch 路径在 L8 小体积不具优势，保持 opt-in/不用作默认。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.88–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

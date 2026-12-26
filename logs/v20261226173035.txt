@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 17:30 (v20261226173035)
+阶段: A1 PYQSW_MRHS_V8=1 mixed multi-RHS 负性能结果（Job11994997）
+================================================================================
+- SW Job11994997（probe_a1_mrhs_perf_iso.py l8 4，PYQSW_CLOVER_MIXED=1，
+  PYQSW_MRHS_V8=1）：
+  * c128 tile1 497.866ms vs single-solve198.731ms（speedup_solve0.399，
+    all-in0.803），tile2 268.684ms vs198.545ms（0.739，all-in1.494）；
+  * 比非 v8 mixed（263.580/208.636ms）更慢；its[11,11,11,11]，
+    max_true_rel1.021e-10，maxdiff vs single mixed5.621e-9，finite=True；
+  * c64 同 plain（v8 env 在 mixed 仅 c128 路径生效；c64 maxdiff0，
+    speedup_solve0.951/0.952）。
+- 结论：v8 batch 路径在 L8 小体积 mixed multi-RHS 下无优势，维持 opt-in 非默认。

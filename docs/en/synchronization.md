@@ -1250,3 +1250,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Queue.get(180s) raised Empty (exit1, no child traceback).  Both Python-thread
 > and fork multi-process fake MPI are unreliable on SWPyTorch; real multi-rank
 > torch needs independent processes with a real MPI launch/comm layer.
+
+
+> 2026-12-26 A1 PYQSW_MRHS_V8=1 mixed multi-RHS negative result (SW Job
+> 11994997, L8 B=4): c128 tile1 497.866ms/tile2 268.684ms (slower than
+> non-v8 mixed 263.580/208.636ms), solve-only speedup0.399/0.739; numerics
+> correct (rel1.021e-10/maxdiff5.621e-9).  v8 batch path stays opt-in.

@@ -2494,3 +2494,7 @@
 ### 2026-12-26 — B1 多进程 fake-MPI 探测
 - 本地 fork+Queue 2-rank LegacyMultigrid PASS rel2.0966e-5；SWPyTorch Job11994818
   fork torch 子进程180s无结果exit1。线程与fork伪MPI在SWPyTorch均不可靠。
+
+### 2026-12-26 — A1 PYQSW_MRHS_V8 mixed 负结果
+- SW Job11994997 L8 B=4：v8 mixed tile1/2 497.9/268.7ms 慢于非v8 263.6/208.6ms，
+  speedup_solve0.399/0.739；数值正确；保持 opt-in。

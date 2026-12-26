@@ -1088,3 +1088,9 @@
 > torch 子进程无结果，主进程 Queue.get(180s) 抛 Empty（exit1，无子进程
 > traceback）。SWPyTorch 上线程与 fork 多进程 fake-MPI 均不可靠；真实多 rank
 > torch 需要独立进程+真实 MPI 启动/通信。
+
+
+> 2026-12-26 A1 PYQSW_MRHS_V8=1 mixed multi-RHS 负性能结果（SW Job11994997，
+> L8 B=4）：c128 tile1/2 497.866/268.684ms（慢于非 v8 mixed 263.580/208.636ms），
+> solve-only speedup0.399/0.739；数值正确（rel1.021e-10/maxdiff5.621e-9）。
+> v8 batch 路径保持 opt-in。
