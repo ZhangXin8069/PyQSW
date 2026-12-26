@@ -14381,6 +14381,29 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
         p[QSW_MG_LEVEL1_Z] != Zc || p[QSW_MG_LEVEL1_T] != Tc) {
         return QSW_STATUS_INVALID;
     }
+    /* The fused batch fine64 halo path assumes equal local fine/coarse
+     * volumes across ranks (equal-stride halo/v8 staging); variable local
+     * dims would truncate MPI face messages.  Fail closed here; the single-
+     * RHS wide-MG path supports axis-separable nonuniform decompositions. */
+    if (b.mpi_mode && mpi_multi()) {
+        int local_f[4] = {Xf, Yf, Zf, Tf};
+        int local_c[4] = {Xc, Yc, Zc, Tc};
+        int axis_c[4][QSW_MG_AXIS_MAX];
+        int64_t Gc[4], Oc[4];
+        int d, k;
+        if (!mg_axis_tables(&b, local_f, Gc, Oc, axis_c))
+            return QSW_STATUS_UNSUPPORTED;
+        for (d = 0; d < 4; ++d)
+            for (k = 0; k < b.grid[d]; ++k)
+                if (axis_c[d][k] != local_f[d])
+                    return QSW_STATUS_UNSUPPORTED;
+        if (!mg_axis_tables(&b, local_c, Gc, Oc, axis_c))
+            return QSW_STATUS_UNSUPPORTED;
+        for (d = 0; d < 4; ++d)
+            for (k = 0; k < b.grid[d]; ++k)
+                if (axis_c[d][k] != local_c[d])
+                    return QSW_STATUS_UNSUPPORTED;
+    }
     mg_clover_target = parity == 0 ? (const void *)(intptr_t)clover_ee
                                    : (const void *)(intptr_t)clover_oo;
     mg_inv_other = parity == 0 ? (const void *)(intptr_t)clover_oo_inv

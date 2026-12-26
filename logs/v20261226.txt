@@ -420,6 +420,12 @@
     2-rank 回归 Galerkin3.721373e-7/solve its2 true_rel2.153065e-14 通过。
     非均匀 batch coarse solver 路径已 fail-closed UNSUPPORTED。生产库重建为
     1514804 B sha256 3954dae3...20d7。
+    另：batch wide-MG 入口尝试（Job12003289）在 fused batch fine64 halo 层
+    触发 MPI Waitall message truncated（2:1 face size 差异）；已在
+    `applyCloverWideMgFgmresBatchQsw` 入口用 `mg_axis_tables` 检查非均匀
+    fine/coarse local dims 并返回 status4 fail-closed；Job12003791（生产库
+    1515828B sha4d0829）batch st=4/its0/conv0/fres0、单源/V-cycle 正常，
+    `DONE`。
   - 剩余：更多 mixed 配置（首轮/修正轮阈值）、6-rank 非均匀性能 profiling、
     非均匀 batch coarse 路径的 allgatherv 支持与混合多 rank 批量/性能优化。
 - **A6 多 rank halo/通信/local-global rank 全路径**
@@ -462,7 +468,10 @@
     tagged 33-point stencil builder 改用 `mg_axis_tables()`（MPI allgather
     轴段/原点），demux 传入全局 coarse origins；非均匀 6-rank L16
     grid(2,1,1,3) 混合 Legacy-MG 全解/V-cycle 通过（见 A5）；均匀 L8 2-rank
-    回归 Job12002238 通过；batch coarse solve 对非均匀 local dims fail-closed。
+    回归 Job12002238 通过；batch coarse solve 对非均匀 local dims fail-closed；
+    进一步在 `applyCloverWideMgFgmresBatchQsw` 入口加非均匀 fine/coarse
+    local dims guard（Job12003791 status4 fail-closed，避免 fused batch halo
+    message truncated）。
   - **native Gauss 非均匀多 rank 修复（Job12002840）**：`QswGaussArgs` 增
     origin/gdims，`gg_run`+`qsw_gauss_ldm.h` 使用 origin/gdims，host
     `applyGaussGaugeQsw` 复用 `mg_axis_tables`；L16 6-rank 非均匀
@@ -995,7 +1004,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1515316B`（sha256 f9cdbc80…3b57，2026-12-26 20:13 重建，含非均匀 MG+Gauss 修复）；最近作业 Job12002840 DONE；无活跃大作业。
+- 当前队列：空；远程库版本 `1515828B`（sha256 4d0829e8…6bea，2026-12-26 20:34 重建，含非均匀 MG+Gauss+batch guard 修复）；最近作业 Job12003791 DONE；无活跃大作业。
 
 ## 8. 关键文件与索引
 

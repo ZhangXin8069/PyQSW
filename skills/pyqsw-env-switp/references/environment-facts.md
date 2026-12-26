@@ -2652,3 +2652,13 @@
 - 生产库 1515316B sha256 f9cdbc80…3b57；L16 全局单 rank 参考 Job12002789
   norm1.254139e3 finite；6-rank 非均匀 grid(2,1,1,3) local(12,12,8) 与
   全局切片 maxdiff=0/rel=0 finite 全6 rank PASS；均匀公式不变 bit-identical。
+
+### 2026-12-26 — 非均匀 batch wide-MG fail-closed（Job12003791）
+- Job12003289：非均匀6-rank batch wide-MG 在 fused batch fine64 halo
+  Waitall message truncated（tag1103/1100，face size 2:1）；
+  `applyCloverWideMgFgmresBatchQsw` 入口新增 mg_axis_tables 非均匀 fine/coarse
+  local dims 检查返回 status4 fail-closed。
+- Job12003791：生产库 1515828B sha4d0829；batch st=4/its[0,0]/conv[0,0]/
+  fres[0,0] s0.001；单源 its2 rel3.541e-14/V-cycle norm3.388e2 正常 DONE。
+- 测试教训：status4 后探针只能在 status0 时全体调用 true_rel collective，
+  否则 rank0 单独 collective 与其余 rank V-cycle 失配（Job12003604）。

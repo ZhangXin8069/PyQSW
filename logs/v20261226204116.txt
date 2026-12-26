@@ -1,0 +1,35 @@
+================================================================================
+时间: 2026-12-26 20:41 (v20261226204116)
+阶段: 非均匀 batch wide-MG 显式 fail-closed（Job12003791）与 batch 非均匀崩溃审计
+================================================================================
+- 探索与失败（Job12003289，临时 fallback 补丁）：在非均匀 6-rank L16
+  grid(2,1,1,3) 探针中调用 `applyCloverWideMgFgmresBatchQsw`（n_rhs=2，
+  PYQSW_MG_FINE64=1）尝试 batch 路径：在单源/V-cycle 前的 batch 调用中，
+  rank2/3 报 `PMPI_Waitall: Message truncated`（tag1103/1100，rank0 发送
+  393216/294912 B，rank2/3 缓冲196608/147456 B，2:1 差异），插在 fused
+  batch fine64 halo 交换层；说明 batch fine64 等步长 halo/v8 staging 假定
+  各 rank local fine/coarse dims 相同，非均匀 local dims 会在 halo 层错位
+  （单源 wide-MG 不受影响）。
+- 修复：撤销内层 fallback（保留 stab7 的 batch coarse 非均匀 fail-closed），
+  并在 `applyCloverWideMgFgmresBatchQsw` 入口新增非均匀 local dims 检查：
+  用 `mg_axis_tables` 分别 gather local fine `{Xf,Yf,Zf,Tf}` 与 local
+  coarse `{Xc,Yc,Zc,Tc}`，发现任一轴上各 rank local 不完全相同即返回
+  `QSW_STATUS_UNSUPPORTED`（status 4）fail-closed，避免进入等步长 fused
+  batch halo 崩溃。
+- 测试探针修正：Job12003604 首次验证时，探针在 batch 返回 status4 后由
+  rank0 单独调用 `true_rel`（内部 collective），其他 rank 已前进到 V-cycle
+  导致 MPI 失配崩溃；已改为仅在 st_b==0 时全体调用 `true_rel`，status4 时
+  直接打印并继续 V-cycle。
+- 验证（生产库重建 `libpyqsw_qsw.so` 1515828 B，sha256
+  4d0829e8e18e0fb8885ab743dc0d2b43329464ea466f03997b3a252339de6bea）：
+  * Job12003791（6-rank 非均匀 L16 grid(2,1,1,3)，local T12/12/8，
+    coarse T3/3/2）：setup null_s1.150–1.228s/stencil_s0.900–0.905s rc0；
+    Galerkin c64 rel4.870039e-7；mixed 单源 solve its2 true_rel3.540994e-14
+    s0.546 finite；batch wide-MG 返回 st=4、its[0,0]、conv[0,0]、
+    fres[0,0]、s=0.001 finite（fail-closed）；V-cycle st0 s0.138
+    norm3.388e+02 finite；`A5_MIXED_MPI_NONUNIFORM_DONE`。
+  * 均匀回归逻辑不受影响（入口检查仅在 mpi_multi 且发现轴非均匀时返回4；
+    Job12002238 均匀路径早前已通过）。
+- 清理：远端 fallback/batchguard 备份库与源、临时 build log 已删除；生产库
+  保留 MG+Gauss+batch guard 版本；本地 82 tests（1 skipped）通过。
+- 会话 monitor 当前 `bijmhchrq`；队列空。
