@@ -907,3 +907,13 @@
 > full bicgstab/fgmres 解 diff=0.0，it/stop/校准状态一致。本地 81 tests；上游差分
 > L8 96/96 + L16 9/9。剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI 与 L16
 > 标准格点差分。
+
+
+> 2026-12-26 B1 LegacyMultigrid batch FGMRES/warm 与伪 2-rank parity batch：
+> c64 4^4 dof[12,4] B=2 solve_batch_tensors outer=fgmres full/parity 及 warm
+> x0_batch 上游直接差分解/it/stop/相对残差全部 diff=0.0。
+> test_legacy_multigrid_fake_mpi 新增伪 2-rank parity batch solve 用例（全局真
+> 残差约 3.63e-7）。上游 load_legacy_mg_assets 对 ranked/slab 根文件（仅 manifest
+> 无 tensor datasets）以 ValueError fail-closed，本地保持一致。本地 81 tests；
+> 上游差分 L8 96/96 + L16 9/9。剩余 B1：SW 真实 MPI torch 多 rank 与 L16 标准格点
+> 差分。

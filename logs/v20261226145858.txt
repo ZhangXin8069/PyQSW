@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 14:58 (v20261226145858)
+阶段: B1 LegacyMultigrid batch fgmres/warm 与伪 2-rank parity batch 补强
+================================================================================
+- batch fgmres/warm 直接差分（c64 4^4，dof[12,4]，min_size=2，levels=2，B=2，
+  outer_solver=fgmres，max_iter=6，verbose=False，seed=123）：
+  * support_parity=False：解 maxdiff=0.0，it[6,6]/stop iteration_limit，
+    relative_residuals [2.044682853813019e-8, 1.9397735889960687e-8] 一致；
+    warm x0_batch 随机初值：解 diff=0.0，it[6,6]。
+  * support_parity=True：解 maxdiff=0.0，it[6,6]/stop iteration_limit，
+    relative_residuals [8.728617031552535e-7, 2.7413722410803893e-7] 一致；
+    warm x0_batch：解 diff=0.0，it[6,6]。
+- test_legacy_multigrid_fake_mpi 增加 run_cases(True, True)：伪 2-rank x-split
+  线程 communicator（Sendrecv+Allreduce）下 parity batch solve 收敛/finite，
+  拼回全局场后全局真残差 3.6278748893892043e-7（行相对残差约 3.63175e-7，
+  <1e-3 门限）。
+- 上游 `load_legacy_mg_assets` 行为核查：ranked/slab 根文件仅含 manifest 而无
+  lonv/hnn/hdg/sit datasets，上游先触发 missing datasets ValueError；本地
+  loader 保持相同 fail-closed（ranked/slab loader 属上游 cache 工具而非
+  LegacyMultigrid 资产入口）。
+- 回归：本地 81 tests（1 skipped）OK；上游差分 L8 76/76+extra 20/20、--l16
+  L16 9/9 全部 PASS。
+- 结论：B1 剩余真实 SW MPI torch 多 rank 对比与 L16 标准格点差分。

@@ -2387,3 +2387,8 @@
 ### 2026-12-26 — B1 LegacyMultigrid warm start/deflate/adaptive 行为
 - c64 4^4 dof[12,4] 上游直接差分：warm start、deflate、adaptive_correction
   行为（解/迭代/deflation record/vcycles/calibration）全部一致 diff=0.0；81 tests。
+
+### 2026-12-26 — B1 LegacyMultigrid batch FGMRES/warm 与 parity batch fake-MPI
+- c64 4^4 dof[12,4] B=2 batch fgmres + warm x0 上游直接差分 full/parity diff=0；
+  伪 2-rank parity batch 全局真残差约 3.63e-7；ranked/slab 根上游亦 fail-closed；
+  81 tests。

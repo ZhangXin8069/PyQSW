@@ -4212,6 +4212,7 @@ class TestQswTorchBackend(unittest.TestCase):
         run_cases(False, False)
         run_cases(True, False)
         run_cases(False, True)
+        run_cases(True, True)
 
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb

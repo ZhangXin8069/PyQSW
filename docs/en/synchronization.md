@@ -1038,3 +1038,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > calibration state.  81 local tests; upstream differentials L8 96/96 +
 > L16 9/9.  Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch and
 > L16-scale comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid batch FGMRES/warm and fake-MPI parity batch:
+> c64 4^4 dof[12,4] B=2 solve_batch_tensors outer=fgmres full/parity with
+> warm x0_batch direct upstream diff=0.0 with identical iterations/stop/
+> relative residuals.  test_legacy_multigrid_fake_mpi now also covers
+> fake-2-rank parity batch solve (global true residual ~3.63e-7).  Upstream
+> load_legacy_mg_assets rejects ranked/slab roots (manifest only, missing
+> tensor datasets) with ValueError; local loader mirrors fail-closed.
+> 81 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B1:
+> real SW-MPI torch multi-rank and L16-scale comparisons.
