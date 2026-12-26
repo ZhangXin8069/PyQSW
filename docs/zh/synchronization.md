@@ -17,7 +17,7 @@
 | Stout/Gauss | 单/多 rank | OK | LDM内核；多rank ghost halo；L24/L32/L48生产Stout验证 |
 | Clover make/inverse/apply | c64/c128、单/多rank | OK | block-diag compact；multi-rank direct_out 消除 clover_ext；L48 setup验证 |
 | Clover dslash/Dirac/reconstruct | S_p 契约 | OK | Schur 契约对齐、warm start params[57]、真残差 fail-closed |
-| Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL（功能多RHS/混合已对齐；共享批性能待测） | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 ≈1.65×，Job11866162）；multi-RHS `rhs_tile=1/2` 与逐源单解 maxdiff=0（L8/L16 单/2/4-rank 与 time-split c128/c64；Jobs11975654/11976258/11976544/11976640/11977938）；mixed c64/c128 reliable update 已验证 L8/L16 1/2/4-rank/time-split（Jobs11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700，reldiff约2–8e-9）；B=4 共享 speedup 实测 1.84–2.04×(c128)/2.285×(c64) L8/L16（SW Jobs11990717/11990771，maxdiff0）；更大 B/进一步优化待续 |
+| Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL（功能多RHS/混合已对齐；共享批性能待测） | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 ≈1.65×，Job11866162）；multi-RHS `rhs_tile=1/2` 与逐源单解 maxdiff=0（L8/L16 单/2/4-rank 与 time-split c128/c64；Jobs11975654/11976258/11976544/11976640/11977938）；mixed c64/c128 reliable update 已验证 L8/L16 1/2/4-rank/time-split（Jobs11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700，reldiff约2–8e-9）；B=4 all-in（含逐源 init/end/残差检查）1.85–2.34×，但隔离 solve-only 仅 0.881–0.966×：plain generic 驱动忽略 rhs_tile 逐 RHS 串行，仅 mixed 用 tiled c64 batch 内核；plain 共享批内核（M1–M3）待做（SW Jobs11991668/11990717/11990771，maxdiff0） |
 | base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2/4-rank 验证（L16 4-rank time-split Jobs11990917/11990983：Galerkin1.595e-11/4.829e-7、direct diff0、V-cycle2.343e-16/1.171e-7）；已接入两层 Clover MG FGMRES；wider halo/邻块缓存优化待验证 |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐（历史内核保留冻结） |
 | Strict Init/End/VCycle/FGMRES | 递归、FGMRES | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐 |
@@ -1005,3 +1005,14 @@
 > rel6.785e-9；c64 tile1 228.698ms vs 524.700ms（2.294），tile2 229.897ms vs
 > 523.554ms（2.277），maxdiff0/rel2.800e-7；finite。B=4→B=8 收益基本持平，
 > 共享批处理瓶颈仍待 profiling/优化。
+
+
+
+> 2026-12-26 A1 性能口径修正（SW Job11991668）：此前 "1.8–2.3× speedup"
+> 把逐源 applyInit/End 与外部真残差检查计入 single_total，而 multi-RHS 只计
+> native 调用。隔离 L8 B=4 solve-only：c128 tile1 multi196.611ms vs
+> single173.269ms（0.881），tile2 182.735ms vs 173.243ms（0.948）；c64 tile1
+> 115.772ms vs 111.868ms（0.966），tile2 116.449ms vs 111.876ms（0.961）；
+> all-in 为 1.85–2.34×。generic applyCloverBistabCgMultiRhsQsw 忽略 rhs_tile
+> 串行循环，仅 mixed clover_mrhs_mixed_impl 使用 tiled c64 batch solver；
+> plain 共享批内核 M1–M3 仍为真实缺口。

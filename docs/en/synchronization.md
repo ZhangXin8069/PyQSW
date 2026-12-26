@@ -19,7 +19,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Stout / Gauss | single & multi-rank | OK | LDM kernels; multi-rank ghost halo; L24/L32/L48 production Stout verified |
 | Clover make / inverse / apply | c64/c128, single & multi-rank | OK | block-diag compact path; multi-rank direct_out removes extended clover temp; L48 setup verified |
 | Clover dslash / Dirac / reconstruction | S_p contract | OK | Schur contract aligned; warm start params[57]; true-residual fail-closed |
-| Clover BiCGStab / multi-RHS | fused mrhs / mixed precision / batches | PARTIAL (functional multi-RHS/mixed aligned; shared-batch perf pending) | Single-RHS c128 + opt-in C mixed c64/c128 (1.65x on L24, Job 11866162); multi-RHS entry `rhs_tile=1/2` matches per-source solves maxdiff=0 on L8/L16 single/2/4-rank + time-split c128/c64 (Jobs 11975654/11976258/11976544/11976640/11977938); mixed c64/c128 reliable update verified L8/L16 1/2/4-rank/time-split (Jobs 11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700, reldiff ~2-8e-9); shared-batch B=4 speedup measured 1.84-2.04x c128 / 2.285x c64 vs sequential on L8/L16 (SW Jobs 11990717/11990771, maxdiff0); further B scaling pending |
+| Clover BiCGStab / multi-RHS | fused mrhs / mixed precision / batches | PARTIAL (functional multi-RHS/mixed aligned; shared-batch perf pending) | Single-RHS c128 + opt-in C mixed c64/c128 (1.65x on L24, Job 11866162); multi-RHS entry `rhs_tile=1/2` matches per-source solves maxdiff=0 on L8/L16 single/2/4-rank + time-split c128/c64 (Jobs 11975654/11976258/11976544/11976640/11977938); mixed c64/c128 reliable update verified L8/L16 1/2/4-rank/time-split (Jobs 11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700, reldiff ~2-8e-9); B=4 all-in (incl. per-source init/end/residual checks) speedup 1.85-2.34x, but isolated solve-only speedup is 0.881-0.966x: generic plain driver is serial per RHS (rhs_tile ignored); only mixed path uses tiled c64 batch kernels; shared plain batch kernels (M1-M3) pending (SW Jobs 11991668/11990717/11990771, maxdiff0) |
 | Base MG transfer / coarse / wide / A-coarse solve | LDM + MPI halo | IMPL | Core kernels implemented and validated on small/2/4-rank cases (L16 4-rank time-split Jobs 11990917/11990983: Galerkin1.595e-11/4.829e-7, direct diff0, V-cycle2.343e-16/1.171e-7); wired into two-level Clover MG FGMRES; wider halo/neighbor-block cache optimization pending |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI, recursion | N/A (deprecated) | Upstream strict-MG path is deprecated per 2026-12-26 user instruction; no longer ported/aligned (historical kernels kept, frozen) |
 | Strict Init/End/VCycle/FGMRES | recursive levels, FGMRES | N/A (deprecated) | Upstream strict-MG path deprecated per 2026-12-26 user instruction; no longer ported/aligned |
@@ -1147,3 +1147,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > maxdiff0/rel6.785e-9; c64 tile1 228.698ms vs 524.700ms (2.294), tile2
 > 229.897ms vs 523.554ms (2.277), maxdiff0/rel2.800e-7; finite.  Scaling
 > from B=4 to B=8 is flat (shared-batch bottleneck remains).
+
+
+
+> 2026-12-26 A1 performance correction (SW Job 11991668): earlier "1.8-2.3x
+> speedup" included per-source applyInit/End and external true-residual checks
+> in single_total while multi-RHS timed only the native call.  Isolated L8 B=4
+> solve-only: c128 tile1 multi196.611ms vs single173.269ms (0.881), tile2
+> 182.735ms vs 173.243ms (0.948); c64 tile1 115.772ms vs 111.868ms (0.966),
+> tile2 116.449ms vs 111.876ms (0.961); all-in remains 1.85-2.34x.  Generic
+> applyCloverBistabCgMultiRhsQsw ignores rhs_tile and loops RHS serially; only
+> mixed clover_mrhs_mixed_impl uses tiled c64 batch solver; plain shared-batch
+> kernels M1-M3 remain a real gap.

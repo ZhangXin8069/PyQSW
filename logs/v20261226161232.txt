@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 16:12 (v20261226161232)
+阶段: A1 multi-RHS 性能口径修正与隔离复测（Job11991668）
+================================================================================
+- 发现并修正：早期 probe_a1_mrhs_perf.py 的单源计时把每次 applyInitQsw/applyEndQsw
+  与外部 Dirac 真残差检查计入 single_total，而 multi-RHS 只计 native 调用时间，
+  导致 1.8–2.3× "speedup" 高估；该收益主要是 API 初始化/检查开销摊销。
+- 新探针 data/tmp/probe_a1_mrhs_perf_iso.py（上传 pyqsw_sw/probe/）拆开
+  solve-only 与 all-in 计时；SW Job11991668（L8 8^3×16，B=4，单 rank，c128/c64）：
+  * c128 tile1：multi 196.611ms vs single solve-only 173.269ms
+    （speedup_solve=0.881），all-in 363.647ms（1.850）；
+    tile2：multi 182.735ms vs solve-only 173.243ms（0.948），all-in 363.183ms
+    （1.987）；
+  * c64 tile1：multi 115.772ms vs solve-only 111.868ms（0.966），all-in
+    270.695ms（2.338）；tile2：multi 116.449ms vs 111.876ms（0.961），all-in
+    271.378ms（2.330）；
+  全部 maxdiff=0、max_true_rel 3.085e-9(c128)/2.116e-7(c64)、finite。
+- 代码审计：generic applyCloverBistabCgMultiRhsQsw 仍忽略 rhs_tile 逐 RHS 串行；
+  only clover_mrhs_mixed_impl 使用 tiled c64 batch solver；plain c128/c64 共享批
+  内核（M1-M3）待实现。任务书/同步矩阵/技能中此前“共享批处理收益”表述已修正。

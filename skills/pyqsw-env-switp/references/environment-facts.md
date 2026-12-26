@@ -2439,3 +2439,10 @@
 ### 2026-12-26 — A1 multi-RHS B=8
 - SW Job11991445 L8：c128 speedup1.965/1.975、c64 2.294/2.277，maxdiff0；
   B=4→B=8 收益持平。
+
+
+### 2026-12-26 — A1 multi-RHS 性能口径修正（Job11991668）
+- 早期“1.8–2.3×”包含了逐源 init/end/残差检查；隔离 solve-only L8 B=4：
+  c128 0.881/0.948×、c64 0.966/0.961×（multi 略慢），all-in 1.85–2.34×。
+- generic applyCloverBistabCgMultiRhsQsw 忽略 rhs_tile 串行；仅 mixed
+  clover_mrhs_mixed_impl 用 tiled c64 batch；plain 共享批内核 M1-M3 待做。

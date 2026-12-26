@@ -218,20 +218,27 @@
       (1,1,1,-1)：plain its9/39.377ms/true_rel2.688e-9；mixed its11/68.765ms/
       true_rel3.416e-10，reldiff3.556e-9；
       全部 finite=True；小体积 cast 开销使 mixed 慢于 plain。
-  - **多 RHS 共享批处理性能量化（SW Jobs11990717/11990771，单 rank，B=4）**：
-    * L8 Job11990717：c128 tile1 196.853ms vs 逐源总 374.426ms（speedup 1.902），
-      tile2 182.522ms vs 373.022ms（2.044），maxdiff0/max_true_rel3.085e-9；
-      c64 tile1 116.189ms vs 265.945ms（2.289），tile2 116.322ms vs 265.812ms
-      （2.285），maxdiff0/max_true_rel2.116e-7；
-    * L16 Job11990771：c128 tile1 2960.208ms vs 逐源总 5495.893ms（speedup 1.857），
-      tile2 2946.969ms vs 5418.083ms（1.839），maxdiff0/max_true_rel7.256e-9；
-      全部 finite=True，its 与逐源一致。
-    * L8 Job11991445 B=8：c128 tile1 364.651ms vs 逐源总 716.393ms（1.965），
-      tile2 359.879ms vs 710.586ms（1.975），maxdiff0/max_true_rel6.785e-9；
-      c64 tile1 228.698ms vs 524.700ms（2.294），tile2 229.897ms vs 523.554ms
-      （2.277），maxdiff0/max_true_rel2.800e-7；finite=True。
-  - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、共享批处理进一步优化
-    （B=4/B=8 已实测 1.8–2.3× 共享收益，B=8 与 B=4 接近）、更多边界 phase 组合。
+  - **多 RHS 性能量化与口径修正（SW Jobs11990717/11990771/11991445 + 隔离复测
+    Job11991668）**：
+    * 早期 probe（Jobs11990717/11990771/11991445）把逐源 `applyInitQsw/EndQsw` 与
+      外部真残差检查计入 single_total，而 multi-RHS 只计 native 调用时间，得到
+      1.8–2.3× "speedup"；该数字仅反映 API 初始化/检查开销摊销，不是内核共享
+      加速，已修正口径。
+    * 隔离复测 Job11991668（L8 B=4，`probe_a1_mrhs_perf_iso.py`，单 rank）：
+      - c128 tile1：multi 196.611ms vs 逐源 solve-only 173.269ms
+        （speedup_solve=0.881），含 init/end/检查 363.647ms（1.850）；
+        tile2：multi 182.735ms vs solve-only 173.243ms（0.948），all-in 363.183ms
+        （1.987）；
+      - c64 tile1：multi 115.772ms vs solve-only 111.868ms（speedup_solve=0.966），
+        all-in 270.695ms（2.338）；tile2：multi 116.449ms vs 111.876ms（0.961），
+        all-in 271.378ms（2.330）。
+    * 原因代码审计：plain `applyCloverBistabCgMultiRhsQsw` 通用路径仍 `(void)rhs_tile`
+      逐 RHS 串行调用 `applyCloverBistabCgQsw`；仅 mixed `clover_mrhs_mixed_impl`
+      使用 tiled c64 batch solver（v8/batch dslash），plain c128/c64 尚无共享批内核。
+      因此 A1 共享 LDS/Clover 批处理内核（M1–M3）仍是真实缺口；当前 multi-RHS
+      数值正确性、API 开销摊销已对齐，隔离 solve-only 性能尚未加速。
+  - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
+    实现/优化（当前 solve-only 0.88–0.97×，M1–M3 待做）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
     `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs
