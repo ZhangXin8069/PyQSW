@@ -1191,3 +1191,4 @@
 - `v20261226135500.txt` — B3/B5 torch Hopping/Operator接入分布式roll上下文：伪2-rank communicator full-field matvec vs全局单rank diff0；新增测试，75 tests；上游差分L8 96/96+L16 9/9保持。
 - `v20261226135700.txt` — A1 L8 2-rank mixed Clover BiCGStab Job11985409：plain its9/39.535ms/2.968e-9；mixed its11/68.519ms/3.151e-10/reldiff4.244e-9，finite。
 - `v20261226140100.txt` — A1 L8 4-rank xz-split mixed Clover BiCGStab Job11985526：plain its9/48.667ms/4.127e-9；mixed its11/71.539ms/2.237e-10/reldiff5.950e-9，finite。
+- `v20261226140400.txt` — A1 L8 2-rank time-split mixed Clover BiCGStab Job11985700：plain its9/39.377ms/2.688e-9；mixed its11/68.765ms/3.416e-10/reldiff3.556e-9，finite。

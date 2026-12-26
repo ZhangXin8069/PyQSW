@@ -765,3 +765,9 @@
 > grid(2,1,2,1)，local(4,8,4,16)，c128 API `PYQSW_CLOVER_MIXED=1`：plain its9/
 > 48.667ms/true_rel4.127e-9；mixed its11/71.539ms/true_rel2.237e-10，
 > reldiff5.950e-9，finite=True。
+
+
+> 2026-12-26 SW L8 2-rank time-split mixed Clover BiCGStab（Job11985700）：
+> grid(1,1,1,2)，local(8,8,8,8)，phase(1,1,1,-1)：plain its9/39.377ms/
+> true_rel2.688e-9；mixed its11/68.765ms/true_rel3.416e-10，reldiff3.556e-9，
+> finite=True。
