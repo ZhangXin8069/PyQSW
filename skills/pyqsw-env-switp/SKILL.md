@@ -980,3 +980,11 @@ metadata:
     `probe_legacy_mg_mixed_align.py --lat l8`（uniform 单 rank MRHS）/
     `probe_a5_mixed_mg_mpi_mrhs.py --lat l8 --grid 2,1,1,1`（uniform 2-rank
     MRHS）；所有优化迁移仍以 L8/L16 maxdiff/真残差 fail-closed 为准。
+
+- **2026-12-27 A4 tagged builder 融合负经验**：不要把 builder 的 S 四步
+  （H0→C_even_inv→H1→C_odd）在 c64 multi-rank 上直接换成
+  `spawn_dslash_clover` mode1/3+site-major pack；数值虽与参考一致
+  （L8 Galerkin3.805e-7/L16非均匀4.7485e-7），但 L8 2-rank stencil 0.247 vs
+  0.212、L16 6-rank 1.216-1.224 vs 0.932-0.939 明显变慢（fused kernel
+  固定成本在33×E小粒度下不划算）。已回退；详见
+  `references/environment-facts.md` 与 `logs/v20261227062800.txt`。

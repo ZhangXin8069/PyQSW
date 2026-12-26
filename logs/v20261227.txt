@@ -90,31 +90,31 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` 里程碑提交 `b5754c4`；最新里程碑标签 `stab16`（target
-  `b5754c4`，tag 对象 `938ebb73de91d2ef7750075d799ef3c738393924`，已推送
-  origin/gitlab）；前序标签 `stab15`（target `8625ce6`）、`stab14`（target
-  `04b57d3`）、`stab13`（target `3132235`）、`stab12`（target `7ff81f9`）、
-  `stab11`（target `5700bb6`）、`stab10`（target `b41c67b`）/`stab9`（target
-  `d0bbc18`）等均保留。
+- 仓库：`main` 里程碑提交 `838001f`；最新里程碑标签 `stab17`（target
+  `838001f`，已推送 origin/gitlab）；前序标签 `stab16`（target `b5754c4`）、
+  `stab15`（target `8625ce6`）、`stab14`（target `04b57d3`）、`stab13`
+  （target `3132235`）、`stab12`（target `7ff81f9`）、`stab11`（target
+  `5700bb6`）、`stab10`（target `b41c67b`）/`stab9`（target `d0bbc18`）等均保留。
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579869 B**，sha256
-  `ccef3c1b6eb0c53949b4ea68ca80f7f93cf9b9ff5d70616ed6277fbbb44764d5`
-  （含前述全部功能 + c64/c128 row-major batch compact Clover + c128 full-z-tile
-  RHS 分块/8-vec 工作区 + phase1 任意 4D halo + mixed multi-RHS persistent
-  workspace/row-major compact4 复用；eligible c64/c128 plain multi-RHS 默认
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579946 B**，sha256
+  `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
+  （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
+  与 uniform batch coarse tol 早停；eligible c64/c128 plain multi-RHS 默认
   lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
   对应源码 `qsw_host.c`
-  `5ecbc39639ee73f48bb4354594752b0f6c6c1c5f2e5f4875a33c531a4c75bed6`、
+  `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`、
   `qsw_slave.c` `966370236412c433b5b1d3ca26dbc2596c66210841aa98d7105d7f5ca067de82`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
-- 远程队列：最近 Job12025214（L24 回归）/12025456/12025516/12025864/12025902
-  全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
+- 远程队列：最近 Job12028892/12028950/12028988（非均匀 B2/B8 与顺序基线）、
+  12028670/12028790（uniform L8 单/2-rank MRHS）、12029522/12029607（builder
+  融合负结果）全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
 - 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
-  通过；最新 L24 真实 gauge 回归 Job12025214（见 §3.2；此前 Job12012476 一致）。
+  通过；A5/A6 非均匀 B2/B8 与 uniform 回归 PASS（见 §3.2 与日志
+  v20261227060900.txt）；A4 builder 融合负结果已回退（v20261227062800.txt）。
 
 ### 3.2 SW-QSW 已达成与最新证据
 - ABI：51/51 符号导出；单/2/4-rank ABI 与数值检查通过。
@@ -309,8 +309,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 已对齐 23 参 KUPL ABI、local vs tagged 2-rank（Job11985812）、block4/degenerate
   extent/local/transition（Job11984435/11984512/11984182/11984307）、非均匀
   tagged builder；odd local extent 与上游一致 fail-closed（A9 重定位全偶 6CG）。
-- 待做：去重/内存量化、tagged builder/demux 性能优化（L8/L16 计时/内存、内存
-  公式与峰值记录）；不放松 fail-closed。
+- 2026-12-27 试验：tagged builder c64 multi-rank x/t split 融合
+  `spawn_dslash_clover` mode1/mode3 + site-major pack 数值通过但性能负结果
+  （L8 2-rank stencil0.247 vs0.212；L16 6-rank非均匀1.216-1.224 vs0.932-0.939），
+  已回退；记录见 v20261227062800.txt。
+- 待做：去重/内存量化、tagged builder/demux 性能优化（转向 contract/标签数据
+  布局或 probe 并行；L8/L16 计时/内存、内存公式与峰值记录）；不放松 fail-closed。
 
 #### A5 混合精度/coarse_c64/fine64（部分完成）
 - 已有 mixed 单源/multi-RHS、Legacy-MG fine64/coarse_c64 L8/L16 1/2/4-rank
@@ -666,3 +670,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   B8 1.898s vs 顺序3.086（1.626×，true_rel3.552e-14）；uniform L8 单 rank/
   2-rank MRHS 回归 PASS。Job12028892/12028950/12028988/12028670/12028790；
   详见 logs/v20261227060900.txt。
+
+- 2026-12-27 A4 tagged builder 融合负结果（Jobs12029522/12029607）：c64
+  multi-rank x/t split 用 spawn_dslash_clover mode1/3 + site-major pack 融合
+  S 四步，数值通过（Galerkin3.805e-7/4.7485e-7、true_rel~2e-14/3.55e-14）但
+  L8 2-rank stencil_s 0.247 vs 0.212、L16 6-rank非均匀 1.216-1.224 vs
+  0.932-0.939（apply 0.485-0.708），净退化；已回退，生产库恢复 1579946B
+  sha a83f4577（source 3ab4439c）；远端临时文件清理。详见
+  logs/v20261227062800.txt。

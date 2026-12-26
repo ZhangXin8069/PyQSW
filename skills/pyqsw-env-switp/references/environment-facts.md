@@ -3066,3 +3066,18 @@
     2-rank x-split L8 mixed MRHS PASS（Galerkin3.721373e-7、solve
     2.153065e-14/s0.139、MRHS rel2.108e-14/2.119e-14/s0.186）。
 - 本地 84 tests OK（1 skipped）；远端临时探针/日志/backup 已清理。
+
+### 2026-12-27 — A4 tagged builder dslash+Clover 融合负结果（已回退）
+
+- 试验：针对 L24 E8 builder apply≈4.2s 占比高，对 eligible c64/multi-rank
+  x/t split (`grid[1]=grid[2]=1`, LDM fit) builder 用 `pack_clover_sm_c64`
+  + `spawn_dslash_clover` mode1/mode3 把四步 S 应用合成两次（临时开关
+  `PYQSW_MG_TAGGED_FUSED=0`、profile `fused=%d`）。
+- 结果：数值通过但性能退化：均匀 2-rank L8 Job12029522 stencil_s 0.247
+  （融合前0.212）、apply0.126、Galerkin3.805e-7、solve true_rel2.109e-14；
+  L16 6-rank 非均匀 Job12029607 stencil_s1.216-1.224（融合前0.932-0.939）、
+  apply0.484-0.708、Galerkin4.7485e-7、batch true_rel3.550e-14 s0.699。
+  原因：builder 33×E 小粒度场景下 fused tiled_mr phase2 kernel 固定开销/
+  单次 kernel 成本高于独立 compact Clover+dslash，spawn 减半不足以抵消。
+- 已恢复生产源码/lib（3ab4439c / a83f4577）；后续 A4 优化应看 contract/tag
+  数据布局或 probe 并行，不要在 builder 内融合 dslash+Clover。
