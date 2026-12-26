@@ -482,8 +482,15 @@
     rank MPI 失衡是下一步非均匀性能优化方向。操作经验：`env VAR=1 python3`
     提交丢 LD_LIBRARY_PATH（EXIT127）、bash wrapper/切 cwd/source swpytorch
     会 segfault（EXIT139），须在 screen shell export 后直接 bsub python3。
-  - 剩余：更多 mixed 配置（首轮/修正轮阈值）、
-    非均匀 batch coarse/wide-MG 的 fused allgatherv 支持（当前顺序单源回退
+  - **L16 mixed 首轮/修正轮阈值扫描（Jobs12009282/12009393/12009443/12009507）**：
+    plain 参考 its10 845.9–850.5ms/rel2.514e-9；默认(first1e-4/corr1e-5 既有
+    Job11978566) mixed its11 1705.8ms/rel3.164e-10；first=3e-4 Job12009443
+    its11 1666.805ms/rel8.694e-10；first=1e-3 Job12009282 its11 1664.526ms/
+    rel8.694e-10（与3e-4同值，比默认快2.4%但残差升）；first=1e-3+corr2e-5
+    Job12009393 its11 1652.709ms/rel2.528e-9；first=1e-2 Job12009507 its15
+    1930.129ms/rel1.599e-13（过度松弛变慢）。全部 finite、maxdiff≤3.7e-8、
+    reldiff≤3.6e-9；默认保持 first1e-4/corr1e-5 不变。
+  - 剩余：非均匀 batch coarse/wide-MG 的 fused allgatherv 支持（当前顺序单源回退
     功能正确）与混合多 rank 批量/性能优化。
 - **A6 多 rank halo/通信/local-global rank 全路径**
   - **L16 首轮已验证（普通 Clover multi-RHS + Dirac 全局真残差，c128/c64）**：
@@ -1077,7 +1084,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12009112 DONE（A5 6-rank 非均匀 MG profiling，数值同 Job12004371）；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12009507 DONE（A5 L16 mixed 阈值扫描 first1e-2 负性能结果）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1210,6 +1217,11 @@
   Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
   rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
   ba500013…af43 确认；monitor 重派 `b5ictvb16`。
+
+- 2026-12-26 A5 L16 mixed 阈值扫描（Jobs12009282/12009393/12009443/12009507）：
+  first3e-4/1e-3 同值 its11 1664.5–1666.8ms/rel8.694e-10（默认1e-4为
+  1705.8ms/rel3.164e-10，快2.4%但残差升）；+corr2e-5 1652.7ms/rel2.528e-9；
+  first1e-2 its15 1930.1ms/rel1.599e-13（变慢）；默认保持不变。
 
 - 2026-12-26 A5 6-rank 非均匀 L16 MG profiling（Job12009112）：setup
   null1.146–1.222/stencil0.889–0.894s、Galerkin4.870039e-7；solve its2

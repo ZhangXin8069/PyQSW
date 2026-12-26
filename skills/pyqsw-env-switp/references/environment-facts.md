@@ -2724,6 +2724,16 @@
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
 
+### 2026-12-26 — A5 L16 mixed 阈值扫描（Jobs12009282/12009393/12009443/12009507）
+- 探针 `probe_l16_mixed_align.py`（单 rank 16^3×32，atol=1e-8，plain 参考
+  its10 845.9–850.5ms/rel2.514e-9）：混合默认(first1e-4/corr1e-5) mixed
+  its11 1705.8ms/rel3.164e-10；first3e-4 Job12009443 its11 1666.805ms/
+  rel8.694e-10；first1e-3 Job12009282 its11 1664.526ms/rel8.694e-10；
+  first1e-3+corr2e-5 Job12009393 its11 1652.709ms/rel2.528e-9；
+  first1e-2 Job12009507 its15 1930.129ms/rel1.599e-13。全部 finite、
+  maxdiff≤3.7e-8/reldiff≤3.6e-9；默认保持 first1e-4/corr1e-5（安全余量；
+  1e-3 可快~2.4%但残差 ~2.7×）。
+
 ### 2026-12-26 — A5 6-rank 非均匀 MG profiling 与 bsub 环境要点（Job12009112）
 - `export PYQSW_MG_FGMRES_PROF=1 PYQSW_CLOVER_PROF=1` 后直接
   `bsub ... python3 pyqsw_sw/probe/probe_a5_mixed_mg_mpi_nonuniform.py`

@@ -1,0 +1,33 @@
+================================================================================
+时间: 2026-12-26 22:50 (v20261226225014)
+阶段: A5 L16 混合精度阈值扫描（Jobs12009282/12009393/12009443/12009507）
+================================================================================
+- 目标：覆盖 A5 “更多 mixed 配置（首轮/修正轮阈值）”。使用已有探针
+  `probe_l16_mixed_align.py`（单 rank L16 16×16×16×32，Gauss 规范场/Clover，
+  c128 API，atol=1e-8，mass=0.1，csw=1.0；plain c128 参考 each job 复核），在
+  最新生产库 1520215 B sha ba500013…af43 上扫描 `PYQSW_CLOVER_MIXED_FIRST_ATOL`
+  与 `CORR_ATOL`。提交方式：screen shell export 阈值后直接
+  `bsub ... python3 pyqsw_sw/probe/probe_l16_mixed_align.py`（见 Job12009112
+  经验），每作业 unset。
+- 结果（全部 finite=True；plain 参考稳定 its=10、845.9–850.5ms、
+  true_rel=2.514e-09）：
+  * 基线（既有 Job11978566，first=1e-4/corr=1e-5 默认）：plain 848.8ms；
+    mixed its=11、1705.8ms、true_rel=3.164e-10、maxdiff3.442e-8、
+    reldiff3.390e-9；
+  * Job12009443（first=3e-4/corr=1e-5）：plain 847.288ms；mixed its=11、
+    1666.805ms、true_rel=8.694e-10、maxdiff2.651e-8、reldiff2.505e-9；
+  * Job12009282（first=1e-3/corr=1e-5）：plain 845.856ms；mixed its=11、
+    1664.526ms、true_rel=8.694e-10、maxdiff2.651e-8、reldiff2.505e-9；
+  * Job12009393（first=1e-3/corr=2e-5）：plain 845.904ms；mixed its=11、
+    1652.709ms、true_rel=2.528e-09、maxdiff3.295e-8、reldiff3.336e-9；
+  * Job12009507（first=1e-2/corr=1e-5）：plain 850.482ms；mixed its=15、
+    1930.129ms、true_rel=1.599e-13、maxdiff3.673e-8、reldiff3.582e-9。
+- 观察：first=3e-4 与 1e-3 结果完全一致（11 it、rel8.694e-10、约1665ms），
+  比默认 first=1e-4 快约2.4%但真残差从3.16e-10 升至8.69e-10（仍远优于
+  atol1e-8、与 plain 解 reldiff2.5e-9）；corr=2e-5 再快0.7%但真残差
+  2.53e-9；first=1e-2 过度松弛导致修正轮增加（its15、1930ms、rel1.6e-13）
+  明显变慢。综合安全余量与默认 fail-closed 语义，**默认保持 first=1e-4/
+  corr=1e-5 不变**，将该扫描记录为可选调参证据（L24 默认仍 corr=1e-5，
+  Job12006156 已验收；L24 corr=2e-5 早前 Job11862211 记录）。
+- 本次无源码/生产库改动；远端临时 log 清理；队列历史 DONE；monitor
+  `b5ictvb16`、独立守护 PID 2070、screen 保活正常。
