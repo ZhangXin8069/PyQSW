@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 21:48 (v20261226214810)
+阶段: A1/A5 L16 4-rank mixed multi-RHS B=2 对齐通过（Job12006744）
+================================================================================
+- SW Job12006744（4-rank grid(2,1,2,1)，L16 16^3×32 local(8,16,8,32)，
+  生产库 1520215B sha ba500013…af43，c128 API + PYQSW_CLOVER_MIXED=1，
+  B=2，`probe_l16_mrhs_mpi_align.py 2,1,2,1`）：
+  * c128 mixed：tile1 ms1117.970、tile2 ms931.446，its[11,11]，
+    rel=[3.999e-10,2.103e-10]，max_true_rel=3.999e-10 finite=True；
+    与逐源 mixed 单解 maxdiff=0.0；single_true_rel=3.999e-10；
+    `L16_MRHS_MPI_CASE_DONE C128`。
+  * c64 plain：tile1/2 ms508.892/509.360，its[7,7]，
+    rel=[2.801e-7,2.753e-7]，max_true_rel=2.801e-7 finite=True，
+    maxdiff=0.0；`L16_MRHS_MPI_CASE_DONE C64`。
+  * `L16_MRHS_MPI_DONE`。
+- 结合 2-rank Job12006606，L16 多 rank mixed multi-RHS（x-split 与 xz-split）
+  均与逐源 mixed 单解逐位一致、真残差 fail-closed；4-rank tile2 相对 tile1
+  约1.2×提速（c128 1118→931ms）。未改代码/生产库；本地82 tests通过。

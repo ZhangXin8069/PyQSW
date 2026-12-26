@@ -1273,3 +1273,4 @@
 - `v20261226213203.txt` — 单源mixed复用已收敛残差 Job12006156：生产库1520215B sha ba500013；L16 mixed逐源solve_total -4.4%，multi绝对值不变，its/rel/maxdiff0不变；82 tests。
 - `v20261226214043.txt` — B1 SWPyTorch真实2-rank fgmres Job12006326：full/parity finite达iteration_limit rel0.7132/0.5045，本地CPU同配置0.7133/0.5097一致；非通信崩溃；配置需更大max_iter；未改代码。
 - `v20261226214530.txt` — A1/A5 L16 2-rank mixed multi-RHS B2 Job12006606：c128 tile1/2 1105/720ms its11 rel3.401e-10 maxdiff0；c64 plain 315.9/314.8ms its7 rel2.736e-7 maxdiff0；finite。
+- `v20261226214810.txt` — A1/A5 L16 4-rank mixed multi-RHS B2 Job12006744：c128 tile1/2 1118/931ms its11 rel3.999e-10 maxdiff0；c64 plain 508.9/509.4ms its7 rel2.801e-7 maxdiff0；finite。

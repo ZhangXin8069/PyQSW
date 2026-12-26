@@ -2707,3 +2707,8 @@
 - grid(2,1,1,1) local(8,16,16,32) c128 API+PYQSW_CLOVER_MIXED=1：tile1/2
   1104.983/720.168ms its[11,11] max_true_rel3.401e-10 maxdiff0；c64 plain
   315.885/314.817ms its[7,7] rel2.736e-7 maxdiff0；均 finite。
+
+### 2026-12-26 — L16 4-rank mixed multi-RHS B=2（Job12006744）
+- grid(2,1,2,1) local(8,16,8,32) c128 mixed：tile1/2 1117.970/931.446ms
+  its[11,11] max_true_rel3.999e-10 maxdiff0；c64 plain 508.892/509.360ms
+  its[7,7] max_true_rel2.801e-7 maxdiff0；finite DONE。
