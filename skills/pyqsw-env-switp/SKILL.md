@@ -748,3 +748,14 @@ metadata:
   `data/tmp/self_monitor_20261226.sh`（PID 文件 `data/tmp/self_monitor_20261226.pid`，
   心跳日志 `data/tmp/self_monitor_20261226.log`），输出
   `继续推进.任务书为[logs/20261226.txt]`；旧任务书守护 PID35685 已退出。
+
+
+### 2026-12-26 — torch-qsw 上游直接差分首轮（L8/L16）
+- 本地 `data/tmp/align_l8_torch_diff.py` 对 `refer/git-rep/PyQCU` 的 `pyqcu.torch`
+  做同输入差分：L8 76/76 PASS、L16 9/9 PASS（L16 identity-gauge Wilson 相对差
+  6.22e-8；L8 c64 Wilson/Clover 绝对差约 1e-7–9e-7，其余多为 0/≤1e-10）。
+- 涵盖 solver、linalg、tools、gamma/规范场/源、dslash 公共 API 与 Hopping/Sitting/
+  Operator 类、Stout/Wuppertal；结果见 `data/tmp/align_l8_l16_torch_diff.out`。
+- 未覆盖直接差分项（待补）：mixed_bistabcg_batch、give_null_vecs_mt、Krylov 驱动、
+  TorchLinearOperator 适配器、Laplacian eigenpairs、build_stencil_mt；strict-MG
+  为上游弃用项，不纳入移植/对齐。

@@ -551,3 +551,12 @@
 > 对齐流程组织（L8 逐 API 差分 → L16 集成/多 rank → L24 回归 → 配额允许后
 > L32/L48 生产验证）。已弃用组件（如 strict-MG）标 N/A 并移出移植/对齐范围；
 > 监控器已更新指向新任务书（会话级 100 s Monitor 与独立 OS 守护）。
+
+
+> 2026-12-26 L8/L16 torch-qsw 上游直接差分首轮：本地 harness
+> `data/tmp/align_l8_torch_diff.py` 对 `refer/git-rep/PyQCU` 的 `pyqcu.torch`
+> 同输入比对，L8 76/76 PASS（solver/linalg/tools/gamma/规范场/源/dslash类/Stout+
+> Wuppertal），L16 9/9 PASS（Laplacian/源/传递/单位规范场Wilson相对差6.2e-8）。
+> 尚待直接差分：mixed_bistabcg_batch、give_null_vecs_mt、Krylov驱动、
+> TorchLinearOperator适配器、Laplacian eigenpairs、build_stencil_mt；strict-MG
+> 已弃用不纳入。

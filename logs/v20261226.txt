@@ -110,6 +110,19 @@
   显著快于 `opt_einsum`，保留回归。
 
 ### 3.2 当前 torch-qsw 参考状态
+- **L8/L16 直接差分 harness（2026-12-26 首轮）**：`data/tmp/align_l8_torch_diff.py`
+  对 `refer/git-rep/PyQCU` 的 `pyqcu.torch` 上游参考逐项同输入对比，本地 CPU：
+  **L8 76/76 PASS**（solver MR/FGMRES/CACG/multishift/通用BiCGStab/two-stage/TR-Lanczos/
+  CA-GCR/block BiCGStab/mixed BiCGStab；linalg；tools local_orthogonalize/restrict/prolong/
+  batch/apply_stencil/build_stencil/give_null_vecs；gamma/gauge/check_su3/sources；
+  dslash Clover/Wilson/eo/oe/hopping/wilson plus/minus/hopping+sitting+operator classes；
+  Stout/Wuppertal）；**L16 9/9 PASS**（Laplacian 周期/反周期、point/wall/momentum sources、
+  L16 local_orthogonalize/restrict/prolong、identity-gauge Wilson rel 6.22e-8）。
+  L8/L16 max diff 多为 0 或 ≤1e-10（c64 Wilson/Clover ~1e-7–9e-7绝对；L16 Wilson 相对6.2e-8）。
+  结果文件 `data/tmp/align_l8_l16_torch_diff.out`（未入库）。
+- 尚未纳入首轮上游直接差分的 torch API：`mixed_bistabcg_batch`、`give_null_vecs_mt`、
+  `TorchBiCGStabDriver`/`TorchCGDriver`、`TorchLinearOperator` 适配器、`laplacian_eigenpairs`、
+  `block_norm_many`/`build_stencil_mt` 等；strict-MG 已弃用不纳入。
 - `pyqsw/qsw/torch_backend.py` 约 **5958 行**，本地 **71 tests 通过（1 skipped）**；
   已覆盖单 rank：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
   CA-GCR/Laplacian 本征对、混合 MG V-cycle/preconditioner、Krylov 控制面驱动与 API 镜像；
@@ -320,10 +333,11 @@
 
 ## 9. 首批执行队列（下一轮监控起按序推进）
 
-1. **搭 L8/L16 对齐 harness 基线**：把现有 ABI/数值探针统一成 L8/L16 可复跑脚本清单
-   （记录几何/seed/dtype/参考输出/阈值），先覆盖 A1（普通 Clover BiCGStab multi-RHS/
-   mixed）、A2（旧 MG lifecycle）、A4（stencil builders）、A5（mixed/fine64）、
-   A6（多 rank halo）；每项先跑 L8。**Strict-MG 已弃用，不纳入 harness。**
+1. **L8/L16 harness 基线**：`data/tmp/align_l8_torch_diff.py` 已完成 torch-qsw vs 上游
+   `pyqcu.torch` 首轮 **L8 76/76 + L16 9/9 PASS**（2026-12-26）；随后把同一 harness 方法扩展到
+   SW 侧 A1/A2/A4/A5/A6（SW Job 需按配额做小作业），并补 torch 剩余 API 直接差分
+   （mixed_batch/null_vecs_mt/drivers/TorchLinearOperator/Laplacian eigenpairs 等）。
+   **Strict-MG 已弃用，不纳入 harness。**
 2. **torch-qsw 直接上游差分**：优先补 `pyqcu.torch` 同输入对比测试（solver/dslash/tools
    已移植函数），再补 B1/B3/B4/B5/B6 缺失模块（B2 strict 已弃用不移植）。
 3. **B7 前置**：在 L8/L16 合成非均匀 local dims（奇偶/变尺寸）验证 C compact/halo 内核；
@@ -352,6 +366,11 @@
   `skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`、
   `pyqsw/qsw/torch_backend.py`（同步状态与 strict 历史段注释）、
   `cpp/qsw/src/qsw_mg_strict_*.h`（弃用冻结注释）、`logs/AGENTS.md` 与本轮日志。
+- 2026-12-26 本轮补充：
+  * `stab2` 本地 tag 注释格式已按 `tag` skill 修正（`follow stab1, 1. ...; 2. ...; 3. ...; [claude code].`），
+    保留原 tagger/target，通过本地 `tag-chain.sh --check`；远端已推送标签改写需用户明确授权，
+    当前远端仍保留旧注释（未 force-update）。
+  * L8/L16 torch-qsw 上游直接差分首轮通过：L8 76/76、L16 9/9（见 §3.2）。
 - 监控更新：停止旧任务书会话 Monitor `bprtnce7u`；新会话 Monitor `bu865h3tn`（100 s，
   `继续推进.任务书为[logs/20261226.txt]`）；新独立 OS 守护 `data/tmp/self_monitor_20261226.sh`
   PID 2070（PPID 1），旧守护 PID 35685 已退出；screen `1997.sw`/`75946.sw` Attached；

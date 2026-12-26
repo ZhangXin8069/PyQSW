@@ -1161,3 +1161,4 @@
 - `v20261226160000.txt` — 监控器bp1puw88a到期重派bprtnce7u(100s)；screens Attached/PID35685存活/队列空/71 tests。
 - 新任务书 `logs/v20261226.txt` — 承接 `logs/v20261225.txt`；未对齐项 L8/L16 快速迭代对齐、优化方案汇总、Strict-MG 等弃用项 N/A、监控更新 bu865h3tn/PID2070。
 - `v20261226163000.txt` — 建立新任务书 logs/v20261226.txt；L8/L16 未对齐项对齐计划、优化方案汇总、Strict-MG 弃用/N/A、docs/skills/code comments 同步；监控更新 bu865h3tn+独立守护PID2070（旧35685退出）。
+- `v20261226164500.txt` — L8/L16 torch-qsw上游直接差分首轮（L8 76/76、L16 9/9 PASS；harness data/tmp/align_l8_torch_diff.py）；stab2本地tag注释格式修正（远端待授权）；文档/任务书/skills同步，71 tests。

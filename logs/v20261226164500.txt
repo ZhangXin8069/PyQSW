@@ -1,0 +1,26 @@
+================================================================================
+时间: 2026-12-26 16:45 (v20261226164500)
+阶段: L8/L16 torch-qsw 上游直接差分首轮；stab2 本地 tag 注释修正
+================================================================================
+结果:
+- 新增本地 harness data/tmp/align_l8_torch_diff.py（未入库），对 refer/git-rep/PyQCU
+  的 pyqcu.torch 逐项同输入比对：
+  * L8 76/76 PASS：solver MR/FGMRES/CACG/multishift/bistabcg(+history)/two-stage/
+    TR-Lanczos(Hermitian)/CA-GCR/block BiCGStab(block+diagonal)/mixed BiCGStab；
+    linalg block_vdot/batch_vdot/batch_norm2/norm/vdot/norm_many/vdot_many；
+    tools local_orthogonalize/restrict/prolong/restrict_batch/prolong_batch/
+    apply_stencil/build_stencil/give_null_vecs；gamma/gamma5/gamma_gamma；
+    generate_gauge_field/check_su3/point/wall/volume/z2/momentum sources；
+    dslash make_clover/add_I/cut_I/inverse/give_wilson/eo/oe/hopping±/wilson±/
+    hopping_class/sitting_class/operator；Stout/Wuppertal；
+  * L16 9/9 PASS：Laplacian(周期/反周期)、point/wall/momentum sources、
+    local_orthogonalize/restrict/prolong、identity-gauge Wilson 相对差 6.219e-8。
+  * 结果 data/tmp/align_l8_l16_torch_diff.out（未入库）。
+  * 首轮未覆盖的 torch 直接差分项：mixed_bistabcg_batch/give_null_vecs_mt/
+    TorchBiCGStabDriver/TorchCGDriver/TorchLinearOperator 适配器/
+    laplacian_eigenpairs/block_norm_many/build_stencil_mt（后续补齐）。
+- stab2 tag 注释格式本地修正：保留原 target 73692658 与 tagger 元数据，改为
+  follow stab1 + 编号分号 + [claude code].；本地 tag-chain.sh --check PASS。
+  远端已推送标签改写需用户明确授权，当前未 force-update。
+- 文档/任务书/日志/skills 同步更新；本地 71 tests 通过（1 skipped）。
+监控 bu865h3tn(100s)+独立守护PID2070；screens Attached；远程队列空。

@@ -632,3 +632,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > L32/L48 production).  Deprecated components (e.g. strict-MG) are marked N/A
 > and excluded from porting/alignment; monitoring is updated to the new
 > taskbook (session 100 s Monitor and independent OS daemon).
+
+
+> 2026-12-26 L8/L16 torch-qsw direct differential (first round): local harness
+> `data/tmp/align_l8_torch_diff.py` compared `torch_backend.py` against upstream
+> `refer/git-rep/PyQCU` `pyqcu.torch` on identical inputs: L8 76/76 PASS
+> (solvers/linalg/tools/gamma/gauge/sources/dslash classes/Stout+Wuppertal) and
+> L16 9/9 PASS (Laplacian/sources/transfer/identity-gauge Wilson rel 6.2e-8).
+> Remaining direct-diff items: mixed_bistabcg_batch, give_null_vecs_mt, Krylov
+> drivers, TorchLinearOperator adapter, Laplacian eigenpairs, build_stencil_mt;
+> strict-MG excluded as deprecated.
