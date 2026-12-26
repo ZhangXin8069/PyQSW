@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-26 15:27 (v20261226152710)
+阶段: B1 LegacyMultigrid L16 几何（16^3×32 c64, dof[12,4] E4 代理）直接差分
+================================================================================
+- 本地 CPU 后台直接差分（refer/git-rep/PyQCU solver.LegacyMultigrid vs
+  pyqsw.qsw.torch_backend.LegacyMultigrid）：c64 16^3×32，U/cl 固定随机，
+  min_size=8，max_level=2，levels=[[16,16,16,32],[8,8,8,16]]，dof_list=[12,4]，
+  tol=1e-6，max_iter=4，num_restart=2，adaptive_correction=False，seed=123，
+  verbose=False，outer_solver=bicgstab：
+  * full-field：解 maxdiff=0.0，it3/native_tolerance，init 27.0s vs 26.9s，
+    solve 4.09s vs 6.06s；
+  * parity：解 maxdiff=0.0，it2/full_residual，full_rel
+    3.2858101642255983e-7 一致，init 15.9s vs 20.7s，solve 4.93s vs 5.90s。
+- 本地 81 tests（1 skipped）OK；上游差分 L8 96/96+L16 9/9 保持。
+- 结论：B1 LegacyMultigrid 已覆盖 L16 几何（dof[12,4] E4 代理）；剩余默认
+  dof[12,24] 全量差分与 SW 真实 MPI torch 多 rank 对比。

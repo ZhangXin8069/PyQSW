@@ -1082,3 +1082,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 92.807ms/3.300e-10/reldiff4.862e-9 (Job 11989371);
 > 4-rank xz-split grid(2,1,2,1) phase(-1,1,-1,-1) plain 48.300ms/3.477e-9,
 > mixed its12/78.598ms/1.604e-11/reldiff4.571e-9 (Job 11989403); all finite.
+
+
+> 2026-12-26 B1 LegacyMultigrid L16 geometry (c64 16^3x32, dof[12,4] E4 proxy,
+> min_size=8, levels 16^4/8^4): full-field bicgstab solution diff=0.0 (it3/
+> native_tolerance, init 27.0s vs 26.9s, solve 4.09s vs 6.06s); parity
+> bicgstab diff=0.0 (it2/full_residual, full_rel 3.2858e-7, init 15.9s vs
+> 20.7s).  Default dof[12,24] L16 and real SW-MPI remain.  A9 preliminary SW
+> probe Job11989681: manual odd local dims (8,8,7,16) rejected by native
+> validate_geometry with status 1 invalid; even control accepted (fail-closed
+> confirmed; odd/non-uniform local dims require C geometry/parity/halo
+> refactor).

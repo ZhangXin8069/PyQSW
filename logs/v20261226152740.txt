@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 15:27 (v20261226152740)
+阶段: A9 前置审计：SW 单 rank 奇数 local extent fail-closed 实测
+================================================================================
+- 本地探针 data/tmp/probe_a9_odd_dims.py 上传至
+  pyqsw_sw/probe/probe_a9_odd_dims.py；手动构造 params[58]（绕过
+  define.make_params 的偶数校验），单 rank bsub 作业 Job11989681（-n 1 -cgsp 64）：
+  * odd local dims=(8,8,7,16) 调 applyInitQsw -> QswNativeError
+    "applyInitQsw failed with status 1 (invalid argument)"；
+  * even control dims=(8,8,8,16) -> applyInitQsw ACCEPT。
+- 原因：`cpp/qsw/src/qsw_host.c` `validate_geometry`（第448-456行）要求四个 local
+  extent 均为正偶数（extent & 1 即 QSW_STATUS_INVALID）。
+- 结论：A9（L32 6CG z 11/11/10 奇数/变尺寸 local dims）需要 C 端几何/半格点/
+  奇偶布局与变尺寸 halo 交换重构，不能仅改 Python/probe；在实现前保持 status1
+  fail-closed。探针本地 data/tmp 未入库。

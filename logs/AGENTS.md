@@ -1211,3 +1211,5 @@
 - `v20261226150748.txt` — 同步矩阵 SW 表9行状态/证据更新（A1 multi-RHS/mixed、A2/A5 MG lifecycle/mixed V-cycle、A4 builder、null builder、A8 tuning N/A、多rank halo）；form审计通过。
 - `v20261226151008.txt` — B1 LegacyMultigrid antiperiodic-t boundary_phase直接差分：full/parity×bicgstab/fgmres及parity batch解/it/stop/rel全diff0；81 tests；剩余SW真实MPI/L16。
 - `v20261226152223.txt` — A6 L8多方向phase：Job11989203 x-split(-1,1,1,-1)、11989306 y-split(1,-1,1,-1)、11989371 z-split(1,1,-1,-1)、11989403 4-rank xz(-1,1,-1,-1) plain+mixed正确/真残差3.5e-9/1.6e-11..6.2e-10 finite。
+- `v20261226152710.txt` — B1 LegacyMultigrid L16几何16^3×32 c64 dof[12,4]直接差分：full/parity bicgstab解diff0、it/stop/全残差一致（init27.0/15.9s,solve4.09/4.93s）；81 tests；剩余默认E24/SW真实MPI。
+- `v20261226152740.txt` — A9前置审计SW Job11989681：手动params odd local (8,8,7,16) applyInitQsw被validate_geometry拒绝status1 invalid，even control ACCEPT；A9需C几何/奇偶/变尺寸halo重构。

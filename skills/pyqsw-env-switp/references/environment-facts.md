@@ -2406,3 +2406,10 @@
   z-split(1,1,-1,-1)、11989403 4-rank xz(-1,1,-1,-1)：plain+mixed 均 finite，
   true_rel 3.5e-9 / 1.6e-11..6.2e-10，reldiff 3.6-5.6e-9；remote probe
   `pyqsw_sw/probe/probe_a6_phase_mpi.py`（本地 data/tmp 未入库）。
+
+### 2026-12-26 — B1 LegacyMultigrid L16 几何与 A9 奇数 local dims 审计
+- B1 L16 16^3×32 c64 dof[12,4] E4 代理：full/parity bicgstab 上游直接差分
+  diff=0（init27.0/15.9s，solve4.09/4.93s）。剩余默认 E24 全量与 SW 真实 MPI。
+- A9 SW Job11989681：手动 odd local (8,8,7,16) applyInitQsw 被 native
+  validate_geometry 拒绝 status1 invalid（even control 通过）；奇数 local dims
+  需 C 几何/半格点/奇偶/变尺寸 halo 重构，实现前 fail-closed。

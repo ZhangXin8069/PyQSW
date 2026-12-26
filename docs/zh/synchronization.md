@@ -946,3 +946,12 @@
 > 92.807ms/3.300e-10/reldiff4.862e-9；
 > 4-rank xz-split grid(2,1,2,1) phase(-1,1,-1,-1) plain 48.300ms/3.477e-9，
 > mixed its12/78.598ms/1.604e-11/reldiff4.571e-9；全部 finite=True。
+
+
+> 2026-12-26 B1 LegacyMultigrid L16 几何（c64 16^3×32，dof[12,4] E4 代理，
+> min_size=8，levels 16^4/8^4）：full bicgstab 解 diff=0.0（it3/native_tolerance，
+> init 27.0s vs 26.9s，solve 4.09s vs 6.06s）；parity bicgstab diff=0.0
+> （it2/full_residual，full_rel 3.2858e-7，init 15.9s vs 20.7s）。默认 dof[12,24]
+> 全量 L16 与真实 SW-MPI 仍待。A9 前置 SW 探针 Job11989681：手动 odd local
+> (8,8,7,16) 被 native validate_geometry 以 status1 invalid 拒绝，even control
+> 通过（fail-closed 确认；奇数/非均匀 local dims 需 C 几何/奇偶/halo 重构）。
