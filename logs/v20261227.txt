@@ -719,3 +719,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   同一 malloc error，扩展 SWT_BLACKLIST 无效（Jobs12031813/12031921/12032052）。
   本地/CPU 上游差分已通过；实机证据保持未完成，无生产改动，临时文件清理；
   详见 logs/v20261227072600.txt。
+
+- 2026-12-27 SWPyTorch 导入期默认张量修复：`pyqsw/qsw/torch_backend.py`
+  `LegacyMultigrid.__init__` 的 `kappa=torch.Tensor([0.1])`/`u_0=torch.Tensor([1.0])`
+  默认参数改为 None + 函数内构造，避免模块导入时在 SWPyTorch 触发 8GB cross
+  malloc error；本地 84 tests OK（含上游差分）；B3 build_stencil 运行期阻塞仍
+  待解决（v20261227072600）；详见 logs/v20261227073100.txt。

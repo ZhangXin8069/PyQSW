@@ -3121,8 +3121,9 @@
   `import torch_backend_latest` / `from pyqsw.qsw import torch_backend` 在
   真实 SWPyTorch 2-MPE 作业中即报
   `malloc error,please check <<bsub: -cross size>> !!!!!! 8589934592`
-  （/tmp 临时副本把默认值改 None 后可继续导入）。后续若需在 SWPyTorch 使用该
-  模块，应把默认参数改为 `None` 并在 `__init__` 内按需构造（本地源码暂未改）。
+  （临时副本把默认值改 None 后可继续导入）。2026-12-27 已在源码修复：
+  `LegacyMultigrid.__init__` 默认参数改为 `kappa=None, u_0=None`，在函数体内
+  按需构造，避免导入期 SW 张量构造（见 logs/v20261227073100.txt）。
 - 绕过模块导入后，用 numpy 生成 raw/lonv/m 参数并以 numpy 实现 matvec，
   raw/lonv/m 阶段正常，但 `build_stencil_torch` 进入
   `_probe_point_fast_torch` 后两 rank 仍报同一 8GB cross malloc error；

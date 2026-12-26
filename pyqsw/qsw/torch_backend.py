@@ -6651,8 +6651,12 @@ class LegacyMultigrid:
 
     variant = "legacy"
 
+    # Default kappa/u_0 tensors are created inside __init__ rather than as
+    # signature defaults: signature defaults evaluate at module import time,
+    # which triggers SWPyTorch tensor allocation/cross-memory failures even
+    # when LegacyMultigrid is never instantiated.
     def __init__(self, dtype_list, device_list, U, clover_term,
-                 kappa=torch.Tensor([0.1]), u_0=torch.Tensor([1.0]),
+                 kappa=None, u_0=None,
                  clover_ee_inv=None, clover_oo_inv=None, min_size=4,
                  max_level=4, mg_grid_size=(2, 2, 2, 2),
                  num_convergence_sample=50, dof_list=None, tol=1e-6,
@@ -6712,6 +6716,8 @@ class LegacyMultigrid:
         self.min_size = min_size
         self.max_level = max_level
         self.kappa = kappa if kappa is not None else torch.Tensor([0.1])
+        if u_0 is None:
+            u_0 = torch.Tensor([1.0])
         self.clover_ee_inv = clover_ee_inv
         self.clover_oo_inv = clover_oo_inv
         self.mass = (1 / self.kappa - 8) / 2

@@ -1325,3 +1325,4 @@
 - `v20261227064200.txt` — A4 tagged builder 批量 S 应用（abatch=4）：L16 6-rank非均匀 stencil0.932-0.939→0.800-0.807（-14.5%，Galerkin/true_rel逐位同基线）、L8 2-rank 0.212→0.151（-28.8%）、L8 c128 0.323→0.271（-16.1%，全部数值同基线）；最终生产库1579946B sha541070f9（host b3544e40）；Jobs12030160/12030225/12030291/12030337/12030395/12030493。
 - `v20261227064900.txt` — A4 批量 builder 单 rank c64 回归 Job12030813：abatch=4、stencil0.216 vs0.212、Galerkin4.343403e-7/OLD true_rel1.683583e-14/MRHS逐位同基线；生产库541070f9不变。
 - `v20261227072600.txt` — B3 真实 SWPyTorch 2-MPE build_stencil 尝试：模块默认参数 torch.Tensor 导入期 8GB malloc error（临时 patch 后绕过），build_stencil 运行期仍同一 8GB malloc error（扩展 SWT_BLACKLIST 无效），B3 实机证据保持未完成；无生产改动，临时文件清理。
+- `v20261227073100.txt` — SWPyTorch 导入期默认张量修复：LegacyMultigrid.__init__ 的 kappa/u_0 torch.Tensor 默认参数改为 None 并在函数内构造；84 tests OK（上游差分通过）；B3 build_stencil 运行期阻塞仍在（v20261227072600）。

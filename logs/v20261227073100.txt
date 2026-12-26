@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-27 07:31 (v20261227073100)
+阶段: SWPyTorch 导入期默认张量修复（torch_backend.LegacyMultigrid）
+================================================================================
+- B3 实机尝试发现 `LegacyMultigrid.__init__` 的签名默认参数
+  `kappa=torch.Tensor([0.1])`、`u_0=torch.Tensor([1.0])` 在模块导入期即构造
+  SW torch 张量，SWPyTorch 2-MPE 下直接触发 8GB cross malloc error（即使从未
+  实例化 LegacyMultigrid）。
+- 修复 `pyqsw/qsw/torch_backend.py`：`LegacyMultigrid.__init__` 默认参数改为
+  `kappa=None, u_0=None`，在函数体内按需构造（kappa 仍沿用既有 None fallback，
+  u_0 增加 `if u_0 is None: u_0 = torch.Tensor([1.0])`），并加注释说明导入期
+  求值原因。其余默认参数仅类型/device 常量，无张量分配。
+- 验证：本地 `test_placeholder`/`test_einsum`/`test_qsw` 84 tests OK
+  （1 skipped，含上游直接差分）；B3 真实 SWPyTorch `build_stencil_torch`
+  运行期 8GB malloc error 阻塞仍记录在 v20261227072600.txt（本修复解除导入层
+  阻塞，未改 C 生产库；生产库仍 541070f9 stab18）。

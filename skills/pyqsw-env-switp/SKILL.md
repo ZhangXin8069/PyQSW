@@ -1003,8 +1003,8 @@ metadata:
 - **2026-12-27 SWPyTorch 8GB cross malloc 经验（B3 build_stencil 尝试阻塞）**：
   ① `torch_backend.py` 中 `LegacyMultigrid.__init__(..., kappa=torch.Tensor([0.1]),
   u_0=torch.Tensor([1.0]))` 的默认张量在模块导入期即构造，SWPyTorch 2-MPE
-  下会直接报 `malloc error ... 8589934592`（临时副本改 None 可绕过）；写
-  SWPyTorch 可导入模块时应将默认参数改为 None 并在函数内创建。
+  下会直接报 `malloc error ... 8589934592`（临时副本改 None 可绕过）；已修复源码
+  `LegacyMultigrid.__init__` 默认参数为 None + 函数内构造。
   ② `build_stencil_torch` 在真实 SWPyTorch 2-MPE（即使 raw/lonv/matvec 全用
   numpy 生成、并扩展 SWT_BLACKLIST 包含 einsum/stack/matmul 等）仍于
   `_probe_point_fast_torch` 内报同一 8GB malloc error；B3 实机 build_stencil
