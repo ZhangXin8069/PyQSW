@@ -1179,3 +1179,10 @@
   0.966→1.018、L8 c128 0.881→0.968）；生产库 1520215 B sha256
   192e8f2a…7f93；82 tests/Sphinx/form通过；tag `stab8` 已推送 origin/gitlab
   （main=75881ca，tag对象=8badd7d）。
+
+- **里程碑标签 stab9（2026-12-26）**：mixed multi-RHS/单源残差复用优化
+  （L16 mixed 单源 -4.4%、multi solve-only0.755/0.928）；L16 mixed 2/4-rank
+  对齐、SWPyTorch 2-rank fgmres 行为核对、最新库 4-rank mixed MG 回归；
+  fused mode1/3/mode4 负结果与回退；生产库 ba500013…af43（1520215B）；
+  82 tests/Sphinx/form通过；tag `stab9` 已推送 origin/gitlab
+  （main=d0bbc18，tag对象=a687c00）。

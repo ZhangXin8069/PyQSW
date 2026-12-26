@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 22:20
+阶段: 里程碑标签 stab9 创建并推送 origin/gitlab
+================================================================================
+- 标签：`stab9`（annotated，target `d0bbc18`，tag 对象
+  `a687c00d9b798c04fc04b2fb740d42e9b8210926`）；follow stab8：
+  1) mixed multi-RHS 与 single-source 复用已收敛轮残差，跳过最终重复
+  c128 Dirac；L16 mixed 单源 solve_total 2642.7→2527.1ms（约 -4.4%），
+  multi tile1/2 solve-only0.755/0.928、all-in1.524/1.880（Jobs12005808/
+  12006156）；2) L16 mixed multi-RHS 2/4-rank x-split/xz-split 对齐与
+  SWPyTorch 2-rank fgmres 行为核对（Jobs12006606/12006744/12006326），
+  最新库 4-rank mixed MG 均匀回归逐项与历史一致（Job12007767）；
+  3) fused mode1/3 与 mode4 batch msym 负结果/回退、生产库
+  ba500013…af43（1520215B），任务书/双语文档/core/skills 同步，本地82
+  tests/Sphinx/form通过；[claude code].
+- 验证：`git ls-remote origin` main=d0bbc18，stab9 tag 对象=a687c00；
+  队列无活跃作业；screens 保活 PID5892/5893；独立守护 PID2070。
