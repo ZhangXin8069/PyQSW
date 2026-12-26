@@ -1,0 +1,10 @@
+================================================================================
+时间: 2026-12-26 16:04 (v20261226160432)
+阶段: 同步矩阵 SW 行补充 A1/A5/A6 最新证据
+================================================================================
+- docs/en|zh/synchronization.md 更新：Clover BiCGStab/multi-RHS（B=4 共享
+  speedup1.84-2.04× c128/2.285× c64，SW Jobs11990717/11990771）；base MG
+  transfer（L16 4-rank time-split Jobs11990917/11990983）；Clover MG lifecycle
+  与 mixed precision（A5 mixed fine c128+coarse c64 2/4-rank Jobs11991131/
+  11991253；reverse fail-closed）。
+- form 审计通过。
