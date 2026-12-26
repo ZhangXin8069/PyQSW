@@ -1,0 +1,10 @@
+================================================================================
+时间: 2026-12-26 22:14
+阶段: B1 同步矩阵状态标签与近期证据对齐（纯文档审计）
+================================================================================
+- 更新 docs/en|zh/synchronization.md B1 相关行状态标签：真实 SWPyTorch 两进程
+  已覆盖 4^4 full-field/parity/full-batch/parity-batch（Jobs11998906/11999292）
+  与 L8 规模 8^3×8 full-field（Job12000507），fgmres 行为与本地 CPU 一致
+  （Job12006326）；将旧“full-field; parity/L16 pending”“real SW-MPI torch
+  comparison pending”更新为“full/parity/batch; L16-scale pending”。
+- 未改代码/生产库；本地 82 tests 保持；会话 monitor `bo9ylztdd`；队列空。

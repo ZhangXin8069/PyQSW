@@ -1276,3 +1276,4 @@
 - `v20261226214810.txt` — A1/A5 L16 4-rank mixed multi-RHS B2 Job12006744：c128 tile1/2 1118/931ms its11 rel3.999e-10 maxdiff0；c64 plain 508.9/509.4ms its7 rel2.801e-7 maxdiff0；finite。
 - `v20261226215830.txt` — A1 fused c64 batch msym负结果 Job12007116：true residual0.5048失败status3；判定布局/模式不匹配，已恢复生产库ba500013/源码，82 tests。
 - `v20261226221030.txt` — A1 mode4 fused batch msym负性能结果 Jobs12007518/12007608：数值正确但tile2慢4.5%/3.5%（额外72行LDM使z-tile减半）；已回退生产库ba500013/源码，82 tests。
+- `v20261226221221.txt` — B1同步矩阵状态标签对齐：真实两进程full/parity/batch与L8规模证据、fgmres一致性；L16规模待补；纯文档。
