@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 13:31 (v20261226133100)
+阶段: A4 tagged builder 退化 coarse extent 行为核查
+================================================================================
+- Job11984307（c128）：
+  * extent1：fine compact 4^3x4→coarse 1^4 E=2，null+tagged builder 支持，
+    rc=0，Galerkin rel1.909e-15；
+  * 奇数粗化 block3：fine compact 6^3x6→coarse (2,2,2,3) E=2，支持 rc=0，
+    Galerkin rel1.281e-15。
+- Job11984182（同一探针首次 extent1 用 fine 8^3x8）：block8 使 null-vector LDM
+  需求 K*elem 超过 QSW_LDM_POOL_BYTES，返回 status2 fail-closed（不越界/不静默）。
+- 结论：A4 tagged builder 退化 extent 支持/fail-closed 行为已明确并记录；
+  任务书/双语同步矩阵/skills/日志同步；剩余 local/windowed/transition builder
+  exact/torch 比对与去重/内存/性能回归。

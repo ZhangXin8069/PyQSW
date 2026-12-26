@@ -254,8 +254,14 @@
       gal2.278e-15；c64 gram1.669e-6/gal4.757e-8；
     * L16 Job11984034（fine 16^3x16 compact→coarse 4^4）：c128 gram7.772e-15/
       gal1.354e-12；c64 gram2.623e-6/gal3.524e-7；全部 rc=0。
-  - 剩余：coarse extent=1/奇数/非均匀局部块等退化情形明确行为（支持或 fail-closed 记录）、
-    local/windowed/transition builder 同算子对 exact/torch 比对与去重/内存/性能回归。
+  - 退化情形（Job11984182/11984307，c128）：
+    * coarse extent=1：fine 4^3×4 compact→coarse 1^4 E2 支持，rc=0，Galerkin
+      rel1.909e-15；但 fine 8^3×8→1^4（block8）因 null-vector LDM 容量
+      `K*elem > QSW_LDM_POOL_BYTES` 返回 status 2 fail-closed（不越界/不静默）；
+    * 奇数粗化 block3（fine 6^3×6→coarse 2×2×2×3 E2）：支持 rc=0，Galerkin
+      rel1.281e-15。
+  - 剩余：local/windowed/transition builder 同算子对 exact/torch 比对与去重/内存/
+    性能回归（tagged builder 任意整除/退化 extent 行为已记录支持或 fail-closed）。
 - **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
   - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
     `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、

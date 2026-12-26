@@ -706,3 +706,11 @@
 > E=4）c128 gram7.772e-15/gal1.354e-12，c64 gram2.623e-6/gal3.524e-7；全部
 > rc=0。剩余 coarse extent=1/奇数退化行为与 local/windowed/transition builder
 > exact/torch 比对。
+
+
+> 2026-12-26 A4 tagged builder 退化 extent（Job11984182/11984307）：coarse
+> extent=1 在 fine 4^3×4 compact→1^4 E2 支持（rc=0，Galerkin rel1.909e-15）；
+> 较大 fine 8^3×8→1^4 因 null-vector LDM 容量 `K*elem > QSW_LDM_POOL_BYTES`
+> 返回 status 2 fail-closed；奇数粗化 block3（fine 6^3×6 compact→coarse
+> (2,2,2,3) E2）支持（rc=0，Galerkin rel1.281e-15）。local/windowed/transition
+> builder 同算子 exact/torch 比对待续。

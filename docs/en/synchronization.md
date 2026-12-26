@@ -807,3 +807,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > coarse 4^4, E=4) c128 gram7.772e-15/gal1.354e-12, c64 gram2.623e-6/
 > gal3.524e-7; all rc=0.  Degenerate extent-1/odd, local/windowed/transition
 > builder exact/torch comparisons remain.
+
+
+> 2026-12-26 A4 tagged builder degenerate extents (Jobs 11984182/11984307):
+> coarse extent=1 supported on fine 4^3x4 compact -> coarse 1^4 E=2 (rc=0,
+> Galerkin rel1.909e-15); larger fine 8^3x8 -> 1^4 hits null-vector LDM
+> capacity (`K*elem > QSW_LDM_POOL_BYTES`) and fails closed with status 2;
+> odd coarsening block3 fine 6^3x6 compact -> coarse (2,2,2,3) E=2 supported
+> (rc=0, Galerkin rel1.281e-15).  Local/windowed/transition builder exact/torch
+> comparisons remain.
