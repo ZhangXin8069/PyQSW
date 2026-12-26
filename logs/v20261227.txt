@@ -503,8 +503,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
    fallback 1.10×/1.626×（Jobs12028892/12028950/12028988）；继续优化通信/
    混合批量与新边界回归。
 3. **B1/B3/B5 真实 L16 规模 torch-qsw 对比**：在配额允许时安排 L16-size 真实
-   多进程 SWPyTorch 作业；先估算 init/solve 时间与内存并记录预算；同步
-   build_stencil/build_stencil_mt 实机对比证据。
+   多进程 SWPyTorch 作业；先估算 init/solve 时间与内存并记录预算；B3
+   build_stencil/build_stencil_mt 已补真实 2-MPE small 实机 PASS（Job12032626，
+   单 rank 口径；L16-size 及更大规模仍待配额）。
 4. **A2 levels>2 / A4 builder perf**：按上游契约推进多层级旧 MG lifecycle 递归
    与 builder 去重/内存量化；保持 fail-closed 和 L8/L16 差分。
 5. **A10 L32/L48 生产调优**（配额门禁）：L32 outer/post 降本、L48 单节点/跨节点
