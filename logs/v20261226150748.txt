@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 15:07 (v20261226150748)
+阶段: 同步矩阵 SW（cuda-qcu → sw-qsw）状态行更新
+================================================================================
+- docs/en/synchronization.md 与 docs/zh/synchronization.md 更新 SW 表 9 行状态/证据：
+  Clover BiCGStab/multi-RHS（A1 L8/L16 单/2/4-rank/time-split、mixed 多配置、
+  共享批性能待测）；base MG transfer/coarse/wide；Clover MG lifecycle（A2/A5
+  mixed V-cycle、2/4-rank、levels>2 fail-closed、verify 双布局）；local/transition
+  stencil builder（A4 local vs tagged 2-rank、block4/退化/transition、perf 待量化）；
+  null-vector builder/CGS2（已接生产 MG setup）；mixed precision（A1/A5 证据、
+  mixed 多 rank 与反向组合待补）；tuning/cache/runtime（A8 N/A + SW 内部缓存/env
+  审计）；多 rank Stout/Clover halo（host ghost halo 已验证、无核内重叠）。
+- form 审计通过；文档表格与任务书状态一致。

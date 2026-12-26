@@ -17,16 +17,16 @@
 | Stout/Gauss | 单/多 rank | OK | LDM内核；多rank ghost halo；L24/L32/L48生产Stout验证 |
 | Clover make/inverse/apply | c64/c128、单/多rank | OK | block-diag compact；multi-rank direct_out 消除 clover_ext；L48 setup验证 |
 | Clover dslash/Dirac/reconstruct | S_p 契约 | OK | Schur 契约对齐、warm start params[57]、真残差 fail-closed |
-| Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 solve 29.926s，相对 c128 49.365s ≈1.65×）；multi-RHS 顺序调用未共享批处理 |
-| base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2-rank 验证；已接入新两层 Clover MG FGMRES；wider halo/邻块缓存优化待重连验证 |
+| Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL（功能多RHS/混合已对齐；共享批性能待测） | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 ≈1.65×，Job11866162）；multi-RHS `rhs_tile=1/2` 与逐源单解 maxdiff=0（L8/L16 单/2/4-rank 与 time-split c128/c64；Jobs11975654/11976258/11976544/11976640/11977938）；mixed c64/c128 reliable update 已验证 L8/L16 1/2/4-rank/time-split（Jobs11976037/11978566/11982563/11983605/11983756/11983820/11985409/11985526/11985700，reldiff约2–8e-9）；共享批处理性能收益待测/实现 |
+| base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2-rank 验证；已接入两层 Clover MG FGMRES；wider halo/邻块缓存优化待验证 |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐（历史内核保留冻结） |
 | Strict Init/End/VCycle/FGMRES | 递归、FGMRES | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐 |
-| Clover MG lifecycle / preconditioner / multi-RHS | 真实 coarse MG、fine64/coarse_c64、MR/FGMRES 平滑 | PARTIAL（两层真 MG 路由完成） | 旧 lifecycle/preconditioner/group/multiRhs 入口 levels=2 改走 native wide-MG/真 V-cycle（L8/L16 单 rank/2 rank c128/c64 PASS，精确 Galerkin/direct wide-MG/BiCGStab/Dirac 真残差对齐；levels=1 保留 fine-only 参考；mixed fine64/coarse_c64 V-cycle 已支持（L8/L16 对齐）；levels>2 显式 fail-closed；verify 支持 compact+full-time 双布局）；两层宽 FGMRES+tagged builder 已有 L24/L32/L48 setup 验证 |
-| local/transition stencil builder | GPU windowed/colored、多rank | IMPL | 新增分布式 tagged 33-run Galerkin builder（确定性全局tag+Cholesky demux，单/2-rank 与旧精确 builder rel~1e-15 c128）；L24 E2 实测匹配旧 builder，去重/性能优化待验证 |
-| null-vector builder/block CGS2 | 逆迭代/正交化 | PARTIAL | 小测试通过；新 MG 原型用随机 block-orthonormal，生产级逆迭代/批处理 null 加速待完成 |
-| 混合精度/coarse c64/fine64 | c64 Krylov+c128 reliable residual、coarse c64 | PARTIAL | C opt-in 混合驱动（c64解+c128残差修正）L24验证≈1.65×；MG 尚无 fine64/coarse_c64 生产资产 |
-| tuning/cache/runtime knobs | solver/MG tuning cache | PARTIAL | 无 tuning cache；仅混合驱动 env 容差旋钮 |
-| 多rank Stout/Clover halo | kernel内GPU halo | PARTIAL | host扩展ghost（direct_out消除clover_ext），无通信重叠 |
+| Clover MG lifecycle / preconditioner / multi-RHS | 真实 coarse MG、fine64/coarse_c64、MR/FGMRES 平滑 | PARTIAL（两层真 MG 路由完成） | 旧 lifecycle/preconditioner/group/multiRhs 入口 levels=2 改走 native wide-MG/真 V-cycle（L8/L16 单/2/4-rank c128/c64 PASS，精确 Galerkin/direct wide-MG/BiCGStab/Dirac 真残差对齐；levels=1 保留 fine-only 参考；mixed fine64/coarse_c64 V-cycle L8/L16 单 rank 对齐；levels>2 显式 fail-closed；verify 支持 compact+full-time 双布局）；两层宽 FGMRES+tagged builder 已有 L24/L32/L48 setup 验证；剩余 mixed 多 rank 与 c64-fine/c128-coarse 反向（fail-closed） |
+| local/transition stencil builder | GPU windowed/colored、多rank | IMPL（构建器已对齐；性能待优化） | 分布式 tagged 33-run Galerkin builder（确定性全局tag+Cholesky demux，单/2-rank 与旧精确 builder rel~1e-15 c128）；local/windowed vs tagged 2-rank x-split 一致（c64/c128，Job11985812）；block4/退化 extent/local/transition 探针一致；剩余退化局部块（奇数/局部 extent=1，依赖 A9 奇数 local dims）与去重/内存/性能量化 |
+| null-vector builder/block CGS2 | 逆迭代/正交化 | OK/IMPL | 已实现并接入生产 MG setup；L8/L16/L24/L32/L48 构建器运行验证（E2/E4/E8+block 变体）；退化局部块/奇数 local extents 归 A4/A9 |
+| 混合精度/coarse c64/fine64 | c64 Krylov+c128 reliable residual、coarse c64 | PARTIAL | C opt-in 混合驱动（c64解+c128残差修正）L24≈1.65×（Job11866162）；Clover BiCGStab mixed 已验证 L8/L16 单/2/4-rank/time-split（reldiff约2–8e-9）；Legacy-MG fine64/coarse_c64 mixed V-cycle L8/L16 单 rank 对齐（Jobs11982447/11982492）；mixed 多 rank MG 与 c64-fine/c128-coarse 反向待补/fail-closed |
+| tuning/cache/runtime knobs | solver/MG tuning cache | N/A（CUDA调优）/ SW env+缓存已审计 | 上游 tools.tune/QcuSession/block-size 调优属 CUDA 宿主机（A8 审计）；SW 内部 wide-MG/mixed 缓存与 env 开关已审计并在清空环境后跑生产 |
+| 多rank Stout/Clover halo | kernel内GPU halo | PARTIAL | host扩展ghost（direct_out消除clover_ext）；L8/L16/L24/L32/L48 多 rank Stout/Clover/Gauss 已验证；核内通信重叠/异步未实现 |
 | L24/L32/L48 性能同步 | AC9R stab88参考 | GAP | L24混合仍远慢于AC9R；L32/L48按L24门禁冻结 |
 
 ## torch-qcu → torch-qsw
