@@ -2287,3 +2287,10 @@
 ### 2026-12-26 — A2/A6 L16 2-rank time-split c64
 - Job11985055：Galerkin5.950e-7、old its1/true_rel1.620e-7/direct diff0、
   V-cycle ref1.310e-7、Group1.620e-7、old-vs-BiCG5.154e-7，warm0 finite。
+
+### 2026-12-26 — B3/B5 torch Hopping/Operator 分布式 roll 接入
+- `give_hopping_minus_torch`/`give_wilson_plus/minus_torch`/`HoppingTorch.matvec_batch`
+  改用分布式 roll 上下文（无上下文回落 torch.roll）。伪 2-rank 线程 communicator
+  full-field `HoppingTorch`/`OperatorTorch` matvec vs 全局单 rank diff=0（c128）；
+  新增测试 `test_distributed_hopping_operator_fake_mpi`；本地 75 tests；上游差分
+  L8 96/96 + L16 9/9 保持。

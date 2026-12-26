@@ -519,3 +519,9 @@
   is_distributed/face_tag/roll）；本地 2-rank 假 communicator 四轴 roll 与 torch.roll/
   上游 diff=0（新增 `test_distributed_roll_context_torch_reference`）；HoppingTorch/MG
   工具接入与 SW-MPI 多 rank 对比待续。
+
+- 2026-12-26 B3/B5 扩展：`HoppingTorch`/`OperatorTorch` full-field roll 接入分布式
+  上下文（`give_hopping_minus_torch`/`give_wilson_plus/minus_torch`/`matvec_batch`）；
+  伪 2-rank communicator 线程测试 `HoppingTorch`/`OperatorTorch` matvec 对全局单 rank
+  diff=0（新增 `test_distributed_hopping_operator_fake_mpi`，本地 75 tests）；上游
+  直接差分保持 L8 96/96 + L16 9/9。

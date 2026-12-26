@@ -13,3 +13,5 @@
   上游直接差分 L8 96/96 + L16 9/9 保持。
 - 剩余：build_stencil 等工具接入、compact parity 多 rank 与真实 MPI/SW-MPI 对比。
 - 任务书/双语同步矩阵/AGENTS/skills/日志同步。
+
+- 注：本轮 taskbook/docs/skills 同步补齐（与代码/测试同批提交在 fb0925a 后补提交）。

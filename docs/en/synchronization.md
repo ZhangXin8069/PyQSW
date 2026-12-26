@@ -847,3 +847,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > local(16,16,16,16), Galerkin rel5.950e-7, old MG its1 true_rel1.620e-7 vs
 > direct diff=0, V-cycle ref1.310e-7, Group1.620e-7, old-vs-BiCG5.154e-7;
 > warm0, finite.
+
+
+> 2026-12-26 B3/B5 torch distributed Hopping/Operator via roll context:
+> `give_hopping_minus_torch`, `give_wilson_plus/minus_torch` and
+> `HoppingTorch.matvec_batch` now use the distributed roll context (fallback
+> torch.roll without context).  With a fake 2-rank communicator in threads,
+> full-field `HoppingTorch`/`OperatorTorch` matvec matches the global
+> single-rank operator with diff=0 (c128; new unit test
+> `test_distributed_hopping_operator_fake_mpi`; 75 local tests).  Upstream
+> direct differentials remain L8 96/96 + L16 9/9.  Remaining: build_stencil
+> rollout, compact parity multi-rank and real MPI/SW-MPI comparisons.

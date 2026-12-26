@@ -744,3 +744,13 @@
 > local(16,16,16,16)，Galerkin rel5.950e-7，旧 MG its1 true_rel1.620e-7 vs
 > direct diff=0，V-cycle ref1.310e-7，Group1.620e-7，old-vs-BiCG5.154e-7；
 > warm0、finite。
+
+
+> 2026-12-26 B3/B5 torch 分布式 Hopping/Operator 接入 roll 上下文：
+> `give_hopping_minus_torch`、`give_wilson_plus/minus_torch` 与
+> `HoppingTorch.matvec_batch` 已改用分布式 roll 上下文（无上下文回落 torch.roll）。
+> 伪 2-rank communicator 线程测试中 full-field `HoppingTorch`/`OperatorTorch`
+> matvec 与全局单 rank 算子 diff=0（c128；新增单元测试
+> `test_distributed_hopping_operator_fake_mpi`；本地 75 tests）；上游直接差分保持
+> L8 96/96 + L16 9/9。剩余：build_stencil 等接入、compact parity 多 rank 与真实
+> MPI/SW-MPI 对比。
