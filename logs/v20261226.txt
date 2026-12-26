@@ -373,7 +373,9 @@
     58-int params 绕过 `define.make_params` 的偶数校验；odd local (8,8,7,16) 调
     `applyInitQsw` 被 C `validate_geometry`（`qsw_host.c:448-456` 全轴偶数检查）
     以 `QswNativeError status 1 (invalid argument)` fail-closed 拒绝；偶数 control
-    (8,8,8,16) ACCEPT。结论：A9 奇数 local extent 支持不能仅改 Python/probe，需
+    (8,8,8,16) ACCEPT；2-rank Job11990257（grid(2,1,1,1)，local (4,8,7,16)）
+    两 rank 同样 `applyInitQsw failed with status 1 (invalid argument)` fail-closed。
+    结论：A9 奇数 local extent 支持不能仅改 Python/probe，需
     重构 C 几何/半格点/奇偶布局与变尺寸 halo 交换；非均匀偶数仍待设计验证，
     在实现前的失败应保持 status1 fail-closed。
   - **实现拆解（待启动）**：

@@ -1216,3 +1216,4 @@
 - `v20261226153153.txt` — A4性能/内存基线量化：L8/L16 block4 null_s/stencil_s（0.26-6.8s）与tiny tagged31.3ms vs local8.1ms；工作区内存模型与mult[33]去重审计；退化局部块联动A9偶数约束fail-closed。
 - `v20261226153338.txt` — 任务书A9补充四步实现拆解（几何/奇偶偏移/变尺寸halo/LDM内核偶数假设清理/L8L16→L32验收顺序）；未改代码。
 - `v20261226153551.txt` — B1 LegacyMultigrid antiperiodic phase单测断言补充（parity finite+full_rel<1e-5）；81 tests OK。
+- `v20261226153902.txt` — A9 SW Job11990257 2-rank odd local (4,8,7,16) applyInitQsw status1 invalid fail-closed（两rank）。

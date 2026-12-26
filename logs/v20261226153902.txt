@@ -1,0 +1,9 @@
+================================================================================
+时间: 2026-12-26 15:39 (v20261226153902)
+阶段: A9 2-rank 奇数 local dims fail-closed 补充实测
+================================================================================
+- SW Job11990257（-n 2 -cgsp 64，stdout a9_odd_dims_mpi2.log）：
+  两 rank local (4,8,7,16)（grid (2,1,1,1)）手动 params 调 applyInitQsw 均报
+  QswNativeError: applyInitQsw failed with status 1 (invalid argument)。
+- 补充单 rank Job11989681 结论：奇数 local extent 在单/多 rank 均在
+  validate_geometry 阶段 fail-closed 拒绝；A9 需 C 几何/奇偶/变尺寸 halo 重构。
