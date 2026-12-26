@@ -2696,3 +2696,9 @@
 - `clover_bistabcg_mixed_impl` 复用 round>0 收敛残差跳过最终 c128 Dirac；
   生产库 1520215B sha ba500013…af43；L16 mixed B4 逐源 solve_total
   2642.7→2527.1ms / 2597.0→2482.8ms（-4.4%）；its/rel/max_true/maxdiff0不变。
+
+### 2026-12-26 — SWPyTorch 2-rank fgmres 行为核对（Job12006326）
+- 4^4 c64 dof[12,2] outer_solver="fgmres" max_iter6：SWPyTorch full/parity
+  finite，达 iteration_limit rel7.132e-1/5.045e-1；本地 CPU 同配置
+  7.133e-1/5.097e-1（max_iter30 仍 iter_limit3.679e-1/2.628e-1）。
+  非通信崩溃；fgmres 用该小配置本身收敛慢，收敛验证应增大 max_iter。

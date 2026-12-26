@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 21:40 (v20261226214043)
+阶段: B1 SWPyTorch 真实 2-rank LegacyMultigrid fgmres 行为交叉核对
+================================================================================
+- Job12006326（SWPyTorch 1.13，2 个独立 MPE 进程 + FileComm，-n2
+  -share_size4096，探针 probe_b1_torch_mg_sw_mpi2_fgmres.py）：
+  全局 (8,4,4,4) c64 grid(2,1,1,1) local(4,4,4,4) dof[12,2] min_size2
+  max_level2 tol1e-4 max_iter6 num_restart2 seed123，outer_solver="fgmres"：
+  * torch 导入43.84s；full-field init2.780s/solve23.446s、it=6；
+    parity init3.463s/solve31.683s、it=6；
+  * 全局真残差：full rel=7.131988e-1 finite=True，parity
+    rel=5.045189e-1 finite=True（因 max_iter=6 达 iteration_limit，未收敛；
+    探针按 rel<1e-3 标 FAIL，属配置/阈值预期错误，不是 MPI/通信崩溃）。
+- 本地 CPU 同几何/参数（FakeWorld 线程 2-rank）交叉核对：full max_iter6
+  iteration_limit rel=7.133103e-1（SWPyTorch 7.131988e-1），parity
+  rel=5.097329e-1（SWPyTorch 5.045189e-1）；max_iter30 本地仍
+  iteration_limit rel=3.678588e-1（full）/2.627548e-1（parity），证明该
+  小格点/dof[12,2] 配置下 LegacyMultigrid fgmres 本身收敛慢，SWPyTorch
+  真实进程与本地 CPU 行为一致（c64 SW 精度差异 ~5e-3 relative）。
+- 结论：真实 2-rank SWPyTorch fgmres 路径可执行、有界 finite，与本地 CPU
+  行为一致；fgmres 收敛性测试需使用更大 max_iter/tol 配置（默认 bicgstab
+  路径已在 Jobs11998906/11999292 收敛 PASS）。未改代码/生产库。

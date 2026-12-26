@@ -1271,3 +1271,4 @@
 - `v20261226211554.txt` — 里程碑标签stab8创建并推送origin/gitlab（target75881ca，tag对象8badd7d）：非均匀MG/Gauss/Stout全栈支持+A1 plain multi-RHS真残差复用优化；82 tests/Sphinx/form通过。
 - `v20261226212341.txt` — A1/A5 mixed multi-RHS复用有效残差优化 Job12005808：生产库1520215B sha52041417；L16 mixed B4 tile1/2 solve-only0.755/0.928(all-in1.524/1.880)，its11×4 rel3.301e-10 maxdiff0；82 tests。
 - `v20261226213203.txt` — 单源mixed复用已收敛残差 Job12006156：生产库1520215B sha ba500013；L16 mixed逐源solve_total -4.4%，multi绝对值不变，its/rel/maxdiff0不变；82 tests。
+- `v20261226214043.txt` — B1 SWPyTorch真实2-rank fgmres Job12006326：full/parity finite达iteration_limit rel0.7132/0.5045，本地CPU同配置0.7133/0.5097一致；非通信崩溃；配置需更大max_iter；未改代码。

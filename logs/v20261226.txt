@@ -884,6 +884,11 @@
     14.77/14.76s；init37.685/37.687s、solve8.413/8.417s、it3；全局
     OperatorTorch 残差 rel2.010879e-7 finite=True PASS。（Job12000438 为
     wrapper双重后缀文件名错误 EXIT2，已修正，非数值失败。）
+  * **fgmres 真实 2-rank 行为核对（Job12006326）**：SWPyTorch 独立 2 进程
+    4^4 dof[12,2] outer_solver="fgmres" max_iter6：full/parity 均 finite，
+    达 iteration_limit（rel7.132e-1/5.045e-1）；本地 CPU 2-rank 同配置
+    rel7.133e-1/5.097e-1（max_iter30 仍为 iter_limit rel3.679e-1/2.628e-1），
+    确认 fgmres 小格点配置收敛慢、SWPyTorch 与本地 CPU 行为一致，非通信崩溃。
   剩余：真实多进程 L16 规模对比/性能（按 SWPyTorch init~体积外推需配额）；
   CPU/单 rank 数值面 4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及
   3-level 已直接对齐。
