@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 21:23 (v20261226212341)
+阶段: A1/A5 mixed multi-RHS 复用有效残差优化（Job12005808）
+================================================================================
+- 优化：`clover_mrhs_mixed_impl` 在 round>0 顶部为每个 active RHS 计算
+  c128 真残差并写入 last_rel；新增 rel_valid[r]，c128 解更新时清零；最终
+  汇总循环若 rel_valid 为真（RHS 已在上轮残差检查中收敛且 x128 未再变化）
+  直接复用 last_rel/rnorm，不再重复 applyCloverDiracQsw + vec_add_scaled +
+  dot；未收敛/达到 max_rounds 的 RHS 仍重新计算并保持 fail-closed。
+- 验证（生产库重建 1520215 B，sha256
+  520414174c0197375e46e31978dab49f4be40a9a28e7dcff2432d38ff3c1a0d3）：
+  * Job12005808（L16 16^3×32 单 rank c128 API + PYQSW_CLOVER_MIXED=1，B=4，
+    probe_a1_mrhs_perf_iso.py l16 4）：
+    - tile1 multi3500.518ms vs 逐源 mixed solve_total2642.671ms，
+      speedup_solve0.755（前0.725），all-in1.524（前1.463）；
+    - tile2 multi2798.773ms vs2596.997ms，speedup_solve0.928（前0.888），
+      all-in1.880（前1.799）；
+    - its[11,11,11,11]，rel=[2.791e-10,3.301e-10,2.951e-10,2.624e-10]，
+      max_true_rel3.301e-10 finite=True，vs逐源 maxdiff0.0；rel_out 与外部
+      真残差一致。
+- 结论：mixed multi-RHS 去重复收敛残差后 solve-only 提升约4.5%，仍略慢于
+  串行（c64 batch 自开销限制），但已消除每 RHS 至少一次完整 c128 Dirac。
+- 远端备份库/源/build log 已清理；生产库保留优化版；本地 82 tests 通过。
+- 会话 monitor 到期重派为 `bto0me324`（前序 `btmgkr0ch`）；队列无活跃作业。

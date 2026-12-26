@@ -2685,3 +2685,9 @@
 - L16 B4 c128 solve-only0.988/0.988（前0.939/0.941）；L8 B4 c128
   0.968/0.973（前0.881/0.948）、c64 1.018/1.014（前0.966/0.961）；
   its/rel/max_true不变 maxdiff0。
+
+### 2026-12-26 — mixed multi-RHS 复用有效残差（Job12005808）
+- `clover_mrhs_mixed_impl` 复用 round>0 已算 last_rel（rel_valid）跳过最终
+  重复 c128 Dirac+dot；生产库 1520215B sha52041417…a0d3。
+- L16 mixed B4 tile1/2 solve-only0.755/0.928（前0.725/0.888），all-in
+  1.524/1.880（前1.463/1.799）；its[11×4] rel3.301e-10 maxdiff0 finite。

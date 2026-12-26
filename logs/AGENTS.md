@@ -1269,3 +1269,4 @@
 - `v20261226210112.txt` — 队列清理（bkill残留12003289/12003604）+ L16非均匀6-rank Stout Job12004909：vs全局compact切片maxdiff0/rel0 finite 6/6 PASS；Job12004862探针切片bug已修；82 tests。
 - `v20261226211251.txt` — A1 plain multi-RHS复用g_true_rel去重复Dirac：生产库1520215B sha192e8f2a；L16 c128 solve-only0.988/0.988(all-in1.953/1.928)，L8 c128 0.968/0.973 c641.018/1.014；its/rel/maxdiff0不变；82 tests。
 - `v20261226211554.txt` — 里程碑标签stab8创建并推送origin/gitlab（target75881ca，tag对象8badd7d）：非均匀MG/Gauss/Stout全栈支持+A1 plain multi-RHS真残差复用优化；82 tests/Sphinx/form通过。
+- `v20261226212341.txt` — A1/A5 mixed multi-RHS复用有效残差优化 Job12005808：生产库1520215B sha52041417；L16 mixed B4 tile1/2 solve-only0.755/0.928(all-in1.524/1.880)，its11×4 rel3.301e-10 maxdiff0；82 tests。

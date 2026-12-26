@@ -5714,7 +5714,7 @@ static int clover_mrhs_mixed_impl(
             char *rhs64 = 0, *out64 = 0, *x128 = 0, *bfull = 0, *chk = 0,
                  *rfull = 0;
             int total_it[8], iters_b[16];
-            unsigned char active[16];
+            unsigned char active[16], rel_valid[16];
             double bnorm[8], accept_rel[8], last_rel[8];
             int r, round;
             if (B > tile) B = tile;
@@ -5754,6 +5754,7 @@ static int clover_mrhs_mixed_impl(
                 total_it[r] = 0;
                 last_rel[r] = 0.0;
                 active[r] = 1;
+                rel_valid[r] = 0;
             }
             for (round = 0; round < max_rounds; ++round) {
                 int any = 0;
@@ -5788,6 +5789,7 @@ static int clover_mrhs_mixed_impl(
                         rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
                         rel = rnorm / (bnorm[r] > 1e-300 ? bnorm[r] : 1e-300);
                         last_rel[r] = rel;
+                        rel_valid[r] = 1;
                         if (!isfinite(rnorm) || rnorm <= accept_rel[r]) {
                             active[r] = 0;
                             memset(r64, 0, 2u * vec64);
@@ -5832,6 +5834,7 @@ static int clover_mrhs_mixed_impl(
                     size_t i;
                     if (!active[r]) continue;
                     total_it[r] += iters_b[r];
+                    rel_valid[r] = 0;
                     for (i = 0; i < 2u * (size_t)len; ++i) {
                         const qsw_c64 *v64 = (const qsw_c64 *)d64 + i;
                         qsw_c128 *v128 = (qsw_c128 *)xr + i;
@@ -5849,22 +5852,30 @@ static int clover_mrhs_mixed_impl(
                 char *xr = x128 + (size_t)r * 2u * vec128;
                 qsw_acc res2;
                 double rnorm, rel;
-                memcpy(bfull, even_p, vec128);
-                memcpy(bfull + vec128, odd_p, vec128);
-                status = applyCloverDiracQsw(
-                    (long long)(intptr_t)chk, (long long)(intptr_t)xr,
-                    gauge, clover_ee, clover_oo, clover_ee_inv,
-                    clover_oo_inv, set_ptrs, params);
-                if (status != QSW_STATUS_OK) goto tile_done;
-                status = vec_add_scaled(QSW_LAT_C128, (int64_t)(2 * len),
-                                        rfull, bfull, chk,
-                                        qc_make(-1.0, 0.0));
-                if (status != QSW_STATUS_OK) goto tile_done;
-                status = dot_op(QSW_LAT_C128, (int64_t)(2 * len),
-                                rfull, rfull, &res2);
-                if (status != QSW_STATUS_OK) goto tile_done;
-                rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
-                rel = rnorm / (bnorm[r] > 1e-300 ? bnorm[r] : 1e-300);
+                if (rel_valid[r]) {
+                    /* Residual already computed at the top of the round that
+                     * deactivated this RHS; x128 has not changed since. */
+                    rel = last_rel[r];
+                    rnorm = rel * (bnorm[r] > 1e-300 ? bnorm[r] : 1e-300);
+                } else {
+                    memcpy(bfull, even_p, vec128);
+                    memcpy(bfull + vec128, odd_p, vec128);
+                    status = applyCloverDiracQsw(
+                        (long long)(intptr_t)chk, (long long)(intptr_t)xr,
+                        gauge, clover_ee, clover_oo, clover_ee_inv,
+                        clover_oo_inv, set_ptrs, params);
+                    if (status != QSW_STATUS_OK) goto tile_done;
+                    status = vec_add_scaled(QSW_LAT_C128,
+                                            (int64_t)(2 * len),
+                                            rfull, bfull, chk,
+                                            qc_make(-1.0, 0.0));
+                    if (status != QSW_STATUS_OK) goto tile_done;
+                    status = dot_op(QSW_LAT_C128, (int64_t)(2 * len),
+                                    rfull, rfull, &res2);
+                    if (status != QSW_STATUS_OK) goto tile_done;
+                    rnorm = sqrt(res2.re > 0.0 ? res2.re : 0.0);
+                    rel = rnorm / (bnorm[r] > 1e-300 ? bnorm[r] : 1e-300);
+                }
                 it_out[rg] = total_it[r];
                 rel_out[rg] = rel;
                 memcpy(dst_pub + (size_t)rg * vec128, xr, vec128);
