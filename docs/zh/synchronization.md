@@ -880,3 +880,13 @@
 > 门限）。覆盖 roll 上下文 halo、分布式 Allreduce 与 parity 批量 hop 协同。
 > 本地 81 tests；上游差分 L8 96/96 + L16 9/9 保持。剩余 B1：ranked/slab 多 rank
 > HDF5 manifest、SW 真实 MPI torch 对比与 L8/L16 较大格点对比。
+
+
+> 2026-12-26 B1 LegacyMultigrid 标准 L8 直接差分（c64 8^3×16，min_size=4，levels=2，
+> dof[12,24]，tol1e-8，max_iter=8）：full-field bicgstab 解 diff=0.0（it4/
+> native_tolerance，init 约12.9s，solve 0.26s）；parity bicgstab diff=0.0（it4/
+> full_rel1.4114e-7，init约4.6s，solve 0.6s）；parity batch B=2 diff=0.0
+> （it[8,8]，rel1.4358e-7）。8^3×8 dof[12,8] full/parity × bicgstab/fgmres 及
+> batch、以及 dof[12,24] bicgstab 亦全 diff=0.0。本地 81 tests；上游差分
+> L8 96/96 + L16 9/9。剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI torch
+> 多 rank 与 L16 标准格点差分。

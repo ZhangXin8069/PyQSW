@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 14:50 (v20261226145032)
+阶段: B1 LegacyMultigrid 标准 L8（8^3×16 c64 dof[12,24]）上游直接差分
+================================================================================
+- 本地 CPU torch 直接差分（refer/git-rep/PyQCU solver.LegacyMultigrid vs
+  pyqsw.qsw.torch_backend.LegacyMultigrid），c64，8^3×16，U/cl 固定随机，
+  min_size=4，levels=2，dof_list=[12,24]，tol=1e-8，max_iter=8，num_restart=2，
+  adaptive_correction=False，seed=123，verbose=False：
+  * full-field bicgstab：解 maxdiff=0.0，iterations=4/4，stop=native_tolerance，
+    init 12.98s vs 12.86s，solve 0.26s vs 0.26s；
+  * parity bicgstab：解 maxdiff=0.0，iterations=4/4，stop=iteration_limit，
+    full_relative_residual 1.411406985195057e-7 一致，init 4.60s vs 4.63s，
+    solve 0.59s vs 0.60s；
+  * parity batch（B=2，solve_batch_tensors）：解 maxdiff=0.0，iterations [8,8]，
+    stop [iteration_limit, iteration_limit]，relative_residuals
+    [1.4357983903356134e-7, 1.4357983903356134e-7] 一致。
+- 补充：8^3×8 c64 dof[12,8] 的 full/parity × bicgstab/fgmres 四组及 parity
+  batch 均 diff=0.0；8^3×8 c64 dof[12,24] full/parity bicgstab diff=0.0。
+- 回归：本地 81 tests（1 skipped）OK；上游差分 L8 76/76+extra 20/20、--l16 L16 9/9
+  保持 PASS。
+- 结论：B1 LegacyMultigrid 标准 L8 数值直接对齐完成；剩余 ranked/slab 多 rank
+  HDF5 manifest、SW 真实 MPI torch 多 rank 与 L16 标准格点差分。

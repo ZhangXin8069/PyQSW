@@ -2374,3 +2374,8 @@
 - 伪 2-rank x-split 线程 communicator（Sendrecv+Allreduce）下 full/parity 单源与
   full batch LegacyMultigrid solve 全局真残差 2.2e-5/3.6e-7/2.2e-5；81 tests。
   剩余 ranked HDF5 manifest、SW 真实 MPI 与 L8/L16 大格点。
+
+### 2026-12-26 — B1 LegacyMultigrid 标准 L8 直接差分
+- c64 8^3×16 dof[12,24]：full/parity bicgstab 与 parity batch 解/stop/it/残差
+  diff=0.0；init 约12.9s(full)/4.6s(parity)，solve 0.26s/0.6s。8^3×8 dof[12,8]
+  四组+批与 dof[12,24] 亦 diff=0.0。81 tests。

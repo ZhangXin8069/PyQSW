@@ -416,9 +416,19 @@
   OperatorTorch 计算全局真残差分别约 2.2e-5/3.6e-7/2.2e-5（<1e-3 门限）；
   验证了 roll halo、分布式 Allreduce、parity 批量 hop 在 LegacyMultigrid 多 rank
   路径协同工作。本地 81 tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
+  **L8 标准格点直接差分**：c64 8^3×16（L8 标准几何），min_size=4，levels=2，
+  dof[12,24]，tol1e-8，max_iter=8，verbose=False，seed=123：
+  * full-field bicgstab：解 diff=0.0，it4/stop/残差一致；init 12.98s vs 12.86s，
+    solve 0.26s vs 0.26s；
+  * parity bicgstab：解 diff=0.0，it4/stop/full_rel 1.411407e-7 一致；init
+    4.60s vs 4.63s，solve 0.59s vs 0.60s；
+  * parity batch（B=2）：解 diff=0.0，it[8,8]/stop/rel 1.435798e-7 一致。
+  另 8^3×8 c64 dof[12,8] full/parity × bicgstab/fgmres 及 parity batch 全
+  diff=0.0；8^3×8 dof[12,24] full/parity bicgstab diff=0.0。标准 L8 已直接对齐；
+  本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
   剩余：ranked/slab 多 rank HDF5 manifest 缓存（当前未支持，形状校验 fail-closed）、
-  SW 计算节点真实 MPI torch 多 rank 对比与 L8/L16 较大格点差分（当前 4^4/4^3×8
-  小格点已对齐，尚未宣称 L8/L16 数值等价）。
+  SW 计算节点真实 MPI torch 多 rank 对比与 L16 标准格点（16^3×32）较大差分
+  （4^4/4^3×8/8^3×8/8^3×16 已对齐，尚未宣称 L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

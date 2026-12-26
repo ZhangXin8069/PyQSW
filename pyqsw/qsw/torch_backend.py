@@ -30,10 +30,11 @@ full-field aligned with upstream; upstream parity path raises the same shape
 RuntimeError), and distributed global reductions for vdot/vdot_many/norm/
 norm_many/block_vdot/batch_vdot/batch_norm2 using the active roll context
 communicator Allreduce (fake 2-rank LegacyMultigrid full/parity/batch solves
-match global true residuals).  Still missing for B1: ranked/slab multi-rank
-HDF5 cache manifests, real SW-MPI torch runs and larger L8/L16 comparisons;
-CUDA host tuning/session utilities remain N/A for the SW runtime (see A8
-audit).  Upstream deprecated
+match global true residuals; standard L8 8^3x16 c64 dof[12,24]
+LegacyMultigrid full/parity/batch direct upstream differentials are 0.0).
+Still missing for B1: ranked/slab multi-rank HDF5 cache manifests, real
+SW-MPI torch runs and L16-scale comparisons; CUDA host tuning/session
+utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.

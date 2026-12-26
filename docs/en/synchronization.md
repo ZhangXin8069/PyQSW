@@ -1007,3 +1007,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > upstream differentials L8 96/96 + L16 9/9.  Remaining B1: ranked/slab
 > multi-rank HDF5 manifests, real SW-MPI torch runs and larger L8/L16
 > comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid standard L8 direct diff (c64 8^3x16,
+> min_size=4, levels=2, dof[12,24], tol1e-8, max_iter=8): full-field
+> bicgstab solution diff=0.0 (it4/native_tolerance, init ~12.9s, solve 0.26s);
+> parity bicgstab diff=0.0 (it4/full_rel1.4114e-7, init ~4.6s, solve 0.6s);
+> parity batch B=2 diff=0.0 (it[8,8], rel1.4358e-7).  8^3x8 dof[12,8]
+> full/parity x bicgstab/fgmres plus batch and dof[12,24] bicgstab also
+> diff=0.0.  81 local tests; upstream differentials L8 96/96 + L16 9/9.
+> Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch multi-rank,
+> L16-scale comparisons.
