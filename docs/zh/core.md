@@ -563,3 +563,9 @@ L48 grid(6,1,1,12)=72 ranks（12节点×6满核组，local(8,48,48,8)，
 coarse(2,12,12,1)，nsp32/Tf4使v8 transfer fine_b98KB满足LDM，Z48偶数time-face
 子集，泛化邻居交换）结构上已支持；batch8 restart20估计~5.1GB/rank需
 share_size≥12000，本轮因算力额度未提交72CG作业。
+
+
+**任务书更新（2026-12-26）：** 当前任务书迁移至 `logs/v20261226.txt`，未对齐项
+采用 L8/L16 快速迭代差分对齐；上游已弃用路径（如 strict-MG）不再移植并标
+N/A。L24 门禁已过，L32 64CG 与 L48 单节点 B6 setup 已验证；L48 完整 MG
+生产实测待配额。

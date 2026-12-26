@@ -1,0 +1,26 @@
+================================================================================
+时间: 2026-12-26 16:30 (v20261226163000)
+阶段: 新任务书 logs/v20261226.txt 建立、L8/L16 未对齐项计划与监控更新
+================================================================================
+内容:
+- 按用户指令建立新任务书 logs/v20261226.txt，汇总/整理/优化 logs/v20261225.txt：
+  * 当前状态基线（L24 门禁 Job11955629；L32 Job11956595；L48 B6 Job11959654；
+    torch-qsw 5958行/71 tests；远程库04:57:14/1502885B）；
+  * 未对齐项 L8/L16 快速迭代对齐计划（统一工作流：L8 逐API/内核差分→L16 集成/多rank
+    →L24回归→配额允许L32/L48生产）；
+  * A1-A10 SW 未对齐项（普通Clover multi-RHS/mixed、旧MG lifecycle、stencil builders、
+    mixed/fine64、multi-rank halo、Laplacian time-split、tuning/cache、B7非均匀核组、
+    L32/L48生产）；B1-B6 torch-qsw 缺口；C1-C4 kupl/torch 差分覆盖；
+  * 优化方案库（SW内核/LDM/v8/通信、Legacy-MG/混合精度/多RHS、torch同步优化）；
+  * 硬性约束（保密/子库只读/LDM 225024B/算力配额/screen保活/log规范/Git交付）。
+- 用户补充：已弃用部分（例如 strict-MG）不再移植到 pyqsw；新任务书与 docs/en|zh/
+  synchronization.md 中 Strict-MG 项标 N/A（已弃用）并移出活跃缺口；strict 历史参考
+  代码/内核保留冻结；新增 torch_backend.py 与 qsw_mg_strict_*.h 弃用注释。
+- 文档/技能同步：docs/en|zh/synchronization.md、docs/en|zh/core.md、cpp/qsw/AGENTS.md、
+  pyqsw/qsw/AGENTS.md、skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}；
+  logs/v20261225.txt 末尾加新任务书交接指针；logs/AGENTS.md 新增条目。
+- 监控更新：停止旧会话 Monitor bprtnce7u；新会话 Monitor bu865h3tn（100s，
+  "继续推进.任务书为[logs/20261226.txt]"）；启动独立永久 OS 守护
+  data/tmp/self_monitor_20261226.sh（PID文件 self_monitor_20261226.pid，PID 2070，
+  PPID 1，日志 data/tmp/self_monitor_20261226.log，sleep100），旧守护 PID35685 已退出。
+- screen 1997.sw/75946.sw Attached；远程队列空；本地71 tests通过（1 skipped）。

@@ -21,8 +21,8 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover dslash / Dirac / reconstruction | S_p contract | OK | Schur contract aligned; warm start params[57]; true-residual fail-closed |
 | Clover BiCGStab / multi-RHS | fused mrhs / mixed precision / batches | PARTIAL | single-RHS c128 + opt-in C mixed c64/c128 (1.65× on L24, Job 11866162); multi-RHS entry exists but calls RHS sequentially and ignores `rhs_tile` (no shared batch kernels); M1-M8 plan in task book (fused batch dslash/Clover LDM, lockstep/block Krylov, mixed multi-RHS) |
 | Base MG transfer / coarse / wide / A-coarse solve | LDM + MPI halo | IMPL | Core kernels implemented/validated on small lattices; coarse-grid Clover-MG solve not wired |
-| Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI, recursion | IMPL | Kernels + multi-rank halos implemented; upstream strict checks 1/2/4-rank pass; no production stencil assets |
-| Strict Init/End/VCycle/FGMRES | recursive levels, FGMRES | IMPL | Implemented and small-lattice validated; not yet driving Clover production |
+| Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI, recursion | N/A (deprecated) | Upstream strict-MG path is deprecated per 2026-12-26 user instruction; no longer ported/aligned (historical kernels kept, frozen) |
+| Strict Init/End/VCycle/FGMRES | recursive levels, FGMRES | N/A (deprecated) | Upstream strict-MG path deprecated per 2026-12-26 user instruction; no longer ported/aligned |
 | Clover MG lifecycle / preconditioner / multi-RHS | real coarse MG, fine64/coarse_c64, MR/FGMRES smoothing | PARTIAL | Lifecycle/verify/preconditioner entries delegate to fine-grid Clover BiCGStab; two-level wide FGMRES + tagged builder validated on small/large lattices (L24 E8 stencil 10.1s, solve profiling coarse 63%, random null convergence slow); M4 batched MG/mixed MG planned |
 | Local/transition stencil builder | windowed/colored GPU builder, multi-rank | PARTIAL | 23-argument KUPL ABI + left extension; single-rank full-grid spawn + host contraction; no production windowed slave builder |
 | Null-vector builder / block-local CGS2 | inverse iteration / orthonormalization | IMPL | Implemented and small tests pass; not connected to production MG setup |
@@ -42,7 +42,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
 | Distributed rollout / MPI context / linalg helpers | PARTIAL | Local vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot helpers added; distributed rollout/MPI context still missing |
-| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, apply_strict_links, strict Galerkin memory models/result and single-rank site-batch/colored build_strict_galerkin probes, plus mixed MG V-cycle/cycle preconditioner classes; Legacy/Strict hierarchies, local windowed strict Galerkin builder and MG drivers still missing |
+| Multigrid / Strict-Galerkin / hierarchical tools | PARTIAL | Added local_orthogonalize/restrict/prolong (single+batch), apply_stencil, build_stencil (fast probe), give_null_vecs, historical strict Galerkin helpers/builders (deprecated, frozen), plus mixed MG V-cycle/cycle preconditioner classes; Legacy hierarchy and MG drivers still missing; strict-MG/local-windowed strict builder marked N/A (deprecated) |
 | Mixed/block Krylov, GMRES, CA-GCR, CACG, two-stage, Lanczos, multishift, eigen | PARTIAL | Implemented MR/FGMRES/CACG/multishift/generic BiCGStab/block BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg single+batch; TorchBiCGStabDriver/TorchCGDriver control-plane drivers added; hierarchical mixed-MG/legacy-batch drivers and distributed torch context still missing |
 | matul / einsum / tuning / session utilities | PARTIAL | Eexyzt_exyzt2Exyzt contraction helper, SU(3) gauge generator/checker, lattice source generators, HDF5 tensor save/load and hierarchical RAM/disk cache added; tilelang-dependent matul and tuning/session utilities still missing |
 
@@ -618,3 +618,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > mirrors `CoarsenConfig`, `MRConfig`, `CycleConfig`,
 > `StrictMultigridConfig`, `LegacyMultigridConfig` with validation and default
 > factories matching upstream; 71 tests.
+
+
+> 2026-12-26: user guidance — deprecated upstream components (e.g. strict-MG) are
+> no longer ported to pyqsw; strict-MG sync-matrix entries are marked N/A
+> (deprecated) and removed from active alignment scope.  New taskbook:
+> `logs/v20261226.txt` with L8/L16 fast-iteration alignment plan.
+
+
+> 2026-12-26 new taskbook: `logs/v20261226.txt` organizes all remaining
+> unaligned items under an L8/L16 fast-iteration parity workflow (L8 per-API
+> differential -> L16 integration/multi-rank -> L24 regression -> quota-gated
+> L32/L48 production).  Deprecated components (e.g. strict-MG) are marked N/A
+> and excluded from porting/alignment; monitoring is updated to the new
+> taskbook (session 100 s Monitor and independent OS daemon).

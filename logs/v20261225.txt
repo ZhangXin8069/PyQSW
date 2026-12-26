@@ -1458,3 +1458,11 @@ sloppy single ≤6，QCU mixed 为 G40 c64-Krylov+c128 reliable update batch4；
 - 原Monitor bp1puw88a运行30m到期，已重新派发 bprtnce7u（100s interval）；
   独立守护PID35685存活；screen 1997.sw/75946.sw Attached；远程队列空；
   最新提交 e66023a；本地71 tests通过。
+
+
+## 交接：后续任务书为 logs/v20261226.txt
+
+- 2026-12-26 用户指令：将未对齐部分（L8/L16 快速迭代对齐）汇总整理优化到新任务书
+  `logs/v20261226.txt`，并更新监控器；本文件转为历史归档，不再追加新任务。
+- 用户补充（2026-12-26）：已弃用部分（例如 strict-MG）不再移植到 pyqsw；Strict-MG 相关
+  同步项标 N/A（deprecated），不再作为缺口/验收项。

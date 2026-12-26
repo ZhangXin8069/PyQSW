@@ -1,6 +1,7 @@
 """Torch reference backend for parity-compressed Wilson hopping.
 
-Synchronization status (updated 2026-12-26, see logs/v20261225.txt and
+Synchronization status (updated 2026-12-26, see logs/v20261226.txt for the
+active L8/L16 alignment taskbook, plus logs/v20261225.txt and
 docs/{en,zh}/synchronization.md): this module provides both basic operators
 (Wilson dslash/Schur/BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout,
 Wuppertal smear, SU(3) gauge generation/checking, lattice sources) and the
@@ -10,9 +11,11 @@ two-stage refinement, TR-Lanczos, CA-GCR, Laplacian eigenpairs, local linalg
 helpers, block_vdot/batch_vdot/batch_norm2, local_orthogonalize/restrict/
 prolong (single+batch), apply_stencil/build_stencil, give_null_vecs and the
 mixed MG V-cycle/cycle preconditioner classes.  Still missing: distributed
-multi-rank torch rollout/MPI context, Legacy/Strict MG hierarchies and
-drivers, ca_gcr-like mixed solver drivers, and tilelang-dependent matul /
-tuning / session utilities.
+multi-rank torch rollout/MPI context, Legacy MG hierarchy/drivers, and
+tilelang-dependent matul / tuning / session utilities.  Upstream deprecated
+components (e.g. strict-MG / strict Galerkin builders below) are no longer
+ported or expanded; their historical reference code is kept frozen and marked
+N/A (deprecated) in the synchronization matrix.
 
 Used as the ``torch-qsw`` baseline in the same SWPyTorch environment.  The
 operator is mathematically identical to ``cpp/qsw``; only the execution engine
@@ -4645,6 +4648,15 @@ def offload_to_disk_torch(tensor: torch.Tensor, path: str,
 
 def reload_to_vram_torch(path: str, dataset: str, device) -> torch.Tensor:
     return load_tensor_h5_torch(path, dataset=dataset, device=device)
+
+
+# ---------------------------------------------------------------------------
+# DEPRECATED upstream (2026-12-26): strict-MG / strict Galerkin reference
+# helpers were ported earlier; per user instruction deprecated paths are no
+# longer ported/expanded.  Keep these historical helpers frozen for existing
+# callers/tests; new alignment work uses logs/v20261226.txt (L8/L16) and the
+# supported Legacy-MG path only.
+# ---------------------------------------------------------------------------
 
 
 def _strict_shape4_torch(value, name):

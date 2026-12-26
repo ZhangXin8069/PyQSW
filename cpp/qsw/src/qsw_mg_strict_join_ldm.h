@@ -1,4 +1,7 @@
 /*
+ * DEPRECATED (2026-12-26): upstream Strict-MG is deprecated per user
+ * instruction; no longer ported/aligned to pyqsw; historical code kept frozen
+ * (sync matrix N/A). Active taskbook: logs/v20261226.txt.
  * qsw_mg_strict_join_ldm.h — LDM/DMA join of two compact checkerboard parity
  * fields into a full Strict-MG field `[E,X,Y,Z,T]`.
  *

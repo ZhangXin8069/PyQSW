@@ -1,4 +1,7 @@
 /*
+ * DEPRECATED (2026-12-26): upstream Strict-MG is deprecated per user
+ * instruction; no longer ported/aligned to pyqsw; historical code kept frozen
+ * (sync matrix N/A). Active taskbook: logs/v20261226.txt.
  * qsw_mg_strict_onsite_ldm.h — LDM/DMA full-field to compact-parity onsite
  * transform used by Strict-MG prepare/reconstruct.
  *

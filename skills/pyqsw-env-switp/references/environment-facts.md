@@ -2107,3 +2107,22 @@
 - With `QSW_LDM_POOL_BYTES=225024`, direct_out fits 188544 B (Hte=25,Htl=24)
   without allocating clover_ext (~2.59 GB/rank).  B6 is validated; full L48
   single-node MG/solve and B7 nonuniform dims remain.
+
+
+### 2026-12-26 — 新任务书 logs/v20261226.txt 与 L8/L16 对齐流程
+- 活动任务书切换为 `logs/v20261226.txt`（历史任务书 `logs/v20261225.txt` 归档，含 L24
+  门禁 Job11955629、L32 64CG Job11956595、L48 B6 Job11959654 与 torch-qsw 增量记录）。
+- 未对齐项按 **L8 逐 API/内核差分 → L16 集成/多 rank 差分 → L24 回归 → 配额允许的
+  L32/L48 生产** 快速迭代；每项记录 layout/dtype/phase/ranks/max-rel diff/真残差/
+  Job ID/日志；不得以单点测试或自洽测试替代上游参考差分。
+- **弃用项不再移植**（2026-12-26 用户补充）：例如 strict-MG（strict Galerkin/
+  StrictMultigrid/local windowed strict builder 等）不再移植/对齐，同步矩阵标
+  N/A（deprecated）；历史源码保留冻结。
+- SW 硬性约定保持：LDM 最大运行安全 `QSW_LDM_POOL_BYTES=225024 B`；SW screen
+  `1997.sw`/`75946.sw` 保持 Attached 与 <30 s keepalive；作业前清空 `PYQSW_*`/`MG_*`/
+  `KUPL_*`/`PROD_*` 等残留环境；登录节点只提交 bsub，不在 x86 登录节点运行 SW python；
+  算力额度有限，优先 L8/L16 短作业、避免并发长作业。
+- 监控更新：100 s 会话级 Monitor `bu865h3tn` + 独立 OS 守护脚本
+  `data/tmp/self_monitor_20261226.sh`（PID 文件 `data/tmp/self_monitor_20261226.pid`，
+  心跳日志 `data/tmp/self_monitor_20261226.log`），输出
+  `继续推进.任务书为[logs/20261226.txt]`；旧任务书守护 PID35685 已退出。

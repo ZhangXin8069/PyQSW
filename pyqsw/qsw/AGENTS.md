@@ -498,3 +498,10 @@
   4-rank/L24逐位一致）与SW最优参数nu_pre=1/nu_post=28/nv_tol=0.1；
   L24 12源fresh全协议门禁 Job11955629：solve34.667s/per_src2.889s/prod_total46.433s
   （门禁47.492s），12源全收敛。
+
+
+## 2026-12-26 任务书与弃用说明
+- 当前活动任务书迁移到 `logs/v20261226.txt`；未对齐项按 L8/L16 快速迭代差分对齐。
+- 用户指令：已弃用部分（例如 strict-MG）不再移植到 pyqsw；`torch_backend.py` 中历史
+  strict Galerkin 参考保留冻结，不再扩大对齐/移植范围，同步矩阵标 N/A（deprecated）。
+- 当前 torch-qsw 参考约 5958 行、71 tests 通过；新任务书与日志同步更新。

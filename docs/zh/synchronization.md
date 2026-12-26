@@ -19,8 +19,8 @@
 | Clover dslash/Dirac/reconstruct | S_p 契约 | OK | Schur 契约对齐、warm start params[57]、真残差 fail-closed |
 | Clover BiCGStab/multi-RHS | fused mrhs、混合精度、批处理 | PARTIAL | 单RHS c64 混合 c128 残差修正 + site-major compact Clover（L24 solve 29.926s，相对 c128 49.365s ≈1.65×）；multi-RHS 顺序调用未共享批处理 |
 | base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2-rank 验证；已接入新两层 Clover MG FGMRES；wider halo/邻块缓存优化待重连验证 |
-| Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | IMPL | 内核+多rank halo实现；上游 strict 1/2/4-rank 通过；缺生产级资产 |
-| Strict Init/End/VCycle/FGMRES | 递归、FGMRES | IMPL | 已实现并小格点验证；尚未驱动 Clover 生产 |
+| Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐（历史内核保留冻结） |
+| Strict Init/End/VCycle/FGMRES | 递归、FGMRES | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐 |
 | Clover MG lifecycle/preconditioner/multi-RHS | 真 coarse MG、fine64/coarse_c64、MR/FGMRES | PARTIAL | 新增真两层宽33点 MG FGMRES（小格点 c128 13it/rel6.6e-11、2-rank13it/7.36e-11）；L24 E2/E8 原型正确但 setup/迭代开销大；lifecycle 旧入口仍回退 BiCGStab |
 | local/transition stencil builder | GPU windowed/colored、多rank | IMPL | 新增分布式 tagged 33-run Galerkin builder（确定性全局tag+Cholesky demux，单/2-rank 与旧精确 builder rel~1e-15 c128）；L24 E2 实测匹配旧 builder，去重/性能优化待验证 |
 | null-vector builder/block CGS2 | 逆迭代/正交化 | PARTIAL | 小测试通过；新 MG 原型用随机 block-orthonormal，生产级逆迭代/批处理 null 加速待完成 |
@@ -40,7 +40,7 @@
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
 | 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、apply_strict_links、strict Galerkin内存模型/结果对象与单rank site-batch/colored build_strict_galerkin probe，以及混合MG V-cycle/cycle预条件类；Legacy/Strict层级、local windowed strict Galerkin构建器与MG驱动仍缺 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、历史strict Galerkin辅助/构建器（已弃用冻结）与混合MG V-cycle/cycle预条件类；Legacy层级与MG驱动仍缺；strict-MG/local windowed strict builder标N/A（已弃用） |
 | mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；已补TorchBiCGStabDriver/TorchCGDriver控制面驱动；Legacy/Strict MG/分布式仍缺 |
 | matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
 
@@ -473,8 +473,7 @@
 > 混合MG预条件；工具层归约/传递/stencil/近零空间构建器、宇称布局辅助、gamma
 > 与源/规范场工具；以及dslash Wilson/Clover辅助与 HoppingTorch/SittingTorch/
 > OperatorTorch 单rank类。剩余缺口：分布式MPI
-> roll上下文、Legacy/Strict MG层级+local windowed strict Galerkin构建器、
-> tilelang matul与tuning/session工具。
+> roll上下文、Legacy MG层级与MG驱动、tilelang matul与tuning/session工具；strict-MG已弃用/N/A。
 
 
 > 2026-12-26 09:30 torch-qsw 同步矩阵增量：新增本地镜像模型
@@ -541,3 +540,14 @@
 > 2026-12-26 13:30 torch-qsw 同步矩阵增量：新增剩余 API 配置镜像
 > `CoarsenConfig`、`MRConfig`、`CycleConfig`、`StrictMultigridConfig`、
 > `LegacyMultigridConfig`（含校验与上游一致默认工厂）；71 tests。
+
+
+> 2026-12-26：用户补充——已弃用部分（例如 strict-MG）不再移植到 pyqsw；同步矩阵
+> 中 strict-MG 项标 N/A（已弃用）并移出活跃对齐范围。新任务书为
+> `logs/v20261226.txt`，未对齐项按 L8/L16 快速迭代计划推进。
+
+
+> 2026-12-26 新任务书：`logs/v20261226.txt` 将全部未对齐项按 L8/L16 快速迭代
+> 对齐流程组织（L8 逐 API 差分 → L16 集成/多 rank → L24 回归 → 配额允许后
+> L32/L48 生产验证）。已弃用组件（如 strict-MG）标 N/A 并移出移植/对齐范围；
+> 监控器已更新指向新任务书（会话级 100 s Monitor 与独立 OS 守护）。

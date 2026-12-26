@@ -754,3 +754,10 @@ transfer fine_b 98 KB fits LDM, even Z=48 time-face subset, generalized
 neighbor exchange) is now structurally supported; estimated ~5.1 GB/rank for
 batch8 restart20 needs `share_size>=12000`, but the 72CG job was not submitted
 this round to conserve quota.
+
+
+**Taskbook update (2026-12-26):** active taskbook moved to `logs/v20261226.txt`
+with L8/L16 fast-iteration differential alignment for remaining gaps; deprecated
+upstream paths (e.g. strict-MG) are not ported and marked N/A.  L24 gate passed,
+L32 64CG and L48 single-node B6 setup validated; L48 full MG production awaits
+quota.

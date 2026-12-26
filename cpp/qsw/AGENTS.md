@@ -959,3 +959,9 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   所有 mpi_multi nranks>1 启用；4-rank Job11957161 local coarse Xc2/Tc2
   reldiff3.455e-10逐位一致；L24 Job11957235逐位一致solve18.133s。
   L48 grid(6,1,1,12) 72CG结构就绪（transfer 98KB/CDM/neighbor），未提交。
+
+
+## 2026-12-26 任务书更新与弃用说明
+- 当前活动任务书为 `logs/v20261226.txt`（未对齐项按 L8/L16 快速迭代对齐）。
+- 上游已弃用部分（例如 strict-MG）不再移植到 pyqsw；相关历史源码保留冻结，同步矩阵
+  中 strict-MG 项标 N/A（deprecated）。
