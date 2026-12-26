@@ -1018,3 +1018,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > diff=0.0.  81 local tests; upstream differentials L8 96/96 + L16 9/9.
 > Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch multi-rank,
 > L16-scale comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid 3-level direct diff (c64 8^3x8,
+> min_size=2, max_level=3, dof[12,4,4], levels 8^4/4^4/2^4, num_restart=1):
+> full-field and parity x bicgstab/fgmres all diff=0.0 with identical
+> stop/iterations/full residuals (full fgmres 2.056e-8, parity fgmres
+> 3.724e-7).  81 local tests; upstream differentials L8 96/96 + L16 9/9.
+> Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch multi-rank and
+> L16-scale comparisons.

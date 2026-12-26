@@ -426,9 +426,15 @@
   另 8^3×8 c64 dof[12,8] full/parity × bicgstab/fgmres 及 parity batch 全
   diff=0.0；8^3×8 dof[12,24] full/parity bicgstab diff=0.0。标准 L8 已直接对齐；
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
+  **多级（levels=3）直接差分**：c64 8^3×8，min_size=2，max_level=3，
+  dof[12,4,4]，levels=[[8,8,8,8],[4,4,4,4],[2,2,2,2]]，tol1e-8，max_iter=6，
+  num_restart=1，adaptive_correction=False：full/parity × bicgstab/fgmres 四组
+  解 diff=0.0，stop/iterations/full_relative_residual 一致（full fgmres
+  2.055984e-8、parity fgmres 3.724119e-7）。本地 81 tests（1 skipped）；上游差分
+  保持 L8 96/96+L16 9/9。
   剩余：ranked/slab 多 rank HDF5 manifest 缓存（当前未支持，形状校验 fail-closed）、
   SW 计算节点真实 MPI torch 多 rank 对比与 L16 标准格点（16^3×32）较大差分
-  （4^4/4^3×8/8^3×8/8^3×16 已对齐，尚未宣称 L16 数值等价）。
+  （4^4/4^3×8/8^3×8/8^3×16 及 3-level 已对齐，尚未宣称 L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

@@ -890,3 +890,11 @@
 > batch、以及 dof[12,24] bicgstab 亦全 diff=0.0。本地 81 tests；上游差分
 > L8 96/96 + L16 9/9。剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI torch
 > 多 rank 与 L16 标准格点差分。
+
+
+> 2026-12-26 B1 LegacyMultigrid 3-level 直接差分（c64 8^3×8，min_size=2，
+> max_level=3，dof[12,4,4]，levels 8^4/4^4/2^4，num_restart=1）：full/parity ×
+> bicgstab/fgmres 四组解 diff=0.0，stop/iterations/全残差一致（full fgmres
+> 2.056e-8，parity fgmres 3.724e-7）。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
+> 剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI torch 多 rank 与 L16 标准格点
+> 差分。

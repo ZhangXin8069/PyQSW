@@ -2379,3 +2379,7 @@
 - c64 8^3×16 dof[12,24]：full/parity bicgstab 与 parity batch 解/stop/it/残差
   diff=0.0；init 约12.9s(full)/4.6s(parity)，solve 0.26s/0.6s。8^3×8 dof[12,8]
   四组+批与 dof[12,24] 亦 diff=0.0。81 tests。
+
+### 2026-12-26 — B1 LegacyMultigrid 3-level 直接差分
+- c64 8^3×8 min_size=2 max_level=3 dof[12,4,4]：full/parity × bicgstab/fgmres
+  四组上游直接差分 diff=0.0；81 tests。

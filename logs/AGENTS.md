@@ -1202,3 +1202,4 @@
 - `v20261226144330.txt` — B3/B1 torch多rank全局reduction（vdot/vdot_many/norm/norm_many/block_vdot/batch_vdot/batch_norm2经roll上下文Allreduce）；伪2-rank vs全局参考<1e-12、与上游tools直接差分6函数diff0；80 tests；monitor重派b4go98pd6/PID2070存活。
 - `v20261226144548.txt` — B1 LegacyMultigrid伪2-rank验证：full/parity单源与full batch solve全局真残差2.2e-5/3.6e-7/2.2e-5；覆盖roll halo+Allreduce+parity batch hop；81 tests；上游差分L8 96/96+L16 9/9保持。
 - `v20261226145032.txt` — B1 LegacyMultigrid标准L8 8^3x16 c64 dof[12,24]上游直接差分：full/parity bicgstab及parity batch解/stop/it/残差全diff0（init12.9/4.6s,solve0.26/0.6s）；8^3x8 dof8/24也diff0；81 tests；剩余ranked HDF5/SW真实MPI/L16。
+- `v20261226145211.txt` — B1 LegacyMultigrid 3-level（8^3x8 min_size2 max_level3 dof[12,4,4]）full/parity×bicgstab/fgmres上游直接差分解/stop/it/残差全diff0；81 tests；剩余ranked HDF5/SW真实MPI/L16。

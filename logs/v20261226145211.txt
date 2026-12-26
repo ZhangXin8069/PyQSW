@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 14:52 (v20261226145211)
+阶段: B1 LegacyMultigrid 多级（levels=3）直接差分
+================================================================================
+- 直接差分（refer/git-rep/PyQCU solver.LegacyMultigrid vs
+  pyqsw.qsw.torch_backend.LegacyMultigrid）：c64，8^3×8，U/cl 固定随机，
+  min_size=2，max_level=3，dof_list=[12,4,4]，
+  levels=[[8,8,8,8],[4,4,4,4],[2,2,2,2]]，tol=1e-8，max_iter=6，num_restart=1，
+  adaptive_correction=False，seed=123，verbose=False：
+  * full-field bicgstab：解 maxdiff=0.0，it4/native_tolerance，init 0.62s vs
+    0.64s，solve 0.11s vs 0.11s；
+  * full-field fgmres：解 maxdiff=0.0，it6/iteration_limit，full_rel
+    2.0559839831348255e-8 一致，init 0.65s vs 0.73s，solve 1.57s vs 1.61s；
+  * parity bicgstab：解 maxdiff=0.0，it4/iteration_limit，full_rel
+    1.4019467575911014e-7 一致，init 0.79s vs 0.77s，solve 0.25s vs 0.25s；
+  * parity fgmres：解 maxdiff=0.0，it6/iteration_limit，full_rel
+    3.7241192856163064e-7 一致，init 0.78s vs 0.78s，solve 1.65s vs 1.59s。
+- 本地 81 tests（1 skipped）OK；上游差分 L8 76/76+extra 20/20、--l16 L16 9/9 保持。
+- 结论：B1 LegacyMultigrid 多级递归层级（lazy Galerkin full-field 与 parity）已
+  直接对齐；剩余 ranked/slab 多 rank HDF5 manifest、SW 真实 MPI torch 多 rank 与
+  L16 标准格点差分。
