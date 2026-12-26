@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 23:57 (v20261226235713)
+阶段: A1 c64 plain multi-RHS site-major compact 逆缓存负结果（Job12012750，已回退）
+================================================================================
+- 尝试：为 plain multi-RHS c64 在 QswPlainPackCache 中新增
+  `pack_clover_blockdiag_sm_c64`（dense [144][HS] → site-major [HS][72]），
+  首个 RHS 缓存并以 compact=2 走 `clover_apply_compact_sm_c64`，期望减少
+  strided Clover DMA；临时库 1520305 B sha256
+  `3112eb3e5bea8899e04d423d044b54daf816ebc65351bfed756aaff625b7d99d`
+  上传构建 rc=0。
+- 实测（Job12012750，probe_a1_mrhs_perf_iso.py l8 4）：
+  * c128 未受影响：tile1/2 162.127/156.108ms、solve-only1.136/1.133（参考
+    前值约1.117/1.131）、maxdiff0、its/rel 不变；
+  * c64 **变慢且不再逐位一致**：tile1/2 multi 106.250/106.792ms vs 原
+    site-major-off 版97.326/97.395ms（solve-only 1.063/1.060 vs 1.154/1.152，
+    all-in2.627/2.592 vs 2.803/2.778），maxdiff **9.537e-07**（原 maxdiff0；
+    仅 true_rel2.116e-7 不变），its[8,7,7,7] 不变、finite。
+- 结论：plain c64 multi-RHS 的 row-major compact 路径（compact=1）已更优且与
+  单源逐位一致；site-major compact=2 在 L8 固定开销/排布不利且破坏逐位一致，
+  **回退**：本地 `git restore cpp/qsw/src/qsw_host.c`，远端用备份恢复源码/库，
+  核对生产库 1520252 B sha256 `b16ccc4f…b813ff`、源码 sha `4fa40e2e…cc13e`；
+  远端备份/patch/日志清理；本地工作树恢复（仅既有 PyQCD 子库 m）。
+- 后续 M1–M3 仍应做真正共享 LDM/DMA 批 dslash/Clover/vecdot 内核，而不是
+  复用 site-major c64 单源 Clover apply。

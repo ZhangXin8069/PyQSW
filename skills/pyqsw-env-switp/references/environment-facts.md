@@ -2745,6 +2745,10 @@
   solve-only1.154/1.152，all-in2.290–2.803；L16 Job12012209：c128
   multi2064.867/2058.112ms vs single solve_total2784.619/2781.626ms，
   solve-only1.349/1.352、all-in2.666/2.637；its/max_true/maxdiff0 不变。
+- 负结果 Job12012750（已回退）：plain c64 改用 site-major compact=2
+  （`pack_clover_blockdiag_sm_c64`）反而变慢（L8 multi106.25 vs97.33ms，
+  solve-only1.06 vs1.15）且 maxdiff9.54e-7（非逐位），故 plain plain c64
+  保持 row-major compact=1；不要用 site-major 单源 Clover 代替 M1–M3 共享批内核。
 
 ### 2026-12-26 — B2 弃用范围确认（BatchedLocalSchur/build_stencil_local）
 - 上游 `pyqcu.torch.tools._multigrid` 的 `BatchedLocalSchur`、

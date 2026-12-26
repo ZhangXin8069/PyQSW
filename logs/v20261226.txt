@@ -333,6 +333,12 @@
       all-in **2.666/2.637**；
     * 全部 its[10,9,10,9]/[8,7,7,7]、max_true_rel3.085e-9/2.116e-7/
       7.256e-9、maxdiff0.0、finite；M1–M3 共享批内核仍待做。
+  - **plain c64 multi-RHS site-major compact 逆缓存负结果（Job12012750，已回退）**：
+    尝试新增 `pack_clover_blockdiag_sm_c64` 并以 compact=2 走
+    `clover_apply_compact_sm_c64`；L8 c64 multi 106.250/106.792ms 慢于原
+    97.326/97.395ms（solve-only1.063/1.060 vs1.154/1.152），且 maxdiff
+    9.537e-7（原0、true_rel不变）；判定 row-major compact=1 路径更优且逐位
+    一致，已回退恢复生产库 b16ccc4f…b813ff 与源码。
   - **mixed multi-RHS 复用有效残差优化（Job12005808）**：`clover_mrhs_mixed_impl`
     记录 round>0 残差检查的 last_rel/rel_valid，最终汇总对已收敛且 x 未变
     的 RHS 复用（跳过重复 c128 applyCloverDiracQsw+dot）；生产库新 sha

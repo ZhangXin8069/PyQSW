@@ -1292,3 +1292,4 @@
 - `v20261226234335.txt` — A1 plain multi-RHS 工作区复用 Jobs12012163/12012209：L16 c128 solve-only1.349/1.352（multi2064.9/2058.1ms）、L8 c128 1.117/1.131、c64 1.154，maxdiff0；新生产库1520252B sha b16ccc4f。
 - `v20261226234921.txt` — 优化后生产库（b16ccc4f）L24 真实 gauge 6CG 回归 Job12012476：LOAD7.806–7.839s、Clover p0 2128.7–2284.6ms/p1 1386.8–1484.3ms、solve its10 952.8–1015.4ms、rel5.589e-7 finite，与 Job12008078 一致无回归。
 - `v20261226235030.txt` — 里程碑标签 stab11 创建并推送 origin/gitlab（target 5700bb6，tag对象4655646）：plain multi-RHS 工作区复用（L16 solve-only1.349/1.352）+ L24 回归 Job12012476 无回归，tag message follow stab10 三点格式。
+- `v20261226235713.txt` — A1 c64 plain multi-RHS site-major compact 负结果 Job12012750：L8 c64 变慢106.25 vs97.33ms 且 maxdiff9.537e-7，已回退恢复生产库 b16ccc4f/源码。
