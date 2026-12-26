@@ -677,3 +677,13 @@ smoothing 或 chunk<=1 自动回落原四步路径。额外缓冲 `3*chunk*vbyte
 uniform L8 2-rank **0.212→0.151s（-28.8%）**、L8 c128 单 rank **0.323→0.271s
 （-16.1%）**，Galerkin/true_rel 与基线逐位相同；chunk8 基本中性（额外缓冲翻倍）
 故默认4。详见 `logs/v20261227064200.txt`。
+
+**SWPyTorch 兼容修复与 B3 实机 build_stencil PASS（2026-12-27）：**
+`pyqsw/qsw/torch_backend.py` 的 `LegacyMultigrid` 默认 `kappa/u_0` 张量改为
+`__init__` 内构造，避免模块导入期在 SWPyTorch 触发 8GB cross malloc error；
+`apply_stencil_torch`/`_stencil_matvec_batch_torch` 的 `out += torch.einsum`
+改为函数式 `out = out + ...`（规避 SWPyTorch complex `__iadd__` 派发错误）。
+真实 2-MPE SWPyTorch（wrapper 作业内 source setenv 环境）`build_stencil_torch`/
+`build_stencil_mt_torch`：MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin
+rel2.436953e-7、两 rank stencil SHA 相同，PASS（Job12032626）。详见
+`logs/v20261227074200.txt`。

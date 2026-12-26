@@ -893,3 +893,14 @@ allocation).  Measured L16 6-rank nonuniform E4 stencil **0.932-0.939 ->
 L8 c128 single-rank **0.323 -> 0.271 s (-16.1%)**, with bit-identical
 Galerkin/true_rel vs baseline; chunk8 is neutral (double buffers), so default
 stays 4.  See `logs/v20261227064200.txt`.
+
+**SWPyTorch compatibility fixes and B3 real build_stencil PASS (2026-12-27):**
+`LegacyMultigrid` default `kappa/u_0` tensors in `pyqsw/qsw/torch_backend.py`
+now construct inside `__init__` instead of as signature defaults, avoiding an
+8GB cross malloc error at import under SWPyTorch; `apply_stencil_torch` /
+`_stencil_matvec_batch_torch` `out += torch.einsum` additions were changed to
+functional `out = out + ...` to avoid the SWPyTorch complex `__iadd__`
+dispatch failure.  Real 2-MPE SWPyTorch (wrapper sourcing setenv inside the
+job) `build_stencil_torch`/`build_stencil_mt_torch`: MT_FAST/MT_SLOW/MT_BATCH
+maxdiff0, Galerkin rel2.436953e-7, identical rank stencil SHA, PASS
+(Job12032626).  See `logs/v20261227074200.txt`.

@@ -249,8 +249,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   * 真实 SWPyTorch 2-MPE 进程（文件 Sendrecv/Allreduce/Barrier + RMS_RANK/
     SJOB_STASK_NUM）：full/parity/full-batch/parity-batch（Jobs11998906/11999292）、
     L8-size 8^3×8 full-field（Job12000507）、fgmres 行为核对（Job12006326）、
-    compact parity x/t-split 8 方法 maxdiff0（Job12008580）均 PASS；L16-size 实机
+    compact parity x/t-split 8 方法 maxdiff0（Job12008580）、
+    build_stencil/build_stencil_mt 单 rank 口径 MT_FAST/SLOW/BATCH maxdiff0 +
+    Galerkin2.436953e-7 + 两 rank SHA 相同（Job12032626）均 PASS；L16-size 实机
     与更大规模待配额。
+  * 2026-12-27 SWPyTorch 兼容修复：`LegacyMultigrid.__init__` 默认张量参数移到
+    函数内构造（避免导入期 8GB malloc error，commit 51b0323）；
+    `apply_stencil_torch`/`_stencil_matvec_batch_torch` 的 `out += einsum` 改
+    函数式加法（规避 complex `__iadd__` 派发错误，commit 544ae99）；SWPyTorch
+    作业须在 wrapper 内 source setenv 环境（见 logs/v20261227074200.txt）。
   * B2 deprecated：`BatchedLocalSchur`/`BatchedLocalWilsonClover`/
     `build_stencil_local` 属已弃用 local-windowed strict builder（N/A），不移植；
     B3/B5 “build_stencil rollout” 仅指已移植 build_stencil/build_stencil_mt 工具
