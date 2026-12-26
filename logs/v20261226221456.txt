@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 22:15
+阶段: A5/A2 L16 4-rank mixed Legacy-MG 当前生产库回归（Job12007767）
+================================================================================
+- SW Job12007767（4-rank grid(2,1,2,1)，L16 local(8,16,8,32)，
+  coarse(4,8,4,8)，生产库 1520215B sha ba500013…af43，
+  probe_a5_mixed_mg_mpi.py --lat l16 --grid 2,1,2,1）：
+  * setup null_s1.894–1.898s/stencil_s2.340–2.341s rc=0；
+  * Galerkin c64 rel=6.168090e-07；
+  * old mixed MG solve its=2 true_rel=3.531188e-14 s=1.180 finite=True；
+  * V-cycle st=0 s=0.389 norm=3.913e+02 finite=True；DONE。
+- 与历史 Job11991253 逐项一致（Galerkin6.168090e-7、rel3.531188e-14），
+  确认近期非均匀 MG/Gauss/batch/残差复用改动未回归均匀 4-rank mixed MG；
+  未改代码/生产库，本地82 tests通过。

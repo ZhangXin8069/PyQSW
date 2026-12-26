@@ -1277,3 +1277,4 @@
 - `v20261226215830.txt` — A1 fused c64 batch msym负结果 Job12007116：true residual0.5048失败status3；判定布局/模式不匹配，已恢复生产库ba500013/源码，82 tests。
 - `v20261226221030.txt` — A1 mode4 fused batch msym负性能结果 Jobs12007518/12007608：数值正确但tile2慢4.5%/3.5%（额外72行LDM使z-tile减半）；已回退生产库ba500013/源码，82 tests。
 - `v20261226221221.txt` — B1同步矩阵状态标签对齐：真实两进程full/parity/batch与L8规模证据、fgmres一致性；L16规模待补；纯文档。
+- `v20261226221456.txt` — A5/A2 L16 4-rank mixed MG回归 Job12007767：Galerkin6.168090e-7、its2 rel3.531188e-14、Vcycle norm3.913e2，与Job11991253一致；82 tests。
