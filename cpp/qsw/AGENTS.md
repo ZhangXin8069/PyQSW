@@ -1073,3 +1073,15 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   256.65/198.31→**252.34/186.71ms**（maxdiff0），plain L8 回归 maxdiff0
   （Jobs12023613/12023706/12023805/12024749/12024815/12024910）。详见日志
   v20261227042504.txt。
+
+## 2026-12-27 续 — mixed 外层 workspace 与回归
+
+- `QswMixedCache` 新增 `mws_*` 外层缓冲（按 `mws_Bcap` 惰性分配/扩容，
+  cache_clear 释放），消除每 chunk 88–237MB malloc/calloc/free；L16 mixed
+  tile1 3281.73→**3214.97ms**（tile2 2462.29ms），L8 **253.47/185.99ms**，
+  maxdiff0；生产库 1579869B sha `cc44aa57…d74d`（host `7bf0905e…782c`）。
+- 回归：L24 6CG Job12025214 rel5.589e-7/its10 与 Job12012476 一致；非均匀
+  6-rank batch MG Job12026075（Galerkin4.870039e-7、solve its2
+  true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771）；
+  mixed 2-rank x-split Job12026163 c128 mixed 1084.39/721.04ms maxdiff0、
+  c64 plain 245.07/245.06ms maxdiff0。

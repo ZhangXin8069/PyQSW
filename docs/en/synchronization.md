@@ -1587,3 +1587,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > solve-only0.771/1.005, maxdiff0); L8 mixed 256.652/198.311 ->
 > **252.344/186.712ms** (maxdiff0); plain L8 default regression Job12024910
 > passed (c128 140.25/120.54ms, c64 80.92/72.38ms, maxdiff0).
+
+> 2026-12-27 follow-up (Jobs12025864/12025902/12025214/12026075/12026163):
+> caching the mixed outer mws_* workspace lowers L16 tile1 3281.73 ->
+> 3214.97ms (tile2 2462.29ms) and L8 to 253.47/185.99ms, maxdiff0; current
+> production library 1579869 B sha `cc44aa57…d74d` (host `7bf0905e…782c`).
+> L24 6CG regression Job12025214 rel5.589e-7/its10 matches; nonuniform batch
+> MG fallback Job12026075 Galerkin4.870039e-7, batch its[2,2]
+> true_rel3.541e-14; mixed 2-rank Job12026163 c128 1084.39/721.04ms
+> maxdiff0, c64 plain 245.07/245.06ms.

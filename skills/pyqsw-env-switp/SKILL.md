@@ -951,3 +951,8 @@ metadata:
   3529.50/2803.27→3283.44/2473.15ms（-7.0%/-11.8%），L8 mixed
   256.65/198.31→252.34/186.71ms，均 maxdiff0；plain L8 回归 maxdiff0
   （Jobs12023613/12023706/12024749/12024815/12024910）。
+
+- 2026-12-27 续：mixed multi-RHS 外层 mws_* workspace 缓存（QswMixedCache，
+  按 chunk 容量惰性分配/复用），L16 tile1 3281.73→3214.97ms（tile2
+  2462.29ms），L8 253.47/185.99ms，maxdiff0；生产库 1579869B sha
+  `cc44aa57…d74d`（host `7bf0905e…782c`）。

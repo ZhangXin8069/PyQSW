@@ -3022,3 +3022,9 @@
   solve-only0.771/1.005，maxdiff0）；L8 mixed 256.652/198.311→252.344/186.712ms
   （maxdiff0）；plain L8 默认回归 Job12024910 c128 140.25/120.54ms、c64
   80.92/72.38ms maxdiff0（Jobs12023613/12023706/12024749/12024815）。
+
+- 2026-12-27 续（A1 M3 外层 workspace）：`QswMixedCache` 增加
+  `mws_rhs64/mws_out64/mws_x128/mws_bfull/mws_chk/mws_rfull`（按 `mws_Bcap`
+  惰性分配/扩容，cache_clear 释放），消除每 chunk malloc/calloc/free；
+  L16 tile1 3281.73→3214.97ms（tile2 2462.29ms），L8 253.47/185.99ms，
+  maxdiff0；生产库 1579869B sha cc44aa57…d74d（host 7bf0905e…782c）。

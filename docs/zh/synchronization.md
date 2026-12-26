@@ -1389,3 +1389,11 @@
 > solve-only0.771/1.005，maxdiff0），L8 mixed 256.652/198.311→
 > **252.344/186.712ms**（maxdiff0）；plain L8 默认回归 Job12024910
 > c128 140.25/120.54ms、c64 80.92/72.38ms，maxdiff0。
+
+> 2026-12-27 续（Jobs12025864/12025902/12025214/12026075/12026163）：mixed
+> 外层 mws_* workspace 复用后 L16 tile1 3281.73→3214.97ms（tile2
+> 2462.29ms）、L8 253.47/185.99ms，maxdiff0；当前生产库 1579869B sha
+> `cc44aa57…d74d`（host `7bf0905e…782c`）。L24 6CG 回归 Job12025214
+> rel5.589e-7/its10 一致；非均匀 batch MG 顺序回退 Job12026075
+> Galerkin4.870039e-7、batch its[2,2] true_rel3.541e-14；mixed 2-rank
+> Job12026163 c128 1084.39/721.04ms maxdiff0、c64 plain 245.07/245.06ms。
