@@ -103,7 +103,9 @@ MR V-cycle 预条件、warm start、parity 回填、coarse_assets 缓存与 solv
 验证通过（2 rank c64 8×4×4×4 grid (2,1,1,1)：full-field/parity/full-batch/
 parity-batch 全 PASS，全局残差1.87e-5/3.79e-5/1.87e-5/3.79e-5，
 Jobs11998906/11999292；parity-batch 需将原地 `dest +=` 改为函数式加法以规避
-SWPyTorch 1.13 complex tensor 派发问题）。SWPyTorch 下 Python 线程/fork
+SWPyTorch 1.13 complex tensor 派发问题）。真实两 MPE 进程 compact parity
+OperatorTorch（x/t-split 8 方法）与全局单 rank 参考 maxdiff=0
+（Job12008580）。SWPyTorch 下 Python 线程/fork
 fake-MPI 仍不可靠，真实 L16 规模进程对比待续。
 
 2026-12-26 晚间状态（SW qsw 对齐）：全偶 6CG grid (2,1,1,3)（B7）已通过

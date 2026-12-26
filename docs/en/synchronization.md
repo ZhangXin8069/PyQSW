@@ -37,7 +37,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
-| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic + distributed parity/batch) | Host eager reference plus give_wilson/give_wilson_eo/oe, give_hopping_plus/minus, give_wilson_plus/minus, HoppingTorch/OperatorTorch; parity_only release and coarse-Galerkin P^H D P branch aligned with upstream (44/44 diff=0); distributed roll context wired into Hopping/Operator/apply_stencil with global-boundary phase gating, batch parity hops aligned to upstream `_parity_batch_hop`; fake 2-rank x/t-split compact parity and Hopping/Operator diffs 0; real SWPyTorch 2-process parity/batch PASS (Jobs11998906/11999292); L16-scale pending |
+| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic + distributed parity/batch) | Host eager reference plus give_wilson/give_wilson_eo/oe, give_hopping_plus/minus, give_wilson_plus/minus, HoppingTorch/OperatorTorch; parity_only release and coarse-Galerkin P^H D P branch aligned with upstream (44/44 diff=0); distributed roll context wired into Hopping/Operator/apply_stencil with global-boundary phase gating, batch parity hops aligned to upstream `_parity_batch_hop`; fake 2-rank x/t-split compact parity and Hopping/Operator diffs 0; real SWPyTorch 2-process parity/batch PASS (Jobs11998906/11999292) and compact parity x/t-split all 8 methods maxdiff=0 PASS (Job12008580); L16-scale pending |
 | Laplacian | OK (basic) | Reference operator, gamma/gamma5/gamma_gamma constants; single-rank laplacian_eigenpairs reference |
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
@@ -899,6 +899,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > matvec_parity/give_b_parity/give_x_e match global single-rank maxdiff=0
 > (c128); 76 local tests; upstream direct differentials L8 96/96 + L16 9/9
 > PASS. Remaining: real MPI/SW-MPI comparison and build_stencil rollout.
+
+
+> 2026-12-26 B5 real SWPyTorch 2-MPE compact parity (Job 12008580):
+> with two independent MPE processes, RMS_RANK/SJOB_STASK_NUM and a
+> filesystem Sendrecv/Allreduce/Barrier comm, `OperatorTorch` distributed
+> compact parity (x-split grid(2,1,1,1) local(2,2,2,4)
+> phase(-1,1,1,-1)+parity_only=True; t-split grid(1,1,1,2) local(4,2,2,2)
+> phase(1,1,1,-1)) matches the global single-rank reference maxdiff=0/rel=0
+> for full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e (complex64
+> 4x2x2x4, both cases PASS, finite; torch import 14.79s). Remaining:
+> build_stencil rollout and larger-scale real-process comparison.
 
 
 > 2026-12-26 B1 LegacyMultigrid helpers (first step): ported

@@ -35,7 +35,7 @@
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
-| Wilson dslash/Schur/BiCGStab/CG | OK（基础+分布式 parity/batch） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；parity_only 释放与粗 Galerkin P^H D P 分支与上游对齐（44/44 diff=0）；分布式 roll 上下文接入 Hopping/Operator/apply_stencil 并限定全局边界 phase，批量 parity hop 对齐上游 `_parity_batch_hop`；伪 2-rank x/t-split compact parity 与 Hopping/Operator diff=0；真实 SWPyTorch 两进程 parity/batch PASS（Jobs11998906/11999292）；L16 规模待补 |
+| Wilson dslash/Schur/BiCGStab/CG | OK（基础+分布式 parity/batch） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；parity_only 释放与粗 Galerkin P^H D P 分支与上游对齐（44/44 diff=0）；分布式 roll 上下文接入 Hopping/Operator/apply_stencil 并限定全局边界 phase，批量 parity hop 对齐上游 `_parity_batch_hop`；伪 2-rank x/t-split compact parity 与 Hopping/Operator diff=0；真实 SWPyTorch 两进程 parity/batch 与 compact parity x/t-split 8 方法 maxdiff=0 PASS（Jobs11998906/11999292/12008580）；L16 规模待补 |
 | Laplacian | OK（基础） | 参考算子、gamma/gamma5/gamma_gamma常量；单rank laplacian_eigenpairs参考 |
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
@@ -791,6 +791,16 @@
 > OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e 与全局
 > 单 rank maxdiff=0（c128）；本地 76 tests；上游直接差分 L8 96/96 + L16 9/9
 > 全部 PASS。剩余：真实 MPI/SW-MPI 实机对比与 build_stencil 等接入。
+
+
+> 2026-12-26 B5 真实 SWPyTorch 2-MPE compact parity（Job12008580）：
+> 两个独立 MPE 进程（RMS_RANK/SJOB_STASK_NUM + 文件 Sendrecv/Allreduce/
+> Barrier 通信器）下，`OperatorTorch` 分布式 compact parity（x-split
+> grid(2,1,1,1) local(2,2,2,4) phase(-1,1,1,-1)+parity_only=True；t-split
+> grid(1,1,1,2) local(4,2,2,2) phase(1,1,1,-1)）的 full/eo/oe/ee/oo/
+> matvec_parity/give_b_parity/give_x_e 拼接结果与全局单 rank 参考
+> maxdiff=0/rel=0，finite；两 case 全 PASS；complex64 4×2×2×4，torch
+> 导入14.79s。剩余：build_stencil 等接入与更大规模真实进程对比。
 
 
 > 2026-12-26 B1 LegacyMultigrid 首批辅助类：移植 `_CachedLegacyCoarseOperator`

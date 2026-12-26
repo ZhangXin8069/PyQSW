@@ -1,0 +1,36 @@
+================================================================================
+时间: 2026-12-26 22:31 (v20261226223150)
+阶段: B5 torch compact parity 真实 SWPyTorch 2-MPE 进程实机对比通过（Job12008580）
+================================================================================
+- 目标：补齐 B5 剩余“SW-MPI 实机对比”。用真实 SWPyTorch 1.13 两独立 MPE 进程
+  （RMS_RANK/SJOB_STASK_NUM=2 + 文件 Sendrecv/Allreduce/Barrier FileComm）验证
+  torch-qsw 的 distributed_roll 上下文：compact parity `OperatorTorch` 全部方法
+  与全局单 rank 参考逐位一致。
+- 探针（本地 `data/tmp/`，远端 `pyqsw_sw/probe/` 未入库）：
+  `probe_b5_torch_compact_sw_mpi2.py` + wrapper
+  `run_b5_torch_compact_sw_mpi2.sh`（4×2×2×4 complex64，kappa=0.125，u_0=1.0，
+  support_parity=True，含随机 U/Clover/源；先在本地两进程验证 maxdiff=0）。
+  * case x_p1：grid(2,1,1,1)，local_extents=(2,2,2,4)，
+    phase=(-1,1,1,-1)，parity_only=True；
+  * case t_p0：grid(1,1,1,2)，local_extents=(4,2,2,2)，
+    phase=(1,1,1,-1)，parity_only=False。
+  每 case 检查 8 个方法：matvec(full)/matvec_eo/matvec_oe/matvec_ee/matvec_oo/
+  matvec_parity/give_b_parity/give_x_e，本地输出保存后由 rank0 拼接并与全局
+  `OperatorTorch` 单 rank 参考比较。
+- 作业：Job12008580（q_sw_expr，-n 2 -cgsp 64 -share_size 4096，
+  `bash pyqsw_sw/probe/run_b5_torch_compact_sw_mpi2.sh`）DONE；torch 导入
+  14.79s（两 rank），远端 torch_backend_latest.py 与本地 sha256
+  2ffe3053…e9bd 一致。
+- 结果：
+  * 两 rank 本地输出形状/有限性全部正确；x_p1 分布式调用 s=1.5088/1.5117s，
+    t_p0 s=1.5539/1.5553s，finite=True；
+  * x_p1 8 个 key：maxdiff=0.000000e+00，rel=0.000000e+00，finite=True，ok=True；
+  * t_p0 8 个 key：maxdiff=0.000000e+00，rel=0.000000e+00，finite=True，ok=True；
+  * `B5_TORCH_COMPACT_MPI2_CASE x_p1 PASS`、`t_p0 PASS`、
+    `SUMMARY PASS`。
+- 结论：B5 compact parity 多 rank（含 x/t 切分与全局边界 antiperiodic phase）
+  从伪 2-rank/本地 CPU 差分扩展到真实 SWPyTorch 两进程实机，8 个方法逐位
+  maxdiff=0；剩余 B5 仅为 build_stencil 等接口接入及更大规模真实进程对比。
+  本次无仓库源码/生产库改动（生产库仍 1520215B sha ba500013…af43）。
+- 清理：远端上传 `.b64` 临时文件待清理；队列仅 Job12008580 DONE；
+  会话 monitor `b5ictvb16`、独立守护 PID 2070、screen 保活正常。

@@ -121,7 +121,9 @@ communicator and `RMS_RANK`/`SJOB_STASK_NUM` (2 ranks, c64 8x4x4x4 grid
 (2,1,1,1): full-field, parity, full-batch and parity-batch all PASS with
 global residuals 1.87e-5/3.79e-5/1.87e-5/3.79e-5, Jobs 11998906/11999292;
 parity-batch required replacing in-place `dest +=` with functional adds for
-SWPyTorch 1.13 complex tensors).  Python-thread/fork fake-MPI remains
+SWPyTorch 1.13 complex tensors).  Real 2-MPE-process compact parity
+OperatorTorch (x/t-split, 8 methods) matches the global single-rank reference
+maxdiff=0 (Job12008580).  Python-thread/fork fake-MPI remains
 unreliable under SWPyTorch; L16-scale real-process runs are pending.
 
 2026-12-26 late status (SW qsw alignment): the all-even 6CG grid (2,1,1,3)

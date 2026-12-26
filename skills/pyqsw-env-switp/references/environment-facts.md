@@ -2723,3 +2723,14 @@
   （L16 mixed maxdiff0/max_true不变），但额外72行 LDM 使 z-tile 减半，
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
+
+### 2026-12-26 — B5 compact parity 真实 SWPyTorch 2-MPE 实机（Job12008580）
+- 探针 `probe_b5_torch_compact_sw_mpi2.py`（-n2 -cgsp 64 -share_size4096，
+  RMS_RANK/SJOB_STASK_NUM + 文件 Sendrecv/Allreduce/Barrier FileComm）：
+  4×2×2×4 complex64，x-split grid(2,1,1,1) local(2,2,2,4)
+  phase(-1,1,1,-1)+parity_only=True 与 t-split grid(1,1,1,2) local(4,2,2,2)
+  phase(1,1,1,-1)：OperatorTorch full/eo/oe/ee/oo/matvec_parity/
+  give_b_parity/give_x_e 局部输出拼接后与全局单 rank 参考 maxdiff=0/rel=0，
+  finite；两 rank/两 case 全 PASS；torch 导入14.79s，分布式调用约1.51–1.56s。
+- 说明 compact parity 多 rank roll/phase 在真实 SWPyTorch 两进程实机成立；
+  剩余 build_stencil 等接入与更大规模真实进程对比。

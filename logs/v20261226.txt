@@ -959,8 +959,15 @@
   `test_distributed_compact_parity_operator_fake_mpi`，覆盖 full/eo/oe/ee/oo/
   matvec_parity/give_b_parity/give_x_e 与 parity_only 释放，x-split phase
   (-1,1,1,-1) 与 t-split phase (1,1,1,-1) 均与全局单 rank diff=0（c128）；
-  同时验证 `wrap_slice_is_global_torch` 在 rank 边界的全局/内部判定。本地 76 tests；
-  剩余 SW-MPI 实机对比。
+  同时验证 `wrap_slice_is_global_torch` 在 rank 边界的全局/内部判定。本地 76 tests。
+  **真实 SWPyTorch 2-MPE 实机对比（Job12008580，已完成）**：探针
+  `probe_b5_torch_compact_sw_mpi2.py`（-n2 -cgsp 64 -share_size4096，FileComm，
+  4×2×2×4 complex64）：x-split grid(2,1,1,1) local(2,2,2,4)
+  phase(-1,1,1,-1)+parity_only=True 与 t-split grid(1,1,1,2) local(4,2,2,2)
+  phase(1,1,1,-1)，OperatorTorch full/eo/oe/ee/oo/matvec_parity/
+  give_b_parity/give_x_e 8 方法局部输出拼接后 vs 全局单 rank 参考
+  maxdiff=0/rel=0 finite，两 case PASS；torch 导入14.79s、分布式调用约
+  1.51–1.56s。剩余：build_stencil 等接口接入与更大规模真实进程对比。
 - **B6 torch-qsw 直接上游差分测试套件**：现有 71 tests 以本地构造/自洽为主；需在 L8/L16
   对 `pyqcu.torch` 的 solver/tools/dslash 每个已移植函数做同输入差分（dtype/layout/边界/
   多 RHS/MG）；新增函数必带对应测试；同步矩阵逐项标证据。
@@ -1059,7 +1066,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12008078 DONE（L24 真实 gauge 6CG grid(2,1,1,3) 回归 rel=5.589e-7/its10 通过）；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12008580 DONE（B5 真实 SWPyTorch 2-MPE compact parity 8 方法 maxdiff=0 PASS）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1192,3 +1199,11 @@
   Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
   rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
   ba500013…af43 确认；monitor 重派 `b5ictvb16`。
+
+- 2026-12-26 B5 真实 SWPyTorch 2-MPE compact parity 实机（Job12008580）：
+  `probe_b5_torch_compact_sw_mpi2.py`（-n2 -share_size4096，FileComm）在
+  x-split grid(2,1,1,1) local(2,2,2,4) phase(-1,1,1,-1)+parity_only=True
+  与 t-split grid(1,1,1,2) local(4,2,2,2) phase(1,1,1,-1) 下，
+  OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e
+  8 方法拼接 vs 全局单 rank maxdiff=0/rel=0 finite，两 case PASS；
+  torch 导入14.79s；生产库未变。
