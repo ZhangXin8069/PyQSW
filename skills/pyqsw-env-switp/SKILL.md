@@ -769,3 +769,14 @@ metadata:
   `sum(conj(a)*b)`（`_vdot_compat`），避免 `torch.vdot` 求和顺序差异在长 BiCGStab
   递推中放大；ill-conditioned 随机算子不作为 null_mt 差分用例（改用良态算子）。
 - 结果文件 data/tmp/align_l8_l16_torch_diff.out；本地 71 tests 通过。
+
+
+### 2026-12-26 — SW L8 A1 首轮与 torch-qsw parity 字段断言
+- Job11975654（单 rank L8 8^3×16，c128/c64，普通 Clover BiCGStab multi-RHS
+  B=4，rhs_tile=1/2）：与逐源单解 out maxdiff=0.0，finite=True；
+  c128 its [10,9,10,9]、max_true_rel 3.085e-9（tile 184-198ms）；
+  c64 its [8,7,7,7]、max_true_rel 2.116e-7（116ms）。
+- torch-qsw OperatorTorch parity 方法（eo/oe/ee/oo/ee_inv/oo_inv/parity/
+  give_b_parity/give_x_e/matvec_all）与上游差0；TorchLinearOperator geometry/
+  capability_report字段一致。
+- 剩余 A1：L16 多 rank 2/4 与共享 LDS/Clover、mixed 组合与迭代/真残差比对。

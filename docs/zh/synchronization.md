@@ -568,3 +568,10 @@
 > （full/adjoint/diagonal/schur）与 laplacian_eigenpairs；总计 L8 96/96 +
 > L16 9/9 PASS。`_vdot_compat` 对齐上游 `pyqcu.cann.vdot` 复数显式求和语义；
 > 本地 71 tests 通过。
+
+
+> 2026-12-26 SW L8 对齐（A1 首轮）：Job11975654 单 rank L8 8^3×16 普通 Clover
+> BiCGStab multi-RHS B=4，rhs_tile=1/2 与逐源单解 maxdiff=0：c128 its
+> [10,9,10,9]、max true_rel 3.085e-9；c64 its [8,7,7,7]、max true_rel
+> 2.116e-7；finite。L16/多 rank/混合精度组合待续。torch-qsw OperatorTorch
+> parity 方法与 TorchLinearOperator geometry/capability 字段也与上游一致。

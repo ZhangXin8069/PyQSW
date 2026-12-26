@@ -127,9 +127,10 @@
   `sum(conj(a)*b)`）以消除长递推舍入分歧；`give_null_vecs_mt` 差分采用良态算子
   （ill-conditioned 随机算子会放大内层 BiCGStab 的舍入敏感性，不误判实现差异），
   结果文件 `data/tmp/align_l8_l16_torch_diff.out`（未入库）。
-- 尚未纳入直接差分的 torch 细节：OperatorTorch 的 parity 方法
-  (`matvec_eo/oe/ee/oo/parity/all`) 与 TorchLinearOperator capability_report/geometry
-  字段逐项断言；strict-MG 已弃用不纳入。
+- 已补直接差分验证：OperatorTorch parity 方法（eo/oe/ee/oo/ee_inv/oo_inv/parity/
+  give_b_parity/give_x_e/matvec_all）与上游差 0；TorchLinearOperator geometry/
+  capability_report 字段与上游一致；strict-MG 已弃用不纳入。当前 torch-qsw
+  单 rank 已移植公开 API 首轮直接差分关闭。
 - `pyqsw/qsw/torch_backend.py` 约 **5958 行**，本地 **71 tests 通过（1 skipped）**；
   已覆盖单 rank：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
   CA-GCR/Laplacian 本征对、混合 MG V-cycle/preconditioner、Krylov 控制面驱动与 API 镜像；
@@ -168,10 +169,13 @@
 - **A1 Clover BiCGStab 普通（非 MG）多 RHS/混合精度全矩阵**
   - 现状：单源 mixed c64+c128 reliable update 已有；MG batch 路径已有；普通 Clover
     BiCGStab 多 RHS 共享 kernel / 全 mixed 组合仍为 PARTIAL。
-  - L8：单 RHS/多 RHS（B=2/4/8）c64/c128、mixed 首轮/修正轮阈值、真残差 fail-closed、
-    与参考解相对差和迭代/残差历史；L16：多 rank 2/4 与 B>1 共享 LDS/Clover 矩阵复用、
-    结果与单源解一致、无串扰。
-  - 验收：multi-RHS 共享批处理或顺序等价均需在文档说明；true residual 全通过。
+  - **L8 首轮已验证（Job11975654，单 rank，L8 8^3×16）**：
+    * c128 B=4，`rhs_tile=1/2`：与逐源 `applyCloverBistabCgQsw` 解 maxdiff **0.0**，
+      its [10,9,10,9]，max_true_rel **3.085e-9**，finite=True，tile1/2 184–198ms；
+    * c64 B=4，`rhs_tile=1/2`：maxdiff **0.0**，its [8,7,7,7]，max_true_rel
+      **2.116e-7**，finite=True，tile1/2 116ms。
+  - 剩余：L16 多 rank 2/4 与 B>1 共享 LDS/Clover 矩阵复用、mixed 首轮/修正轮阈值、
+    与参考解相对差和迭代/残差历史、多 rank 无串扰；`rhs_tile`/共享批处理性能待测。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - 现状：真两层宽 MG FGMRES（fine64/coarse 路径）与 gate 路径可用；旧 lifecycle/
     preconditioner 入口仍有回退 BiCGStab 项。

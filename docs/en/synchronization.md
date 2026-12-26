@@ -650,3 +650,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > TorchLinearOperator (full/adjoint/diagonal/schur) and laplacian_eigenpairs;
 > total L8 96/96 + L16 9/9 PASS.  `_vdot_compat` matches upstream
 > `pyqcu.cann.vdot` explicit complex sum semantics; local 71 tests pass.
+
+
+> 2026-12-26 SW L8 alignment (A1 first pass): Job 11975654, single-rank L8
+> 8^3x16 ordinary Clover BiCGStab multi-RHS B=4 with rhs_tile=1/2 matches
+> per-source single solves exactly (maxdiff 0.0): c128 its [10,9,10,9],
+> max true rel 3.085e-9; c64 its [8,7,7,7], max true rel 2.116e-7; finite.
+> L16/multi-rank/mixed-precision combos remain.  Torch-qsw OperatorTorch parity
+> methods and TorchLinearOperator geometry/capability fields also match upstream
+> (diff 0 / identical fields).

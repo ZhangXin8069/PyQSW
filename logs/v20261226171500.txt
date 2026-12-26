@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 17:15 (v20261226171500)
+阶段: SW L8 A1 多 RHS 对齐首轮 PASS（Job11975654）；torch-qsw 详细字段断言
+================================================================================
+- SW L8（单 rank 8^3×16，Job11975654，single rank 1CG）：
+  * c128 普通 Clover BiCGStab multi-RHS B=4，rhs_tile=1/2：
+    vs per-source single maxdiff 0.0；its [10,9,10,9]；max_true_rel 3.085e-9；
+    finite=True；tile1 197.9ms/tile2 184.1ms；clover p0 0.212s/p1 0.021s。
+  * c64 B=4 rhs_tile=1/2：maxdiff 0.0；its [8,7,7,7]；max_true_rel 2.116e-7；
+    finite=True；tile1 116.6ms/tile2 116.2ms；clover 0.018s/parity。
+  * 说明 A1 普通多 RHS L8 单 rank c128/c64 与逐源单解逐位一致；剩余 L16 多 rank
+    共享矩阵、mixed 组合与性能/迭代记录。
+- torch-qsw 直接差分补充：
+  * OperatorTorch parity 方法（eo/oe/ee/oo/ee_inv/oo_inv/parity/give_b_parity/
+    give_x_e/matvec_all）vs upstream 全部 diff=0；
+  * TorchLinearOperator geometry(shape/dtype/parity) 与 capability_report
+    backend/parity/adjoint/python_krylov/precisions 与上游一致；
+  * 综合对齐结果：L8 96/96 + L16 9/9 PASS；`_vdot_compat` 已对齐上游复数显式求和。
+- 文档/任务书/日志/skills同步；本地 71 tests通过（1 skipped），form/data/diff/Sphinx通过。
+监控 bu865h3tn(100s)+独立守护PID2070；screen Attached；远程队列空。
