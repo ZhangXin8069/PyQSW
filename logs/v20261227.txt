@@ -419,9 +419,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 7. 监控器与保活（新任务书日志）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261227.txt]`；
-  30 分钟到期后立即重派；当前 Task ID：**`bco8kqhrh`**（100 s；旧 `bqiiuw3bn`/
-  `bq3seyebk`/`b50bd8xce` 到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/`b3li7pv7d`/
-  `bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
+  30 分钟到期后立即重派；当前 Task ID：**`bjtn0d5xh`**（100 s；旧 `bco8kqhrh`/
+  `bqiiuw3bn`/`bq3seyebk`/`b50bd8xce` 到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/
+  `b3li7pv7d`/`bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261227.sh`，PID 文件
   `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -639,3 +639,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   （st=0 its[2,2] true_rel3.552e-14 s0.824），但慢于现有顺序 fallback
   0.771s；已撤回实验，默认保留顺序 fallback；生产库同源重链 sha
   ccef3c1b…64d5，L8 smoke maxdiff0；日志 v20261227051800.txt。
+
+- 2026-12-27 B5 真实 SWPyTorch 2-MPE compact parity 标准 L8 8x8x8x16
+  （8192 sites）PASS（Job12027130）：x_p1 12.78–12.79s、t_p0 12.63–12.63s、
+  16/16 maxdiff0/rel0 finite；剩余 L16 标准规模待配额；日志
+  v20261227052400.txt。

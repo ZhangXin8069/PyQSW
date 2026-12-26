@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-27 05:24 (v20261227052400)
+阶段: B5 真实 SWPyTorch 2-MPE compact parity L8 标准格点 8^3×16 PASS
+================================================================================
+- 探针：同上 B5 2-MPE compact parity（x-split / t-split，8 种方法对全局
+  单 rank 参考），全局格点扩大至标准 L8 **8x8x8x16（8192 sites，较原 64 sites
+  128×）**，SWPyTorch 1.13（SWDNN=OFF+SWT_BLACKLIST）。
+- 结果（Job12027130 DONE，2 rank，torch 导入 14.19s）：
+  * x_p1（grid(2,1,1,1) local(4,8,8,16)，phase(-1,1,1,-1), parity_only=True）
+    local dist 12.7817–12.7894s finite=True，8 方法 RESULT 全部
+    maxdiff=0.000000e+00、rel=0、finite=True，CASE PASS；
+  * t_p0（grid(1,1,1,2) local(8,8,8,8)，phase(1,1,1,-1)）local dist
+    12.6306–12.6338s finite=True，8 方法全部 maxdiff=0/rel=0，CASE PASS；
+  * 16/16 RESULT maxdiff0，SUMMARY PASS。
+- 结论：B5 真实多进程 OperatorTorch compact parity 在标准 L8 8192 sites 规模
+  逐位一致；剩余 L16 标准 16^3×32 规模按配额待后续安排。远端临时探针/日志/
+  exc 已清理，生产库未改。

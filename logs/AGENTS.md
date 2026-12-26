@@ -1318,3 +1318,4 @@
 - `v20261227045700.txt` — mixed multi-RHS 2-rank x-split L16 回归 Job12026163：c128 mixed 1084.39/721.04ms its[11,11] maxdiff0、c64 plain batch 245.07/245.06ms maxdiff0（较历史315.89/314.82ms ~22% 提速）；生产库1579869B shacc44aa57。
 - `v20261227050500.txt` — B5 真实 SWPyTorch 2-MPE compact parity 扩至 8x4x4x8（1024 sites，16×）：x-split/t-split 共16/16方法 maxdiff0/rel0 finite，x_p1 ~2.00s、t_p0 ~2.01s，SUMMARY PASS（Job12026434）；临时探针/日志清理。
 - `v20261227051800.txt` — A5/A6 非均匀 fused batch 试验：绕过 fallback + coarse 逐 RHS 单源 fallback 后 Job12026751 功能通过（its[2,2]、true_rel3.552e-14、s0.824s）但慢于现有顺序 fallback 0.771s（无 fused halo 收益），已回退实验并重链生产库1579869B sha ccef3c1b；L8 smoke Job12026914 maxdiff0。
+- `v20261227052400.txt` — B5 真实 SWPyTorch 2-MPE compact parity 标准 L8 8x8x8x16（8192 sites）PASS：x_p1 12.78–12.79s、t_p0 12.63–12.63s，16/16 maxdiff0/rel0 finite，torch导入14.19s（Job12027130）；临时探针清理。
