@@ -2478,3 +2478,7 @@
 - 临时库 Job11994210/11994333（(8,8,7,16) c64）：Gauss/Stout（unit2.387e-7）/
   Clover inverse（2.980e-7）有限且通过；Wilson dslash rel0.194 失败，根因为奇数
   空间 wrap 时 compact parity 时间索引需偏移 t2；所有 dslash 变体需修 wrap 折叠。
+
+### 2026-12-26 — A9 奇数 extent 根因修正
+- 单 rank 奇数全局空间 extent 使 wrap 连接同奇偶（非二分），compact parity
+  dslash 不闭合；L32 目标全局 dim 偶数仅 local 奇数，需全局奇偶原点/变尺寸 halo。

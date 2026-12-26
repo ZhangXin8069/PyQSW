@@ -443,13 +443,16 @@
       compact→full 幺正误差 2.387e-7；Clover make/inverse 有限 norm2.084754e+02，
       A*inv 误差 2.980e-7；
     * Wilson dslash 与 NumPy reference 对比 target0 rel1.939e-1 / target1
-      rel1.942e-1（失败）：定位根因——compact parity 布局
-      `t=2*t2+(((x+y+z)&1)^p)` 在奇数 Z 方向跨边界 wrap（z=0↔Z-1，Z-1 为偶数）
-      时空间奇偶不翻转而 target parity 翻转，实际时间应移位 1，但 dslash kernel
-      各 wrap 路径仍保持同一 t2 索引；19.4% 误差量级与 2 个 z 方向占比一致。
-    * 结论：Gauss/Stout/Clover 对奇数空间 extent 已基本可用（数值验证在 c64 舍入
-      级），A9 关键修复集中在所有 compact dslash/hopping 变体的奇数 wrap 时间索引
-      折叠（及多 rank 变尺寸 halo/全局奇偶原点）；临时源/库已删除，生产库未改。
+      rel1.942e-1（失败）：根因修正——单 rank 奇数全局空间 extent 使最近邻
+      wrap 跨 z=0↔Z-1（dx=Z-1 偶数）连接同一 4D 棋盘奇偶（格点非二分），
+      compact parity 分块不再闭合：reference 包含同奇偶 wrap hop，而 native
+      compact parity dslash 仅按 target/source 对块处理，误差量级 ~2/Z 一致。
+    * 结论：Gauss/Stout/Clover 对奇数空间 extent 数值可用（幺正/逆误差~e-7）；
+      Wilson/Clover compact parity 算子要求全局格点二分（全局各轴偶数），单 rank
+      奇数全局 extent 需要非二分奇偶推广；A9 L32 场景全局 dims 偶数（32^3×64），
+      仅 local extent 11/11/10 奇数，全局二分仍成立，但仍需要全局奇偶原点元数据、
+      变尺寸 halo 交换与跨 rank 奇偶一致的 compact 布局（任务书实现拆解）。
+      临时源/库已删除，生产库未改。
   - **实现拆解（待启动）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

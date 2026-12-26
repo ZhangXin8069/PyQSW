@@ -1060,3 +1060,11 @@
 > 空间奇偶而 target parity 翻转）时需偏移 t2，dslash wrap 路径未处理。后续需修
 > 全部 dslash/hopping 变体的奇数 wrap 时间折叠及多 rank 变尺寸 halo/全局奇偶
 > 原点；临时库已清理，生产库未改。
+
+
+> 2026-12-26 A9 奇数 extent 根因修正：单 rank 奇数全局空间 extent 的最近邻 wrap
+> 连接同一 4D 棋盘奇偶（非二分），compact parity dslash 无法闭合：reference
+> 包含同奇偶 wrap hop 而 native 块算子遗漏（~2/Z 误差）。A9 L32 6CG 目标全局
+> dims 为偶数（32^3×64）、仅 local extent 11/11/10 奇数，全局二分保持；需要全局
+> 奇偶原点元数据、变尺寸 halo 交换与跨 rank 奇偶一致的 compact 布局（Gauss/
+> Stout/Clover 已在奇数 extent 验证可用）。

@@ -1217,3 +1217,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > dslash wrappers keep the same t2.  Fix scope: odd-wrap temporal fold in all
 > dslash/hopping variants plus variable-size multi-rank halo/global parity
 > origin; temp library cleaned, production library unchanged.
+
+
+> 2026-12-26 A9 odd-extent root cause (corrected): single-rank odd global
+> spatial extents make nearest-neighbour wrap connect the same 4D
+> checkerboard parity (non-bipartite), so compact parity dslash cannot close;
+> reference includes same-parity wrap hops while native compact blocks omit
+> them (~2/Z error).  The L32 6CG target has even global dims (32^3x64) with
+> odd local extents 11/11/10, so global bipartiteness holds; required work is
+> global parity-origin metadata, variable-size halo exchange and parity-
+> consistent compact layout per rank (plus Gauss/Stout/Clover already shown
+> usable on odd extents).
