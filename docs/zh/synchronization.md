@@ -1094,3 +1094,11 @@
 > L8 B=4）：c128 tile1/2 497.866/268.684ms（慢于非 v8 mixed 263.580/208.636ms），
 > solve-only speedup0.399/0.739；数值正确（rel1.021e-10/maxdiff5.621e-9）。
 > v8 batch 路径保持 opt-in。
+
+
+> 2026-12-26 A9 非均匀偶数 z 切分 3-rank（SW Job11995320）：L16 16^3×32
+> grid(1,1,3,1)，local Z=(6,6,4)，origin 均偶：局部 gauge/Clover make+inverse 与
+> Clover BiCGStab its9/524.536ms/true_rel5.7065e-9 finite PASS。奇数切分
+> (6,5,5) Job11995383 在 make_params 提前因 local extent=5 奇数失败（未进
+> native）；奇数 local extent 仍需放开校验 + 全局奇偶原点/变尺寸 halo/compact
+> 布局支持。

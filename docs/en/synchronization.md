@@ -1256,3 +1256,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 11994997, L8 B=4): c128 tile1 497.866ms/tile2 268.684ms (slower than
 > non-v8 mixed 263.580/208.636ms), solve-only speedup0.399/0.739; numerics
 > correct (rel1.021e-10/maxdiff5.621e-9).  v8 batch path stays opt-in.
+
+
+> 2026-12-26 A9 non-uniform even z-split 3-rank (SW Job 11995320):
+> L16 16^3x32 grid(1,1,3,1), local Z=(6,6,4), origins even: local gauge/Clover
+> make+inverse and Clover BiCGStab its9/524.536ms/true_rel5.7065e-9 finite
+> PASS.  Odd split (6,5,5) Job11995383 fails early in make_params (local extent
+> 5 odd) before native; odd local extents still need relaxed entry validation +
+> global parity-origin/variable-halo/compact-layout support.

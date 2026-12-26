@@ -479,6 +479,18 @@
       仅 local extent 11/11/10 奇数，全局二分仍成立，但仍需要全局奇偶原点元数据、
       变尺寸 halo 交换与跨 rank 奇偶一致的 compact 布局（任务书实现拆解）。
       临时源/库已删除，生产库未改。
+  - **非均匀偶数 z 切分 3-rank 实测（Job11995320，通过）**：L16 16^3×32，
+    grid(1,1,3,1)，local Z 切分 (6,6,4)，origins z=0,6,12（均为偶数），c128：
+    各 rank 构造全局坐标局部 gauge/compact→Clover make+inverse，Clover BiCGStab
+    求解 its=9/ms524.536/true_rel5.706545e-9 finite=True，PASS。证明 host/内核
+    变尺寸 z 分片（各 rank local Z 不同、z face 尺寸一致）可在不改 C 的情况下
+    正确处理 Clover halo 与求解，前提是 local extents 偶数且 rank origin 奇偶
+    对齐（全局二分保持）。
+  - **奇数局部切分初步尝试（Job11995383，提前失败）**：z 切分 (6,5,5) 在 Python
+    `define.make_params` 即因 local extent 5 奇数抛 ValueError（尚未进入 native）；
+    多 rank 中仅部分 rank 抛错导致其余 rank 等待 MPI，已 bkill 并记录：A9 奇数
+    local extent 仍需入口校验放开 + 全局奇偶原点/变尺寸 face/内层 compact 布局
+    支持，不能直接跑当前库。
   - **实现拆解（待启动）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

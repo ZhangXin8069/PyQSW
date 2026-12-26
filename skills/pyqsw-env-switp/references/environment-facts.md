@@ -2498,3 +2498,8 @@
 ### 2026-12-26 — A1 PYQSW_MRHS_V8 mixed 负结果
 - SW Job11994997 L8 B=4：v8 mixed tile1/2 497.9/268.7ms 慢于非v8 263.6/208.6ms，
   speedup_solve0.399/0.739；数值正确；保持 opt-in。
+
+### 2026-12-26 — A9 非均匀偶数 z 切分
+- SW Job11995320：grid(1,1,3,1) local Z(6,6,4) origin 偶：Clover make+
+  BiCGStab its9/524.5ms/true_rel5.7065e-9 finite PASS；奇数(6,5,5) Job11995383
+  在 make_params 提前失败。
