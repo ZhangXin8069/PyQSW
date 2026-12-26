@@ -505,6 +505,18 @@
     多 rank 算子计算，尚需与全局单 rank 独立参考解/算子逐点比对才能确认全局
     奇偶原点布局数值正确；临时源/库已清理，生产库未改，Python/C 入口校验仍拒绝
     奇数 local extent。
+  - **独立全局参考探针尝试（Job11996305/11996414，失败/挂起，未完成验证）**：
+    为验证上述 (6,5,5) 内部自洽结果、补充奇数 local extent 独立全局参考，编写
+    3-rank z 切分 (3,3,2) L8 8^3×16 探针 `probe_a9_odd_ref_332.py`（临时 odd 库）：
+    * Job11996305：EXIT1，`NameError: name 'make_gauge' is not defined`（探针
+      helper 名称错误；非 native/MPI 失败），已改为 `make_gauge_local(...,
+      origin=(0,0,0,0))` 并重传；
+    * Job11996414：修正后重提 >2min 无输出（rank0 在 MPI 作业内串行执行全局参考
+      solve 阶段疑似挂起），已 bkill，未产生参考解；不能作为正确性证据。
+    原因判断/后续方案：不要在同一次 MPI 作业内混合 rank0 串行全局参考 solve；
+    改为独立单 rank bsub 作业预计算并落盘全局参考（gauge/operator/solution），
+    再由多 rank 作业逐点比对。临时源/库已清理，生产库未改；本地 82 tests
+    （1 skipped）通过。
   - **实现拆解（待启动）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

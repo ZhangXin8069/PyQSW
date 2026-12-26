@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 18:05 (v20261226180503)
+阶段: A9 奇数切分独立全局参考探针失败/挂起记录（Job11996305/11996414）
+================================================================================
+- 目标：对 3-rank z 切分 (3,3,2)（L8 8^3×16）的奇数 local extent 做独立全局
+  单 rank 参考解/算子比对，弥补 Job11995959 仅内部自洽真残差的缺口。
+- Job11996305（临时 odd 库，3-rank probe_a9_odd_ref_332.py）：EXIT 1；失败
+  原因 `NameError: name 'make_gauge' is not defined`（探针误用不存在的全局
+  gauge helper；并非 native/MPI 失败）。已修正为
+  `make_gauge_local((X,Y,Zg,T), (0,0,0,0), npdt, origin=(0,0,0,0))` 并重新上传。
+- Job11996414（修正后重提，3-rank，临时 odd 库）：17:59 提交后 >2min 无输出
+  进展（rank0 在 MPI 作业内串行执行全局参考 solve 阶段，疑似与多 rank 初始化/
+  等待交互挂起）；已 `bkill 11996414`，日志仅有 termination 记录，未产生参考解。
+  该失败/挂起不能作为正确性证据；A9 奇数 local extent 仍需独立验证。
+- 后续验证方案：不要在同一次 MPI 作业内混合 rank0 串行全局参考 solve；改为独立
+  单 rank bsub 作业预计算并落盘全局参考（gauge/operator/solution），再由多 rank
+  作业逐点对比，或先用更小直接算子探针验证全局奇偶原点布局。
+- 清理：本地 `git restore cpp/qsw/src/qsw_host.c`，远端临时
+  `src/qsw_host_odd.c`/`build/qsw_host_odd.o`/`libpyqsw_qsw_odd.so`/
+  `build_odd.log` 全部删除（ODD3_CLEANUP_OK）；生产库
+  `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1513485 B 未改动。
+- 现状：Job11995959 的 6,5,5 内部 true_rel=5.828275e-9 仅内部自洽；独立全局
+  参考仍缺失。Python/C 入口校验仍拒绝奇数 local extent。本地 82 tests
+  （1 skipped）通过；队列无运行作业。

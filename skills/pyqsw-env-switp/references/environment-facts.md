@@ -2518,3 +2518,12 @@
 ### 2026-12-26 — A9 奇数切分内部一致性探索
 - SW Job11995959（临时库）：6,5,5 3-rank Stout unit1.075e-9/Clover内部true_rel
   5.828e-9 finite；自洽未独立参考，临时库清理，生产库未改。
+
+### 2026-12-26 — A9 奇数切分独立全局参考探针失败/挂起
+- SW Job11996305（3-rank L8 (3,3,2) `probe_a9_odd_ref_332.py`，临时 odd 库）：
+  探针 `NameError: make_gauge`（helper bug，已改 `make_gauge_local(...,
+  origin=(0,0,0,0))`）；重提 Job11996414 >2min 无输出（rank0 在 MPI 作业内
+  串行全局参考 solve 疑似挂起）已 bkill，未取得独立参考解；Job11995959 的
+  (6,5,5) 内部 true_rel 仍仅内部自洽。后续独立单 rank bsub 预计算参考并落盘，
+  再让多 rank 作业逐点比对；临时 odd 源/库已清理，生产库 1513485 B 未改；本地
+  82 tests（1 skipped）通过。

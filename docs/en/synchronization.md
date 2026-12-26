@@ -1287,3 +1287,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > multi-rank operator; independent global single-rank operator/solution
 > comparison is still required (rank2 origin z=11 odd).  Temp library cleaned,
 > production unchanged.
+
+> 2026-12-26 A9 independent global-reference probe attempts (SW Jobs 11996305/
+> 11996414, failed/hung): 3-rank L8 z-split (3,3,2) `probe_a9_odd_ref_332.py`
+> under the temp odd library first exited with `NameError: make_gauge` (probe
+> helper bug, fixed to `make_gauge_local(..., origin=(0,0,0,0))`); the
+> resubmitted Job11996414 produced no progress for >2 min (rank0 attempted a
+> serial global reference solve inside the MPI job and was suspected to hang)
+> and was killed, so no independent reference was obtained.  This is not proof
+> of correctness for the Job11995959 internal-consistency result.  Next design:
+> precompute and save the serial global reference in a separate single-rank
+> bsub job, then compare multi-rank results pointwise.  Temp odd source/library
+> cleaned; production library unchanged; local 82 tests pass (1 skipped).

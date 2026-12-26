@@ -1122,3 +1122,12 @@
 > its9/529.032ms/内部 true_rel5.8283e-9 finite。该真残差由同一多 rank 算子计算，
 > 仍需与全局单 rank 独立算子/解比对（rank2 origin z=11 为奇）；临时库已清理，
 > 生产库未改。
+
+> 2026-12-26 A9 独立全局参考探针尝试（SW Job11996305/11996414，失败/挂起）：
+> 3-rank L8 z 切分 (3,3,2) `probe_a9_odd_ref_332.py`（临时 odd 库）首次因探针
+> helper 错误 `NameError: make_gauge` EXIT1，已修正为
+> `make_gauge_local(..., origin=(0,0,0,0))`；重提 Job11996414 >2min 无进展
+> （rank0 在 MPI 作业内串行做全局参考 solve 疑似挂起）已 bkill，未取得独立
+> 参考解，不能作为 Job11995959 内部自洽结果的正确性证据。后续改为独立单 rank
+> bsub 作业预计算并落盘全局参考，再由多 rank 逐点对比。临时源/库已清理，生产库
+> 未改；本地 82 tests（1 skipped）通过。
