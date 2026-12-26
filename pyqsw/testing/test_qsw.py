@@ -2420,6 +2420,22 @@ class TestQswTorchBackend(unittest.TestCase):
             lonv.dtype, lonv.device, nthreads=2, verbose=False)
         for lhs_t, rhs_t in zip((hop_nn, hop_diag, sit), mt):
             self.assertTrue(bool(torch.equal(lhs_t, rhs_t)))
+        mt_slow = tb.build_stencil_mt_torch(
+            [matvec], lonv, E, e, fine_shape[1:], coarse,
+            lonv.dtype, lonv.device, nthreads=1, verbose=False,
+            fast=False)
+        for lhs_t, rhs_t in zip((hop_nn, hop_diag, sit), mt_slow):
+            self.assertLess(float((lhs_t - rhs_t).abs().max()), 1e-12)
+
+        def matvec_batch(fb):
+            return torch.stack([matvec(fb[i]) for i in range(fb.shape[0])],
+                               dim=0)
+
+        mt_batch = tb.build_stencil_mt_torch(
+            [matvec_batch], lonv, E, e, fine_shape[1:], coarse,
+            lonv.dtype, lonv.device, nthreads=1, verbose=False, batch=True)
+        for lhs_t, rhs_t in zip((hop_nn, hop_diag, sit), mt_batch):
+            self.assertLess(float((lhs_t - rhs_t).abs().max()), 1e-12)
         self.assertEqual(tuple(hop_nn.shape), (2, 4, E, E) + coarse)
         self.assertEqual(tuple(hop_diag.shape), (2, 2, 6, E, E) + coarse)
         self.assertEqual(tuple(sit.shape), (E, E) + coarse)
@@ -2431,6 +2447,13 @@ class TestQswTorchBackend(unittest.TestCase):
             lonv, matvec(tb.prolong_torch(lonv, coarse_vec)))
         rel = float((lhs - rhs).abs().max() / rhs.abs().max())
         self.assertLess(rel, 1e-12)
+        batch_vec = torch.stack([coarse_vec, 2.0 * coarse_vec], dim=0)
+        got_batch = tb._stencil_matvec_batch_torch(
+            (sit, hop_nn, hop_diag), batch_vec)
+        self.assertTrue(bool(torch.allclose(
+            got_batch[0], lhs, atol=1e-12, rtol=0)))
+        self.assertTrue(bool(torch.allclose(
+            got_batch[1], 2.0 * lhs, atol=1e-12, rtol=0)))
         with self.assertRaises(ValueError):
             tb.build_stencil_torch(
                 matvec, lonv, E, e, fine_shape[1:], (1, 2, 2, 2),

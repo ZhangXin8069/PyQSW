@@ -470,11 +470,18 @@
   并按上游 `wrap_slice_is_global` 修正 `give_hopping_plus/minus_torch` 与
   `wilson_hopping_full`：多 rank 下仅拥有全局边界的 rank 施加 boundary phase 符号，
   修复 t/x-split antiperiodic 下局部边界误翻符号。上游直接差分保持 L8 96/96+L16 9/9；
-  本地 80 tests（1 skipped）。分布式全局 reduction（vdot/vdot_many/norm/
+  本地 81 tests（1 skipped）。分布式全局 reduction（vdot/vdot_many/norm/
   norm_many/block_vdot/batch_vdot/batch_norm2）已接入 roll 上下文 communicator
-  Allreduce，伪 2-rank 与全局参考及上游 tools 直接差分均一致。剩余：build_stencil
-  等其余工具接入、真实 MPI/SW-MPI 结果对比（需 mpi4py/fake MPI 或 SW 计算节点
-  torch 多 rank）。
+  Allreduce，伪 2-rank 与全局参考及上游 tools 直接差分均一致。
+  **build_stencil_mt probe 路径补齐**：新增 `_probe_point_torch`（prolong/restrict
+  慢路径）、`_probe_point_batch_torch`（批量 E-probe）、`_stencil_matvec_batch_torch`
+  （批量 33-tensor 粗算子，roll 上下文支持）；`build_stencil_mt_torch` 现按上游
+  支持 fast=True/False、batch=True/False、多线程 sharding、op 列表、verbose。
+  直接差分（c64 E2e2 coarse2^4）：fast/slow 与 batch 路径上游 diff=0.0（batch 用
+  callable）且本地 fast/slow/batch 三者互差 <1e-12；单测
+  test_build_stencil_torch_reference 扩展断言。剩余：真实 MPI/SW-MPI 结果对比
+  （需 mpi4py/fake MPI 或 SW 计算节点 torch 多 rank；上游 build_stencil 本身为
+  单 rank 口径）。
 - **B4 tilelang matul / tuning / session 工具（部分完成）**：`torch_backend` 新增
   `TileLangUnavailable`、`_require_tilelang`、MMA legalize hotfix、`matmul_gpu`/
   `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测

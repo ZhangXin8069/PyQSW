@@ -917,3 +917,12 @@
 > 无 tensor datasets）以 ValueError fail-closed，本地保持一致。本地 81 tests；
 > 上游差分 L8 96/96 + L16 9/9。剩余 B1：SW 真实 MPI torch 多 rank 与 L16 标准格点
 > 差分。
+
+
+> 2026-12-26 B3 build_stencil_mt probe 路径：新增 `_probe_point_torch`
+> （prolong/restrict 慢路径）、`_probe_point_batch_torch`（批量 E-probe）、
+> `_stencil_matvec_batch_torch`（批量 33-tensor 粗算子，支持 roll 上下文）；
+> build_stencil_mt_torch 支持 fast=True/False、batch=True/False、多线程 sharding
+> 与 matvec_ops 列表。上游直接差分 c64 E2e2 coarse2^4：fast/slow/batch 三路径
+> maxdiff=0.0，本地三路径互差 <1e-12。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
+> 剩余 B3：真实 SW-MPI torch 多 rank 对比（上游 build_stencil 本身为单 rank 口径）。

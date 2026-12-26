@@ -9,7 +9,8 @@ single-rank torch references ported from upstream torch-qcu: MR, FGMRES,
 CACG, multi-shift CG, generic/block/batched mixed-precision BiCGStab,
 two-stage refinement, TR-Lanczos, CA-GCR, Laplacian eigenpairs, local linalg
 helpers, block_vdot/batch_vdot/batch_norm2, local_orthogonalize/restrict/
-prolong (single+batch), apply_stencil/build_stencil, give_null_vecs, the
+prolong (single+batch), apply_stencil/build_stencil (including
+build_stencil_mt fast/slow/batch probe paths), give_null_vecs, the
 mixed MG V-cycle/cycle preconditioner classes, OperatorTorch parity_only
 release plus coarse-Galerkin P^H D_fine P materialization (aligned with
 upstream, 44/44 direct differential), and the optional TileLang matmul
@@ -3392,20 +3393,235 @@ def build_stencil_torch(matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd,
     return hop_nn, hop_diag, sit
 
 
+def _probe_point_torch(matvec, lonv, E, ee, c_idx, sit, hop_nn,
+                       hop_diag, dims, src_c=None):
+    """Single-point probe via prolong/restrict (upstream ``_probe_point``)."""
+    mv = matvec.matvec if hasattr(matvec, "matvec") else matvec
+    Xc, Yc, Zc, Tc = dims
+    str_Y, str_Z = Yc * Zc * Tc, Zc * Tc
+    cx = c_idx // str_Y
+    rem = c_idx % str_Y
+    cy = rem // str_Z
+    rem %= str_Z
+    cz = rem // Tc
+    ct = rem % Tc
+    ccoords = [cx, cy, cz, ct]
+    if src_c is None:
+        src_c = torch.zeros([E, Xc, Yc, Zc, Tc], dtype=sit.dtype,
+                            device=sit.device)
+    else:
+        src_c.zero_()
+    src_c[ee, cx, cy, cz, ct] = 1.0
+    f = prolong_torch(local_ortho_null_vecs=lonv, coarse_vec=src_c)
+    dc = restrict_torch(local_ortho_null_vecs=lonv, fine_vec=mv(f))
+    sit[:, ee, cx, cy, cz, ct] = dc[:, cx, cy, cz, ct]
+    for d in range(4):
+        b = ccoords[:]
+        b[d] = (b[d] - 1 + dims[d]) % dims[d]
+        fwd = ccoords[:]
+        fwd[d] = (fwd[d] + 1) % dims[d]
+        if dims[d] == 1:
+            continue
+        if b[d] == fwd[d]:
+            hop_nn[0, d, :, ee, b[0], b[1], b[2], b[3]] = (
+                0.5 * dc[:, b[0], b[1], b[2], b[3]])
+            hop_nn[1, d, :, ee, fwd[0], fwd[1], fwd[2], fwd[3]] = (
+                0.5 * dc[:, fwd[0], fwd[1], fwd[2], fwd[3]])
+        else:
+            hop_nn[0, d, :, ee, b[0], b[1], b[2], b[3]] = (
+                dc[:, b[0], b[1], b[2], b[3]])
+            hop_nn[1, d, :, ee, fwd[0], fwd[1], fwd[2], fwd[3]] = (
+                dc[:, fwd[0], fwd[1], fwd[2], fwd[3]])
+    for pi, (d1, d2) in enumerate(PAIRS):
+        targets = {}
+        for s1i, s1 in enumerate(SIGN):
+            for s2i, s2 in enumerate(SIGN):
+                n = ccoords[:]
+                n[d1] = (n[d1] - s1 + dims[d1]) % dims[d1]
+                n[d2] = (n[d2] - s2 + dims[d2]) % dims[d2]
+                key = (n[0], n[1], n[2], n[3])
+                targets.setdefault(key, []).append((s1i, s2i))
+        for key, combos in targets.items():
+            w = 1.0 / len(combos)
+            for (s1i, s2i) in combos:
+                hop_diag[s1i, s2i, pi, :, ee,
+                         key[0], key[1], key[2], key[3]] = (
+                    w * dc[:, key[0], key[1], key[2], key[3]])
+
+
+def _probe_point_batch_torch(matvec_batch, lonv, E, c_idx, sit, hop_nn,
+                             hop_diag, dims, Nc=None):
+    """Batched single-point probe for all E probes at fixed c_idx
+    (upstream ``_probe_point_batch``); matvec_batch may be a callable or an
+    operator exposing ``matvec_batch``."""
+    mb = (matvec_batch.matvec_batch
+          if hasattr(matvec_batch, "matvec_batch") else matvec_batch)
+    Xc, Yc, Zc, Tc = dims
+    str_Y, str_Z = Yc * Zc * Tc, Zc * Tc
+    cx = c_idx // str_Y
+    rem = c_idx % str_Y
+    cy = rem // str_Z
+    rem %= str_Z
+    cz = rem // Tc
+    ct = rem % Tc
+    ccoords = [cx, cy, cz, ct]
+    E_l, e, X, x, Y, y, Z, z, T, t = lonv.shape
+    f_b = torch.zeros([E, e, X * x, Y * y, Z * z, T * t],
+                      dtype=lonv.dtype, device=lonv.device)
+    f_b[:, :, cx * x:(cx + 1) * x, cy * y:(cy + 1) * y,
+        cz * z:(cz + 1) * z, ct * t:(ct + 1) * t] = lonv[
+            :, :, cx, :, cy, :, cz, :, ct, :].reshape(E, e, x, y, z, t)
+    dc_full = mb(f_b)
+    pts = [(cx, cy, cz, ct)]
+    for d in range(4):
+        b = ccoords[:]
+        b[d] = (b[d] - 1 + dims[d]) % dims[d]
+        fwd = ccoords[:]
+        fwd[d] = (fwd[d] + 1) % dims[d]
+        pts.append(tuple(b))
+        pts.append(tuple(fwd))
+    for (d1, d2) in PAIRS:
+        for s1 in SIGN:
+            for s2 in SIGN:
+                n = ccoords[:]
+                n[d1] = (n[d1] - s1 + dims[d1]) % dims[d1]
+                n[d2] = (n[d2] - s2 + dims[d2]) % dims[d2]
+                pts.append(tuple(n))
+    seen, uniq = set(), []
+    for p in pts:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    lonv_p = torch.stack([lonv[:, :, p[0], :, p[1], :, p[2], :, p[3], :]
+                          for p in uniq])
+    dc_p = torch.stack([
+        dc_full[:, :, p[0] * x:(p[0] + 1) * x, p[1] * y:(p[1] + 1) * y,
+                p[2] * z:(p[2] + 1) * z, p[3] * t:(p[3] + 1) * t]
+        for p in uniq])
+    dc_vals = torch.einsum("Paexyzt,Pbexyzt->Pab",
+                           lonv_p.conj(), dc_p)
+    dc_by_pt = {p: dc_vals[i] for i, p in enumerate(uniq)}
+    sit[:, :, cx, cy, cz, ct] = dc_by_pt[(cx, cy, cz, ct)]
+    for d in range(4):
+        b = ccoords[:]
+        b[d] = (b[d] - 1 + dims[d]) % dims[d]
+        fwd = ccoords[:]
+        fwd[d] = (fwd[d] + 1) % dims[d]
+        if dims[d] == 1:
+            continue
+        if b[d] == fwd[d]:
+            hop_nn[0, d, :, :, b[0], b[1], b[2], b[3]] = (
+                0.5 * dc_by_pt[tuple(b)])
+            hop_nn[1, d, :, :, fwd[0], fwd[1], fwd[2], fwd[3]] = (
+                0.5 * dc_by_pt[tuple(fwd)])
+        else:
+            hop_nn[0, d, :, :, b[0], b[1], b[2], b[3]] = (
+                dc_by_pt[tuple(b)])
+            hop_nn[1, d, :, :, fwd[0], fwd[1], fwd[2], fwd[3]] = (
+                dc_by_pt[tuple(fwd)])
+    for pi, (d1, d2) in enumerate(PAIRS):
+        targets = {}
+        for s1i, s1 in enumerate(SIGN):
+            for s2i, s2 in enumerate(SIGN):
+                n = ccoords[:]
+                n[d1] = (n[d1] - s1 + dims[d1]) % dims[d1]
+                n[d2] = (n[d2] - s2 + dims[d2]) % dims[d2]
+                key = (n[0], n[1], n[2], n[3])
+                targets.setdefault(key, []).append((s1i, s2i))
+        for key, combos in targets.items():
+            w = 1.0 / len(combos)
+            for (s1i, s2i) in combos:
+                hop_diag[s1i, s2i, pi, :, :,
+                         key[0], key[1], key[2], key[3]] = (
+                    w * dc_by_pt[key])
+
+
+def _stencil_matvec_batch_torch(stencil, x_b):
+    """Batched 33-tensor coarse matvec (upstream ``_stencil_matvec_batch``)
+    used by batched stencil probing on coarse levels; distributed rolls use
+    the active roll context."""
+    sit, hop_nn, hop_diag = stencil
+    out = torch.einsum("EeXYZT,BeXYZT->BEXYZT", sit, x_b)
+    for d in range(4):
+        fwd = roll(x_b, shifts=-1, dims=d + 2)
+        bwd = roll(x_b, shifts=1, dims=d + 2)
+        out += torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[0, d], fwd)
+        out += torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[1, d], bwd)
+    for pi, (d1, d2) in enumerate(PAIRS):
+        for s1i, s1 in enumerate(SIGN):
+            for s2i, s2 in enumerate(SIGN):
+                shift = [0, 0, 0, 0]
+                shift[d1] = -s1
+                shift[d2] = -s2
+                v_shift = roll(x_b, shifts=tuple(shift),
+                               dims=(2, 3, 4, 5))
+                out += torch.einsum("EeXYZT,BeXYZT->BEXYZT",
+                                    hop_diag[s1i, s2i, pi], v_shift)
+    return out
+
+
 def build_stencil_mt_torch(matvec_ops, lonv, E, e, lat_fine_odd,
                            lat_coarse_odd, dt, device, nthreads: int = 4,
                            verbose: bool = True, fast: bool = True,
                            batch: bool = False):
-    """Single-rank sequential reference for upstream ``build_stencil_mt``:
-    accepts an operator list or callable and delegates to the slice-probe
-    builder (``nthreads``/``fast``/``batch`` accepted for API parity)."""
-    if isinstance(matvec_ops, (list, tuple)):
-        matvec = matvec_ops[0] if matvec_ops else None
+    """Torch reference for upstream ``build_stencil_mt``: operator list and
+    ``nthreads``/``fast``/``batch`` semantics mirror the upstream builder
+    (fast slice probe, slow prolong/restrict probe, batched E-probe path)."""
+    _require_coarse_extents_torch(lat_coarse_odd)
+    from concurrent.futures import ThreadPoolExecutor
+    import time
+    Xc, Yc, Zc, Tc = [int(v) for v in lat_coarse_odd]
+    Nc = Xc * Yc * Zc * Tc
+    dims = [Xc, Yc, Zc, Tc]
+    sit = torch.zeros([E, E, Xc, Yc, Zc, Tc], dtype=dt, device=device)
+    hop_nn = torch.zeros([2, 4, E, E, Xc, Yc, Zc, Tc], dtype=dt,
+                         device=device)
+    hop_diag = torch.zeros([2, 2, 6, E, E, Xc, Yc, Zc, Tc], dtype=dt,
+                           device=device)
+    t0 = time.perf_counter()
+    chunk = (Nc + max(1, int(nthreads)) - 1) // max(1, int(nthreads))
+
+    def worker(tid):
+        c0 = tid * chunk
+        c1 = min(Nc, c0 + chunk)
+        if batch:
+            mv = (matvec_ops[0] if isinstance(matvec_ops, (list, tuple))
+                  else matvec_ops)
+            for c_idx in range(c0, c1):
+                _probe_point_batch_torch(
+                    mv, lonv, E, c_idx, sit, hop_nn, hop_diag, dims, Nc)
+            return
+        if isinstance(matvec_ops, (list, tuple)):
+            if not matvec_ops:
+                raise ValueError("build_stencil_mt_torch requires an operator")
+            op = matvec_ops[tid % len(matvec_ops)]
+        else:
+            op = matvec_ops
+        src_c = torch.zeros([E, Xc, Yc, Zc, Tc], dtype=dt, device=device)
+        if fast:
+            for c_idx in range(c0, c1):
+                for ee in range(E):
+                    _probe_point_fast_torch(
+                        op, lonv, E, ee, c_idx, sit, hop_nn, hop_diag, dims)
+        else:
+            for c_idx in range(c0, c1):
+                for ee in range(E):
+                    _probe_point_torch(
+                        op, lonv, E, ee, c_idx, sit, hop_nn, hop_diag, dims,
+                        src_c=src_c)
+
+    if int(nthreads) <= 1:
+        worker(0)
     else:
-        matvec = matvec_ops
-    return build_stencil_torch(
-        matvec, lonv, E, e, lat_fine_odd, lat_coarse_odd, dt, device,
-        verbose=verbose)
+        with ThreadPoolExecutor(max_workers=int(nthreads)) as ex:
+            list(ex.map(worker, range(int(nthreads))))
+    dt_build = time.perf_counter() - t0
+    if verbose:
+        print(f"PYQSW::TORCH_BACKEND::MULTIGRID:\n stencil build "
+              f"({nthreads} threads{' batch' if batch else ''}): "
+              f"{dt_build:.1f}s for {E*Nc} probes "
+              f"({E*Nc/max(dt_build,1e-9):.0f} probes/s)")
+    return hop_nn, hop_diag, sit
 
 
 def give_null_vecs_torch(null_vecs: torch.Tensor, matvec,

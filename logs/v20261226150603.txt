@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 15:06 (v20261226150603)
+阶段: B3 build_stencil_mt fast/slow/batch probe 路径补齐与对齐
+================================================================================
+- torch_backend 新增：
+  * `_probe_point_torch`：上游 `_probe_point` 语义（prolong_torch → matvec →
+    restrict_torch，写 sit/hop_nn/hop_diag，处理 extent=1/2 退化）；
+  * `_probe_point_batch_torch`：上游 `_probe_point_batch`（固定粗点一次批量
+    matvec 求全部 E 个 probe 的 33-tensor 耦合；接受 callable 或带
+    matvec_batch 的对象）；
+  * `_stencil_matvec_batch_torch`：批量 33-tensor 粗算子（上游
+    `_stencil_matvec_batch`，roll 上下文支持）；
+  * `build_stencil_mt_torch` 按上游支持 fast=True/False、batch=True/False、
+    nthreads sharding、matvec_ops 列表与 verbose，并做 coarse extents 校验。
+- 直接差分（c64 E=2,e=2 coarse 2^4）：fast=True/batch=False、fast=False、
+  batch=True（callable matvec）三组对上游 build_stencil_mt 的 hop_nn/hop_diag/sit
+  maxdiff=0.0；本地 fast/slow/batch 三者互差 <1e-12（单测扩展断言）。
+- 回归：本地 81 tests（1 skipped）OK；上游直接差分 L8 76/76+extra 20/20、--l16
+  L16 9/9 全部 PASS。
+- 结论：B3 build_stencil_mt 可运行面补齐完成；剩余真实 SW-MPI torch 多 rank
+  对比（上游 build_stencil 为单 rank 口径，无多 rank probe/MPI 集合）。

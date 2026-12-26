@@ -2392,3 +2392,7 @@
 - c64 4^4 dof[12,4] B=2 batch fgmres + warm x0 上游直接差分 full/parity diff=0；
   伪 2-rank parity batch 全局真残差约 3.63e-7；ranked/slab 根上游亦 fail-closed；
   81 tests。
+
+### 2026-12-26 — B3 build_stencil_mt fast/slow/batch 补齐
+- `_probe_point_torch`/`_probe_point_batch_torch`/`_stencil_matvec_batch_torch`
+  与 build_stencil_mt_torch fast/slow/batch 路径上游直接差分 0.0；81 tests。

@@ -1207,3 +1207,4 @@
 - `v20261226145551.txt` — docs/en|zh/core.md追加2026-12-26 torch-qsw状态更新（B1/B3/B4/B5已完成项、L8/3-level diff0、Strict-MG N/A）；form审计通过。
 - `v20261226145858.txt` — B1补强：batch fgmres/warm（full/parity B2）上游直接差分解/it/rel全diff0；伪2-rank parity batch全局真残差3.63e-7；ranked/slab根上游亦fail-closed；81 tests。
 - `v20261226150136.txt` — 同步矩阵 torch-qcu→torch-qsw 表头及5行状态/证据更新（roll/全局reduction/B1缓存批驱动/3-level/L8 diff0、TileLang面、Strict-MG N/A）；SW screens存活队列空。
+- `v20261226150603.txt` — B3 build_stencil_mt fast/slow/batch补齐（_probe_point_torch/_probe_point_batch_torch/_stencil_matvec_batch_torch）；上游三路径diff0、本地互差<1e-12；81 tests；剩余真实SW-MPI。

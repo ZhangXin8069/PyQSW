@@ -1049,3 +1049,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > tensor datasets) with ValueError; local loader mirrors fail-closed.
 > 81 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B1:
 > real SW-MPI torch multi-rank and L16-scale comparisons.
+
+
+> 2026-12-26 B3 build_stencil_mt probe paths: added `_probe_point_torch`
+> (prolong/restrict slow probe), `_probe_point_batch_torch` (batched E-probe)
+> and `_stencil_matvec_batch_torch` (batched 33-tensor coarse matvec with roll
+> context); build_stencil_mt_torch now supports fast=True/False,
+> batch=True/False, thread sharding and matvec_ops lists.  Direct upstream
+> diff c64 E2e2 coarse2^4: fast/slow/batch paths all maxdiff=0.0, local
+> fast/slow/batch agree <1e-12.  81 local tests; upstream differentials
+> L8 96/96 + L16 9/9.  Remaining B3: real SW-MPI torch multi-rank comparison
+> (upstream build_stencil itself is single-rank).
