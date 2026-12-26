@@ -781,3 +781,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > face_tag/global_shape/local_coordinate; unit test added.  Remaining:
 > wiring HoppingTorch/MG tools through the context and L8/L16 multi-rank
 > SW-MPI comparison.
+
+
+> 2026-12-26 SW L16 mixed multi-rank (Job 11983605): 2-rank grid(2,1,1,1),
+> local(8,16,16,32), boundary phase (1,1,1,-1), c128 API with
+> PYQSW_CLOVER_MIXED=1.  Plain c128 its=10, 427.577 ms, true_rel 2.413e-9;
+> mixed its=11, 872.653 ms, true_rel 5.324e-10, solution reldiff 2.967e-9 vs
+> plain, finite=True.  Small-volume cast/cache fixed overhead makes mixed
+> slower here; L24 production remains the performance target.

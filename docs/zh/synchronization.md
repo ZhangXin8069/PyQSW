@@ -682,3 +682,10 @@
 > 上游完全一致（diff=0），`face_tag`/`global_shape`/`local_coordinate` 一致，
 > 新增单元测试。剩余：HoppingTorch/MG 工具通过上下文接入及 L8/L16 多 rank 与 SW-MPI
 > 结果对比。
+
+
+> 2026-12-26 SW L16 mixed 多 rank（Job11983605）：2-rank grid(2,1,1,1)，
+> local(8,16,16,32)，边界相位(1,1,1,-1)，c128 API `PYQSW_CLOVER_MIXED=1`：
+> plain its=10/427.577ms/true_rel 2.413e-9；mixed its=11/872.653ms/
+> true_rel 5.324e-10，vs plain reldiff 2.967e-9，finite=True；小体积 cast/cache
+> 固定开销使 mixed 较慢，性能以 L24 生产为目标。

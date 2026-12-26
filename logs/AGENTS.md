@@ -1180,3 +1180,4 @@
 - `v20261226130700.txt` — A8 tuning/cache/runtime审计：CUDA QcuSession/block-size/autotune cache无SW对应项标N/A；SW内部缓存与env开关默认/fail-closed审计完成；任务书/同步矩阵同步。
 - `v20261226130800.txt` — B3部分：torch_backend移植mpi_roll(RollContext/activate/deactivate/distributed_roll/global_shape/local_coordinate/face_tag/roll)；假2-rank线程四轴roll vs torch.roll/上游diff0；新增测试，74 tests。
 - `v20261226131200.txt` — B3分布式roll上下文+apply_stencil接入；monitor b6fje6a2w到期重派b3loz0upu(100s)；PID2070存活/队列空/74 tests。
+- `v20261226131600.txt` — A1 L16 2-rank mixed Clover BiCGStab Job11983605：plain its10/427.6ms/rel2.413e-9；mixed its11/872.7ms/rel5.324e-10，reldiff2.967e-9，finite=True。

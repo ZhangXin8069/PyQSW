@@ -202,8 +202,13 @@
     * c128 rhs_tile=1/2：vs 逐源单解 maxdiff **0.0**，its [9,9]，max_true_rel
       **7.098e-9**，finite=True，0.87–0.89s；
     * c64 maxdiff **0.0**，its [7,7]，max_true_rel **2.787e-7**，0.39–0.41s。
-  - 剩余：L16/L8 mixed 多配置（首轮/修正轮阈值、多 rank）、共享 LDS/Clover 性能优化
-    （当前 multi-RHS 与逐源单解时间相近，共享批处理收益待测/实现）、更多边界 phase 组合。
+  - **L16 2-rank mixed Clover BiCGStab 验证（Job11983605，grid(2,1,1,1)，local
+    (8,16,16,32)，c128 API，PYQSW_CLOVER_MIXED=1）**：plain its=10/427.577ms/
+    true_rel 2.413e-9；mixed its=11/872.653ms/true_rel 5.324e-10，vs plain
+    reldiff 2.967e-9，finite=True（小体积 cast 固定开销使其慢于 plain）。
+  - 剩余：L16/L8 mixed 更多多配置（首轮/修正轮阈值/多 rank 拓扑）、共享 LDS/Clover
+    性能优化（当前 multi-RHS 与逐源单解时间相近，共享批处理收益待测/实现）、更多边界
+    phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
     `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs

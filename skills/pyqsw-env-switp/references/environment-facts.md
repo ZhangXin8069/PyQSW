@@ -2242,3 +2242,8 @@
   `_mpi_roll` 移植）；本地 2-rank 假 communicator 线程测试 x/y/z/t 四轴 roll 与
   `torch.roll`/上游 diff=0；face_tag 低/高=8448/8707 等一致。HoppingTorch/MG 工具
   接入与 SW-MPI 多 rank 对比待续。
+
+### 2026-12-26 — SW L16 2-rank mixed Clover BiCGStab
+- Job11983605（grid(2,1,1,1)，local(8,16,16,32)）plain its10/427.6ms/
+  true_rel2.413e-9；`PYQSW_CLOVER_MIXED=1` mixed its11/872.7ms/true_rel5.324e-10，
+  vs plain reldiff2.967e-9，finite=True；多 rank c64 递推+c128 真残差路径通过。
