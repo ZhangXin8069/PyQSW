@@ -838,3 +838,14 @@ metadata:
   PYTHONPATH=.../pyqsw_sw` 再提交。只改 host 时可用已编译 slave.o 快速 host-only
   重编+重链，避免整编 qsw_slave；长命令/后台编译后若 screen gate 不回到提示符，
   在该 screen 发 Ctrl+C/回车即可恢复。
+
+
+### 2026-12-26 — A5 mixed fine64/coarse_c64 旧 MG V-cycle 对齐
+- `legacy_mg_vcycle_odd` 补 mixed 分支（c64 site-major Clover/逆缓存、gauge 镜像、
+  time-gauge 缓存，c64 mirror smoothing/restrict/coarse/prolong/post 后回写 c128）；
+  L8 Job11982447 / L16 Job11982492 全部 PASS：Galerkin 4.34e-7/5.83e-7，旧 MG
+  true_rel1.68e-14 vs direct diff=0，V-cycle vs 独立 c128 参考 rel1.35e-7，Group/
+  MultiRhs 1.7e-14，old-vs-BiCG5.48e-11/5.68e-11；warm0；L8 c128 同质回归 Job11982563。
+- 远程 host-only patch 上传后须用子 shell source SACA 编译器环境，避免污染 screen 登录
+  shell 的 SWPython/PYTHONPATH；本次用 `(source ...; cd cpp/qsw && swgcc ... )` 保持
+  bsub 环境正常。

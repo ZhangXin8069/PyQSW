@@ -10060,6 +10060,87 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
     int *iterations, int *converged, double *final_true_residual,
     unsigned long long *allocated_bytes);
 
+/* Prepare/reuse the c64 fine mirror assets for mixed c128-fine/c64-coarse
+ * Legacy-MG.  Mirrors applyCloverWideMgFgmresQsw's cache block: packed
+ * site-major clover/inverse c64 arrays and a c64 gauge copy (plus optional
+ * time-gauge reconstruction cache).  Returns QSW_STATUS_OK with pointers into
+ * g_wide_mg_cache; the caller must not free them. */
+static int legacy_mg_mix64_assets(
+    const QswBase *b, const void *g_p, const void *ce_p, const void *co_p,
+    const void *cei_p, const void *coi_p,
+    void **sm_ee_out, void **sm_oo_out, void **sm_eei_out, void **sm_ooi_out,
+    void **g64_out, void **tgc_out, size_t *tgc_bytes_out)
+{
+    void *sm_ee, *sm_oo, *sm_eei, *sm_ooi, *g64, *tgc = 0;
+    size_t tgc_bytes = 0;
+    if (b == 0 || b->half_sites <= 0 || g_p == 0 || ce_p == 0 ||
+        co_p == 0 || cei_p == 0 || coi_p == 0)
+        return QSW_STATUS_INVALID;
+    if (g_wide_mg_cache.valid &&
+        g_wide_mg_cache.dtype == QSW_LAT_C128 &&
+        g_wide_mg_cache.gauge == g_p &&
+        g_wide_mg_cache.ce == ce_p && g_wide_mg_cache.co == co_p &&
+        g_wide_mg_cache.cei == cei_p && g_wide_mg_cache.coi == coi_p &&
+        g_wide_mg_cache.half_sites == b->half_sites &&
+        memcmp(g_wide_mg_cache.dims, b->dims, sizeof(b->dims)) == 0) {
+        sm_ee = g_wide_mg_cache.sm_ee;
+        sm_oo = g_wide_mg_cache.sm_oo;
+        sm_eei = g_wide_mg_cache.sm_eei;
+        sm_ooi = g_wide_mg_cache.sm_ooi;
+        g64 = g_wide_mg_cache.g64;
+        tgc = g_wide_mg_cache.tgc;
+        tgc_bytes = g_wide_mg_cache.tgc_bytes;
+        goto out;
+    }
+    wide_mg_cache_clear();
+    {
+        size_t sm_bytes = (size_t)b->half_sites * 72u * 8u;
+        size_t g_bytes = (size_t)72u * (size_t)b->half_sites * 8u;
+        sm_ee = malloc(sm_bytes); sm_oo = malloc(sm_bytes);
+        sm_eei = malloc(sm_bytes); sm_ooi = malloc(sm_bytes);
+        g64 = malloc(g_bytes);
+        if (sm_ee == 0 || sm_oo == 0 || sm_eei == 0 || sm_ooi == 0 ||
+            g64 == 0 ||
+            !mixed_pack_inverse_sm(ce_p, sm_ee, b->half_sites) ||
+            !mixed_pack_inverse_sm(co_p, sm_oo, b->half_sites) ||
+            !mixed_pack_inverse_sm(cei_p, sm_eei, b->half_sites) ||
+            !mixed_pack_inverse_sm(coi_p, sm_ooi, b->half_sites)) {
+            free(sm_ee); free(sm_oo); free(sm_eei); free(sm_ooi);
+            free(g64);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        mixed_cast_c128_to_c64(g_p, g64,
+                               (size_t)72u * (size_t)b->half_sites);
+        if (b->grid[3] > 1 && b->dims[2] > 0) {
+            if (!mixed_build_time_gauge(b, (const char *)g64,
+                                        &tgc, &tgc_bytes)) {
+                free(tgc); tgc = 0; tgc_bytes = 0;
+            }
+        }
+        g_wide_mg_cache.valid = 1;
+        g_wide_mg_cache.dtype = QSW_LAT_C128;
+        g_wide_mg_cache.gauge = g_p;
+        g_wide_mg_cache.ce = ce_p;
+        g_wide_mg_cache.co = co_p;
+        g_wide_mg_cache.cei = cei_p;
+        g_wide_mg_cache.coi = coi_p;
+        g_wide_mg_cache.half_sites = b->half_sites;
+        memcpy(g_wide_mg_cache.dims, b->dims, sizeof(b->dims));
+        g_wide_mg_cache.sm_ee = sm_ee;
+        g_wide_mg_cache.sm_oo = sm_oo;
+        g_wide_mg_cache.sm_eei = sm_eei;
+        g_wide_mg_cache.sm_ooi = sm_ooi;
+        g_wide_mg_cache.g64 = g64;
+        g_wide_mg_cache.tgc = tgc;
+        g_wide_mg_cache.tgc_bytes = tgc_bytes;
+    }
+out:
+    *sm_ee_out = sm_ee; *sm_oo_out = sm_oo;
+    *sm_eei_out = sm_eei; *sm_ooi_out = sm_ooi;
+    *g64_out = g64; *tgc_out = tgc; *tgc_bytes_out = tgc_bytes;
+    return QSW_STATUS_OK;
+}
+
 typedef struct {
     int32_t p[QSW_PARAMS_SIZE];
     int slot;
@@ -10392,16 +10473,112 @@ static int legacy_mg_vcycle_odd(const QswCloverMgEntry *e,
     }
     status = legacy_mg_prepare(p, s, &b, &a);
     if (status != QSW_STATUS_OK) return status;
-    if (a.mixed_coarse) {
-        fprintf(stderr,
-                "PYQSW::CLOVER_MULTIGRID:\n "
-                "persistent mixed Legacy-MG V-cycle requires the c64 mirror "
-                "path (A5); homogeneous c64/c128 is supported\n");
-        return QSW_STATUS_UNSUPPORTED;
-    }
     b.gauge = e->gauge;
     fine_n = (int64_t)12 * b.half_sites;
     coarse_n = (int64_t)a.E * a.Xc * a.Yc * a.Zc * a.Tc;
+    if (a.mixed_coarse) {
+        QswBase b64;
+        int32_t p64[QSW_PARAMS_SIZE];
+        void *sm_ee = 0, *sm_oo = 0, *sm_eei = 0, *sm_ooi = 0;
+        void *g64 = 0, *tgc = 0;
+        size_t tgc_bytes = 0;
+        const void *saved_tgc, *saved_owner;
+        int tgc_set = 0;
+        size_t c64_fine, c64_coarse;
+        char *mem64 = 0;
+        char *in64, *x64, *r64, *w64, *tmp64a, *tmp64b, *v64;
+        char *crhs64, *cout64;
+        if (b.dtype != QSW_LAT_C128 || fine_n <= 0 || coarse_n <= 0 ||
+            (uint64_t)fine_n > (uint64_t)SIZE_MAX / (7u * 8u) ||
+            (uint64_t)coarse_n > (uint64_t)SIZE_MAX / (2u * 8u))
+            return QSW_STATUS_INVALID;
+        status = legacy_mg_mix64_assets(
+            &b, e->gauge, e->clover_ee, e->clover_oo,
+            e->clover_ee_inv, e->clover_oo_inv,
+            &sm_ee, &sm_oo, &sm_eei, &sm_ooi, &g64, &tgc, &tgc_bytes);
+        if (status != QSW_STATUS_OK) return status;
+        b64 = b;
+        b64.dtype = QSW_LAT_C64;
+        b64.gauge = g64;
+        memcpy(p64, a.p, sizeof(p64));
+        p64[QSW_DATA_TYPE] = QSW_LAT_C64;
+        p64[QSW_SET_PLAN] = 1;
+        p64[QSW_USE_INITIAL_GUESS] = 0;
+        c64_fine = (size_t)fine_n * 8u;
+        c64_coarse = (size_t)coarse_n * 8u;
+        mem64 = (char *)malloc(c64_fine * 7u + c64_coarse * 2u);
+        if (mem64 == 0) return QSW_STATUS_MEMORY;
+        in64 = mem64;
+        x64 = in64 + c64_fine;
+        r64 = x64 + c64_fine;
+        w64 = r64 + c64_fine;
+        tmp64a = w64 + c64_fine;
+        tmp64b = tmp64a + c64_fine;
+        v64 = tmp64b + c64_fine;
+        crhs64 = v64 + c64_fine;
+        cout64 = crhs64 + c64_coarse;
+        if (tgc != 0 && b.grid[3] > 1) {
+            saved_tgc = g_time_gauge_cache;
+            saved_owner = g_time_gauge_owner;
+            g_time_gauge_cache = (const void *)tgc;
+            g_time_gauge_owner = g64;
+            tgc_set = 1;
+        }
+        mixed_cast_c128_to_c64((const void *)(intptr_t)fermion_in,
+                               in64, (size_t)fine_n);
+        memset(x64, 0, c64_fine);
+        memcpy(r64, in64, c64_fine);
+        if (a.nu_pre > 0) {
+            status = wide_mg_smooth_raw(
+                &b64, x64, r64, 0, 0, sm_oo, sm_eei, sm_ooi, 1,
+                a.nu_pre, tmp64a, tmp64b, v64, fine_n, c64_fine);
+            if (status != QSW_STATUS_OK) goto mix_done;
+        }
+        status = spawn_mg_transfer(
+            &b64, 0, a.E, a.Xc, a.Yc, a.Zc, a.Tc,
+            (const void *)(intptr_t)s[QSW_SET_PTRS_COARSE_BASE + 0],
+            r64, 0, crhs64, 0);
+        if (status != QSW_STATUS_OK) goto mix_done;
+        memset(cout64, 0, c64_coarse);
+        (void)applyMultigridACoarseSolveQsw(
+            (long long)(intptr_t)cout64, (long long)(intptr_t)crhs64,
+            s[QSW_SET_PTRS_COARSE_BASE + 3],
+            s[QSW_SET_PTRS_COARSE_BASE + 1],
+            s[QSW_SET_PTRS_COARSE_BASE + 2], (long long)(intptr_t)s,
+            (long long)(intptr_t)p64, a.coarse_max_iter, a.coarse_tol);
+        status = spawn_mg_transfer(
+            &b64, 1, a.E, a.Xc, a.Yc, a.Zc, a.Tc,
+            (const void *)(intptr_t)s[QSW_SET_PTRS_COARSE_BASE + 0],
+            0, cout64, 0, w64);
+        if (status != QSW_STATUS_OK) goto mix_done;
+        status = vec_add_scaled(QSW_LAT_C64, fine_n, x64, x64, w64,
+                                qc_make(1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto mix_done;
+        if (a.nu_post > 0) {
+            status = wide_mg_schur_raw(
+                &b64, w64, x64, 0, 0, sm_oo, sm_eei, sm_ooi, 1,
+                tmp64a, tmp64b, c64_fine);
+            if (status != QSW_STATUS_OK) goto mix_done;
+            status = vec_copy(QSW_LAT_C64, fine_n, r64, in64);
+            if (status != QSW_STATUS_OK) goto mix_done;
+            status = vec_add_scaled(QSW_LAT_C64, fine_n, r64, r64, w64,
+                                    qc_make(-1.0, 0.0));
+            if (status != QSW_STATUS_OK) goto mix_done;
+            status = wide_mg_smooth_raw(
+                &b64, x64, r64, 0, 0, sm_oo, sm_eei, sm_ooi, 1,
+                a.nu_post, tmp64a, tmp64b, v64, fine_n, c64_fine);
+            if (status != QSW_STATUS_OK) goto mix_done;
+        }
+        cast_c64_to_c128(x64, (void *)(intptr_t)fermion_out, fine_n);
+        status = QSW_STATUS_OK;
+mix_done:
+        if (tgc_set) {
+            g_time_gauge_cache = saved_tgc;
+            g_time_gauge_owner = saved_owner;
+        }
+        free(mem64);
+        return status;
+    }
     csize = (b.dtype == QSW_LAT_C128) ? 16u : 8u;
     if (fine_n <= 0 || coarse_n <= 0 ||
         (uint64_t)fine_n > (uint64_t)SIZE_MAX / (6u * csize) ||

@@ -660,7 +660,9 @@ def applyCloverMultigridPreconditionerQsw(fermion_out, fermion_in,
     Input/output are compact odd vectors ``[12, X, Y, Z, T/2]`` (upstream
     ``applyCloverMultigridPreconditionerQcu`` convention).  The two-level
     hierarchy uses the native wide MG restrict/coarse/prolong kernels and MR
-    smoothing; it is not a fine-grid solve.
+    smoothing; it is not a fine-grid solve.  Mixed c128-fine/c64-coarse assets
+    (``PYQSW_MG_FINE64=1`` + ``_MG_LEVEL1_DATA_TYPE_=c64``) use the c64 fine
+    mirror V-cycle path.
     """
     fn = _load_library().applyCloverMultigridPreconditionerQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)

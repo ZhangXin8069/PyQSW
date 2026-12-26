@@ -73,8 +73,9 @@ Sunway SW64 原生 `pyqsw.qsw` 后端（PyQCU `qcu` 的 SW 移植）。当前实
   pre-smooth→restrict→coarse BiCGStab→prolong→残差→post-smooth；`GroupSolveQsw`
   真全解；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c128 非 mixed
   逐 RHS true MG，mixed c64-coarse `PYQSW_MG_FINE64=1` 走 fused batch wide MG）；
-  levels=1 保留上游 fine-only reference solve；levels>2/不支持 outer mode 与
-  mixed persistent V-cycle 显式 fail-closed（不静默回退 fine BiCGStab）；c64 主循环
+  levels=1 保留上游 fine-only reference solve；levels=2 mixed c128-fine/c64-coarse
+  persistent V-cycle 已支持（c64 mirror assets/cache，Job11982447/11982492）；levels>2/
+  不支持 outer mode 显式 fail-closed（不静默回退 fine BiCGStab）；c64 主循环
   容差下限 `4*FLT_EPSILON`；L8/L16 单 rank/2 rank 与 exact Galerkin、direct wide MG、
   独立 Clover BiCGStab、Dirac 全局真残差与独立 V-cycle 参考对齐通过（Job11981339/
   11981425/11981489/11981545/11980894/11980982/11981117））与
@@ -155,8 +156,8 @@ Sunway SW64 原生 `pyqsw.qsw` 后端（PyQCU `qcu` 的 SW 移植）。当前实
 - 修复 `applyCloverBistabCgQsw` 短步精确收敛分支：在 `sv=r-alpha*v` 后计算
   `norm2(sv)`，若有限且 `<=tol2` 立即执行 `x_o += alpha*pvec`、`iterations=iter+1`
   并退出，避免 c64 mass=1e6 在迭代前达到定点导致返回零解。
-- 剩余边界：Clover MG 旧入口 levels=2 真路由已实现并有 L8/L16 单/2 rank 证据；
-  levels>2 递归层次、mixed persistent V-cycle 与不支持 outer mode 显式 fail-closed；
+- 剩余边界：Clover MG 旧入口 levels=2 真路由（含 mixed fine64/coarse_c64 V-cycle）
+  已实现并有 L8/L16 单/2 rank/mixed 证据；levels>2 递归层次与不支持 outer mode 显式 fail-closed；
   其余 cuTensor/QUDA 扩展入口待续。
 
 ## 文件

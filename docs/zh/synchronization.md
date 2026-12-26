@@ -21,7 +21,7 @@
 | base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2-rank 验证；已接入新两层 Clover MG FGMRES；wider halo/邻块缓存优化待重连验证 |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐（历史内核保留冻结） |
 | Strict Init/End/VCycle/FGMRES | 递归、FGMRES | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐 |
-| Clover MG lifecycle / preconditioner / multi-RHS | 真实 coarse MG、fine64/coarse_c64、MR/FGMRES 平滑 | PARTIAL（两层真 MG 路由完成） | 旧 lifecycle/preconditioner/group/multiRhs 入口 levels=2 改走 native wide-MG/真 V-cycle（L8/L16 单 rank/2 rank c128/c64 PASS，精确 Galerkin/direct wide-MG/BiCGStab/Dirac 真残差对齐；levels=1 保留 fine-only 参考；levels>2/mixed persistent V-cycle 显式 fail-closed；verify 支持 compact+full-time 双布局）；两层宽 FGMRES+tagged builder 已有 L24/L32/L48 setup 验证 |
+| Clover MG lifecycle / preconditioner / multi-RHS | 真实 coarse MG、fine64/coarse_c64、MR/FGMRES 平滑 | PARTIAL（两层真 MG 路由完成） | 旧 lifecycle/preconditioner/group/multiRhs 入口 levels=2 改走 native wide-MG/真 V-cycle（L8/L16 单 rank/2 rank c128/c64 PASS，精确 Galerkin/direct wide-MG/BiCGStab/Dirac 真残差对齐；levels=1 保留 fine-only 参考；mixed fine64/coarse_c64 V-cycle 已支持（L8/L16 对齐）；levels>2 显式 fail-closed；verify 支持 compact+full-time 双布局）；两层宽 FGMRES+tagged builder 已有 L24/L32/L48 setup 验证 |
 | local/transition stencil builder | GPU windowed/colored、多rank | IMPL | 新增分布式 tagged 33-run Galerkin builder（确定性全局tag+Cholesky demux，单/2-rank 与旧精确 builder rel~1e-15 c128）；L24 E2 实测匹配旧 builder，去重/性能优化待验证 |
 | null-vector builder/block CGS2 | 逆迭代/正交化 | PARTIAL | 小测试通过；新 MG 原型用随机 block-orthonormal，生产级逆迭代/批处理 null 加速待完成 |
 | 混合精度/coarse c64/fine64 | c64 Krylov+c128 reliable residual、coarse c64 | PARTIAL | C opt-in 混合驱动（c64解+c128残差修正）L24验证≈1.65×；MG 尚无 fine64/coarse_c64 生产资产 |
@@ -639,3 +639,15 @@
 > 44/44 PASS，c64/c128、periodic/(1,1,1,-1) 边界、单/批、coarse matvec/sitting/
 > hopping 块比较 maxdiff=0。HoppingTorch 多 rank MPI halo 仍待补（当前单 rank
 > torch 路径）。
+
+
+> 2026-12-26 A5 mixed fine64/coarse_c64 Legacy-MG 单 rank 完成：
+> `legacy_mg_vcycle_odd` 通过 c64 镜像资产缓存（site-major Clover/逆、gauge 镜像与
+> time-gauge 缓存）支持 c128 fine/c64 coarse persistent V-cycle；旧 MG 全解/Group/
+> MultiRhs 已走 wide MG 拆分路径。L8（Job11982447）：c64 Galerkin rel4.343e-7，
+> 旧 MG its2 true_rel1.684e-14 vs direct diff=0，V-cycle 与独立 c128 参考
+> rel1.354e-7，Group rel1.684e-14，MultiRhs trel1.687e-14，old-vs-BiCG5.476e-11。
+> L16（Job11982492）：Galerkin rel5.830e-7，旧 MG rel1.675e-14，direct diff=0，
+> V-cycle ref_rel1.359e-7，Group rel1.675e-14，MultiRhs trel1.680e-14/1.681e-14，
+> old-vs-BiCG5.675e-11。剩余：mixed 多 rank/MG 组合及 c64-fine/c128-coarse 反向组合
+> （不支持则 fail-closed 记录）。

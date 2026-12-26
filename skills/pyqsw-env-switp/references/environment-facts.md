@@ -2216,3 +2216,12 @@
   直接差分 `data/tmp/align_b5_op_torch.py` 44/44 PASS、diff=0（c64/c128、periodic/
   (1,1,1,-1)、Wilson/Clover、单/批/coarse 块）；本地 72 tests。HoppingTorch 多 rank
   MPI halo 需注入 MPI comm 后验证。
+
+
+### 2026-12-26 — A5 mixed fine64/coarse_c64 旧 MG V-cycle
+- c128 fine + c64 coarse Legacy-MG 旧入口全解/preconditioner/group/multiRhs 已对齐：
+  L8 Job11982447（Galerkin c64 rel4.343e-7，old its2 true_rel1.684e-14 vs direct
+  diff=0，mixed V-cycle ref_rel1.354e-7，Group/MultiRhs 1.687e-14，old-vs-BiCG
+  5.476e-11）；L16 Job11982492（Galerkin5.830e-7，old true_rel1.675e-14，V-cycle
+  ref1.359e-7，Group1.675e-14，MultiRhs1.680e-14/1.682e-14，old-vs-BiCG5.675e-11）；
+  warm0；同质回归 L8 c128 Job11982563。

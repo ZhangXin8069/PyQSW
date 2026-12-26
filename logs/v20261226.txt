@@ -229,9 +229,9 @@
       均通过。
     * 剩余边界（不静默回退）：levels=1 保留上游 fine-only reference solve（无 coarse
       transition）；levels>2 fail-closed（返回 UNSUPPORTED，后续如需再扩展递归层次）；
-      非 FGMRES/不支持 outer mode bits fail-closed；mixed persistent V-cycle 暂显式
-      unsupported（A5 继续覆盖 mixed 组合）；`KUPL_REQUIRE_MG_CORRECTION=1` 对
-      levels>1 真 MG 放行、levels<=1 仍 fail-closed。
+      非 FGMRES/不支持 outer mode bits fail-closed；mixed persistent V-cycle 已在 A5
+      支持并通过 L8/L16；`KUPL_REQUIRE_MG_CORRECTION=1` 对 levels>1 真 MG 放行、
+      levels<=1 仍 fail-closed。
 - **A3（已弃用，不移植）Strict-MG**
   - 用户 2026-12-26 指令：已弃用部分（例如 strict-MG）不再移植到 pyqsw。Strict-MG 的
     restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC、Init/End/VCycle/FGMRES、
@@ -242,10 +242,21 @@
     Cholesky demux 与精确 `P^H S P` 比对（rel≤阈值）；local/windowed/transition builder
     对相同算子/局部窗口输出与 exact/torch 比对；检查去重/内存/性能优化后数值不退化；
     coarse extent=1/2/奇数等退化情形明确支持或 fail-closed。
-- **A5 混合精度/coarse_c64/fine64 完整组合与资产**
-  - L8/L16：c64 解 + c128 真残差修正、fine64 MG + coarse_c64、所有组合（单/多源）与
-    c128 参考解/真残差比对；确认失败时 fail-closed、无精度静默退化；缓存资产（null/stencil/
-    Clover）与配置一致性。
+- **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
+  - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
+    `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、
+    time-gauge 缓存）执行 c64 镜像 pre-smooth→restrict→coarse c64 BiCGStab→prolong→
+    post-smooth 后回写 c128 odd；mixed old MG 全解/group/multiRhs 已通过 wide MG split。
+  - L8（Job11982447）：c64 Galerkin rel4.343e-7；旧 MG its2 true_rel1.684e-14 vs direct
+    diff=0，warm0；mixed V-cycle 与独立 c128 V-cycle 参考 rel1.354e-7；Group
+    rel1.684e-14；MultiRhs its[2,2] trel1.687e-14；vs 独立 BiCG old_vs_ref5.476e-11。
+  - L16（Job11982492）：c64 Galerkin rel5.830e-7；旧 MG its2 true_rel1.675e-14 vs direct
+    diff=0，warm0；mixed V-cycle ref_rel1.359e-7；Group rel1.675e-14；MultiRhs trel
+    1.680e-14/1.682e-14；old_vs_ref5.675e-11。最终 mixed 库同质回归 L8 c128
+    Job11982563 与最终 A2 数值逐项一致（diff=0）。
+  - 既有 A1 已覆盖 Clover BiCGStab c64/c128 mixed direct（L8/L16 Job11976037/
+    11978566）；剩余：mixed 多 rank/MG 多 rank 组合及 c64-fine/c128-coarse 反向组合
+    （如上游不支持则 fail-closed 记录）。
 - **A6 多 rank halo/通信/local-global rank 全路径**
   - **L16 首轮已验证（普通 Clover multi-RHS + Dirac 全局真残差，c128/c64）**：
     * x-split 2-rank grid(2,1,1,1) Job11976544（local (8,16,16,32)）：maxdiff 0.0，

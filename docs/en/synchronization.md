@@ -731,3 +731,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > c64/c128, periodic and (1,1,1,-1) boundary, single/batch and coarse
 > matvec/sitting/hopping block comparisons.  HoppingTorch multi-rank MPI halo
 > remains pending (single-rank torch path only).
+
+
+> 2026-12-26 A5 mixed fine64/coarse_c64 Legacy-MG completion (single-rank):
+> `legacy_mg_vcycle_odd` now supports the mixed c128-fine/c64-coarse persistent
+> V-cycle via packed c64 mirror assets (clover/inverse site-major cache, c64
+> gauge mirror and time-gauge cache); old MG solve/Group/MultiRhs already used
+> wide-MG split paths.  L8 Job11982447: c64 Galerkin rel4.343e-7, old-MG its2
+> true_rel1.684e-14 vs direct diff=0, V-cycle vs independent c128 reference
+> rel1.354e-7, Group rel1.684e-14, MultiRhs trel1.687e-14, old-vs-BiCG
+> 5.476e-11.  L16 Job11982492: Galerkin rel5.830e-7, old-MG rel1.675e-14,
+> direct diff=0, V-cycle ref_rel1.359e-7, Group rel1.675e-14, MultiRhs trel
+> 1.680e-14/1.682e-14, old-vs-BiCG5.675e-11.  Remaining: mixed multi-rank MG
+> combinations and reverse c64-fine/c128-coarse (fail-closed if unsupported).

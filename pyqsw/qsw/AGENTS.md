@@ -207,9 +207,9 @@
   `...PreconditionerQsw`/`GroupSolveQsw`/`MultiRhsQsw`/`PreconditionerEndQsw`
   （及 Qcu 别名）：levels=2 走 native wide-MG 33-point 引擎与真实 V-cycle
   （复用 `applyCloverWideMgFgmresQsw`/Batch、compact odd Schur、`_MG_LEVEL1_*`、
-  set_ptrs[30..33]）；levels=1 保留上游 fine-only reference solve；levels>2、
-  不支持 outer mode、mixed persistent V-cycle 显式 fail-closed（不静默回退 fine
-  BiCGStab）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c64 返回 3，
+  set_ptrs[30..33]）；levels=1 保留上游 fine-only reference solve；levels=2 mixed fine64/coarse_c64
+  persistent V-cycle 已支持（Job11982447/11982492 L8/L16 ref_rel1.35e-7）；levels>2、
+  不支持 outer mode 显式 fail-closed（不静默回退 fine BiCGStab）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c64 返回 3，
   End 后再调 Preconditioner 返回 2；c64 容差下限 `4*FLT_EPSILON`；
   `verifyCloverMultigridQsw` 先校验 accepted mode bits/levels/资产指针/几何/dtype
   与 fine preconditioned Clover 一致性，再优先校验 compact odd-Schur 资产（支持

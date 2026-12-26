@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 12:53 (v20261226125300)
+阶段: A5 mixed fine64/coarse_c64 Legacy-MG 旧入口 V-cycle/全解 L8/L16 对齐
+================================================================================
+- 实现（cpp/qsw/src/qsw_host.c，host-only 重链）：
+  * 新增 legacy_mg_mix64_assets：复用 g_wide_mg_cache 构造/复用 c64 fine mirror
+    （site-major Clover/逆、c64 gauge 镜像、可选 time-gauge 缓存），与
+    applyCloverWideMgFgmresQsw 的 mix64 缓存约定一致。
+  * legacy_mg_vcycle_odd 新增 a.mixed_coarse 分支：c128 odd 输入→c64 cast→
+    c64 mirror pre-smooth（sm_oo/sm_eei/sm_ooi）→restrict(c64 null)→coarse c64
+    BiCGStab（p64/set_ptrs[30..33] c64 资产）→prolong→post-smooth→c128 odd 输出；
+    设置/恢复 time-gauge 缓存；支持环境 PYQSW_MG_FINE64=1 + _MG_LEVEL1_DATA_TYPE_=c64。
+- SW 证据（data/tmp/probe_legacy_mg_mixed_align.py）：
+  * L8 Job11982447：c64 null_s0.363/stencil_s0.263；Galerkin c64 rel4.343403e-7；
+    OLD_MG_MIXED its2 true_rel1.683583e-14 s0.143；ROUTE_DIRECT its2/2 diff=0；
+    WARM its0 diff=0；PRECOND_MIXED st0 s0.035 vs 独立 c128 V-cycle reference
+    rel1.354e-7；GROUP true_rel1.683583e-14；MRHS st0 its[2,2] rel1.687e-14/
+    1.687e-14；REF_BICG its11 true_rel5.291763e-11 old_vs_ref5.476e-11。
+  * L16 Job11982492：c64 null_s6.895/stencil_s3.559；Galerkin c64 rel5.829727e-7；
+    OLD_MG_MIXED its2 true_rel1.675485e-14 s2.194；ROUTE_DIRECT its2/2 diff=0；
+    WARM its0 diff=0；PRECOND_MIXED st0 s0.367 ref_c128_rel1.359e-7；GROUP
+    true_rel1.675485e-14；MRHS st0 its[2,2] rel1.680e-14/1.682e-14；REF_BICG its11
+    true_rel4.565339e-11 old_vs_ref5.675e-11。
+  * 同质回归（最终 mixed 库）L8 c128 Job11982563：Galerkin1.381e-12/9.200e-13，
+    OLD_MG its2 true_rel6.576e-16 s0.124，direct diff0，warm0，precond ref_rel
+    2.381e-16，group6.576e-16，mrhs6.576e-16/3.214e-16，old_vs_ref5.476e-11。
+- 本地：72 tests OK（1 skipped）；form/data/diff/Sphinx 检查；taskbook/docs/AGENTS/skills/
+  日志同步；队列空；screens Attached；监控 b6fje6a2w(100s)+独立守护 PID2070 存活。
