@@ -44,3 +44,6 @@
   下一步继续 A5/A6 非均匀 batch fused allgatherv 与 A2/A4 等。
 - 监控：会话 Monitor 当前 `bqiiuw3bn`（100s）；独立守护 PID18585 存活；
   队列仅历史 DONE；远端临时备份/patch/log 已清理。
+
+- 里程碑：`stab16` 已创建并推送 origin/gitlab（target `b5754c4`，tag 对象
+  `938ebb73de91d2ef7750075d799ef3c738393924`）；Monitor 当前 `bqiiuw3bn`。
