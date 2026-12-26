@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 19:14 (v20261226191424)
+阶段: parity batch 函数式加法修复后的 L8 上游直接差分回归
+================================================================================
+- 运行本地 `python3 data/tmp/align_l8_torch_diff.py`（torch-qsw vs 上游
+  refer/git-rep/PyQCU torch）：
+  `SUMMARY 76/76 PASS`，`EXTRA_SUMMARY 20/20 PASS`（共 96/96 PASS，RC=0）；
+  说明将 `OperatorTorch.matvec_eo_batch`/`matvec_oe_batch` 的原地 `+=`
+  改为函数式加法未破坏任何 L8 上游数值差分。
+- 本地 82 tests（1 skipped）OK；队列空（最近 Job11999757 DONE）；
+  screens 保活 PID5892/5893；独立守护 PID2070；会话 monitor `bsfo0t7bh`。

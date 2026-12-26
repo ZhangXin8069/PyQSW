@@ -795,6 +795,8 @@
     p0_b1 init2.79s/solve1.56s, batch_rel1.870e-5, rel1.869867e-5；
     p1_b1 init3.568s/solve3.684s, batch_rel3.790e-5, rel3.790412e-5；
     全部 finite=True/PASS（两 rank 一致）；torch 导入14.22/15.02s。
+    修复后本地 `align_l8_torch_diff.py` 上游直接差分 L8 96/96 PASS
+    （SUMMARY 76/76 + EXTRA_SUMMARY 20/20）。
   剩余：真实多进程 L16 规模对比/性能；CPU/单 rank 数值面 4^4/4^3×8/8^3×8/
   8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
