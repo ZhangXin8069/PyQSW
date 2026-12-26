@@ -1288,3 +1288,4 @@
 - `v20261226231132.txt` — A6 多 rank Legacy-MG 反周期相位扩展 Jobs12010478/12010554：L16 2-rank x-split phase(-1,1,1,-1) 与 4-rank xz-split phase(-1,1,-1,-1) Galerkin/solve/V-cycle 全 PASS。
 - `v20261226231856.txt` — B2 弃用范围审计：BatchedLocalSchur/build_stencil_local（N/A deprecated）实验性移植已回退未提交；工作树恢复，本地 83 tests；澄清 B3/B5 remaining 仅指已移植工具多进程对比。
 - `v20261226233224.txt` — A1 plain multi-RHS compact Clover 逆打包缓存 Jobs12011625/12011728：L16 c128 solve-only1.219/1.223（前0.988）、L8 c64 1.153、c128 1.082/1.123，maxdiff0；新生产库1520252B sha9070ba2d。
+- `v20261226233604.txt` — 里程碑标签 stab10 创建并推送 origin/gitlab（target b41c67b，tag对象 ba0a7a1，tag message follow stab9 三点格式）；C++/文档/测试/日志同步。

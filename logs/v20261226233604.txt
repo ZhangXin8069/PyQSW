@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 23:36 (v20261226233604)
+阶段: 里程碑标签 stab10 创建并推送 origin/gitlab
+================================================================================
+- 标签：annotated tag `stab10`，目标提交 `b41c67bffb2610497ff6a6898e145c341699c6c1`
+  （perf(qsw): cache compact Clover inverse packing in plain multi-RHS），
+  tag 对象 `ba0a7a1c18c7577833af685779c4a16185ffe6c7`；tag message 格式
+  `follow stab9, 1. ...; 2. ...; 3. ...; [claude code].`。
+- 推送：`git push origin stab10`（gitee）与 `git push gitlab stab10` 均成功，
+  新标签 `* [new tag] stab10`；未改写任何已推送标签。
+- 里程碑内容（stab9 之后）：
+  1. plain multi-RHS compact Clover 逆打包缓存（Jobs12011625/12011728）：
+     L8 c128 solve-only1.082/1.123、c64 1.153/1.153，L16 c128 1.219/1.223
+     （前0.988/0.988），all-in 2.385–2.794，its/max_true/maxdiff0 不变；
+     新生产库 1520252 B sha256 `9070ba2d…caaa`。
+  2. B5 真实 SWPyTorch 2-MPE compact parity 8 方法 maxdiff=0（Job12008580）；
+     A6 L16 2/4-rank 反周期 Legacy-MG 相位 PASS（Jobs12010478/12010554）；
+     A5 6-rank 非均匀 MG profiling（Job12009112）与 L16 mixed 阈值扫描
+     （Jobs12009282/12009393/12009443/12009507）；L24 真实 gauge 6CG 回归
+     （Job12008078）。
+  3. B6 上游直接差分测试套件入库
+     `pyqsw/testing/torch_upstream_diff.py` + `test_torch_upstream_direct_diff_harness`
+     （本地 83 tests，L8 76+20、L16 9 全 PASS）；B2 弃用范围澄清
+     （BatchedLocalSchur/build_stencil_local 不移植，实验已回退）；
+     任务书、双语 docs/synchronization/core、logs/AGENTS、skills/environment-facts
+     全部同步，Sphinx -W/form/data/diff 检查通过。
+- 当前状态：工作树干净（仅既有 `m refer/git-rep/PyQCD`）；队列仅历史 DONE；
+  会话 Monitor `b9vijk09x`（100s）、独立守护 PID 2070、screen 保活正常。

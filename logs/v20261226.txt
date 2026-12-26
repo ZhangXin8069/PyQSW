@@ -161,7 +161,7 @@
   ranked/slab HDF5 coarse-asset manifest、已移植 build_stencil/build_stencil_mt
   的真实多进程对比及新函数差分追加（BatchedLocalSchur/build_stencil_local 属 B2
   弃用，不移植）。
-- 最新里程碑标签 `stab9`（见 §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
+- 最新里程碑标签 `stab10`（target `b41c67b`，see §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
 - SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1520252 B，sha256
@@ -1286,3 +1286,11 @@
   OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e
   8 方法拼接 vs 全局单 rank maxdiff=0/rel=0 finite，两 case PASS；
   torch 导入14.79s；生产库未变。
+
+- **里程碑标签 stab10（2026-12-26）**：plain multi-RHS compact Clover 逆打包
+  缓存优化（L16 c128 solve-only1.219/1.223、L8 c64 1.153，maxdiff0；新生产库
+  1520252 B sha9070ba2d…caaa，Jobs12011625/12011728）；B6 上游直接差分套件
+  入库（83 local tests，L8 96/96+L16 9/9）；B5 真实 SWPyTorch 2-MPE compact
+  parity（Job12008580）；A6 多 rank Legacy-MG 反周期相位（Jobs12010478/
+  12010554）；A5 非均匀 profiling/阈值扫描；B2 弃用范围澄清；tag `stab10`
+  已推送 origin/gitlab（main=b41c67b，tag对象=ba0a7a1）。
