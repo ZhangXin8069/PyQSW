@@ -2676,3 +2676,12 @@
   dir_ignore4 quda）vs 单rank全局compact切片：maxdiff=0/rel=0 finite 6/6
   rank PASS。Job12004862 探针时间轴切片 bug（应 origin_t//2 偏移）已修。
 - 清理：Job12003289/12003604 残留 RUN 已 bkill；a6_stout_l16_ref.npy 已删。
+
+### 2026-12-26 — plain multi-RHS 复用真残差优化（Jobs12005300/12005351）
+- `applyCloverBistabCgQsw` 保存 fail-closed 已算的 rnorm/bnorm 到
+  `g_true_rel[slot]`；generic multi-RHS 驱动复用，删除每 RHS 重复
+  `applyCloverDiracQsw`+2 dot，临时内存6→4 vec。生产库 1520215B
+  sha192e8f2a…7f93。
+- L16 B4 c128 solve-only0.988/0.988（前0.939/0.941）；L8 B4 c128
+  0.968/0.973（前0.881/0.948）、c64 1.018/1.014（前0.966/0.961）；
+  its/rel/max_true不变 maxdiff0。

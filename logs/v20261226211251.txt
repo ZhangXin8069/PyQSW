@@ -1,0 +1,30 @@
+================================================================================
+时间: 2026-12-26 21:12 (v20261226211251)
+阶段: A1 plain multi-RHS 复用单源真残差（去重复 Dirac）优化与 L8/L16 验证
+================================================================================
+- 优化：`applyCloverBistabCgQsw` 已在 fail-closed 真残差检查中计算
+  rnorm/bnorm（完整 Mx-b 的偶/奇块范数）；新增 `g_true_rel[slot]` 保存
+  `rnorm/bnorm`，applyInit 清零；generic `applyCloverBistabCgMultiRhsQsw`
+  不再对每个 RHS 额外调用 `applyCloverDiracQsw` + 两次 dot，直接写
+  `rel_out[rhs] = g_true_rel[slot]`，并把临时内存从 6 vec 降到 4 vec。
+  mixed 路径/environment 分支不改；relative_out 数值与原先外部残差一致
+  （print精度逐项相同）。
+- 验证（生产库重建 `libpyqsw_qsw.so` 1520215 B，sha256
+  192e8f2a10c49ee8d3189de9cc58f927c11e26af551039332b949964b3a17f93）：
+  * Job12005300（L16 单 rank plain c128 B=4，probe_a1_mrhs_perf_iso.py）：
+    - tile1 multi2819.558ms vs 逐源 single solve_total2786.518ms，
+      speedup_solve=0.988（优化前0.939），all-in1.953（前1.858）；
+    - tile2 multi2815.284ms vs 2782.478ms，speedup_solve=0.988（前0.941），
+      all-in1.928（前1.837）；its[9,9,10,9]，
+      max_true_rel7.256e-09，maxdiff0.0，rel_out与之前完全一致，finite；
+  * Job12005351（L8 单 rank plain B=4，c128/c64）：
+    - c128 tile1/2：speedup_solve0.968/0.973（前0.881/0.948），
+      all-in1.963/2.023（前1.850/1.987）；
+    - c64 tile1/2：speedup_solve1.018/1.014（前0.966/0.961），
+      all-in2.457/2.438（前2.338/2.330）；its/rel/max_true不变
+      （c128 max_true3.085e-9，c64 2.116e-7），maxdiff0.0，finite。
+- 结论：去重复真残差使 plain multi-RHS solve-only 从0.88–0.97×提升到
+  0.97–1.02×（L8 c64已略超串行），all-in提升约5–10%；仍未实现 M1–M3
+  共享批内核的真正多 RHS 加速，但消除了每源重复一次完整 Dirac 的冗余。
+- 远端备份库/源、build log 已清理；生产库保留优化版；本地 82 tests 通过。
+- 会话 monitor `btmgkr0ch`；队列仅历史 DONE/EXIT。

@@ -170,6 +170,10 @@ typedef struct {
 
 static QswSetState g_sets[QSW_MAX_SET_SLOTS];
 static int g_iterations[QSW_MAX_SET_SLOTS];
+/* Last single-RHS Clover BiCGStab relative true residual ||M x-b||/||b||
+ * already computed by the solver's fail-closed check; reused by the planar
+ * multi-RHS driver to avoid a duplicate full Dirac matvec per RHS. */
+static double g_true_rel[QSW_MAX_SET_SLOTS];
 /* CUDA null-vector builder ignores inner solver residual misses and uses the
  * iterate after max_iter; relax the standalone solver fail-closed residual gate
  * only inside applyMultigridBuildNullVectorsQsw. */
@@ -2342,6 +2346,7 @@ QSW_API int applyInitQsw(long long set_ptrs, long long params, long long argv)
     g_sets[slot].phase[2] = phase[2];
     g_sets[slot].phase[3] = phase[3];
     g_iterations[slot] = 0;
+    g_true_rel[slot] = 0.0;
     return QSW_STATUS_OK;
 }
 
@@ -4139,7 +4144,7 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     size_t csize, vec_bytes;
     void *mem = 0;
     char *base;
-    void *tmp_in, *tmp_out, *tmp_res;
+    void *tmp_in, *tmp_out;
     int rhs;
     int32_t *it_out = (int32_t *)(intptr_t)iterations_out;
     double *rel_out = (double *)(intptr_t)relative_out;
@@ -4173,13 +4178,12 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     csize = (b.dtype == QSW_LAT_C128) ? 16u : 8u;
     if ((uint64_t)nvec > (uint64_t)SIZE_MAX / csize) return QSW_STATUS_MEMORY;
     vec_bytes = (size_t)nvec * csize;
-    if (vec_bytes > SIZE_MAX / 6) return QSW_STATUS_MEMORY;
-    mem = malloc(vec_bytes * 6);
+    if (vec_bytes > SIZE_MAX / 4) return QSW_STATUS_MEMORY;
+    mem = malloc(vec_bytes * 4);
     if (mem == 0) return QSW_STATUS_MEMORY;
     base = (char *)mem;
     tmp_in = base + 0 * vec_bytes;
     tmp_out = base + 2 * vec_bytes;
-    tmp_res = base + 4 * vec_bytes;
     for (rhs = 0; rhs < n_rhs; ++rhs) {
         const char *in_ptr = (const char *)(intptr_t)fermion_in_batch;
         char *out_ptr = (char *)(intptr_t)fermion_out_batch;
@@ -4204,28 +4208,9 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
                           out_ptr + (size_t)(n_rhs + rhs) * vec_bytes,
                           (char *)tmp_out + vec_bytes);
         if (status != QSW_STATUS_OK) goto done;
-        /* Full-operator relative residual ||M x - b|| / ||b||. */
-        status = applyCloverDiracQsw(
-            (long long)(intptr_t)tmp_res, (long long)(intptr_t)tmp_out,
-            gauge, clover_ee, clover_oo, clover_ee_inv, clover_oo_inv,
-            set_ptrs, params);
-        if (status != QSW_STATUS_OK) goto done;
-        status = vec_add_scaled(b.dtype, 2 * nvec, tmp_res, tmp_res, tmp_in,
-                                qc_make(-1.0, 0.0));
-        if (status != QSW_STATUS_OK) goto done;
-        {
-            qsw_acc res2 = qc_make(0.0, 0.0), b2 = qc_make(0.0, 0.0);
-            status = dot_op(b.dtype, 2 * nvec, tmp_res, tmp_res, &res2);
-            if (status != QSW_STATUS_OK) goto done;
-            status = dot_op(b.dtype, 2 * nvec, tmp_in, tmp_in, &b2);
-            if (status != QSW_STATUS_OK) goto done;
-            if (b2.re > 0.0) {
-                rel_out[rhs] = sqrt(res2.re > 0.0 ? res2.re : 0.0) /
-                               sqrt(b2.re);
-            } else {
-                rel_out[rhs] = sqrt(res2.re > 0.0 ? res2.re : 0.0);
-            }
-        }
+        /* Reuse the solver's fail-closed true residual (same full operator
+         * norm) instead of recomputing an identical Dirac matvec + dots. */
+        rel_out[rhs] = g_true_rel[slot];
     }
 done:
     free(mem);
@@ -6163,6 +6148,7 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
     if (status == QSW_STATUS_OK) {
         qsw_acc ne, no, be, bo;
         double rnorm, bnorm, limit, accept_tol, floor;
+        int have_rel = 0;
         status = spawn_dslash(&b, 0, 0, tmp_e,
                               (const char *)(intptr_t)fermion_out + vec_bytes);
         if (status == QSW_STATUS_OK)
@@ -6206,6 +6192,8 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
                                            : 128.0 * DBL_EPSILON;
             accept_tol = atol > floor ? atol : floor;
             limit = accept_tol * (bnorm > 1.0 ? bnorm : 1.0);
+            have_rel = 1;
+            g_true_rel[slot] = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
             if (!isfinite(rnorm) || !isfinite(limit) || rnorm > limit) {
                 if (!(g_mg_null_relax && isfinite(rnorm))) {
                     fprintf(stderr,
@@ -6218,6 +6206,7 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
                 }
             }
         }
+        if (!have_rel) g_true_rel[slot] = 0.0;
     }
 done:
     if (prof_on) {
