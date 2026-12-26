@@ -689,3 +689,12 @@
 > plain its=10/427.577ms/true_rel 2.413e-9；mixed its=11/872.653ms/
 > true_rel 5.324e-10，vs plain reldiff 2.967e-9，finite=True；小体积 cast/cache
 > 固定开销使 mixed 较慢，性能以 L24 生产为目标。
+
+
+> 2026-12-26 SW L16 mixed 多 rank 覆盖（Job11983605/11983756/11983820）：
+> 2-rank x-split (2,1,1,1) plain its10/427.577ms/true_rel2.413e-9，mixed
+> its11/872.653ms/true_rel5.324e-10/reldiff2.967e-9；4-rank xz-split (2,1,2,1)
+> plain its9/426.424ms/5.810e-9，mixed its11/721.638ms/2.369e-10/reldiff7.771e-9；
+> 2-rank time-split (1,1,1,2) + phase(1,1,1,-1) plain its9/455.718ms/5.549e-9，
+> mixed its11/920.883ms/4.202e-10/reldiff7.941e-9；全部 finite=True。小体积 mixed
+> cast/cache 开销仍慢于 plain；性能目标为 L24 生产。

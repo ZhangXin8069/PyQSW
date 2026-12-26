@@ -1181,3 +1181,4 @@
 - `v20261226130800.txt` — B3部分：torch_backend移植mpi_roll(RollContext/activate/deactivate/distributed_roll/global_shape/local_coordinate/face_tag/roll)；假2-rank线程四轴roll vs torch.roll/上游diff0；新增测试，74 tests。
 - `v20261226131200.txt` — B3分布式roll上下文+apply_stencil接入；monitor b6fje6a2w到期重派b3loz0upu(100s)；PID2070存活/队列空/74 tests。
 - `v20261226131600.txt` — A1 L16 2-rank mixed Clover BiCGStab Job11983605：plain its10/427.6ms/rel2.413e-9；mixed its11/872.7ms/rel5.324e-10，reldiff2.967e-9，finite=True。
+- `v20261226132000.txt` — A1 L16 mixed Clover BiCGStab多rank：Job11983605 2-rank x、Job11983756 4-rank xz、Job11983820 2-rank time-split+phase；plain its9-10/426-456ms/rel2.4-5.8e-9，mixed its11/722-921ms/rel2.4-5.3e-10/reldiff3-8e-9，finite。

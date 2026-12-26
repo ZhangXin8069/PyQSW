@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 13:20 (v20261226132000)
+阶段: A1 L16 mixed Clover BiCGStab 多 rank 拓扑覆盖（2/4-rank + time-split）
+================================================================================
+- Job11983605（2-rank grid(2,1,1,1) local(8,16,16,32)）：plain c128 its10
+  427.577ms true_rel2.413e-9；mixed its11 872.653ms true_rel5.324e-10，
+  reldiff2.967e-9，finite。
+- Job11983756（4-rank grid(2,1,2,1) local(8,16,8,32)）：plain its9 426.424ms
+  true_rel5.810e-9；mixed its11 721.638ms true_rel2.369e-10，reldiff7.771e-9，
+  finite。
+- Job11983820（2-rank grid(1,1,1,2) local(16,16,16,16) phase(1,1,1,-1)）：
+  plain its9 455.718ms true_rel5.549e-9；mixed its11 920.883ms true_rel4.202e-10，
+  reldiff7.941e-9，finite。
+- 说明：A1 L16 mixed 多 rank x/xz/time-split 数值对齐完成（小体积 cast 固定开销使
+  mixed 慢于 plain）；任务书/双语同步矩阵/skills/日志同步；队列空。

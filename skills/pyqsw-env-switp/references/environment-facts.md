@@ -2247,3 +2247,11 @@
 - Job11983605（grid(2,1,1,1)，local(8,16,16,32)）plain its10/427.6ms/
   true_rel2.413e-9；`PYQSW_CLOVER_MIXED=1` mixed its11/872.7ms/true_rel5.324e-10，
   vs plain reldiff2.967e-9，finite=True；多 rank c64 递推+c128 真残差路径通过。
+
+### 2026-12-26 — SW L16 mixed 多 rank 拓扑覆盖
+- Job11983605 2-rank x-split (2,1,1,1)：plain its10/427.6ms/2.413e-9；mixed
+  its11/872.7ms/5.324e-10/reldiff2.967e-9。
+- Job11983756 4-rank xz-split (2,1,2,1)：plain its9/426.4ms/5.810e-9；mixed
+  its11/721.6ms/2.369e-10/reldiff7.771e-9。
+- Job11983820 2-rank time-split (1,1,1,2) + phase(1,1,1,-1)：plain its9/455.7ms/
+  5.549e-9；mixed its11/920.9ms/4.202e-10/reldiff7.941e-9；全部 finite。

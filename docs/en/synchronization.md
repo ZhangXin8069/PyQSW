@@ -789,3 +789,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > mixed its=11, 872.653 ms, true_rel 5.324e-10, solution reldiff 2.967e-9 vs
 > plain, finite=True.  Small-volume cast/cache fixed overhead makes mixed
 > slower here; L24 production remains the performance target.
+
+
+> 2026-12-26 SW L16 mixed multi-rank coverage (Jobs 11983605/11983756/11983820):
+> 2-rank x-split (2,1,1,1) plain its10/427.577ms/true_rel2.413e-9, mixed its11/
+> 872.653ms/true_rel5.324e-10/reldiff2.967e-9; 4-rank xz-split (2,1,2,1) plain
+> its9/426.424ms/5.810e-9, mixed its11/721.638ms/2.369e-10/reldiff7.771e-9;
+> 2-rank time-split (1,1,1,2) with (1,1,1,-1) phase plain its9/455.718ms/5.549e-9,
+> mixed its11/920.883ms/4.202e-10/reldiff7.941e-9; all finite=True.  Small-volume
+> mixed cast/cache overhead remains slower than plain; performance target is L24
+> production.
