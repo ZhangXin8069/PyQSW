@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-26 18:35 (v20261226183500)
+阶段: 旧 Clover MG lifecycle 入口代码核查与 A2 状态记录
+================================================================================
+- 代码核查（cpp/qsw/src/qsw_host.c）：
+  * applyCloverMultigridQsw -> applyCloverBistabCgQsw；
+  * applyCloverMultigridPreconditionerQsw -> full_rhs 组装后 applyCloverBistabCgQsw；
+  * applyCloverMultigridGroupSolveQsw -> applyCloverBistabCgQsw；
+  * applyCloverMultigridMultiRhsQsw -> applyCloverBistabCgMultiRhsQsw；
+  * 真两层宽 MG 路径为 applyCloverWideMgFgmresQsw/Batch，已由 L24 门禁 Job11955629 与
+    L32 Job11956595 验证。
+- 任务书 A2 更新为“需确认上游旧 Lifecycle 入口是否已弃用”：若弃用则标 N/A；若仍需支持
+  则改为真 MG 驱动/显式拒绝并 L8/L16 验证，不再默认把 fine BiCGStab 当 MG 成果。
+- 未改代码/构建；本地71 tests通过（1 skipped）。
+监控 bukowgh0v(100s)+独立守护PID2070；screens Attached；队列空。

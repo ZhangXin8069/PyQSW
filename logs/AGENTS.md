@@ -1170,3 +1170,4 @@
 - `v20261226181500.txt` — SW L16 A1 multi-rank 2/4 rank Job11976544/11976640：B2 c128/c64 rhs_tile1/2 与逐源单解全局 maxdiff0；2-rank true_rel5.451e-9/2.736e-7，4-rank 2.406e-9/2.801e-7；finite；71 tests。
 - `v20261226182000.txt` — SW L16 time-split+antiperiodic-t Job11977938：2-rank grid(1,1,1,2) B2 rhs_tile1/2 vs单解 maxdiff0；c128 its9/true_rel7.098e-9/0.87-0.89s；c64 its7/2.787e-7/0.39-0.41s；finite；A6多rank齐聚。
 - `v20261226182500.txt` — SW L16 mixed Job11978566：plain its10/848.8ms/rel2.514e-9；mixed its11/1705.8ms/rel3.164e-10，vs plain maxdiff3.442e-8/reldiff3.390e-9，finite；71 tests。
+- `v20261226183500.txt` — A2旧Clover MG lifecycle代码核查：旧applyCloverMultigrid*/Preconditioner/Group/MultiRhs显式转fine BiCGStab/MultiRhs；真MG为WideMgFgmres；任务书标待确认上游弃用/N-A或改真MG。
