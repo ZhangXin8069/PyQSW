@@ -697,3 +697,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   L8 2-rank 0.212→0.151（-28.8%）、L8 c128 0.323→0.271（-16.1%），数值与
   基线逐位相同；chunk8 中性；Jobs12030160/12030225/12030291/12030337/
   12030395/12030493；详见 logs/v20261227064200.txt。
+
+- 2026-12-27 A4 批量 builder 单 rank c64 回归（Job12030813，最终库 541070f9）：
+  abatch=4、apply0.089、stencil_s0.216 vs 批量前0.212（中性无回归）；
+  Galerkin4.343403e-7、OLD_MG true_rel1.683583e-14、MRHS rel1.681e-14/
+  1.675e-14 与基线逐位一致；详见 logs/v20261227064900.txt。

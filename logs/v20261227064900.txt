@@ -1,0 +1,15 @@
+================================================================================
+时间: 2026-12-27 06:49 (v20261227064900)
+阶段: A4 tagged builder 批量 S 应用 — 单 rank c64 回归
+================================================================================
+- 最终生产库 1579946B sha256 `541070f9…c50e`（host `b3544e40…79b1`），
+  单 rank c64 mixed Legacy-MG（`probe_legacy_mg_mixed_align.py --lat l8`，
+  Job12030813，`PYQSW_MG_TAGGED_PROF=1`）：
+  TAGGED_PROF `apply=0.089 fill=0.042 contract=0.067 demux=0.009 abatch=4`，
+  stencil_s=0.216（与批量前 Job12028670 的 0.212 基本持平，单 rank c64 小格点
+  gauge/Clover 装载本已缓存命中）；GALERKIN4.343403e-7、OLD_MG its2
+  true_rel1.683583e-14、ROUTE_DIRECT diff0、WARM diff0、PRECOND_MIXED
+  ref1.354e-7、GROUP1.683583e-14、MRHS its[2,2] rel1.681e-14/1.675e-14、
+  REF_BICG its11 true_rel5.291763e-11，全部与批量前逐位一致。
+- 结论：批量 S 应用对多 rank c64（L16 +14.5%/L8 +28.8%）与单 rank c128
+  （+16.1%）有正收益，对单 rank c64 小格点中性无回归；生产库无需重链。
