@@ -31,18 +31,18 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5958行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 为 torch 参考后端（基础算子、Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类；分布式 roll 上下文与全局 reduction、LegacyMultigrid 层级/缓存资产/批驱动；可选 TileLang matmul 面）。Strict-MG/strict builder 保持冻结 N/A（已弃用）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
-| Wilson dslash/Schur/BiCGStab/CG | OK（基础） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；parity_only 释放与粗 Galerkin P^H D P 分支已实现并与上游对齐（44/44 diff=0）；HoppingTorch 多 rank MPI halo 待补 |
+| Wilson dslash/Schur/BiCGStab/CG | OK（基础+分布式 parity/batch） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；parity_only 释放与粗 Galerkin P^H D P 分支与上游对齐（44/44 diff=0）；分布式 roll 上下文接入 Hopping/Operator/apply_stencil 并限定全局边界 phase，批量 parity hop 对齐上游 `_parity_batch_hop`；伪 2-rank x/t-split compact parity 与 Hopping/Operator diff=0；真实 SW-MPI torch 对比待补 |
 | Laplacian | OK（基础） | 参考算子、gamma/gamma5/gamma_gamma常量；单rank laplacian_eigenpairs参考 |
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
-| 分布式 rollout/MPI context/linalg helpers | PARTIAL | 已补本地 vdot/norm/vdot_many/norm_many/batch_vdot/batch_norm2/block_vdot 辅助；分布式 rollout/MPI 上下文仍缺 |
-| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL | 已补 local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil（快速probe）、give_null_vecs、历史strict Galerkin辅助/构建器（已弃用冻结）与混合MG V-cycle/cycle预条件类；Legacy层级与MG驱动仍缺；strict-MG/local windowed strict builder标N/A（已弃用） |
-| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；已补TorchBiCGStabDriver/TorchCGDriver控制面驱动；Legacy/Strict MG/分布式仍缺 |
-| matul/einsum/tuning/session utilities | PARTIAL | 已补 Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；依赖tilelang的matul与tuning/session仍缺 |
+| 分布式 rollout/MPI context/linalg helpers | OK（伪/2-rank 上下文；真实 SW-MPI 待补） | 移植上游 `_mpi_roll`（RollContext/activate/deactivate/distributed_roll/global_shape/local_coordinate/face_tag/roll）；vdot/vdot_many/norm/norm_many/block_vdot/batch_vdot/batch_norm2 经活动上下文 communicator Allreduce（单次打包 collective，缺 mpi4py fail-closed）；伪 2-rank 与全局参考误差<1e-12、与上游 tools diff=0；build_stencil 与上游同为单 rank 口径 |
+| multigrid/Strict-Galerkin/hierarchical tools | PARTIAL（Legacy 核心/缓存/批驱动已对齐；L16/SW-MPI 待补） | local_orthogonalize/restrict/prolong（单源+批量）、apply_stencil、build_stencil、give_null_vecs、混合MG V-cycle/cycle预条件；LegacyMultigrid 核心（init/cycle BiCGStab+粗校正/CA-GCR/FGMRES/V-cycle/warm/parity）、cached/lazy 粗算子、Mapping/全局 HDF5 coarse assets、solve_batch 批驱动、absolute-tolerance oracle、3-level 与标准 L8 8^3×16 dof[12,24] 上游直接差分 0.0；伪 2-rank full/parity/batch 通过全局残差；剩余 SW-MPI torch 与 L16 标准格点对比；strict-MG/local windowed strict builder N/A（已弃用） |
+| mixed/block Krylov、GMRES、CA-GCR、CACG、two-stage、Lanczos、multishift、eigen | PARTIAL | 已实现 MR/FGMRES/CACG/multishift/通用BiCGStab/块BiCGStab/two-stage/TR-Lanczos/CA-GCR/mixed_bistabcg单源+批量/Laplacian本征对；TorchBiCGStabDriver/TorchCGDriver 控制面驱动；LegacyMultigrid 批驱动（solve_batch_tensors/solve_batch_sources，BiCGStab/FGMRES）与分布式全局 reduction 已对齐（c64 L8/batch/伪 MPI diff 0）；剩余 SW-MPI 真实 torch 与 L16 标准格点对比 |
+| matul/einsum/tuning/session utilities | PARTIAL（matul 面已有；CUDA tuning/session N/A） | Eexyzt_exyzt2Exyzt 收缩辅助、SU(3)规范场生成/检查、格点源生成器、HDF5张量存取与RAM/磁盘分层缓存；可选 TileLang 面 TileLangUnavailable/matmul_gpu/matmul_cpu/Eexyzt alias（PrimFunc 工厂或 fail-closed）；pyqcu.tools.tune/QcuSession 属 CUDA 宿主机调优/会话，按 A8 审计记 N/A |
 
 ## 关闭要求
 

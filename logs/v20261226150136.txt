@@ -1,0 +1,12 @@
+================================================================================
+时间: 2026-12-26 15:01 (v20261226150136)
+阶段: 同步矩阵 torch-qcu → torch-qsw 状态行更新
+================================================================================
+- docs/en/synchronization.md 与 docs/zh/synchronization.md 更新 torch 表头及 5 行
+  状态/证据：Wilson dslash/Schur/parity/batch 分布式 roll+全局 phase 限定与
+  _parity_batch_hop；分布式 rollout/MPI context/linalg helpers（roll 上下文、全局
+  Allreduce reductions、伪 2-rank diff<1e-12/上游 tools diff=0）；Multigrid/Legacy
+  （核心/缓存资产/批驱动/oracle/3-level/L8 标准格点 diff=0、伪 2-rank 全局残差、
+  剩余 SW-MPI/L16）；mixed/block Krylov 驱动；matul/TileLang 面与 CUDA tuning
+  N/A。Strict-MG 保持 N/A。
+- 同步验证 SW screens 1997.sw/75946.sw 可探针、远程 bjobs 队列空。
