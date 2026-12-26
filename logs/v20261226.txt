@@ -277,6 +277,13 @@
     2926.620ms vs 2598.573ms（0.888/1.799）；its[11,11,11,11]，
     max_true_rel3.301e-10 finite，vs 逐源 maxdiff0.0。功能正确但 solve-only
     仍无加速，与 L8 结论一致。
+  - **L16 单 rank 普通 c128 multi-RHS B=4（Job12000792）**：plain c128
+    `probe_a1_mrhs_perf_iso.py l16 4`：Clover make p0 0.549s/p1 0.359s；
+    tile1 multi2957.391ms vs 逐源 solve_total2776.152ms
+    （speedup_solve0.939，all-in1.858）；tile2 2948.181ms vs 2774.139ms
+    （0.941/1.837）；its[9,9,10,9]，max_true_rel7.256e-9 finite，
+    maxdiff0.0。与 L16 mixed B4 solve-only0.725/0.888 相近结论：均仅靠
+    init/检查摊销，共享批内核仍未实现。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

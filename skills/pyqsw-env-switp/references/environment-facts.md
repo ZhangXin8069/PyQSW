@@ -2625,3 +2625,8 @@
   solve2642.7ms（0.725×，all-in1.463）；tile2 2926.6ms vs 2598.6ms
   （0.888×，all-in1.799）；its[11×4]，max_true_rel3.301e-10 finite，
   maxdiff0.0；功能正确但 shared solve 仍无加速。
+
+### 2026-12-26 — L16 单 rank plain c128 multi-RHS B=4（Job12000792）
+- plain c128 L16 16^3×32 B=4：tile1 multi2957.4ms vs 逐源 solve2776.2ms
+  （0.939×，all-in1.858）；tile2 2948.2ms vs 2774.1ms（0.941×，all-in1.837）；
+  its[9,9,10,9]，max_true_rel7.256e-9 finite，maxdiff0.0；共享批内核仍缺。

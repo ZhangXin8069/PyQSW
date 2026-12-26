@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 19:31 (v20261226193120)
+阶段: A1 L16 单 rank 普通 c128 multi-RHS B=4 基线
+================================================================================
+- SW Job12000792（单 rank 1CG，L16 16^3×32，plain c128，B=4，
+  `probe_a1_mrhs_perf_iso.py l16 4`，无 mixed env，生产库未改）：
+  * Clover make c128 p0 0.549s / p1 0.359s；
+  * tile=1：multi 2957.391 ms，its[9,9,10,9]，
+    rel=[5.673e-9,7.256e-9,6.870e-9,4.515e-9]，max_true_rel7.256e-9
+    finite=True；vs 逐源单解 maxdiff=0.0；single solve_total2776.152ms，
+    all_total5494.971ms；speedup_solve=0.939，speedup_all=1.858；
+  * tile=2：multi 2948.181 ms，its/rel 同上，max_true_rel7.256e-9
+    finite=True；maxdiff=0.0；single solve_total2774.139ms，
+    all_total5417.123ms；speedup_solve=0.941，speedup_all=1.837；
+  * 与混合 L16 B=4（Job12000692：solve-only 0.725/0.888）相比，plain c128
+    solve-only 0.939/0.941 接近串行基线；两者均仅因 API 初始化/检查摊销使
+    all-in 达 1.8×左右，共享批内核仍未实现。
+- 生产库未改；本地 82 tests（1 skipped）通过；队列空。
