@@ -1294,3 +1294,4 @@
 - `v20261226235030.txt` — 里程碑标签 stab11 创建并推送 origin/gitlab（target 5700bb6，tag对象4655646）：plain multi-RHS 工作区复用（L16 solve-only1.349/1.352）+ L24 回归 Job12012476 无回归，tag message follow stab10 三点格式。
 - `v20261226235713.txt` — A1 c64 plain multi-RHS site-major compact 负结果 Job12012750：L8 c64 变慢106.25 vs97.33ms 且 maxdiff9.537e-7，已回退恢复生产库 b16ccc4f/源码。
 - `v20261227000411.txt` — B1 `pyqsw/tools/_legacy_mg_cache.py` 完整移植（上游1647行）：全局/ranked-slab HDF5 读写/manifest/patch/validate；TestLegacyMgCacheTools roundtrip/上游 diff0，本地 84 tests。
+- `v20261227000842.txt` — 新增 pyqsw.tools 后 sdist 验证：python3 -m build --sdist rc0，tar 含 pyqsw/tools/{__init__,_legacy_mg_cache}.py，twine check pyqsw-0.1.0 PASSED；未发布 PyPI/RTD。

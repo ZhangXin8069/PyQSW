@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 00:08 (v20261227000842)
+阶段: 新增 pyqsw.tools 后 sdist 打包与内容校验
+================================================================================
+- 变更背景：`bb8b492` 新增 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`；
+  通过 `setup.py` `find_packages(include=["pyqsw","pyqsw.*"],
+  exclude=["pyqsw.testing","pyqsw.testing.*"])` 自动纳入分发包。
+- 验证：
+  * `python3 -m build --sdist`：rc=0，产出 `dist/pyqsw-0.1.0.tar.gz`
+    （`Successfully built pyqsw-0.1.0.tar.gz`）；
+  * `tar tzf dist/pyqsw-0.1.0.tar.gz | grep pyqsw/tools`：包含
+    `pyqsw-0.1.0/pyqsw/tools/`、`__init__.py`、`_legacy_mg_cache.py`；
+  * `python3 -m twine check dist/pyqsw-*.tar.gz`：rc=0，
+    `Checking dist/pyqsw-0.0.1.tar.gz: PASSED`、
+    `Checking dist/pyqsw-0.1.0.tar.gz: PASSED`。
+- 未发布 PyPI/RTD（无用户授权）；`dist/` 为本地构建产物（Git 忽略），
+  工作树仅既有 `m refer/git-rep/PyQCD`；本地 84 tests、Sphinx -W、form/data
+  检查已在前一提交通过；生产库仍 1520252 B sha256 b16ccc4f…b813ff。
