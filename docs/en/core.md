@@ -147,7 +147,7 @@ A c64/c128 row-major batch compact Clover kernel (`compact=3`) and default-on
 eligible plain lockstep paths (single-rank or x/t-split multi-rank with
 `grid[1]=grid[2]=1` and even T; `PYQSW_MRHS_C64_BATCH=0` /
 `PYQSW_MRHS_C128_BATCH=0` fall back to generic) are now in production SW
-library **1579821 B** sha256 `8cf622d2…557d`; the single-source alpha half-step
+library **1579869 B** sha256 `f81f83f0…fce0`; the single-source alpha half-step
 early convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 ->
 0). c128 adds `qsw_dslash_batch_ldm_c128.h` (RHS chunking preserving full
 z-tile), a c128 batch Clover kernel and an 8-vector persistent workspace
@@ -171,7 +171,8 @@ uses row-major compact4 (16-site blocked transpose cache `cei_rm/coi_rm`, float
 scale matching the single-source order) while B=1 uses site-major compact2;
 L16 mixed 3529.50/2803.27 -> **3283.44/2473.15ms** (-7.0%/-11.8%,
 solve-only0.771/1.005, its[11,11,11,11], maxdiff0), L8 mixed 256.65/198.31 ->
-**252.34/186.71ms** (maxdiff0).  Real SWPyTorch 2-MPE compact parity matches the
+**252.34/186.71ms** (maxdiff0); a follow-up reuses rfull as residual matvec
+scratch (neutral: L16 3281.73/2477.40ms, L8 252.70/186.04ms, maxdiff0).  Real SWPyTorch 2-MPE compact parity matches the
 global reference maxdiff=0 (Job12008580), and antiperiodic multi-rank
 Legacy-MG phases pass L16 2/4-rank (Jobs12010478/12010554).  Remaining major
 gaps: shared c128 batch dslash/Clover/vecdot kernels and multi-rank plain batch

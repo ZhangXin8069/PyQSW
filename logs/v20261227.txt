@@ -99,22 +99,22 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579821 B**，sha256
-  `8cf622d2ed7c46ab6b8b5443db770fd93e968394a6c9f9594d9ab9afef71557d`
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579869 B**，sha256
+  `f81f83f04f13a912c353635981c0b7eef6b60d68c8377f5415e8f5601a26fce0`
   （含前述全部功能 + c64/c128 row-major batch compact Clover + c128 full-z-tile
   RHS 分块/8-vec 工作区 + phase1 任意 4D halo + mixed multi-RHS persistent
   workspace/row-major compact4 复用；eligible c64/c128 plain multi-RHS 默认
   lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
   对应源码 `qsw_host.c`
-  `286c36f8ab78f9401651fa9e8bc1df90d9f44b7b13d348a59285f6695021166c`、
+  `5ecbc39639ee73f48bb4354594752b0f6c6c1c5f2e5f4875a33c531a4c75bed6`、
   `qsw_slave.c` `966370236412c433b5b1d3ca26dbc2596c66210841aa98d7105d7f5ca067de82`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
-- 远程队列：最近 Job12023613/12023706/12023805/12024749/12024815/12024910
-  等全 DONE；无活跃大作业；本轮临时备份/patch/日志清理。
+- 远程队列：最近 Job12025214（L24 回归）/12025456/12025516 等全 DONE；
+  无活跃大作业；本轮临时备份/patch/日志清理。
 - 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
-  通过；最新 L24 真实 gauge 回归 Job12012476（见 §3.2）。
+  通过；最新 L24 真实 gauge 回归 Job12025214（见 §3.2；此前 Job12012476 一致）。
 
 ### 3.2 SW-QSW 已达成与最新证据
 - ABI：51/51 符号导出；单/2/4-rank ABI 与数值检查通过。
@@ -428,9 +428,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `继续推进.任务书为[logs/20261227.txt]`；当前 PID：**18585**（PPID 1，已确认；
   旧任务书守护 PID 2070 已退出，旧日志保留在 `data/tmp/self_monitor_20261226.log`）。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前远程库：`1579821 B`，sha256 `8cf622d2…557d`；最近作业 Job12023613/
-  12023706/12024749/12024815/12024910 全 DONE（mixed multi-RHS 与 plain 回归
-  校验）；队列无活跃大作业。
+- 当前远程库：`1579869 B`，sha256 `f81f83f0…fce0`；最近作业 Job12025214
+  （L24 回归）/12025456/12025516 全 DONE；队列无活跃大作业。
 - 当前标签/里程碑：最新里程碑标签 `stab16`（target `b5754c4`，tag 对象
   `938ebb73…3924`，已推送 origin/gitlab）；`stab15`（target `8625ce6`）
   保留；测试 84 tests；生产库源码/备份均按 §3 记录清理。
@@ -609,3 +608,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 当前生产库 L24 真实 gauge 6CG 回归（Job12025214）：rel5.589e-7、
   its10、finite，solve958.5–1013.2ms、Clover p0 1935–2285/p1 1192–1290ms，
   与 Job12012476 一致无回归；日志 v20261227043200.txt。
+
+- 2026-12-27 mixed 残差 matvec 缓冲复用（Jobs12025456/12025516）：新增
+  mixed_clover_dirac_c128 用 rfull 作半缓冲并复用 b，消除每 RHS malloc；
+  L16 3281.73/2477.40ms、L8 252.70/186.04ms 与 stab16 持平（噪声内），
+  maxdiff0；最终生产库 1579869B sha f81f83f0…fce0（host 5ecbc396…bed6）；
+  日志 v20261227043700.txt。

@@ -6579,6 +6579,29 @@ done:
 /* Mixed-precision multi-RHS driver: casts each tile RHS to c64, solves the
  * whole tile with the shared-inverse batch c64 solver (c128 true residual +
  * correction rounds), and verifies each RHS with the c128 full operator. */
+/* Mixed multi-RHS c128 residual matvec: same dense Clover Dirac formula as
+ * applyCloverDiracQsw, but uses caller-provided half-vector scratch instead
+ * of allocating/freeing one per RHS and re-resolving solver state. */
+static int mixed_clover_dirac_c128(const QswBase *b, long long clover_ee,
+                                   long long clover_oo, const void *x,
+                                   void *out, void *tmp)
+{
+    size_t bytes = (size_t)(b->half_sites * 12) * sizeof(qsw_c128);
+    const char *in = (const char *)x;
+    char *o = (char *)out;
+    int status;
+    status = spawn_dslash(b, 0, 0, tmp, in + bytes);
+    if (status == QSW_STATUS_OK)
+        status = spawn_clover_apply(b, 1, (const void *)(intptr_t)clover_ee,
+                                    in, tmp, o, b->kappa);
+    if (status == QSW_STATUS_OK)
+        status = spawn_dslash(b, 1, 0, tmp, in);
+    if (status == QSW_STATUS_OK)
+        status = spawn_clover_apply(b, 1, (const void *)(intptr_t)clover_oo,
+                                    in + bytes, tmp, o + bytes, b->kappa);
+    return status;
+}
+
 static int clover_mrhs_mixed_impl(
     long long fermion_out_batch, long long fermion_in_batch,
     long long iterations_out, long long relative_out,
@@ -6727,10 +6750,8 @@ static int clover_mrhs_mixed_impl(
                         }
                         memcpy(bfull, even_p, vec128);
                         memcpy(bfull + vec128, odd_p, vec128);
-                        status = applyCloverDiracQsw(
-                            (long long)(intptr_t)chk, (long long)(intptr_t)xr,
-                            gauge, clover_ee, clover_oo, clover_ee_inv,
-                            clover_oo_inv, set_ptrs, params);
+                        status = mixed_clover_dirac_c128(
+                            &b, clover_ee, clover_oo, xr, chk, rfull);
                         if (status != QSW_STATUS_OK) goto tile_done;
                         status = vec_add_scaled(QSW_LAT_C128, (int64_t)(2 * len),
                                                 rfull, bfull, chk,
@@ -6818,10 +6839,8 @@ static int clover_mrhs_mixed_impl(
                 } else {
                     memcpy(bfull, even_p, vec128);
                     memcpy(bfull + vec128, odd_p, vec128);
-                    status = applyCloverDiracQsw(
-                        (long long)(intptr_t)chk, (long long)(intptr_t)xr,
-                        gauge, clover_ee, clover_oo, clover_ee_inv,
-                        clover_oo_inv, set_ptrs, params);
+                    status = mixed_clover_dirac_c128(
+                        &b, clover_ee, clover_oo, xr, chk, rfull);
                     if (status != QSW_STATUS_OK) goto tile_done;
                     status = vec_add_scaled(QSW_LAT_C128,
                                             (int64_t)(2 * len),

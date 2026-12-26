@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-27 04:37 (v20261227043700)
+阶段: mixed multi-RHS 残差 matvec 缓冲复用（中性微优化）
+================================================================================
+- 实现：mixed multi-RHS 的 c128 真残差检查原调用 applyCloverDiracQsw，
+  每 RHS 每次 malloc/free 一个 half-vector 临时并重新 resolve 状态；新增
+  `mixed_clover_dirac_c128` 使用已有 `rfull` 作为 half scratch、直接复用已
+  解析的 `QswBase b`，消除每 RHS 的临时分配（公式与 applyCloverDiracQsw
+  相同）。
+- 构建/同步：最终生产库 `libpyqsw_qsw.so` **1579869 B**，sha256
+  `f81f83f04f13a912c353635981c0b7eef6b60d68c8377f5415e8f5601a26fce0`；
+  `qsw_host.c` `5ecbc39639ee73f48bb4354594752b0f6c6c1c5f2e5f4875a33c531a4c75bed6`
+  （其余源/头与 stab16 相同，远端与本地一致）。
+- 实测（PYQSW_CLOVER_MIXED=1）：
+  * L16 Job12025456：tile1/2 3281.725/2477.398ms（前 3283.438/2473.146ms，
+    噪声内持平），solve-only0.775/1.004，max_true3.301e-10，maxdiff0；
+  * L8 Job12025516：c128 252.702/186.043ms（前 252.344/186.712ms，持平），
+    max_true4.376e-10，maxdiff0；c64 81.150/72.163ms，maxdiff0。
+- 结论：消除每 RHS 临时分配但性能在噪声内持平，数值/maxdiff0 保持；保留
+  该实现（减少内存分配路径），不改变默认行为；省去新 tag（下一里程碑再打）。
+- 监控：会话 Monitor 当前 `bqiiuw3bn`；独立守护 PID18585 存活；队列仅 DONE。
