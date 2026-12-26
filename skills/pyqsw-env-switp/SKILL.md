@@ -780,3 +780,10 @@ metadata:
   give_b_parity/give_x_e/matvec_all）与上游差0；TorchLinearOperator geometry/
   capability_report字段一致。
 - 剩余 A1：L16 多 rank 2/4 与共享 LDS/Clover、mixed 组合与迭代/真残差比对。
+
+
+### 2026-12-26 — SW L8 mixed precision A1 首轮
+- Job11976037（单 rank L8 8^3×16，c128 API）：plain c128 its=9/58.9ms/true_rel
+  3.728e-9；`PYQSW_CLOVER_MIXED=1` its=11/119.2ms/true_rel 1.228e-10，与 plain c128
+  解 maxdiff 5.385e-8 / reldiff 4.857e-9，finite=True。小体积下 mixed cast/cache 固定
+  开销使其慢于 plain，属预期；L16 多 rank/多配置对齐待续。

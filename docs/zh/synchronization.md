@@ -575,3 +575,9 @@
 > [10,9,10,9]、max true_rel 3.085e-9；c64 its [8,7,7,7]、max true_rel
 > 2.116e-7；finite。L16/多 rank/混合精度组合待续。torch-qsw OperatorTorch
 > parity 方法与 TorchLinearOperator geometry/capability 字段也与上游一致。
+
+
+> 2026-12-26 SW L8 混合精度对齐（A1）：Job11976037 单 rank L8 8^3×16，plain c128
+> Clover BiCGStab its=9/58.9ms/true_rel 3.728e-9；`PYQSW_CLOVER_MIXED=1` its=11/
+> 119.2ms（小体积cast/cache开销），true_rel 1.228e-10，与plain解maxdiff 5.385e-8/
+> reldiff 4.857e-9，finite=True。L16 多rank/混合多配置待续。

@@ -174,6 +174,11 @@
       its [10,9,10,9]，max_true_rel **3.085e-9**，finite=True，tile1/2 184–198ms；
     * c64 B=4，`rhs_tile=1/2`：maxdiff **0.0**，its [8,7,7,7]，max_true_rel
       **2.116e-7**，finite=True，tile1/2 116ms。
+  - **L8 mixed 首轮验证（Job11976037，单 rank，L8 8^3×16）**：
+    * plain c128：its=9，58.9ms，true_rel 3.728e-9，finite=True；
+    * `PYQSW_CLOVER_MIXED=1`：its=11，119.2ms（L8 小体积有缓存/cast 固定开销），
+      true_rel **1.228e-10**，与 plain c128 解 maxdiff 5.385e-8 / reldiff 4.857e-9，
+      finite=True；fail-closed 真残差通过。
   - 剩余：L16 多 rank 2/4 与 B>1 共享 LDS/Clover 矩阵复用、mixed 首轮/修正轮阈值、
     与参考解相对差和迭代/残差历史、多 rank 无串扰；`rhs_tile`/共享批处理性能待测。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**

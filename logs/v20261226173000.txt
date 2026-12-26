@@ -1,0 +1,12 @@
+================================================================================
+时间: 2026-12-26 17:30 (v20261226173000)
+阶段: SW L8 A1 mixed precision 首轮对齐 PASS（Job11976037）
+================================================================================
+- Job11976037（single rank 1CG，L8 8^3×16，c128 API，解析SU3 gauge，普通point源）：
+  * plain c128 Clover BiCGStab: its=9, 58.9ms, true_rel=3.728e-9, finite=True；
+  * PYQSW_CLOVER_MIXED=1: its=11, 119.2ms, true_rel=1.228e-10,
+    vs plain maxdiff=5.385e-8 / reldiff=4.857e-9, finite=True；
+  * 说明 L8 小体积下 mixed 因 c64 cast/cache 固定开销变慢（119ms vs 59ms），数值与
+    fail-closed 真残差通过；性能结论仅在 L24/L32 有意义。
+- 任务书/双语文档/skills/日志同步；本地 71 tests通过（1 skipped）。
+监控 bu865h3tn(100s)+独立守护PID2070；screens Attached；队列空。

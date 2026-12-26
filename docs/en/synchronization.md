@@ -659,3 +659,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > L16/multi-rank/mixed-precision combos remain.  Torch-qsw OperatorTorch parity
 > methods and TorchLinearOperator geometry/capability fields also match upstream
 > (diff 0 / identical fields).
+
+
+> 2026-12-26 SW L8 mixed precision alignment (A1): Job 11976037 single-rank L8
+> 8^3x16 plain c128 Clover BiCGStab its=9, 58.9 ms, true_rel 3.728e-9;
+> PYQSW_CLOVER_MIXED=1 its=11, 119.2 ms (small-volume cast/cache overhead),
+> true_rel 1.228e-10, solution maxdiff vs plain 5.385e-8 / rel 4.857e-9,
+> finite=True.  L16 multi-rank/mixed grid of configurations remains.
