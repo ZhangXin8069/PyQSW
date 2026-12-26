@@ -3086,8 +3086,8 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
         out = torch.einsum("EeXYZT,eXYZT->EXYZT", sit, v_c).clone()
     dims = tuple(space_offset + axis for axis in range(4))
     for d in range(4):
-        fwd = torch.roll(v_c, shifts=-1, dims=space_offset + d)
-        bwd = torch.roll(v_c, shifts=1, dims=space_offset + d)
+        fwd = roll(v_c, shifts=-1, dims=space_offset + d)
+        bwd = roll(v_c, shifts=1, dims=space_offset + d)
         if batched:
             out += torch.einsum("EeXYZT,beXYZT->bEXYZT",
                                 hop_nn[0, d], fwd)
@@ -3102,7 +3102,7 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
                 shift = [0, 0, 0, 0]
                 shift[d1] = -s1
                 shift[d2] = -s2
-                v_shift = torch.roll(v_c, shifts=tuple(shift), dims=dims)
+                v_shift = roll(v_c, shifts=tuple(shift), dims=dims)
                 if batched:
                     out += torch.einsum(
                         "EeXYZT,beXYZT->bEXYZT", hop_diag[s1i, s2i, pi],
