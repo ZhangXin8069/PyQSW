@@ -419,9 +419,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 7. 监控器与保活（新任务书日志）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261227.txt]`；
-  30 分钟到期后立即重派；当前 Task ID：**`bqiiuw3bn`**（100 s；旧 `bq3seyebk`/
-  `b50bd8xce` 到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/`b3li7pv7d`/`bhls45ru6`/
-  `bocg9x1v6`/`bnjguuse5` 已停止）。
+  30 分钟到期后立即重派；当前 Task ID：**`bco8kqhrh`**（100 s；旧 `bqiiuw3bn`/
+  `bq3seyebk`/`b50bd8xce` 到期重派；更早 `bprk9mwhn`/`bs43nu2vo`/`b3li7pv7d`/
+  `bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261227.sh`，PID 文件
   `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -619,3 +619,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   新增 mws_* 缓冲按 chunk 容量复用，L16 tile1 3281.73→3214.97ms（再-2.0%）、
   tile2 2462.29ms，L8 253.47/185.99ms，maxdiff0；最终生产库 1579869B sha
   cc44aa57…d74d（host 7bf0905e…782c）；日志 v20261227044700.txt。
+
+- 2026-12-27 A5/A6 非均匀 batch MG 顺序回退回归（Job12026075）：当前生产库
+  6-rank grid(2,1,1,3) Galerkin4.870039e-7、single solve its2
+  true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771、
+  V-cycle deterministic，与历史一致无回归；日志 v20261227045300.txt。

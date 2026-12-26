@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-27 04:53 (v20261227045300)
+阶段: A5/A6 非均匀 batch MG 顺序回退回归（当前生产库，Job12026075）
+================================================================================
+- 环境：当前生产库 `libpyqsw_qsw.so` 1579869 B sha256
+  `cc44aa57a6c67dcb6c852189f9a12288c6ef2899a2ad15025ed4b4ffbf8bd74d`，
+  6 rank grid(2,1,1,3) 非均匀 L16，mixed c128 API + c64 coarse assets
+  （`probe_a5_mixed_mg_mpi_nonuniform.py`）。
+- 结果（Job12026075 DONE）：
+  * setup null_s 1.147–1.219s、stencil_s 0.933–0.938s；
+  * Galerkin c64 rel=4.870039e-07；
+  * single mixed solve its=2、true_rel=3.540994e-14、s=0.556 finite；
+  * nonuniform batch wide-MG 顺序单源回退 st=0、its[2,2]、conv[1,1]、
+    true_rel=[3.541e-14,3.541e-14]、s=0.771 finite；
+  * mixed V-cycle st=0、s=0.144、norm3.388e+02 finite，重复调用逐位一致。
+- 对比历史 Job12004371/12009112：数值与耗时一致，无回归；非均匀 fused
+  allgatherv 批量路径仍待实现（当前 fallback 保持正确）。
