@@ -348,6 +348,15 @@
     全部 finite=True。探针 data/tmp/probe_a6_phase_mpi.py（已上传远程
     pyqsw_sw/probe/，未入库）在非切分/切分轴均施加 antiperiodic phase，验证
     SW 多 rank 全局边界符号仅作用于全局边界。
+  - **L16 4-rank time-split Legacy-MG 全组合（c128/c64，Jobs11990917/11990983）**：
+    grid(1,1,1,4)，local (16,16,16,8)，coarse (8,8,8,2)：
+    * c128 Job11990917：null_s≈1.154s/stencil_s≈1.538s，Galerkin rel1.595e-11，
+      old MG its2 true_rel2.530e-14，direct diff0，warm0，V-cycle ref2.343e-16，
+      Group/MultiRhs true_rel2.530e-14，old_vs_BiCG8.217e-11；
+    * c64 Job11990983：null_s≈1.525s/stencil_s≈1.243s，Galerkin rel4.829e-7，
+      old MG its1 true_rel1.617e-7，direct diff0，warm0，V-cycle ref1.171e-7，
+      Group1.617e-7，old_vs_BiCG4.206e-7；
+    验证 4-rank time-split halo/coarse neighbor exchange 全路径。
   - 剩余：L8/L16 6 rank/非均匀、Stout/Clover halo/Stout/MPI 细项、MG transfer/coarse
     neighbor exchange 全 rank 组合与更多 phase 组合；记录通信耗时但不以性能替代正确性。
 - **A7 Laplacian time-split grid[3]!=1 — N/A（与上游 3D plan -2 语义一致）**

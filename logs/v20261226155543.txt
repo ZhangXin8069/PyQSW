@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 15:55 (v20261226155543)
+阶段: A2/A6 L16 4-rank time-split Legacy-MG c128/c64 全路径验证
+================================================================================
+- SW 4-rank bsub 作业（-n 4 -cgsp 64 -share_size 4096，probe_legacy_mg_route_mpi.py
+  --lat l16 --grid 1,1,1,4），local (16,16,16,8)，coarse (8,8,8,2)：
+  * Job11990917 c128：null_s≈1.154s/stencil_s≈1.538s rc=0；Galerkin rel
+    1.595403e-11；old MG its2 true_rel2.529904e-14 s=0.671；direct wide MG
+    st=0 its2 diff=0.0；warm its0 diff0；V-cycle ref_rel2.343e-16；Group true_rel
+    2.529904e-14；MultiRhs its[2,2] trel2.530e-14/2.530e-14；vs BiCG its15
+    true_rel5.101873e-11 old_vs_ref8.217e-11。
+  * Job11990983 c64：null_s≈1.525s/stencil_s≈1.243s rc=0；Galerkin rel
+    4.828969e-7；old MG its1 true_rel1.617480e-7 s=1.111；direct wide MG
+    st=0 its1 diff=0.0；warm its0 diff0；V-cycle ref_rel1.171e-7；Group true_rel
+    1.617480e-7；vs BiCG its10 true_rel2.746893e-7 old_vs_ref4.206e-7。
+- 结论：4-rank time-split 下 MG transfer/coarse neighbor exchange/halo 全路径
+  c128/c64 对齐通过。

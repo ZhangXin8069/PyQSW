@@ -2426,3 +2426,7 @@
 ### 2026-12-26 — A1 multi-RHS 共享批处理性能量化
 - SW Jobs11990717(L8)/11990771(L16) B=4：c128 speedup 1.84–2.04×，c64 2.285×，
   maxdiff0、true_rel 3.1e-9–2.1e-7；探针 `probe_a1_mrhs_perf.py`。
+
+### 2026-12-26 — A2/A6 L16 4-rank time-split Legacy-MG
+- Jobs11990917(c128)/11990983(c64) grid(1,1,1,4)：Galerkin1.595e-11/4.829e-7、
+  old true_rel2.53e-14/1.617e-7、direct diff0、warm0、V-cycle 2.343e-16/1.171e-7。

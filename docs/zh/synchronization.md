@@ -981,3 +981,11 @@
 > （2.289），tile2 116.322ms vs 265.812ms（2.285），maxdiff0/rel2.116e-7；
 > L16 c128 tile1 2960.208ms vs 5495.893ms（1.857），tile2 2946.969ms vs
 > 5418.083ms（1.839），maxdiff0/rel7.256e-9；全部 finite、its 一致。
+
+
+> 2026-12-26 A2/A6 L16 4-rank time-split Legacy-MG（Jobs11990917/11990983，
+> grid(1,1,1,4)，local(16,16,16,8)，coarse(8,8,8,2)）：c128 Galerkin1.595e-11，
+> old MG its2 true_rel2.530e-14，direct diff=0，warm0，V-cycle ref2.343e-16，
+> Group/MultiRhs2.530e-14，old-vs-BiCG8.217e-11；c64 Galerkin4.829e-7，old MG
+> its1 true_rel1.617e-7，direct diff=0，warm0，V-cycle ref1.171e-7，Group1.617e-7，
+> old-vs-BiCG4.206e-7。
