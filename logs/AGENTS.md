@@ -1239,3 +1239,4 @@
 - `v20261226172049.txt` — A1 L8 B4 mixed multi-RHS SW Job11994659：c128 its11 rel1.021e-10/maxdiff5.634e-9 finite，speedup_solve0.768/0.949，all-in1.55/1.91；c64同plain；共享批solve仍无加速。
 - `v20261226172813.txt` — B1多进程fake-MPI：本地fork+Queue通过rel2.0966e-5；SWPyTorch Job11994818 fork子进程180s无结果Exit1，判断SW运行时fork+torch不兼容，需独立进程/真实MPI。
 - `v20261226173035.txt` — A1 PYQSW_MRHS_V8=1 mixed multi-RHS SW Job11994997 L8 B4：tile1/2 497.9/268.7ms 比非v8 263.6/208.6ms更慢，speedup_solve0.399/0.739；数值正确（rel1.021e-10/maxdiff5.621e-9）；维持opt-in。
+- `v20261226173230.txt` — 任务书§3.2/§3.3基线同步（torch_backend 8821行/81 tests、新功能与差分清单、SWPyTorch单rank、生产库1513485B/临时库清理）。

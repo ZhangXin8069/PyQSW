@@ -131,19 +131,30 @@
   give_b_parity/give_x_e/matvec_all）与上游差 0；TorchLinearOperator geometry/
   capability_report 字段与上游一致；strict-MG 已弃用不纳入。当前 torch-qsw
   单 rank 已移植公开 API 首轮直接差分关闭。
-- `pyqsw/qsw/torch_backend.py` 约 **5958 行**，本地 **71 tests 通过（1 skipped）**；
-  已覆盖单 rank：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
+- `pyqsw/qsw/torch_backend.py` 约 **8821 行**，本地 **81 tests 通过（1 skipped）**；
+  覆盖：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
   CA-GCR/Laplacian 本征对、混合 MG V-cycle/preconditioner、Krylov 控制面驱动与 API 镜像；
   归约/传递/stencil单源+mt/近零空间单源+mt+批量/宇称 t/2 布局/HDF5+分层缓存/SU(3) 规范场/
   格点源/gamma/Eexyzt；Wilson/Clover 公共 API、HoppingTorch/SittingTorch/OperatorTorch/
-  TorchLinearOperator、历史已移植的 single-rank strict Galerkin site-batch+colored 构建器/
-  内存模型/结果对象（**上游已弃用，不再继续移植/对齐，标 N/A；保留历史代码**）、
-  配置镜像类（Solver/BiCGStab/CG/FGMRES/MRHS/Coarsen/MR/Cycle/Strict/Legacy MG）。
-- 最新功能提交 `40d6d0e`（配置镜像）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
+  TorchLinearOperator、历史已移植 single-rank strict Galerkin 构建器（**N/A 已弃用，
+  保留历史代码**）、配置镜像类；**新增**：分布式 roll 上下文 `_mpi_roll` 移植与全局边界
+  phase 限定、分布式全局 reduction（vdot/vdot_many/norm/norm_many/block_vdot/batch_vdot/
+  batch_norm2，伪 2-rank 与上游 diff=0）、OperatorTorch parity_only/粗 Galerkin/批量
+  parity hop（44/44 diff=0）、TileLang 可选 matmul 面、Legacy MG cached/lazy 粗算子、
+  LegacyMultigrid 核心（init/cycle BiCGStab+粗校正/CA-GCR/FGMRES/V-cycle/warm/parity）、
+  Mapping/全局 HDF5 coarse assets、solve_batch 批驱动、absolute-tolerance oracle、
+  build_stencil_mt fast/slow/batch；**直接上游差分**：标准 L8 8^3×16 dof[12,24]、
+  L16 16^3×32 dof[12,4]/dof[12,24]、3-level、边界相位、缓存/批驱动均 diff=0.0；
+  本地 Python 3.9/3.10 语法兼容修复；**SWPyTorch 单 rank** full/parity LegacyMultigrid
+  已在实际计算节点通过（Jobs11993737/11993890）。
+  剩余 B1/B3/B5/B6 项：真实多进程/MPI torch 多 rank 对比；SWPyTorch 线程/fork fake-MPI
+  均不可靠（Jobs11993343/11994818）。
+- 最新里程碑标签 `stab4`（见 §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
-- SW 远程库：`04:57:14 / 1502885 B`（B6 验证所用版本，源码含泛化 coarse neighbor exchange）；
-  远程队列空；无残留实验环境变量。
+- SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1513485 B（最终本地源 hash
+  `9733b47d...` 对应；临时实验库均已删除）；远程队列空；探针运行前清空
+  `PYQSW_*`/`KUPL_*`/`PROD_*`/`MG_*` 实验环境。
 - screen：`1997.sw`、`75946.sw` 均 Attached。
 - 监控：旧任务书 `logs/v20261225.txt` 的 monitor（会话级及 PID 35685 独立守护）已更新至
   本任务书；当前会话 Monitor ID 与独立守护 PID 记录在 §7。
