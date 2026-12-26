@@ -2273,3 +2273,9 @@
   hdg1.570e-14。
 - Job11984512（随机 parent 4^4→2^4 e2 E2）：transition builder exact
   Galerkin err4.210e-16。
+
+### 2026-12-26 — A2/A6 L16 多 rank Legacy-MG 扩展
+- Job11984648 4-rank xz-split (2,1,2,1)：Galerkin2.915e-11、old its2/
+  true_rel2.596e-14/direct diff0、V-cycle ref2.234e-16、old-vs-BiCG1.127e-10。
+- Job11984724 2-rank time-split (1,1,1,2)：Galerkin2.231e-11、old its2/
+  true_rel2.576e-14/direct diff0、V-cycle ref2.355e-16、old-vs-BiCG7.711e-11。

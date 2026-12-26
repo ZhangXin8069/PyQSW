@@ -826,3 +826,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > exact R A_parent P Galerkin err4.210e-16 (status0, finite).  Remaining:
 > multi-rank local windowed/degenerate local block and dedup/memory/perf
 > regression quantification.
+
+
+> 2026-12-26 A2/A6 multi-rank Legacy-MG coverage: L16 4-rank xz-split Job
+> 11984648 (grid(2,1,2,1), local(8,16,8,32)) Galerkin rel2.915e-11, old MG
+> its2 true_rel2.596e-14 vs direct diff=0, V-cycle ref2.234e-16, Group/MultiRhs
+> 2.596e-14, old-vs-BiCG1.127e-10; L16 2-rank time-split Job 11984724
+> (grid(1,1,1,2), local(16,16,16,16)) Galerkin rel2.231e-11, old MG its2
+> true_rel2.576e-14 vs direct diff=0, V-cycle ref2.355e-16, old-vs-BiCG
+> 7.711e-11; all warm0 and finite.

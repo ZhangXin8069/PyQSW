@@ -723,3 +723,12 @@
 > Job11984512 随机 parent 33-point 4^4→2^4（e=2,E=2）transition builder
 > 对精确 `R A_parent P` Galerkin err4.210e-16（status0，finite）。剩余：
 > local/windowed builder 多 rank 局部窗口/退化局部块与去重/内存/性能回归量化。
+
+
+> 2026-12-26 A2/A6 多 rank Legacy-MG 扩展：L16 4-rank xz-split Job11984648
+> （grid(2,1,2,1)，local(8,16,8,32)）Galerkin rel2.915e-11，旧 MG its2
+> true_rel2.596e-14 vs direct diff=0，V-cycle ref2.234e-16，Group/MultiRhs
+> 2.596e-14，old-vs-BiCG1.127e-10；L16 2-rank time-split Job11984724
+> （grid(1,1,1,2)，local(16,16,16,16)）Galerkin2.231e-11，old MG its2
+> true_rel2.576e-14 vs direct diff=0，V-cycle ref2.355e-16，old-vs-BiCG
+> 7.711e-11；全部 warm0、finite。

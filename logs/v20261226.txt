@@ -228,12 +228,17 @@
       打包/解包（c128 非 mixed 逐 RHS true MG；mixed c64-coarse `PYQSW_MG_FINE64=1` 走
       fused batch wide MG）；`verifyCloverMultigridQsw` 新增 compact odd-Schur 验证路径
       并保留 full-time 历史布局 fallback（真实 builder 资产不再越界崩溃）。
-    * 证据（最终库 Job11981339/11981425/11981489/11981545/11980894/11980982/11981117）：
-      L8/L16 单 rank c128/c64 与 2-rank x-split grid(2,1,1,1) c128/c64 全部 PASS：
+    * 证据（最终库 Job11981339/11981425/11981489/11981545/11980894/11980982/11981117
+      及新增 Job11984648 4-rank grid(2,1,2,1) local(8,16,8,32) c128：Galerkin2.915e-11/
+      old its2 rel2.596e-14/direct0/precond2.234e-16/old_vs_ref1.127e-10；Job11984724
+      2-rank time-split grid(1,1,1,2) local(16,16,16,16) c128：Galerkin2.231e-11/
+      old its2 rel2.576e-14/direct0/precond2.355e-16/old_vs_ref7.711e-11）：
+      L8/L16 单 rank c128/c64、2-rank x-split、4-rank xz-split 与 time-split 全部 PASS：
       精确 Galerkin rel 9.2e-13–5.6e-7；旧 MG 解 vs direct wide MG diff=0.0；Dirac 全局
-      真残差 3.3e-16–1.6e-7；vs 独立 Clover BiCGStab 解 rel 3.3e-11–5.1e-7；
-      preconditioner 与独立 Python V-cycle 逐项参考 rel 1.7e-16–1.4e-7；Group/MultiRhs
-      真残差同量级；warm start 0 iter diff=0；compact verify=0。回归：旧 upstream
+      真残差 3.3e-16–1.6e-7（新增作业 ~2.6e-14）；vs 独立 Clover BiCGStab 解 rel
+      3.3e-11–1.1e-10；preconditioner 与独立 Python V-cycle 逐项参考 rel
+      1.7e-16–1.4e-7；Group/MultiRhs 真残差同量级；warm start 0 iter diff=0；compact
+      verify=0。回归：旧 upstream
       contract Job11980705（levels1/2 verify2/0、warm0）与旧 full-time lifecycle
       Job11981359（verify0、precond_diff0、c128 maxdiff4.7e-15/c64 2.4e-7、mrhs ok/3）
       均通过。
@@ -443,7 +448,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`b3loz0upu`**（前序 `bukowgh0v` 已到期重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`bdjwgx03j`**（前序 `bukowgh0v` 已到期重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -526,3 +531,8 @@
   44/44 PASS（diff=0，覆盖 c64/c128、periodic/t-antiperiodic、Wilson/Clover、单/批）；
   matvec_eo/oe 改直接 compact stencil；本地 72 tests 通过；HoppingTorch MPI halo 待
   MPI 环境注入验证。
+
+- 2026-12-26 A2/A6 多 rank Legacy-MG 扩展：L16 4-rank xz-split Job11984648 与 2-rank
+  time-split Job11984724 旧 MG 全解/真 V-cycle/Group/MultiRhs 均与 direct wide MG
+  diff=0、Dirac true_rel~2.6e-14、independent V-cycle ref~2.3e-16、vs BiCG rel
+  7.7e-11–1.1e-10；monitor 重派 bdjwgx03j。
