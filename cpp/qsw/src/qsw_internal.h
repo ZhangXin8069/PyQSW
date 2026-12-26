@@ -276,6 +276,8 @@ typedef struct {
     void *gauge;
     int32_t grid[4];
     int32_t coord[4];
+    int64_t origin[4];
+    int64_t gdims[4];
     int32_t error;
 } QswGaussArgs;
 

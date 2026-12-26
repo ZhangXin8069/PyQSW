@@ -2645,3 +2645,10 @@
   Job12002238 均匀 L8 2-rank 回归 Galerkin3.721e-7、solve its2 rel2.153e-14。
 - 操作教训：远端 `cp` 为 `cp -i` 会卡在覆盖提示，脚本用 `\cp -f`；
   `sw_upload_slow_gz.py` 要求 screen cwd 在测试根目录（先 `cd` 回根再上传）。
+
+### 2026-12-26 — native Gauss 非均匀 6-rank 修复（Job12002840）
+- `QswGaussArgs` 增 origin[4]/gdims[4]；`gg_run`/`qsw_gauss_ldm.h` 使用
+  origin/global dims；host applyGaussGaugeQsw 用 mg_axis_tables 填充。
+- 生产库 1515316B sha256 f9cdbc80…3b57；L16 全局单 rank 参考 Job12002789
+  norm1.254139e3 finite；6-rank 非均匀 grid(2,1,1,3) local(12,12,8) 与
+  全局切片 maxdiff=0/rel=0 finite 全6 rank PASS；均匀公式不变 bit-identical。

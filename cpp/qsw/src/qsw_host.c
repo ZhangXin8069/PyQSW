@@ -7524,6 +7524,19 @@ QSW_API int applyGaussGaugeQsw(long long gauge, long long set_ptrs,
     args.coord[1] = b.coord[1];
     args.coord[2] = b.coord[2];
     args.coord[3] = b.coord[3];
+    {
+        int local_d[4] = {b.dims[0], b.dims[1], b.dims[2], b.dims[3]};
+        int axis_d[4][QSW_MG_AXIS_MAX];
+        int64_t Gd[4], Od[4];
+        int d;
+        if (!mg_axis_tables(&b, local_d, Gd, Od, axis_d)) {
+            return QSW_STATUS_INVALID;
+        }
+        for (d = 0; d < 4; ++d) {
+            args.gdims[d] = Gd[d];
+            args.origin[d] = Od[d];
+        }
+    }
     args.error = 0;
     if (athread_spawn(qsw_gauss_slave, &args) != 0) {
         return QSW_STATUS_INTERNAL;

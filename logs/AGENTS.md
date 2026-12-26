@@ -1263,3 +1263,4 @@
 - `v20261226193120.txt` — A1 L16单rank plain c128 B4 Job12000792：tile1/2 multi2.957/2.948s vs逐源2.776/2.774s，speedup_solve0.939/0.941、all-in1.858/1.837，its[9,9,10,9] rel7.256e-9 maxdiff0 finite。
 - `v20261226200401.txt` — 非均匀6-rank Legacy-MG修复：Job12001037 Galerkin rel0.1968失败→mg_axis_tables allgather origins+demux O*+batch fail-closed；Job12002157生产库Galerkin4.870e-7/solve3.541e-14/Vcycle deterministic PASS，Job12002238均匀L8回归PASS；生产库1514804B sha3954dae3。
 - `v20261226200624.txt` — 里程碑标签stab7创建并推送origin/gitlab（target885799d，tag对象0b5197f）：非均匀Legacy-MG tagged origins修复+生产库1514804B验证Job12002157/12002238、82 tests/Sphinx/form通过。
+- `v20261226201952.txt` — native Gauss非均匀多rank修复：QswGaussArgs origin/gdims+mg_axis_tables；Job12002789全局参考norm1.254e3；Job12002840 6-rank非均匀maxdiff0/rel0 finite；生产库1515316B sha f9cdbc80；82 tests。

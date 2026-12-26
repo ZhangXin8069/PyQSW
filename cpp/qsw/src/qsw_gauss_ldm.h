@@ -24,9 +24,9 @@ static void GAUSS_LDM_NAME(QswGaussArgs *a, int tid)
     const int elem = (int)sizeof(GAUSS_LDM_T);
     const double sigma = a->sigma;
     const uint64_t seed = a->seed;
-    const uint64_t GY = (uint64_t)a->grid[1] * (uint64_t)Y;
-    const uint64_t GZ = (uint64_t)a->grid[2] * (uint64_t)Z;
-    const uint64_t GT = (uint64_t)a->grid[3] * (uint64_t)Tdim;
+    const uint64_t GY = (uint64_t)a->gdims[1];
+    const uint64_t GZ = (uint64_t)a->gdims[2];
+    const uint64_t GT = (uint64_t)a->gdims[3];
     GAUSS_LDM_T *G = (GAUSS_LDM_T *)qsw_ldm_pool;
     char *out_b = (char *)a->gauge;
     int64_t nblk = (int64_t)X * Y * Z;
@@ -45,14 +45,14 @@ static void GAUSS_LDM_NAME(QswGaussArgs *a, int tid)
         int y = (int)(rem % Y);
         int x = (int)(rem / Y);
         int64_t base = ((int64_t)((x * Y + y) * Z + z)) * Ht;
-        uint64_t gx = (uint64_t)(a->coord[0] * X + x);
-        uint64_t gy = (uint64_t)(a->coord[1] * Y + y);
-        uint64_t gz = (uint64_t)(a->coord[2] * Z + z);
+        uint64_t gx = (uint64_t)(a->origin[0] + x);
+        uint64_t gy = (uint64_t)(a->origin[1] + y);
+        uint64_t gz = (uint64_t)(a->origin[2] + z);
         int parity, t2, dir, r, c;
         for (parity = 0; parity < 2; ++parity) {
             for (t2 = 0; t2 < Ht; ++t2) {
                 int local_t = 2 * t2 + (((x + y + z) & 1) ^ parity);
-                uint64_t gt = (uint64_t)(a->coord[3] * Tdim + local_t);
+                uint64_t gt = (uint64_t)(a->origin[3] + local_t);
                 uint64_t gsite = (((gx * GY + gy) * GZ + gz) * GT + gt);
                 for (dir = 0; dir < 4; ++dir) {
                     qsw_acc matrix[9];

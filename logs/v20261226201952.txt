@@ -1,0 +1,25 @@
+================================================================================
+时间: 2026-12-26 20:20 (v20261226201952)
+阶段: native Gauss 非均匀多 rank 全局坐标修复与逐位参考验证
+================================================================================
+- 修复（承接 stab7 备注）：`QswGaussArgs` 新增 `origin[4]`/`gdims[4]`；
+  作为模板被 `qsw_slave.c` `gg_run()` 与 `qsw_gauss_ldm.h` 共享，均改为
+  `gx=origin[0]+x, gy=origin[1]+y, gz=origin[2]+z, gt=origin[3]+local_t`，
+  `GY/GZ/GT=gdims[1..3]`；host `applyGaussGaugeQsw` 复用 `mg_axis_tables()`
+  （MPI allgather）填充 `origin`/`gdims`；不支持的分解 fail-closed 返回
+  INVALID。均匀/单 rank 下 G/O 与旧公式一致，输出 bit-identical。
+- 验证（生产库重建 `libpyqsw_qsw.so` 1515316 B，sha256
+  f9cdbc80cc5a6b458408d06af715485ed266f4590dea3afb1634ec2eb5f53b57）：
+  * Job12002789（单 rank 全局参考，L16 16^3×32，c128，seed42，sigma0.7，
+    plan -1，phase(1,1,1,-1)）：applyGaussGaugeQsw 输出 full shape
+    (3,3,4,16,16,16,32)，norm=1.254139e+03，finite=True，保存
+    `a6_gauss_l16_ref.npy`（75 MB）。
+  * Job12002840（6-rank 非均匀 L16 grid `(2,1,1,3)`，local
+    (8,16,16,12)/(8,16,16,12)/(8,16,16,8)，origins x=0/8、t=0/12/24）：
+    各 rank 局部 compact→full 与全局参考切片比较，
+    maxdiff=0.000000e+00、rel=0.000000e+00、finite=True（6/6 rank 全 PASS）；
+    `GAUSS_NONUNIFORM_DONE`。
+- 清理：远端 gauss 备份源/旧库/参考 .npy/build log 已删除；生产库保留
+  Gauss+MG 修复版；本地 82 tests（1 skipped）通过。
+- 备注：更新 taskbook §7 当前任务 ID 为 `bijmhchrq`（前序 `bahigbc15`
+  到期重派）。
