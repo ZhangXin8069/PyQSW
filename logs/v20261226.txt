@@ -368,9 +368,21 @@
   full_rel 一致）；强制校正配置（tol1e-12/num_restart=1/adaptive_correction=False）
   full bicgstab vcycles=1 且 diff=0.0；本地 `test_legacy_multigrid_torch_reference`
   新增，本地 78 tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
-  剩余：coarse_assets HDF5 加载、solve_batch/_legacy_batch 批驱动、
-  _cycle_absolute_tolerance_reference 回归 oracle、真实多 rank（SW-MPI/假 MPI）与
-  L8/L16 较大格点差分（当前 4^4 小格点已对齐，尚未宣称 L8/L16 数值等价）。
+  **batched Legacy-MG 驱动已移植（部分完成）**：`solve_batch_tensors_torch`/
+  `solve_batch_sources_torch` 覆盖 BiCGStab/FGMRES（CA-GCR 批外抛
+  NotImplementedError）、per-RHS locking/breakdown/periodic coarse correction、
+  parity `give_b_parity_batch` 路径、报告行字段/全局 last_solve_report 对齐；
+  `LegacyMultigrid.solve_batch` 接入且 `fused_batch_available` 非 CUDA 的
+  bicgstab/fgmres 返回 True。同时按上游 `_parity_batch_hop` 重写
+  `OperatorTorch.matvec_eo_batch/oe_batch`（批量 einsum 求和口径），并保留
+  distributed roll 上下文支持。直接差分：c64 4^4 B=2，support_parity=False/True ×
+  bicgstab/fgmres 的 `solve_batch_tensors` 解 diff=0.0、iterations/vcycles/
+  stop_reasons/relative/absolute_residuals 完全一致；`solve_batch_sources` 输出
+  diff=0.0 且报告键一致。本地单测扩展 batch 断言，本地 78 tests（1 skipped）；
+  上游直接差分保持 L8 96/96+L16 9/9。
+  剩余：coarse_assets HDF5 加载、_cycle_absolute_tolerance_reference 回归 oracle、
+  真实多 rank（SW-MPI/假 MPI）与 L8/L16 较大格点差分（当前 4^4 小格点已对齐，
+  尚未宣称 L8/L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

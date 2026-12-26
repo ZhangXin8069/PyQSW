@@ -2341,3 +2341,12 @@
   CA-GCR 停止点不一致。
 - 直接上游差分：4^4 c64 6 组 parity/outer diff=0.0；强制校正 vcycles=1 diff=0.0；
   78 tests；上游差分 L8 96/96 + L16 9/9 PASS。
+
+### 2026-12-26 — B1 LegacyMultigrid 批驱动与批量 parity hop 口径
+- torch_backend 新增 solve_batch_tensors_torch/solve_batch_sources_torch（批量
+  BiCGStab+粗校正/FGMRES、parity 批量 RHS）并接入 LegacyMultigrid.solve_batch；
+  CA-GCR 批路径抛 NotImplementedError。
+- 关键对齐：OperatorTorch matvec_eo_batch/oe_batch 必须采用上游
+  `_parity_batch_hop` 的批量 einsum 求和顺序（逐源 stack 会造成 ~1e-7 舍入差）；
+  t 方向 parity mask 规则 plus/minus 相反，不要混用。
+- 直接上游差分 c64 4^4 B=2 4 组解/stats diff=0；78 tests；L8 96/96 + L16 9/9。

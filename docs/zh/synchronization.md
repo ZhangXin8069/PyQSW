@@ -816,3 +816,17 @@
 > 且 diff=0.0；本地 78 tests；上游直接差分保持 L8 96/96 + L16 9/9。剩余：
 > coarse_assets HDF5、solve_batch/_legacy_batch、_cycle_absolute_tolerance_reference、
 > 真实多 rank 与 L8/L16 较大格点对比（4^4 小格点对齐尚不等同 L8/L16 数值等价声明）。
+
+
+> 2026-12-26 B1 LegacyMultigrid 批驱动（部分完成）：移植上游 _legacy_batch
+> （`solve_batch_tensors_torch`/`solve_batch_sources_torch`：批量 BiCGStab+周期粗
+> 网格校正、批量 FGMRES(10)、per-RHS 锁定/breakdown、MR V-cycle、parity 批量
+> RHS/Schur 与报告行）；LegacyMultigrid.fused_batch_available 对非 CUDA 的
+> bicgstab/fgmres 返回 True 并接入 solve_batch（CA-GCR 批路径按上游抛
+> NotImplementedError）。OperatorTorch matvec_eo_batch/oe_batch 按上游
+> `_parity_batch_hop` 批量 einsum 口径重写并保留 distributed roll 上下文支持。
+> 上游直接差分 c64 4^4 B=2 support_parity False/True × bicgstab/fgmres：
+> solve_batch_tensors 解 maxdiff=0.0 且 iterations/vcycles/stop_reasons/相对与
+> 绝对残差完全一致；solve_batch_sources 输出 diff=0.0、报告键一致；本地 78 tests；
+> 上游差分 L8 96/96 + L16 9/9 保持。剩余：coarse_assets HDF5、
+> _cycle_absolute_tolerance_reference、真实多 rank 与 L8/L16 较大格点对比。

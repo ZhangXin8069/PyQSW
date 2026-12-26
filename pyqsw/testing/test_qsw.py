@@ -3836,10 +3836,17 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertLess(float(residual.norm() /
                               b.reshape(12, X, Y, Z, T).norm()), 1e-5)
         self.assertEqual(mg.last_solve_report["outer_solver"], "BiCGStab")
-        self.assertFalse(mg.fused_batch_available())
-        with self.assertRaises(NotImplementedError):
-            mg.solve_batch([b], [x], source_indices=[0], batch_index=0,
-                           tolerance=1e-6)
+        self.assertTrue(mg.fused_batch_available())
+        outs = [torch.zeros_like(b), torch.zeros_like(b)]
+        rows = mg.solve_batch(
+            [b, b * 0.5], outs, source_indices=[0, 1], batch_index=0,
+            tolerance=1e-6)
+        self.assertEqual(len(rows), 2)
+        for row, out in zip(rows, outs):
+            self.assertTrue(bool(torch.isfinite(out).all()))
+            self.assertLess(row["relative_residual"], 1e-5)
+            self.assertGreater(row["iterations"], 0)
+            self.assertIn("torch_batched", row["residual_source"])
         x_warm = mg.solve(b, x0=x)
         self.assertTrue(bool(torch.isfinite(x_warm).all()))
 
@@ -3851,12 +3858,27 @@ class TestQswTorchBackend(unittest.TestCase):
             self.assertEqual(mg2.last_solve_report["outer_solver_selection"],
                              outer)
 
+        gcr = build(outer_solver="ca-gcr", max_iter=4)
+        gcr.init()
+        with self.assertRaises(NotImplementedError):
+            tb.solve_batch_tensors_torch(
+                gcr, torch.stack([b, b], dim=0))
+        gcr.end()
+
         pmg = build(support_parity=True)
         pmg.init()
         xp = pmg.solve(b)
         self.assertEqual(tuple(xp.shape), (4, 3, X, Y, Z, T))
         self.assertTrue(bool(torch.isfinite(xp).all()))
         self.assertIn("full_relative_residual", pmg.last_solve_report)
+        pouts = [torch.zeros_like(b), torch.zeros_like(b)]
+        prows = pmg.solve_batch(
+            [b, b * 0.25], pouts, source_indices=[0, 1], batch_index=0,
+            tolerance=1e-6)
+        self.assertEqual(len(prows), 2)
+        for row, out in zip(prows, pouts):
+            self.assertTrue(bool(torch.isfinite(out).all()))
+            self.assertLess(row["relative_residual"], 1e-5)
         pmg.end()
         self.assertFalse(pmg._setup_done)
 

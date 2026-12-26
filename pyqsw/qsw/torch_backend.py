@@ -20,10 +20,12 @@ coarse operator helpers, and the LegacyMultigrid hierarchy core
 (__init__/init/setup/levels_back/cycle with BiCGStab+coarse correction,
 CA-GCR and FGMRES(10) outers, MR V-cycle preconditioner, warm start and
 parity finalization; aligned with upstream on small-lattice direct
-differentials).  Still missing for B1: coarse_assets HDF5 loading,
-solve_batch/_legacy_batch batched drivers and the legacy absolute-tolerance
-regression oracle; CUDA host tuning/session utilities remain N/A for the SW
-runtime (see A8 audit).  Upstream deprecated
+differentials) and the batched LegacyMG driver (`solve_batch_tensors_torch`/
+`solve_batch_sources_torch` for BiCGStab/FGMRES, with upstream-matching
+batched parity hops; `OperatorTorch.matvec_*_batch`).  Still missing for B1:
+coarse_assets HDF5 loading and the legacy absolute-tolerance regression
+oracle; CUDA host tuning/session utilities remain N/A for the SW runtime
+(see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -4363,11 +4365,42 @@ class OperatorTorch:
         return self.matvec_oo(src_o) - self.matvec_oe(
             self.matvec_ee_inv(self.matvec_eo(src_o)))
 
+    def _parity_batch_hop(self, src, ward, stencil, plus, parity):
+        dim = int(ward) - 4
+        shifted = roll(src, shifts=-1 if plus else 1, dims=dim)
+        if parity is not None:
+            # The time-hop mask is direction-dependent (upstream convention):
+            # give_wilson_plus keeps even sites for parity=1 (odd for 0), while
+            # give_wilson_minus keeps the opposite.
+            if plus:
+                mask_eo = 0 if parity == 1 else 1
+            else:
+                mask_eo = 1 if parity == 1 else 0
+            mask = _eo_mask_torch(src, mask_eo)
+            shifted[..., mask] = src[..., mask]
+        return torch.einsum("Eexyzt,bexyzt->bExyzt", stencil, shifted)
+
     def matvec_eo_batch(self, src_o):
-        return torch.stack([self.matvec_eo(x) for x in src_o], dim=0)
+        dest = torch.zeros_like(src_o)
+        for ward in range(4):
+            dest += self._parity_batch_hop(
+                src_o, ward, self.hopping.M_e_plus_list[ward], True,
+                1 if ward == 3 else None)
+            dest += self._parity_batch_hop(
+                src_o, ward, self.hopping.M_e_minus_list[ward], False,
+                1 if ward == 3 else None)
+        return dest
 
     def matvec_oe_batch(self, src_e):
-        return torch.stack([self.matvec_oe(x) for x in src_e], dim=0)
+        dest = torch.zeros_like(src_e)
+        for ward in range(4):
+            dest += self._parity_batch_hop(
+                src_e, ward, self.hopping.M_o_plus_list[ward], True,
+                0 if ward == 3 else None)
+            dest += self._parity_batch_hop(
+                src_e, ward, self.hopping.M_o_minus_list[ward], False,
+                0 if ward == 3 else None)
+        return dest
 
     def matvec_ee_batch(self, src_e):
         return self._sitting_apply_batch(self.sitting.M_e, src_e)
@@ -6946,13 +6979,17 @@ class LegacyMultigrid:
         return x
 
     def fused_batch_available(self):
-        return False
+        if self.with_cuda_qcu:
+            return False
+        if self.outer_solver not in ("bicgstab", "fgmres"):
+            return False
+        return True
 
     def solve_batch(self, sources, outputs, *, source_indices, batch_index,
                     tolerance):
-        raise NotImplementedError(
-            "LegacyMultigrid.solve_batch (_legacy_batch driver) is not "
-            "ported yet (B1 partial)")
+        return solve_batch_sources_torch(
+            self, sources, outputs, source_indices=source_indices,
+            batch_index=batch_index, tolerance=tolerance)
 
     def solve(self, b=None, x0=None):
         from time import perf_counter
@@ -7015,6 +7052,607 @@ class LegacyMultigrid:
         if save_path is not None:
             plt.savefig(save_path)
         return plt.gcf()
+
+
+def _batch_ones_complex(batch, dtype, device):
+    return torch.ones(int(batch), dtype=dtype, device=device)
+
+
+def _batch_broadcast(scalar, like):
+    return scalar.reshape([int(scalar.shape[0])] + [1] * (like.ndim - 1))
+
+
+def _batch_mask(mask, like):
+    return mask.reshape([int(mask.shape[0])] + [1] * (like.ndim - 1))
+
+
+def _batch_finite_complex(value):
+    return torch.isfinite(value.real) & torch.isfinite(value.imag)
+
+
+def _batch_norms(value):
+    return torch.sqrt(torch.clamp(batch_norm2_torch(value), min=0.0))
+
+
+def _batch_safe_ratio(numer, denom, bad):
+    one = torch.ones_like(denom)
+    safe_denom = torch.where(bad, one, denom)
+    return torch.where(bad, torch.zeros_like(numer), numer / safe_denom)
+
+
+def _batched_mr_steps_torch(matvec, rhs, start, steps):
+    x = start
+    if int(steps) <= 0:
+        return x
+    residual = rhs - matvec(x)
+    for _ in range(int(steps)):
+        image = matvec(residual)
+        denominator = batch_vdot_torch(image, image).real
+        numerator = batch_vdot_torch(image, residual)
+        bad = (~torch.isfinite(denominator) |
+               (denominator.abs() <= 1e-30) |
+               ~_batch_finite_complex(numerator))
+        alpha = _batch_safe_ratio(
+            numerator, denominator.to(numerator.dtype), bad)
+        bad = bad | (~_batch_finite_complex(alpha))
+        alpha = torch.where(bad, torch.zeros_like(alpha), alpha)
+        x = x + _batch_broadcast(alpha, x) * residual
+        residual = residual - _batch_broadcast(alpha, residual) * image
+    return x
+
+
+class _LegacyBatchContext:
+    def __init__(self, mg, b_origin_flat, b_e, b_o):
+        self.mg = mg
+        self.b_origin_flat = b_origin_flat
+        self.b_e = b_e
+        self.b_o = b_o
+        self.op0 = mg.op_list[0]
+        if mg.support_parity:
+            self.matvec0 = self.op0.matvec_parity_batch
+        else:
+            self.matvec0 = self.op0.matvec_batch
+        self.level_matvecs = {0: self.matvec0}
+        self.corrections_total = 0
+
+    def matvec_level(self, level):
+        cached = self.level_matvecs.get(level)
+        if cached is not None:
+            return cached
+        op = self.mg.op_list[level]
+        method = getattr(op, "matvec_batch", None)
+        if method is None:
+            raise RuntimeError(
+                f"Torch LegacyMG level {level} operator has no matvec_batch")
+        self.level_matvecs[level] = method
+        return method
+
+
+def _split_parity_batch_torch(flat):
+    eo = oooxyzt2poooxyzt_torch(flat)
+    return eo[0], eo[1]
+
+
+def _merge_parity_batch_torch(x_e, x_o):
+    return poooxyzt2oooxyzt_torch(torch.stack([x_e, x_o], dim=0))
+
+
+def _full_apply_batch_torch(ctx, x_flat, x_e=None, x_o=None):
+    mg = ctx.mg
+    if mg.support_parity:
+        if x_e is None or x_o is None:
+            x_e, x_o = _split_parity_batch_torch(x_flat)
+        op = ctx.op0
+        y_e = op.matvec_ee_batch(x_e) + op.matvec_eo_batch(x_o)
+        y_o = op.matvec_oe_batch(x_e) + op.matvec_oo_batch(x_o)
+        return _merge_parity_batch_torch(y_e, y_o)
+    return ctx.op0.matvec_batch(x_flat)
+
+
+def _full_relative_residual_batch_torch(ctx, x_rhs, rhs_parity=None):
+    mg = ctx.mg
+    if mg.support_parity:
+        b_e = ctx.b_e if rhs_parity is None else rhs_parity[0]
+        b_o = ctx.b_o if rhs_parity is None else rhs_parity[1]
+        x_o = x_rhs
+        x_e = ctx.op0.give_x_e_batch(b_e=b_e, x_o=x_o)
+        y_e = ctx.op0.matvec_ee_batch(x_e) + ctx.op0.matvec_eo_batch(x_o)
+        y_o = ctx.op0.matvec_oe_batch(x_e) + ctx.op0.matvec_oo_batch(x_o)
+        res2 = batch_norm2_torch(b_e - y_e) + batch_norm2_torch(b_o - y_o)
+        b2 = batch_norm2_torch(b_e) + batch_norm2_torch(b_o)
+    else:
+        x_full = x_rhs
+        r = ctx.b_origin_flat - ctx.op0.matvec_batch(x_full)
+        res2 = batch_norm2_torch(r)
+        b2 = batch_norm2_torch(ctx.b_origin_flat)
+    absolute = torch.sqrt(torch.clamp(res2, min=0.0))
+    denominator = torch.sqrt(torch.clamp(b2, min=0.0))
+    relative = torch.where(
+        denominator > 0.0, absolute / torch.clamp(denominator, min=1e-300),
+        torch.where(absolute == 0.0, torch.zeros_like(absolute),
+                    torch.full_like(absolute, float("inf"))))
+    return relative, absolute
+
+
+def _coarse_correct_batch_torch(ctx, level, b, current_x, current_r):
+    mg = ctx.mg
+    matvec = ctx.matvec_level(level)
+    pre_norm = _batch_norms(current_r)
+    ctx.corrections_total += 1
+    restricted = restrict_batch_torch(
+        local_ortho_null_vecs=mg.lonv_list[level], fine_vec=current_r)
+    restricted = restricted.to(
+        dtype=mg.dtype_list[level + 1], device=mg.device_list[level + 1])
+    coarse_error, _stats = _cycle_batch_torch(
+        ctx, level + 1, restricted, None)
+    coarse_error = coarse_error.to(
+        dtype=mg.dtype_list[level], device=mg.device_list[level])
+    fine_error = prolong_batch_torch(
+        local_ortho_null_vecs=mg.lonv_list[level], coarse_vec=coarse_error)
+    candidate_x = current_x + fine_error
+    updated_r = b - matvec(candidate_x)
+    post_norm = _batch_norms(updated_r)
+    accepted = post_norm < pre_norm
+    return candidate_x, updated_r, accepted, int(accepted.sum().item())
+
+
+def _vcycle_preconditioner_batch_torch(ctx, level, residual):
+    mg = ctx.mg
+    matvec = ctx.matvec_level(level)
+    x = torch.zeros_like(residual)
+    x = _batched_mr_steps_torch(matvec, residual, x, mg.mu_pre)
+    residual_for_coarse = (residual - matvec(x) if mg.mu_pre else residual)
+    restricted = restrict_batch_torch(
+        local_ortho_null_vecs=mg.lonv_list[level],
+        fine_vec=residual_for_coarse)
+    restricted = restricted.to(
+        dtype=mg.dtype_list[level + 1], device=mg.device_list[level + 1])
+    coarse_error, _ = _cycle_batch_torch(ctx, level + 1, restricted, None)
+    coarse_error = coarse_error.to(
+        dtype=mg.dtype_list[level], device=mg.device_list[level])
+    x = x + prolong_batch_torch(
+        local_ortho_null_vecs=mg.lonv_list[level],
+        coarse_vec=coarse_error)
+    x = _batched_mr_steps_torch(matvec, residual, x, mg.mu_post)
+    return x
+
+
+def _cycle_batch_fgmres_torch(ctx, level, b, max_iter, x0):
+    mg = ctx.mg
+    matvec = ctx.matvec_level(level)
+    b_norm = _batch_norms(b)
+    target = mg.tol * torch.clamp(b_norm, min=1e-30)
+    batch = int(b.shape[0])
+    device = b.device
+    dtype = b.dtype
+    iterations = torch.zeros(batch, dtype=torch.int64, device=device)
+    stop_reasons = ["iteration_limit"] * batch
+    x_full = (x0.clone() if x0 is not None else torch.zeros_like(b))
+    r = b - matvec(x_full)
+    r_norm = _batch_norms(r)
+    active = r_norm > target
+    if not bool(active.any().item()):
+        for i in range(batch):
+            stop_reasons[i] = ("zero_residual" if float(b_norm[i]) == 0.0
+                               else "initial_residual")
+        return x_full, {
+            "iterations": iterations,
+            "vcycles": torch.zeros_like(iterations),
+            "stop_reasons": stop_reasons, "statistics": {}}
+    if mg.num_level <= 1:
+        def precond(value):
+            return value
+    else:
+        def precond(value):
+            return _vcycle_preconditioner_batch_torch(ctx, 0, value)
+    restart = 10
+    while int(active.sum().item()) > 0:
+        index = torch.arange(batch, device=device)[active]
+        a = int(index.numel())
+        b_act = b[index]
+        tol_act = target[index]
+        x = x_full[index]
+        budget = int(max_iter) - iterations[index]
+        if not bool((budget > 0).any().item()):
+            break
+        max_budget = int(budget.max().item())
+        n_inner = min(restart, max_budget)
+        r_act = b_act - matvec(x)
+        beta = _batch_norms(r_act)
+        zero_beta = beta <= 0.0
+        safe_beta = torch.where(zero_beta, torch.ones_like(beta), beta)
+        V = [torch.zeros_like(r_act) for _ in range(n_inner + 1)]
+        Z = [torch.zeros_like(r_act) for _ in range(n_inner)]
+        V[0] = r_act / _batch_broadcast(safe_beta.to(dtype), r_act)
+        cdtype = dtype
+        H = torch.zeros((a, n_inner + 1, n_inner), dtype=cdtype,
+                        device=device)
+        g = torch.zeros((a, n_inner + 1), dtype=cdtype, device=device)
+        cs = torch.zeros((a, n_inner), dtype=cdtype, device=device)
+        sn = torch.zeros((a, n_inner), dtype=cdtype, device=device)
+        g[:, 0] = beta.to(cdtype)
+        max_inner = 0
+        for j in range(n_inner):
+            z_j = precond(V[j])
+            Z[j] = z_j
+            w = matvec(z_j)
+            for i in range(j + 1):
+                h_ij = batch_vdot_torch(V[i], w)
+                H[:, i, j] = h_ij
+                w = w - _batch_broadcast(h_ij, w) * V[i]
+            h_next = torch.sqrt(torch.clamp(batch_norm2_torch(w), min=0.0))
+            H[:, j + 1, j] = h_next.to(cdtype)
+            safe_next = torch.where(h_next > 0.0, h_next,
+                                    torch.ones_like(h_next))
+            V[j + 1] = torch.where(
+                _batch_mask(h_next > 0.0, w),
+                w / _batch_broadcast(safe_next.to(dtype), w),
+                torch.zeros_like(w))
+            for i in range(j):
+                temp = (cs[:, i].conj() * H[:, i, j] +
+                        sn[:, i].conj() * H[:, i + 1, j])
+                H[:, i + 1, j] = (-sn[:, i] * H[:, i, j] +
+                                  cs[:, i] * H[:, i + 1, j])
+                H[:, i, j] = temp
+            a_diag = H[:, j, j]
+            b_diag = H[:, j + 1, j]
+            den = torch.sqrt(torch.clamp(
+                a_diag.abs() ** 2 + b_diag.abs() ** 2, min=0.0))
+            safe_den = torch.where(den > 0.0, den, torch.ones_like(den))
+            sn_j = torch.where(den > 0.0, b_diag / safe_den,
+                               torch.zeros_like(b_diag))
+            cs_j = torch.where(den > 0.0, a_diag / safe_den,
+                               torch.ones_like(a_diag))
+            H[:, j, j] = (cs_j.conj() * a_diag + sn_j.conj() * b_diag)
+            H[:, j + 1, j] = 0.0
+            g_old = g[:, j]
+            g[:, j + 1] = -sn_j * g_old
+            g[:, j] = cs_j.conj() * g_old
+            cs[:, j] = cs_j
+            sn[:, j] = sn_j
+            max_inner = j + 1
+            est = g[:, j + 1].abs()
+            if bool((est <= tol_act).all().item()):
+                break
+        if max_inner == 0:
+            max_inner = n_inner
+        eta = torch.zeros((a, max_inner), dtype=cdtype, device=device)
+        for i in range(max_inner - 1, -1, -1):
+            rhs_i = g[:, i].clone()
+            for jj in range(i + 1, max_inner):
+                rhs_i = rhs_i - H[:, i, jj] * eta[:, jj]
+            diag = H[:, i, i]
+            safe_diag = torch.where(diag.abs() > 0.0, diag,
+                                    torch.ones_like(diag))
+            eta[:, i] = torch.where(diag.abs() > 0.0, rhs_i / safe_diag,
+                                    torch.zeros_like(rhs_i))
+        dx = torch.zeros_like(x)
+        for j in range(max_inner):
+            dx = dx + _batch_broadcast(eta[:, j], dx) * Z[j]
+        x = x + dx
+        x_full[index] = x
+        iterations[index] += max_inner
+        r_act = b_act - matvec(x)
+        r_norm_act = _batch_norms(r_act)
+        done = r_norm_act <= tol_act
+        budget_left = iterations[index] < int(max_iter)
+        still = ~done & budget_left
+        done_idx = index[done]
+        for idx_value in done_idx.tolist():
+            stop_reasons[int(idx_value)] = "native_tolerance"
+        active[index[done]] = False
+        active[index[~still & ~done]] = False
+        for idx_value in index[~still & ~done].tolist():
+            stop_reasons[int(idx_value)] = "iteration_limit"
+    return x_full, {
+        "iterations": iterations,
+        "vcycles": torch.zeros_like(iterations),
+        "stop_reasons": stop_reasons,
+        "statistics": {},
+    }
+
+
+def _cycle_batch_bicgstab_torch(ctx, level, b, tol_vec, max_iter, x0):
+    mg = ctx.mg
+    matvec = ctx.matvec_level(level)
+    corrections_enabled = (level < mg.num_level - 1 and
+                           mg.num_restart > 0 and level == 0)
+    x = (x0.clone() if x0 is not None else torch.zeros_like(b))
+    batch = int(b.shape[0])
+    device = b.device
+    dtype = b.dtype
+    iterations = torch.zeros(batch, dtype=torch.int64, device=device)
+    vcycles = torch.zeros(batch, dtype=torch.int64, device=device)
+    stop_reasons = ["iteration_limit"] * batch
+    breakdowns = torch.zeros(batch, dtype=torch.int64, device=device)
+    r = b - matvec(x)
+    r_norm = _batch_norms(r)
+    active = r_norm > tol_vec
+    if not bool(active.any().item()):
+        for i in range(batch):
+            stop_reasons[i] = "initial_residual"
+        return x, {
+            "iterations": iterations, "vcycles": vcycles,
+            "stop_reasons": stop_reasons, "breakdown_restarts": breakdowns}
+    if level > 0 and bool((r_norm < 1e-4).all().item()):
+        for i in range(batch):
+            stop_reasons[i] = "initial_residual"
+        return x, {
+            "iterations": iterations, "vcycles": vcycles,
+            "stop_reasons": stop_reasons, "breakdown_restarts": breakdowns}
+    one = _batch_ones_complex(batch, dtype, device)
+    r_tilde = r.clone()
+    p = torch.zeros_like(r)
+    v = torch.zeros_like(r)
+    s = torch.zeros_like(r)
+    t = torch.zeros_like(r)
+    rho_prev = one.clone()
+    alpha = one.clone()
+    omega = one.clone()
+    since_correction = torch.zeros(batch, dtype=torch.int64, device=device)
+    corr_enabled_col = torch.ones(batch, dtype=torch.bool, device=device)
+    calibration_done = not (level == 0 and mg.adaptive_correction)
+    floor = 1e-20
+    for it in range(int(max_iter)):
+        if not bool(active.any().item()):
+            break
+        active_m = _batch_mask(active, r)
+        rho = batch_vdot_torch(r_tilde, r)
+        bad = (~_batch_finite_complex(rho) | (rho.abs() <= floor) |
+               (rho_prev.abs() <= 1e-30) | (omega.abs() <= 1e-30))
+        beta = _batch_safe_ratio(rho * alpha, rho_prev * omega, bad)
+        bad = bad | (~_batch_finite_complex(beta))
+        skip = (~active) | bad
+        skip_m = _batch_mask(skip, r)
+        p_candidate = (r + _batch_broadcast(beta, r) *
+                       (p - _batch_broadcast(omega, r) * v))
+        p = torch.where(skip_m, torch.zeros_like(p), p_candidate)
+        v = matvec(p)
+        rtv = batch_vdot_torch(r_tilde, v)
+        bad_rtv = (~_batch_finite_complex(rtv) | (rtv.abs() <= floor))
+        skip = skip | bad_rtv
+        skip_m = _batch_mask(skip, r)
+        alpha_new = _batch_safe_ratio(rho, rtv, skip)
+        s_new = r - _batch_broadcast(alpha_new, r) * v
+        s = torch.where(skip_m, torch.zeros_like(s), s_new)
+        t = matvec(s)
+        tts = batch_vdot_torch(t, t)
+        ts = batch_vdot_torch(t, s)
+        bad_omega = (~_batch_finite_complex(tts) | ~_batch_finite_complex(ts) |
+                     (tts.abs() <= floor))
+        skip = skip | bad_omega
+        skip_m = _batch_mask(skip, r)
+        omega_new = _batch_safe_ratio(ts, tts, skip)
+        r_old = r
+        x = x + _batch_broadcast(alpha_new, x) * p + _batch_broadcast(omega_new, x) * s
+        r = torch.where(skip_m, r_old,
+                        s - _batch_broadcast(omega_new, r) * t)
+        r_tilde = torch.where(skip_m, r, r_tilde)
+        p = torch.where(skip_m, torch.zeros_like(p), p)
+        v = torch.where(skip_m, torch.zeros_like(v), v)
+        s = torch.where(skip_m, torch.zeros_like(s), s)
+        t = torch.where(skip_m, torch.zeros_like(t), t)
+        rho_prev = torch.where(skip, one, rho)
+        alpha = torch.where(skip, one, alpha_new)
+        omega = torch.where(skip, one, omega_new)
+        iterations[active] += 1
+        breakdowns += (bad & active).to(torch.int64)
+        r_norm = _batch_norms(r)
+        if (level == 0 and (it + 1) % 48 == 0 and
+                int(mg.comm.Get_size()) == 1):
+            r = b - matvec(x)
+            r_tilde = torch.where(active_m, r, r_tilde)
+            p = torch.where(active_m, torch.zeros_like(p), p)
+            v = torch.where(active_m, torch.zeros_like(v), v)
+            s = torch.where(active_m, torch.zeros_like(s), s)
+            t = torch.where(active_m, torch.zeros_like(t), t)
+            rho_prev = torch.where(active, one, rho_prev)
+            alpha = torch.where(active, one, alpha)
+            omega = torch.where(active, one, omega)
+            since_correction[active] = 0
+            r_norm = _batch_norms(r)
+        near = r_norm <= 4.0 * tol_vec
+        do_check = bool(near.any().item()) or ((it + 1) % 4 == 0)
+        if corrections_enabled and level == 0 and mg.adaptive_correction:
+            if (not calibration_done and
+                    (it + 1) >= mg.correction_calibration):
+                calibration_done = True
+        if do_check:
+            candidate_done = active & (r_norm <= tol_vec)
+            if bool(candidate_done.any().item()):
+                if level == 0 and mg.support_parity:
+                    rel, _ = _full_relative_residual_batch_torch(ctx, x)
+                    gate = candidate_done & (rel <= mg.tol)
+                    done_idx = torch.arange(batch, device=device)[gate]
+                    for value in done_idx.tolist():
+                        stop_reasons[int(value)] = "full_residual"
+                    active[done_idx] = False
+                else:
+                    done_idx = (torch.arange(batch, device=device)
+                                [candidate_done])
+                    for value in done_idx.tolist():
+                        stop_reasons[int(value)] = "native_tolerance"
+                    active[done_idx] = False
+        if corrections_enabled and level == 0:
+            due = (active & corr_enabled_col & calibration_done &
+                   (since_correction >= mg.num_restart) &
+                   (r_norm > 100.0 * tol_vec))
+            if bool(due.any().item()):
+                idx = torch.arange(batch, device=device)[due]
+                b_sub = b[idx]
+                x_sub = x[idx]
+                r_sub = r[idx]
+                cand_x, cand_r, accepted, _ = _coarse_correct_batch_torch(
+                    ctx, level, b_sub, x_sub, r_sub)
+                accepted_idx = idx[accepted]
+                rejected_idx = idx[~accepted]
+                if int(accepted_idx.numel()) > 0:
+                    x[accepted_idx] = cand_x[accepted]
+                    r[accepted_idx] = cand_r[accepted]
+                    r_tilde[accepted_idx] = r[accepted_idx]
+                    p[accepted_idx] = 0
+                    v[accepted_idx] = 0
+                    s[accepted_idx] = 0
+                    t[accepted_idx] = 0
+                    rho_prev[accepted_idx] = one[accepted_idx]
+                    alpha[accepted_idx] = one[accepted_idx]
+                    omega[accepted_idx] = one[accepted_idx]
+                    vcycles[accepted_idx] += 1
+                if int(rejected_idx.numel()) > 0:
+                    corr_enabled_col[rejected_idx] = False
+                    vcycles[rejected_idx] += 1
+                since_correction[idx] = 0
+                r_norm[idx] = _batch_norms(r[idx])
+                active_m = _batch_mask(active, r)
+        since_correction[active] += 1
+    remaining = active & (iterations >= int(max_iter))
+    for value in torch.arange(batch, device=device)[remaining].tolist():
+        stop_reasons[int(value)] = "iteration_limit"
+    return x, {
+        "iterations": iterations, "vcycles": vcycles,
+        "stop_reasons": stop_reasons, "breakdown_restarts": breakdowns}
+
+
+def _cycle_batch_torch(ctx, level, b, x0):
+    mg = ctx.mg
+    if level == 0 and mg.outer_solver == "fgmres":
+        return _cycle_batch_fgmres_torch(ctx, 0, b, mg.max_iter, x0)
+    if level == 0 and mg.outer_solver == "ca-gcr":
+        raise NotImplementedError(
+            "Torch batched LegacyMG does not implement outer='ca-gcr'; "
+            "fall back to per-source solves for this outer")
+    if level == 0:
+        b_norm = _batch_norms(b)
+        tol_vec = mg.tol * torch.clamp(b_norm, min=1e-30)
+        max_iter = int(mg.max_iter)
+    else:
+        b_norm = _batch_norms(b)
+        tol_vec = mg.coarse_tol * torch.clamp(b_norm, min=1e-30)
+        max_iter = int(mg.coarse_max_iter)
+    return _cycle_batch_bicgstab_torch(ctx, level, b, tol_vec, max_iter, x0)
+
+
+def solve_batch_tensors_torch(mg, b_batch, x0_batch=None):
+    if b_batch.ndim != 7 or tuple(int(v) for v in b_batch.shape[1:3]) != (4, 3):
+        raise ValueError(
+            "Torch LegacyMG solve_batch expects [B,4,3,X,Y,Z,T], got "
+            f"{tuple(b_batch.shape)}")
+    batch = int(b_batch.shape[0])
+    lat = tuple(int(v) for v in b_batch.shape[3:])
+    if lat != tuple(int(v) for v in mg.lat_size):
+        raise ValueError(
+            f"batched source lattice {lat} != hierarchy lattice {mg.lat_size}")
+    b_flat = b_batch.reshape(batch, 12, *lat)
+    x0_flat = (x0_batch.reshape(batch, 12, *lat)
+               if x0_batch is not None else None)
+    if mg.support_parity:
+        b_e, b_o = _split_parity_batch_torch(b_flat)
+        b_rhs = mg.op_list[0].give_b_parity_batch(b_e=b_e, b_o=b_o)
+        ctx = _LegacyBatchContext(mg, b_flat, b_e, b_o)
+        x0_rhs = None
+        if x0_flat is not None:
+            _, x0_o = _split_parity_batch_torch(x0_flat)
+            x0_rhs = x0_o
+    else:
+        b_rhs = b_flat
+        ctx = _LegacyBatchContext(mg, b_flat, None, None)
+        x0_rhs = x0_flat
+    x_rhs, stats = _cycle_batch_torch(ctx, 0, b_rhs, x0_rhs)
+    if mg.support_parity:
+        x_e = mg.op_list[0].give_x_e_batch(b_e=b_e, x_o=x_rhs)
+        x_flat = _merge_parity_batch_torch(x_e, x_rhs)
+    else:
+        x_flat = x_rhs
+    x_batch = x_flat.reshape(batch, 4, 3, *lat)
+    rel, absolute = _full_relative_residual_batch_torch(
+        ctx, x_rhs, (b_e, b_o) if mg.support_parity else None)
+    stats = dict(stats)
+    stats["relative_residuals"] = [float(v) for v in rel.tolist()]
+    stats["absolute_residuals"] = [float(v) for v in absolute.tolist()]
+    stats["iterations_list"] = [int(v) for v in
+                                stats["iterations"].tolist()]
+    stats["vcycles_list"] = [int(v) for v in
+                             stats.get("vcycles", torch.zeros_like(
+                                 stats["iterations"])).tolist()]
+    stats["stop_reasons_list"] = list(stats.get(
+        "stop_reasons", ["iteration_limit"] * batch))
+    return x_batch, stats
+
+
+def solve_batch_sources_torch(mg, sources, outputs, *, source_indices,
+                              batch_index, tolerance):
+    from time import perf_counter
+    count = len(sources)
+    if len(outputs) != count or len(source_indices) != count:
+        raise RuntimeError("solve_batch input/output/index length mismatch")
+    if count == 0:
+        return []
+    b_batch = torch.stack(
+        [source.reshape([4, 3, *mg.lat_size]) for source in sources], dim=0)
+    started = perf_counter()
+    x_batch, stats = solve_batch_tensors_torch(mg, b_batch)
+    elapsed = perf_counter() - started
+    per_source = elapsed / float(count)
+    rel_values = stats["relative_residuals"]
+    iterations = stats["iterations_list"]
+    vcycles = stats["vcycles_list"]
+    stop_reasons = stats["stop_reasons_list"]
+    rows = []
+    for offset in range(count):
+        output = outputs[offset]
+        expected = tuple(int(v) for v in output.shape)
+        if expected != tuple(int(v) for v in sources[offset].shape):
+            raise RuntimeError("solve_batch output shape mismatch")
+        output.copy_(x_batch[offset].reshape(expected))
+        relative = float(rel_values[offset])
+        row = {
+            "source_index": int(source_indices[offset]),
+            "batch_index": int(batch_index),
+            "seconds": float(per_source),
+            "batch_seconds": float(elapsed),
+            "iterations": int(iterations[offset]),
+            "vcycles": int(vcycles[offset]),
+            "relative_residual": relative,
+            "full_relative_residual": relative,
+            "independent_relative_residual": relative,
+            "native_full_relative_residual": None,
+            "native_relative_residual": None,
+            "residual_source": "torch_batched_full_operator_residual",
+            "preconditioner_gate_events": 0,
+            "stop_reason": str(stop_reasons[offset]),
+            "native_residual": None,
+            "converged": bool(relative <= float(tolerance)),
+            "fused_multi_rhs_kernel": True,
+            "native_multi_rhs_kernel": False,
+            "batch_kernel_granularity": "batched_torch_operator_krylov",
+            "fused_rhs_width": int(count),
+            "fused_rhs_total": int(count),
+            "fused_multi_rhs_scope": (
+                "torch_batched_operator_matvec_parity_batch_krylov_"
+                "vector_ops;restrict_prolong_batched;mpi_halo_single_"
+                "sendrecv_per_face"),
+            "native_group_solver": "torch_LegacyMultigrid_batched",
+        }
+        rows.append(row)
+    mg._cycle_stats = dict(stats)
+    mg.convergence_history = []
+    mg.last_solve_report = {
+        "backend": "torch",
+        "variant": "legacy_batched",
+        "outer_solver": ("FGMRES(10)" if mg.outer_solver == "fgmres"
+                         else "BiCGStab"),
+        "iterations": max(iterations) if iterations else 0,
+        "relative_residual": max(rel_values) if rel_values else 0.0,
+        "fused_multi_rhs_kernel": True,
+        "native_multi_rhs_kernel": False,
+        "batch_kernel_granularity": "batched_torch_operator_krylov",
+        "fused_multi_rhs_scope": (
+            "torch_batched_operator_matvec_parity_batch_krylov_"
+            "vector_ops;restrict_prolong_batched;mpi_halo_single_"
+            "sendrecv_per_face"),
+        "source_reports": rows,
+    }
+    return rows
 
 
 # ---------------------------------------------------------------------------

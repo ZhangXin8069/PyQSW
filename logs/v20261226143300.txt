@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 14:33 (v20261226143300)
+阶段: B1 LegacyMultigrid 批驱动（solve_batch/_legacy_batch）移植与对齐
+================================================================================
+- torch_backend 新增 batched Legacy-MG 驱动（上游 _legacy_batch 移植）：
+  * `_LegacyBatchContext`、`_split/_merge_parity_batch_torch`、
+    `_full_apply_batch_torch`、`_full_relative_residual_batch_torch`、
+    `_coarse_correct_batch_torch`、`_batched_mr_steps_torch`、
+    `_vcycle_preconditioner_batch_torch`、`_cycle_batch_bicgstab_torch`、
+    `_cycle_batch_fgmres_torch`、`_cycle_batch_torch`；
+  * 公共入口 `solve_batch_tensors_torch`/`solve_batch_sources_torch`；
+  * LegacyMultigrid.fused_batch_available 对非 CUDA bicgstab/fgmres 返回 True，
+    solve_batch 接入；ca-gcr 批路径按上游抛 NotImplementedError。
+- 对齐修正：`OperatorTorch.matvec_eo_batch/oe_batch` 从逐源 stack 改为上游
+  `_parity_batch_hop` 批量 einsum 口径（含 t 方向 parity mask 规则、roll 上下文
+  支持多 rank halo），修复 batch parity 与上游约 1e-7 的舍入差
+  （give_b_parity_batch diff 2.38e-7 -> 0；matvec_parity_batch diff 4.77e-7 -> 0）。
+- 直接上游差分（c64 4^4，B=2，min_size=2，levels=2，dof[12,24]，seed=123）：
+  * solve_batch_tensors：support_parity=False/True × bicgstab/fgmres 共 4 组，
+    解 maxdiff=0.0，iterations/vcycles/stop_reasons/relative_residuals/
+    absolute_residuals 全部一致。
+  * solve_batch_sources：输出 maxdiff=0.0，报告键集合一致。
+- 本地单测 `test_legacy_multigrid_torch_reference` 扩展 batch/parity batch/
+  fused_batch_available/ca-gcr 抛错断言；本地 78 tests（1 skipped）OK；上游直接
+  差分 L8 76/76+extra 20/20、--l16 L16 9/9 全部 PASS。
+- 结论：B1 剩余 coarse_assets HDF5 加载、_cycle_absolute_tolerance_reference、
+  真实多 rank 与 L8/L16 较大格点差分。

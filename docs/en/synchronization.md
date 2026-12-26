@@ -930,3 +930,20 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > _legacy_batch, _cycle_absolute_tolerance_reference, real multi-rank and
 > larger L8/L16 comparisons (4^4 small-lattice alignment is not yet an
 > L8/L16 equivalence claim).
+
+
+> 2026-12-26 B1 LegacyMultigrid batched driver (partial): ported upstream
+> _legacy_batch (`solve_batch_tensors_torch`/`solve_batch_sources_torch`,
+> batched BiCGStab + periodic coarse correction, batched FGMRES(10),
+> per-RHS locking/breakdown, MR V-cycle, parity batch RHS/Schur, reporting
+> rows); LegacyMultigrid.fused_batch_available True for non-CUDA
+> bicgstab/fgmres and solve_batch wired (ca-gcr batch raises
+> NotImplementedError per upstream).  Rewrote OperatorTorch
+> matvec_eo_batch/oe_batch to upstream `_parity_batch_hop` batched einsum
+> summation with distributed roll context support.  Direct upstream diff
+> c64 4^4 B=2 support_parity False/True x bicgstab/fgmres: solve_batch_tensors
+> solution maxdiff=0.0 and identical iterations/vcycles/stop_reasons/
+> relative/absolute residuals; solve_batch_sources outputs diff=0.0 and same
+> report keys; 78 local tests; upstream differentials L8 96/96 + L16 9/9.
+> Remaining B1: coarse_assets HDF5 loading, _cycle_absolute_tolerance_reference,
+> real multi-rank and larger L8/L16 comparisons.
