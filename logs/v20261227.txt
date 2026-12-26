@@ -90,9 +90,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` HEAD `2e2b8d5`（本轮提交前）；最新里程碑标签 `stab11`（target
-  `5700bb6ea8fc8b3b82b9912a3061f7c0bba375c4`，tag 对象
-  `46556466bad329c4ae5a4acc3c95f2d54e269dcf`，已推送 origin/gitlab）；前序标签
+- 仓库：`main` 里程碑提交 `7ff81f9`；最新里程碑标签 `stab12`（target
+  `7ff81f99acf78b192c4e97c12037df1038e2c527`，tag 对象
+  `2a74463ab395ae4c74b812078d14e859c2f205d8`，已推送 origin/gitlab）；前序标签 `stab11`（target `5700bb6`）、
   `stab10`（target `b41c67b`）/`stab9`（target `d0bbc18`）等均保留。
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；

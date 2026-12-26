@@ -48,3 +48,6 @@
   `cpp/qsw/src/qsw_host.c`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`。
 - 监控：旧会话 Monitor `bhls45ru6` 30min 到期后重派为 **`b3li7pv7d`**
   （100s，指向 `logs/v20261227.txt`）；独立守护 PID18585 存活；队列仅 DONE。
+- 里程碑标签：`stab12` 已创建并推送 origin/gitlab（target `7ff81f9`
+  `7ff81f99acf78b192c4e97c12037df1038e2c527`，tag 对象 `2a74463ab395ae4c74b812078d14e859c2f205d8`；
+  tag message follow stab11 三点格式）。
