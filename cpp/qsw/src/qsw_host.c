@@ -1112,7 +1112,7 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
     QswDslashArgs args;
     int status;
     if (b == 0 || b->dtype != QSW_LAT_C64 || n_rhs < 1 || n_rhs > 16 ||
-        b->grid[1] != 1 || b->dims[3] <= 0 ||
+        b->dims[3] <= 0 ||
         (b->dims[3] & 1))
         return QSW_STATUS_INVALID;
     if (n_rhs == 1)
@@ -1265,7 +1265,7 @@ static int spawn_dslash_batch_c128(const QswBase *b, int32_t parity,
     QswDslashArgs args;
     int status;
     if (b == 0 || b->dtype != QSW_LAT_C128 || n_rhs < 1 || n_rhs > 16 ||
-        b->grid[1] != 1 || b->dims[3] <= 0 ||
+        b->dims[3] <= 0 ||
         (b->dims[3] & 1))
         return QSW_STATUS_INVALID;
     if (n_rhs == 1)
@@ -4377,13 +4377,12 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     if (status != QSW_STATUS_OK) return status;
     b.gauge = (const void *)(intptr_t)gauge;
     {
-        /* Default-on for eligible c64 plain multi-RHS (single-rank or
-         * Gy=1 multi-rank with even T, including x/t/xz-split);
+        /* Default-on for eligible c64 plain multi-RHS (single-rank or any
+         * multi-rank grid split with even T);
          * PYQSW_MRHS_C64_BATCH=0 forces the generic serial path. */
         const char *e64b = getenv("PYQSW_MRHS_C64_BATCH");
         int batch_on = !(e64b != 0 && e64b[0] == '0');
-        int batch_geom_ok = (b.grid[1] == 1 &&
-                             b.dims[0] > 0 && b.dims[1] > 0 &&
+        int batch_geom_ok = (b.dims[0] > 0 && b.dims[1] > 0 &&
                              b.dims[2] > 0 && b.dims[3] > 0 &&
                              (b.dims[3] & 1) == 0);
         if (batch_on && b.dtype == QSW_LAT_C64 && batch_geom_ok &&
@@ -4415,11 +4414,10 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     }
     if (b.dtype == QSW_LAT_C128 && n_rhs > 1 && n_rhs <= 16 &&
         p[QSW_USE_INITIAL_GUESS] == 0 &&
-        b.grid[1] == 1 &&
         b.dims[0] > 0 && b.dims[1] > 0 && b.dims[2] > 0 &&
         b.dims[3] > 0 && (b.dims[3] & 1) == 0) {
-        /* Default-on for eligible c128 plain multi-RHS (single-rank or
-         * Gy=1 multi-rank with even T, including x/t/xz-split);
+        /* Default-on for eligible c128 plain multi-RHS (single-rank or any
+         * multi-rank grid split with even T);
          * PYQSW_MRHS_C128_BATCH=0 forces the generic serial path. */
         const char *e128b = getenv("PYQSW_MRHS_C128_BATCH");
         int batch128_on = !(e128b != 0 && e128b[0] == '0');
@@ -5480,8 +5478,7 @@ static int clover_mrhs_msym_apply_c64(const QswBase *b,
     char *tmp_b = (char *)tmp;
     int status;
     (void)vec_bytes; (void)in_b; (void)out_b; (void)tmp_b;
-    if (n_rhs > 1 && b->dtype == QSW_LAT_C64 &&
-        b->grid[1] == 1) {
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C64) {
         status = spawn_dslash_batch_c64(b, 0, 0, tmp, in, n_rhs, len);
     } else {
         int r;
@@ -5494,8 +5491,7 @@ static int clover_mrhs_msym_apply_c64(const QswBase *b,
     status = spawn_clover_apply_batch(b, 0, ee_sm, tmp, 0, tmp, 0.0,
                                       n_rhs, len, compact_mode);
     if (status != QSW_STATUS_OK) return status;
-    if (n_rhs > 1 && b->dtype == QSW_LAT_C64 &&
-        b->grid[1] == 1) {
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C64) {
         status = spawn_dslash_batch_c64(b, 1, 0, out, tmp, n_rhs, len);
     } else {
         int r;
@@ -5773,7 +5769,7 @@ done:
  * once per call (compact=3 batch kernel shares each inverse tile across the
  * RHS batch), followed by the same fail-closed true-residual check contract as
  * the single-source solver.  Enabled by default for eligible c64 plain
- * multi-RHS calls (single-rank or supported Gy=1 multi-rank geometry);
+ * multi-RHS calls (single-rank or any multi-rank grid geometry);
  * PYQSW_MRHS_C64_BATCH=0 forces the generic path. */
 static int clover_mrhs_c64_plain_batch_impl(
     const QswBase *b, long long fermion_out_batch,
@@ -5900,8 +5896,7 @@ static int clover_mrhs_msym_apply_c128(const QswBase *b,
     char *tmp_b = (char *)tmp;
     int status;
     (void)vec_bytes; (void)in_b; (void)out_b; (void)tmp_b;
-    if (n_rhs > 1 && b->dtype == QSW_LAT_C128 &&
-        b->grid[1] == 1) {
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C128) {
         status = spawn_dslash_batch_c128(b, 0, 0, tmp, in, n_rhs, len);
     } else {
         int r;
@@ -5914,8 +5909,7 @@ static int clover_mrhs_msym_apply_c128(const QswBase *b,
     status = spawn_clover_apply_batch(b, 0, ee_sm, tmp, 0, tmp, 0.0,
                                       n_rhs, len, compact_mode);
     if (status != QSW_STATUS_OK) return status;
-    if (n_rhs > 1 && b->dtype == QSW_LAT_C128 &&
-        b->grid[1] == 1) {
+    if (n_rhs > 1 && b->dtype == QSW_LAT_C128) {
         status = spawn_dslash_batch_c128(b, 1, 0, out, tmp, n_rhs, len);
     } else {
         int r;
@@ -6201,7 +6195,7 @@ done:
  * once per call (compact=3 batch kernel shares each inverse tile across the
  * RHS batch), followed by the same fail-closed true-residual check contract as
  * the single-source solver.  Enabled by default for eligible c128 plain
- * multi-RHS calls (single-rank or supported Gy=1 multi-rank geometry);
+ * multi-RHS calls (single-rank or any multi-rank grid geometry);
  * PYQSW_MRHS_C128_BATCH=0 forces the generic path. */
 static int clover_mrhs_c128_plain_batch_impl(
     const QswBase *b, long long fermion_out_batch,

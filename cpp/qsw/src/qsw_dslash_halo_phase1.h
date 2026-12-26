@@ -1,10 +1,9 @@
 /*
  * qsw_dslash_halo_phase1.h — LDM/DMA halo phase-1 pack + high-face hop.
  *
- * Used for process grids split along x and/or time (Gy=Gz=1), matching the
- * production layouts.  Replaces the old scalar full-grid phase-1 sweep:
- *   - low x face raw source pack (contiguous channel-major copy)
- *   - high x face backward-hop contribution (span LDM hop)
+ * Used for arbitrary 4D process grids.  Replaces the old scalar full-grid
+ * phase-1 sweep:
+ *   - low x/y/z face raw source pack and high-face backward-hop contribution
  *   - low time t2=0 raw source gather / high time t2=Ht-1 backward hop
  * Batch mode (a->n_rhs>1, a->rhs_stride elements between RHS vectors) loops
  * RHS while loading/reconstructing each gauge chunk only once; halo buffers
@@ -32,8 +31,10 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
     const int64_t HS = a->half_sites;
     const int elem = (int)sizeof(T);
     const int max_span = QSW_LDM_BUF_BYTES / (12 * elem);
-    const int Gx = a->grid[0], Gz = a->grid[2], Gt = a->grid[3];
+    const int Gx = a->grid[0], Gy = a->grid[1], Gz = a->grid[2];
+    const int Gt = a->grid[3];
     const int64_t Fx = (int64_t)Y * Z * Ht;
+    const int64_t Fy = (int64_t)X * Z * Ht;
     const int64_t Fz = (int64_t)X * Y * Ht;
     const int64_t Ft = (int64_t)X * Y * Z;
     const int B = (a->n_rhs > 1) ? a->n_rhs : 1;
@@ -105,6 +106,65 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
                 if (qsw_dma_rows_put(sb_r + pos * elem,
                                      ldm_out, Fx, 12, len, elem) != 0) {
                     a->error = 1; return;
+                }
+            }
+        }
+    }
+
+    if (Gy > 1) {
+        int sign_y = (a->coord[1] == Gy - 1) ? a->phase[1] : 1;
+        int line = Z * Ht;
+        int span = max_span;
+        if (span > 256) span = 256;
+        if (span < Ht) span = Ht;
+        int nchunk = (line + span - 1) / span;
+        int64_t cid, total = (int64_t)X * nchunk;
+        for (cid = tid; cid < total; cid += 64) {
+            int x = (int)(cid / nchunk);
+            int ch = (int)(cid % nchunk);
+            int pos = ch * span;
+            int len = (line - pos < span) ? (line - pos) : span;
+            int64_t idx = ((int64_t)x * Z * Ht) + pos;
+            int64_t low_base = ((int64_t)(x * Y) * Z * Ht) + pos;
+            int64_t high_base = ((int64_t)(x * Y + (Y - 1)) * Z * Ht) + pos;
+            for (r = 0; r < B; ++r) {
+                const char *in_r = in_b + (int64_t)r * rstride * elem;
+                char *sf_r = (char *)a->send_fwd[1] +
+                             (int64_t)r * 12 * Fy * elem;
+                if (qsw_dma_rows_get(ldm_src, in_r + low_base * elem,
+                                     HS, 12, len, elem) != 0 ||
+                    qsw_dma_rows_put(sf_r + idx * elem, ldm_src,
+                                     Fy, 12, len, elem) != 0) {
+                    a->error = 1; return;
+                }
+            }
+            {
+                int64_t go = ((int64_t)(source * 36 + 1) * HS + high_base);
+                if (qsw_dma_rows_get(ldm_g, g_b + go * elem,
+                                     4 * HS, 6, len, elem) != 0) {
+                    a->error = 1; return;
+                }
+                DSLASH_P1_RECON_OR_GENERAL(g_b + go * elem, len);
+                for (r = 0; r < B; ++r) {
+                    const char *in_r = in_b + (int64_t)r * rstride * elem;
+                    char *sb_r = (char *)a->send_bwd[1] +
+                                 (int64_t)r * 12 * Fy * elem;
+                    int q;
+                    if (qsw_dma_rows_get(ldm_src, in_r + high_base * elem,
+                                         HS, 12, len, elem) != 0) {
+                        a->error = 1; return;
+                    }
+                    for (q = 0; q < 12 * len; ++q) {
+                        ldm_out[q].re = 0;
+                        ldm_out[q].im = 0;
+                    }
+                    DSLASH_TILE_HOP_SPAN(ldm_src, len, ldm_g, len, 1, 1,
+                                         gs_b, sign_y, ldm_out, len,
+                                         0, 0, 0, len);
+                    if (qsw_dma_rows_put(sb_r + idx * elem, ldm_out,
+                                         Fy, 12, len, elem) != 0) {
+                        a->error = 1; return;
+                    }
                 }
             }
         }

@@ -1047,3 +1047,16 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   c128 **344.58/283.96ms** vs generic 367.45/333.89ms、c64 **159.61/138.96ms**
   vs generic164.87/163.43ms，maxdiff0/真残差 pass；L8 默认回归 maxdiff0
   （Jobs12022558/12022045/12022150）。详见日志 v20261227032700.txt。
+
+## 2026-12-27 — A1 M1 Gy-split / 任意 4D 多 rank batch
+
+- `qsw_dslash_halo_phase1.h` 新增 Gy>1 低/高 y 面 pack 与 backward-hop；c64/
+  c128 batch 头移除 Gy=1 限制并修正 y 面 halo 索引；host/slave geometry
+  gate/dispatch 泛化为任意 4D grid（仅 dims>0、偶 T），single RHS Gy>1 同走
+  phase1/tiled_mr 路径。最终生产库 **1571820 B** sha256 `52c36dad…e24c`
+  （host `defe7ee2…b066a`、slave `778cc087…6eee97`、c64/c128/phase1 头
+  `a455e9a2`/`3c17ba3c`/`e91e11b5`）。
+- L16 4-rank xy grid(2,2,1,1) 默认 c128 306.27/248.59ms（vs generic334.13/
+  305.80ms）、c64 156.24/138.40ms（vs generic162.83/161.17ms）；yz
+  grid(1,2,2,1) c128 339.55/284.54ms、c64 160.52/141.69ms，均 maxdiff0
+  （Jobs12022965/12023009/12023036/12023338）。详见 v20261227034600.txt。

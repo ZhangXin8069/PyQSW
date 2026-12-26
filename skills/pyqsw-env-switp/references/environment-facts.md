@@ -2990,3 +2990,19 @@
   c128 367.450/333.885ms、c64 164.871/163.432ms；L8 默认回归 Job12022150
   c128 134.587/115.133ms、c64 79.657/71.348ms、maxdiff0。Monitor 重派
   `b50bd8xce`。
+
+### 2026-12-27 — A1 M1 Gy-split / 任意 4D 多 rank batch
+
+- phase1 halo 头新增 Gy>1 低/高 y 面 pack 与高面 backward-hop（按 x 平面
+  z*t 行分块、LDM 流式）；c64/c128 batch 头去 Gy=1 限制并修正 y 面 halo
+  索引；host/slave geometry gate/dispatch 泛化为任意 4D grid，single RHS
+  Gy>1 同走 phase1/tiled_mr。
+- 最终生产库 1571820 B sha256
+  `52c36dadd4155284bd4fd8be867f1f95097bc61941a65ccd0559544c5170e24c`
+  （host `defe7ee2…b066a`、slave `778cc087…6eee97`、c64/c128/phase1 头
+  `a455e9a2…fbcf19`、`3c17ba3c…6231`、`e91e11b5…6b8f`）。
+- L16 4-rank xy grid(2,2,1,1) B=2：默认 c128 306.269/248.589ms（its[9,9]，
+  max_true5.752e-9，maxdiff0）、c64 156.242/138.403ms（its[7,7]，
+  max_true2.782e-7，maxdiff0）；generic env=0 c128 334.127/305.804ms、c64
+  162.826/161.173ms；yz grid(1,2,2,1) c128 339.551/284.540ms、c64
+  160.520/141.685ms，maxdiff0（Jobs12022965/12023009/12023036/12023338）。

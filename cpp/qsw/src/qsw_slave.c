@@ -1802,7 +1802,7 @@ void qsw_dslash_slave(void *argp)
         }
         return;
     }
-    if (a->n_rhs > 1 && a->grid[1] == 1) {
+    if (a->n_rhs > 1) {
         if (a->dtype == 2) {
             if (a->halo_phase == 1) {
                 dslash_halo_phase1_c64(a, tid);
@@ -1835,8 +1835,7 @@ void qsw_dslash_slave(void *argp)
         else dslash_ldm_c64(a, tid);
         return;
     }
-    if (a->halo_phase == 1 && any_grid && a->grid[1] == 1 &&
-        (a->grid[0] > 1 || a->grid[2] > 1 || a->grid[3] > 1) &&
+    if (a->halo_phase == 1 && any_grid &&
         ht > 0 && ht <= cap) {
         if (a->dtype == 3) dslash_halo_phase1_c128(a, tid);
         else dslash_halo_phase1_c64(a, tid);

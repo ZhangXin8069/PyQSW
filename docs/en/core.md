@@ -147,7 +147,7 @@ A c64/c128 row-major batch compact Clover kernel (`compact=3`) and default-on
 eligible plain lockstep paths (single-rank or x/t-split multi-rank with
 `grid[1]=grid[2]=1` and even T; `PYQSW_MRHS_C64_BATCH=0` /
 `PYQSW_MRHS_C128_BATCH=0` fall back to generic) are now in production SW
-library **1579249 B** sha256 `22174f6b…8f35`; the single-source alpha half-step
+library **1571820 B** sha256 `52c36dad…e24c`; the single-source alpha half-step
 early convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 ->
 0). c128 adds `qsw_dslash_batch_ldm_c128.h` (RHS chunking preserving full
 z-tile), a c128 batch Clover kernel and an 8-vector persistent workspace
@@ -161,7 +161,11 @@ generic337.25/307.51ms, 4-rank xz-split c128 **344.58/283.96ms** vs current
 generic367.45/333.89ms and c64 **159.61/138.96ms** vs generic164.87/163.43ms,
 maxdiff0; c64 L8/L16/2-rank/4-rank/xz all maxdiff0
 (Jobs12018052/12018105/12018166/12018258/12018405/12018867/12018944/12019045/
-12020091/12020291/12020579/12022558).  Real SWPyTorch 2-MPE compact parity matches the
+12020091/12020291/12020579/12022558); arbitrary 4D multi-rank Gy>1 is also
+covered: 4-rank xy-split grid(2,2,1,1) default c128 **306.27/248.59ms** vs
+generic334.13/305.80ms and c64 **156.24/138.40ms** vs generic162.83/161.17ms,
+and yz-split grid(1,2,2,1) c128 339.55/284.54ms, c64 160.52/141.69ms, all
+maxdiff0 (Jobs12022965/12023009/12023036/12023338).  Real SWPyTorch 2-MPE compact parity matches the
 global reference maxdiff=0 (Job12008580), and antiperiodic multi-rank
 Legacy-MG phases pass L16 2/4-rank (Jobs12010478/12010554).  Remaining major
 gaps: shared c128 batch dslash/Clover/vecdot kernels and multi-rank plain batch

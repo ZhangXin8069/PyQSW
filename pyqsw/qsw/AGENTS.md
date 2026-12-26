@@ -567,3 +567,11 @@
   grid(2,1,2,1) B=2 默认 c128 344.58/283.96ms（generic 367.45/333.89ms）、
   c64 159.61/138.96ms（generic 164.87/163.43ms），maxdiff0；生产库 1579249B
   sha256 `22174f6b…8f35`。详见日志 v20261227032700.txt。
+
+## 2026-12-27 更新（Gy-split / 任意 4D 多 rank batch）
+
+- eligible c64/c128 plain batch lockstep 现支持任意 4D 多 rank 分片（单 rank
+  不变）；L16 4-rank xy grid(2,2,1,1) 默认 c128 306.27/248.59ms（generic
+  334.13/305.80ms）、c64 156.24/138.40ms（generic 162.83/161.17ms），yz
+  grid(1,2,2,1) maxdiff0；生产库 1571820B sha256 `52c36dad…e24c`。详见日志
+  v20261227034600.txt。

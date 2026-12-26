@@ -1,0 +1,40 @@
+================================================================================
+时间: 2026-12-27 03:46 (v20261227034600)
+阶段: A1 M1 Gy-split（任意 4D 多 rank 网格）批路径收束
+================================================================================
+- 实现：
+  * `qsw_dslash_halo_phase1.h` 新增 Gy>1 分支：低 y 面 raw source pack 与
+    高 y 面 backward-hop 预计算（按 x 平面 z*t 行分块、64 从核分发，LDM 流式）；
+    phase1 头现支持任意 4D grid 分片（Gx/Gy/Gz/Gt）。
+  * c64/c128 batch dslash 头移除 Gy=1 限制：spatial d=0/1 统一
+    `gdim=(d==0)?Gx:Gy`，y 方向 halo 索引修正为 `x*Z+zo`（与 tiled_mr/
+    single 协议一致）。
+  * host/slave：batch geometry gate 放宽为任意 grid（仅要求 dims>0 且偶 T）；
+    batch dispatch 去除 grid 限制；phase1 dispatch 泛化为任意 any_grid；
+    single RHS Gy>1 同步走 phase1/tiled_mr 路径，确保 batch 与单源同
+    kernel、maxdiff0。
+- 构建：完整 host+slave 重编成功；最终生产库与仓库逐字节同步：
+  `libpyqsw_qsw.so` **1571820 B** sha256
+  `52c36dadd4155284bd4fd8be867f1f95097bc61941a65ccd0559544c5170e24c`；
+  `qsw_host.c` `defe7ee254e3a7ce48a4aa5fb107052120dea37f2239182d541e7744ae2b066a`、
+  `qsw_slave.c` `778cc0877c5df477b84e8f89a94a9969f2ac2fc196ba211b2d060bf0e97eee97`、
+  c64 头 `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
+  c128 头 `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
+  phase1 头 `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
+- 实测（L16 4-rank，grid(2,2,1,1) xy-split local(8,8,16,32)，B=2）：
+  * 默认（Job12022965 预最终库 / Job12023338 最终库）：
+    c128 **308.105/248.229ms** 与 **306.269/248.589ms**，its[9,9]，
+    rel=[5.413e-9,5.752e-9]，max_true5.752e-9，**maxdiff0**；
+    c64 **158.030/138.292ms** 与 **156.242/138.403ms**，its[7,7]，
+    rel=[2.783e-7,2.739e-7]，max_true2.782e-7，**maxdiff0**；
+  * 当前 generic（env=0，Job12023009）：c128 334.127/305.804ms、c64
+    162.826/161.173ms，maxdiff0；batch c128 约 -8.3%/-18.7%，c64
+    约 -4.0%/-14.1%；
+  * 组合 yz-split grid(1,2,2,1)（Job12023036）：默认 c128
+    339.551/284.540ms、c64 160.520/141.685ms，its/max_true 正常、
+    **maxdiff0**。
+- 结论：A1 M1 plain c64/c128 batch lockstep 现已覆盖单 rank 与任意 4D
+  多 rank 分片，全部 maxdiff0/真残差 fail-closed 且优于当前 generic；
+  下一步 mixed multi-RHS 复用，以及 A5/A6 fused allgatherv 等。
+- 监控：会话 Monitor 当前 `b50bd8xce`（100s，若到期按约定重派）；独立守护
+  PID18585 存活；队列仅历史 DONE。

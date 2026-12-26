@@ -930,3 +930,13 @@ metadata:
   c128 344.58/283.96ms vs generic367.45/333.89ms、c64 159.61/138.96ms vs
   generic164.87/163.43ms，maxdiff0；L8 默认回归 maxdiff0（Jobs12022558/
   12022045/12022150）；日志 v20261227032700.txt。Monitor 重派 `b50bd8xce`。
+
+### 2026-12-27 — A1 M1 Gy-split 与任意 4D 多 rank batch 收束
+
+- phase1 halo 新增 Gy>1 低/高 y 面 pack 与 backward-hop，batch 头去 Gy=1
+  限制并修正 y 面索引，host/slave geometry gate/dispatch 泛化为任意 4D grid；
+  single RHS Gy>1 同走 phase1/tiled_mr。最终生产库 1571820B sha256
+  `52c36dad…e24c`；L16 4-rank xy grid(2,2,1,1) 默认 c128 306.27/248.59ms vs
+  generic334.13/305.80ms、c64 156.24/138.40ms vs generic162.83/161.17ms，
+  yz grid(1,2,2,1) c128 339.55/284.54ms、c64 160.52/141.69ms，maxdiff0
+  （Jobs12022965/12023009/12023036/12023338）；日志 v20261227034600.txt。

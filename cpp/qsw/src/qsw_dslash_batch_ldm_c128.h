@@ -1,6 +1,6 @@
 /*
  * qsw_dslash_batch_ldm_c128.h — c128 multi-RHS phase-2 dslash (production
- * grids Gy=1, Gx/Gz/Gt arbitrary splits).  RHS vectors are processed in chunks that
+ * grids with arbitrary 4D splits).  RHS vectors are processed in chunks that
  * fit the LDM pool with one output chunk + source + gauge:
  * (12*b_chunk + 21)*span*elem <= QSW_LDM_POOL_BYTES, preserving the full
  * z-tile; gauge chunks are loaded/reconstructed once per direction per chunk
@@ -37,7 +37,7 @@ static void dslash_batch_p2_c128(QswDslashArgs *a, int tid)
     int tz = 0, span = 0, nzt, cand;
     int hyb = 0, r_rem = 0, nseg = 0;
     int64_t nblk, blk;
-    if (Ht <= 0 || B <= 1 || B > 16 || Gy != 1) {
+    if (Ht <= 0 || B <= 1 || B > 16) {
         a->error = 2; return;
     }
     /* Prefer a full-z tile with balanced hybrid row split when X*Y in (64,128)
@@ -151,7 +151,7 @@ static void dslash_batch_p2_c128(QswDslashArgs *a, int tid)
         for (d = 0; d < 2; ++d) {
             const int dim = (d == 0) ? X : Y;
             const int cur = (d == 0) ? x : y;
-            const int gdim = (d == 0) ? Gx : 1;
+            const int gdim = (d == 0) ? Gx : Gy;
             int n[2];
             int dir = d;
             int dag = 0;
@@ -181,7 +181,9 @@ static void dslash_batch_p2_c128(QswDslashArgs *a, int tid)
                     BD_HOP(r, 0, 0, 0, span);
                 }
             } else {
-                int64_t fbase = ((int64_t)y * Z + z0) * Ht;
+                int64_t fbase = (d == 0)
+                    ? ((int64_t)y * Z + z0) * Ht
+                    : ((int64_t)x * Z + z0) * Ht;
                 int64_t go = ((int64_t)(target * 36 + d) * HS + base_tile);
                 BD_GL(g_b + go * elem, span);
                 gs = gs_f; sign = hp_fwd[d];
@@ -222,7 +224,9 @@ static void dslash_batch_p2_c128(QswDslashArgs *a, int tid)
                     BD_HOP(r, 0, 0, 0, span);
                 }
             } else {
-                int64_t fbase = ((int64_t)y * Z + z0) * Ht;
+                int64_t fbase = (d == 0)
+                    ? ((int64_t)y * Z + z0) * Ht
+                    : ((int64_t)x * Z + z0) * Ht;
                 for (r = 0; r < bc; ++r) {
                     const char *fr = (const char *)a->recv_bwd[d] +
                                      (int64_t)(r0 + r) * 12 * face_sites[d] * elem +
