@@ -955,3 +955,12 @@
 > 全量 L16 与真实 SW-MPI 仍待。A9 前置 SW 探针 Job11989681：手动 odd local
 > (8,8,7,16) 被 native validate_geometry 以 status1 invalid 拒绝，even control
 > 通过（fail-closed 确认；奇数/非均匀 local dims 需 C 几何/奇偶/halo 重构）。
+
+
+> 2026-12-26 A4 性能/内存基线：L8 block4 E4 null/stencil c128 0.259/0.394s、
+> c64 0.371/0.343s；L16 c128 4.396/4.222s、c64 6.789/3.229s；tiny 4^3×4
+> local/tagged c128 8.1ms vs 31.3ms（Job11984435）。工作区模型：local/windowed
+> 4*vbytes + 33-tensor 输出；tagged 3*vbytes + tags_local(33*lvol*csize) +
+> gtags(33*gvol*csize) + q(33*E*E*lvol*csize) + schur_batch(batch*vbytes)；
+> degenerate 重复 shift 由 mult[33] 模坐标合并。退化局部块（奇数/extent=1）受
+> A9 validate_geometry 偶数约束（Job11989681 status1 fail-closed）联动处理。

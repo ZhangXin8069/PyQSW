@@ -1093,3 +1093,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > validate_geometry with status 1 invalid; even control accepted (fail-closed
 > confirmed; odd/non-uniform local dims require C geometry/parity/halo
 > refactor).
+
+
+> 2026-12-26 A4 performance/memory baseline: L8 block4 E4 null/stencil
+> 0.259/0.394s (c128), 0.371/0.343s (c64); L16 4.396/4.222s (c128),
+> 6.789/3.229s (c64); tiny 4^3x4 local/tagged c128 8.1ms vs 31.3ms
+> (Job11984435).  Working-set models: local/windowed 4*vbytes + 33-tensor
+> outputs; tagged 3*vbytes + tags_local(33*lvol*csize) + gtags(33*gvol*csize)
+> + q(33*E*E*lvol*csize) + schur_batch(batch*vbytes); degenerate repeated
+> shifts merged via mult[33] modulo coordinates.  Degenerate odd/one local
+> extent remains linked to A9 even-extent validate_geometry fail-closed
+> (Job11989681).

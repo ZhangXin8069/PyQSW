@@ -2413,3 +2413,8 @@
 - A9 SW Job11989681：手动 odd local (8,8,7,16) applyInitQsw 被 native
   validate_geometry 拒绝 status1 invalid（even control 通过）；奇数 local dims
   需 C 几何/半格点/奇偶/变尺寸 halo 重构，实现前 fail-closed。
+
+### 2026-12-26 — A4 性能/内存基线与退化局部块联动
+- L8/L16 block4 E4 null/stencil 0.26-6.8s；tiny tagged 31.3ms vs local 8.1ms；
+  tagged 工作区含 33*lvol tags + 33*E^2*lvol q + batch*vbytes，local 4*vbytes；
+  退化 shift 用 mult[33] 合并；odd/1 local extent 受 A9 偶数约束 fail-closed。

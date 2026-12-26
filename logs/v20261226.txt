@@ -289,8 +289,22 @@
       c64 sit_rel1.129e-8/hnn1.319e-8/hdg9.345e-7（strict_dec max 1.788e-6/
       8.172e-7）；c128 sit_rel8.796e-16/hnn8.917e-16/hdg2.221e-14；两 rank
       status0、finite。old tagged 参照 status0（7.7–8.2ms）。
-  - 剩余：local/windowed builder degenerate 局部块（多 rank 局部 extent=1/奇数）与
-    去重/内存/性能回归量化（数值与 tagged/exact 多 rank 一致性已有证据）。
+  - **性能/内存基线量化（现有 SW 日志）**：
+    * L8 8^3×16 block4 E4（coarse 2^4）`probe_a4_builder_block4.py`：
+      c128 null_s=0.259s/stencil_s=0.394s；c64 null_s=0.371s/stencil_s=0.343s；
+    * L16 16^3×32 block4 E4（coarse 4^4）：
+      c128 null_s=4.396s/stencil_s=4.222s；c64 null_s=6.789s/stencil_s=3.229s；
+    * 小算子 4^3×4 compact→(2,2,2,1) E2 local/tagged 单 rank Job11984435：
+      c128 tagged 31.3ms vs local/windowed 8.1ms（tiny-volume 固定开销为主）；
+    * 内存模型（代码审计）：local/windowed 单 rank 工作区 `mem=4*e*sites*csize`
+      + 输出 33-tensor；tagged 工作区 `3*vbytes(src/tmp_a/tmp_b)` +
+      `tags_local=33*lvol*csize` + `gtags=33*gvol*csize` +
+      `q=33*E*E*lvol*csize` + `schur_batch=batch*vbytes`（degenerate extent 的
+      重复 shift 通过 `mult[33]` 模坐标合并处理，无额外去重缓冲）。
+  - 剩余：local/windowed builder degenerate 局部块（多 rank 局部 extent=1/奇数，
+    受 A9 `validate_geometry` 全轴偶数约束；Job11989681 已确认 status1 fail-closed，
+    待 A9 奇数/非均匀 local dims 支持后联动验证）与进一步性能优化；数值与
+    tagged/exact 多 rank 一致性、内存模型与 timings 已有证据。
 - **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
   - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
     `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、

@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-26 15:31 (v20261226153153)
+阶段: A4 性能/内存基线量化与 A9 奇数局部块联动说明
+================================================================================
+- 汇总既有 SW 日志（无需新作业）：
+  * L8 8^3×16 block4 E4 coarse2^4：c128 null_s=0.259s/stencil_s=0.394s；
+    c64 null_s=0.371s/stencil_s=0.343s（probe_a4_builder_block4.py）。
+  * L16 16^3×32 block4 E4 coarse4^4：c128 null_s=4.396s/stencil_s=4.222s；
+    c64 null_s=6.789s/stencil_s=3.229s。
+  * tiny 4^3×4 compact→(2,2,2,1) E2 local/tagged：c128 tagged 31.3ms vs
+    local/windowed 8.1ms（Job11984435；小体积固定开销主导）。
+- 内存模型代码审计：local/windowed 工作区 4*vbytes(e*sites*csize) + 输出
+  33-tensor；tagged 为 3*vbytes + tags_local(33*lvol*csize) + gtags(33*gvol*csize)
+  + q(33*E*E*lvol*csize) + schur_batch(batch*vbytes)；degenerate 重复 shift 由
+  mult[33] 模坐标合并，无额外去重缓冲。
+- 说明：A4 退化局部块（局部 extent=1/奇数）受 C validate_geometry 偶数约束；
+  A9 前置审计 SW Job11989681 已实测 odd local dims 返回 status1 invalid（even
+  control 通过），因此该子项与 A9 奇数/非均匀 local dims 支持联动，当前保持
+  fail-closed。
