@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 23:11 (v20261226231132)
+阶段: A6 多 rank Legacy-MG 反周期/边界相位扩展验证（Jobs12010478/12010554）
+================================================================================
+- 目标：补齐 A6 剩余“Clover halo/MG transfer 更多 phase 组合”。基于已有混合
+  Legacy-MG 探针制作带 `--phase` 的 `probe_a6_mg_phase_mpi.py`（本地 data/tmp，
+  远端 probe 未入库；L16 16×16×16×32，E4/block4，c128 API + c64 coarse，
+  `PYQSW_MG_FINE64=1`；使用既有生产库 1520215 B sha ba500013…af43）。
+- 作业与结果（均 PASS）：
+  * Job12010478：2-rank x-split grid(2,1,1,1)，local(8,16,16,32)，coarse(4,8,8,8)，
+    boundary_phase=(-1,1,1,-1)（x antiperiodic + t antiperiodic）：setup null_s
+    3.004/3.008s、stencil_s 1.787/1.789s、rc=0；Galerkin c64 rel=5.092642e-07；
+    旧 MG 全解 its=2、true_rel=3.452335e-14、s=1.187、finite=True；mixed
+    V-cycle st=0、s=0.240、norm=5.529e+02、finite=True；DONE。
+  * Job12010554：4-rank xz-split grid(2,1,2,1)，local(8,16,8,32)，
+    coarse(4,8,4,8)，boundary_phase=(-1,1,-1,-1)（x/z/t antiperiodic）：
+    setup null_s 1.892–1.896s、stencil_s 2.339s、rc=0；Galerkin c64
+    rel=5.404230e-07；旧 MG 全解 its=2、true_rel=3.496567e-14、s=1.180、
+    finite=True；mixed V-cycle st=0、s=0.389、norm=3.915e+02、finite=True；
+    DONE。
+- 对比：既有 Job11991131/11991253（x-split/xz-split phase(1,1,1,-1)）与
+  Jobs11990917/11990983（4-rank time-split）数值同量级；说明全切分轴与非切分轴
+  的全局边界 antiperiodic phase 在 Legacy-MG 的 tagged 33-point stencil、
+  粗层交换、旧入口全解/V-cycle 与多 rank halo 中均一致生效。
+- 文档/任务书：A6 剩余相位组合项关闭，记录剩余非均匀 fused allgatherv；同步
+  双语 synchronization.md、skills/environment-facts 与日志索引；生产库/源码未改。
+- 临时清理：远端 `.b64`/日志后续清理；队列仅历史 DONE；monitor `bgruddiik`、
+  独立守护 PID 2070、screen 保活正常。

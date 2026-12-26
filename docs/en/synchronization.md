@@ -922,6 +922,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > function and record per-item evidence in the synchronization matrix.
 
 
+> 2026-12-26 A6 multi-rank Legacy-MG antiperiodic phase combinations
+> (Jobs12010478/12010554): L16 2-rank x-split grid(2,1,1,1)
+> local(8,16,16,32) phase(-1,1,1,-1): setup null3.004/3.008s, stencil
+> 1.787/1.789s, Galerkin5.092642e-7, MG solve its2 rel3.452335e-14 s1.187
+> finite, V-cycle st0 s0.240 norm5.529e2 finite; 4-rank xz-split
+> grid(2,1,2,1) local(8,16,8,32) phase(-1,1,-1,-1): null1.892–1.896s,
+> stencil2.339s, Galerkin5.404230e-7, solve its2 rel3.496567e-14 s1.180
+> finite, V-cycle st0 s0.389 norm3.915e2 finite.  Consistent with existing
+> phase(1,1,1,-1)/time-split runs; remaining A6 nonuniform fused allgatherv.
+
+
 > 2026-12-26 B1 LegacyMultigrid helpers (first step): ported
 > `_CachedLegacyCoarseOperator` (33-tensor coarse apply_stencil wrapper using
 > the distributed roll context) and `_LazyGalerkinOperator`

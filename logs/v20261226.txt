@@ -557,8 +557,15 @@
     local(8,16,16,12/12/8) natives Stout nstep1 rho0.12 dir_ignore4 quda
     与单 rank 全局参考 compact 切片逐位一致 maxdiff0/rel0 finite（6/6 rank）；
     Job12004862 为探针时间轴切片 bug 已修复；Job12004789 全局参考已清理。
-  - 剩余：Clover halo/MG transfer 更多 phase 组合、batch coarse 非均匀
-    fused allgatherv 支持；记录通信耗时但不以性能替代正确性。
+  - **多 rank Legacy-MG 反周期相位扩展（Jobs12010478/12010554）**：L16
+    2-rank x-split grid(2,1,1,1) phase(-1,1,1,-1)：setup null3.004/3.008s、
+    stencil1.787/1.789s、Galerkin5.092642e-7、MG solve its2 rel3.452335e-14
+    s1.187 finite、V-cycle st0 s0.240 norm5.529e2 finite；4-rank xz-split
+    grid(2,1,2,1) phase(-1,1,-1,-1)：setup null1.892–1.896s/stencil2.339s、
+    Galerkin5.404230e-7、solve its2 rel3.496567e-14 s1.180 finite、V-cycle
+    st0 s0.389 norm3.915e2 finite；与既有 phase(1,1,1,-1)/time-split 一致。
+  - 剩余：非均匀 batch coarse/wide-MG fused allgatherv 支持；记录通信耗时但
+    不以性能替代正确性。
 - **A7 Laplacian time-split grid[3]!=1 — N/A（与上游 3D plan -2 语义一致）**
   - 依据：上游 CUDA/DCU `LatticeLaplacian`（plan -2）物理 dims 为 `T=1` 的 3D 色空间
     Laplacian（`laplacian_inside`/`laplacian_{x,y,z}_{send,recv}`），MPI 只使用

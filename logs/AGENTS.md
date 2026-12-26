@@ -1285,3 +1285,4 @@
 - `v20261226224340.txt` — A5 6-rank 非均匀 L16 MG profiling Job12009112：solve its2 rel3.540994e-14 s0.542，post0.165–0.167/p2 0.130–0.132/coarse0.066–0.067，rank4/5 mpi 偏高；env/wrapper 提交负结果。
 - `v20261226225014.txt` — A5 L16 mixed 阈值扫描 Jobs12009282/12009393/12009443/12009507：默认/3e-4/1e-3/+corr2e-5/1e-2 数值与性能对比，全部 finite；默认保持 first1e-4/corr1e-5。
 - `v20261226230422.txt` — B6 上游差分套件入库 `pyqsw/testing/torch_upstream_diff.py` + unittest（83 tests，L8 76+20、L16 9 全 PASS）；无 C++/生产库改动。
+- `v20261226231132.txt` — A6 多 rank Legacy-MG 反周期相位扩展 Jobs12010478/12010554：L16 2-rank x-split phase(-1,1,1,-1) 与 4-rank xz-split phase(-1,1,-1,-1) Galerkin/solve/V-cycle 全 PASS。

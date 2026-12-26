@@ -812,6 +812,17 @@
 > 新移植函数继续追加同输入差分并在同步矩阵记录逐项证据。
 
 
+> 2026-12-26 A6 多 rank Legacy-MG 反周期相位组合（Jobs12010478/12010554）：
+> L16 2-rank x-split grid(2,1,1,1) local(8,16,16,32) phase(-1,1,1,-1)：
+> setup null3.004/3.008s、stencil1.787/1.789s、Galerkin5.092642e-7、
+> MG solve its2 rel3.452335e-14 s1.187 finite、V-cycle st0 s0.240
+> norm5.529e2 finite；4-rank xz-split grid(2,1,2,1) local(8,16,8,32)
+> phase(-1,1,-1,-1)：null1.892–1.896s、stencil2.339s、Galerkin5.404230e-7、
+> solve its2 rel3.496567e-14 s1.180 finite、V-cycle st0 s0.389 norm3.915e2
+> finite；与既有 phase(1,1,1,-1)/time-split 一致；剩余 A6 非均匀 fused
+> allgatherv。
+
+
 > 2026-12-26 B1 LegacyMultigrid 首批辅助类：移植 `_CachedLegacyCoarseOperator`
 > （33-tensor coarse `apply_stencil` 包装，接入 distributed roll 上下文）与
 > `_LazyGalerkinOperator`（prolong→fine matvec→restrict，支持批处理）。对上游
