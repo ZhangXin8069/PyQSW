@@ -1069,3 +1069,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > fgmres 3.4112e-7, batch rel 2.7238e-7).  81 local tests; upstream
 > differentials L8 96/96 + L16 9/9.  Remaining B1: real SW-MPI torch and
 > L16-scale comparisons.
+
+
+> 2026-12-26 A6 L8 multi-axis antiperiodic phase (SW Jobs 11989203/11989306/
+> 11989371/11989403): probe `probe_a6_phase_mpi.py` on L8 8^3x16 B=2 with
+> plain c128 and PYQSW_CLOVER_MIXED=1:
+> x-split grid(2,1,1,1) phase(-1,1,1,-1) plain its9/40.348ms/rel4.127e-9,
+> mixed its11/68.460ms/6.212e-10/reldiff5.576e-9 (Job 11989203);
+> y-split grid(1,2,1,1) phase(1,-1,1,-1) plain 59.252ms/2.652e-9, mixed
+> 102.030ms/1.716e-10/reldiff3.567e-9 (Job 11989306);
+> z-split grid(1,1,2,1) phase(1,1,-1,-1) plain 57.334ms/3.416e-9, mixed
+> 92.807ms/3.300e-10/reldiff4.862e-9 (Job 11989371);
+> 4-rank xz-split grid(2,1,2,1) phase(-1,1,-1,-1) plain 48.300ms/3.477e-9,
+> mixed its12/78.598ms/1.604e-11/reldiff4.571e-9 (Job 11989403); all finite.

@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 15:22 (v20261226152223)
+阶段: A6 L8 多方向 antiperiodic phase 组合 SW 实测（x/y/z/xz split）
+================================================================================
+- 远端探针 pyqsw_sw/probe/probe_a6_phase_mpi.py（本地 data/tmp 未入库），
+  L8 8^3×16，B=2，c128 API，plain 与 PYQSW_CLOVER_MIXED=1，各 rank 独立 gauge
+  （全局坐标构造），全局 Dirac 真残差 Allreduce，队列 q_sw_expr 顺序短作业：
+  * Job11989203 grid(2,1,1,1) phase(-1,1,1,-1)（x 与 t antiperiodic）：
+    plain its9/40.348ms/true_rel4.127e-9；mixed its11/68.460ms/6.212e-10，
+    reldiff5.576e-9，finite=True。
+  * Job11989306 grid(1,2,1,1) phase(1,-1,1,-1)（y 与 t antiperiodic）：
+    plain its9/59.252ms/2.652e-9；mixed its11/102.030ms/1.716e-10，
+    reldiff3.567e-9，finite=True。
+  * Job11989371 grid(1,1,2,1) phase(1,1,-1,-1)（z 与 t antiperiodic）：
+    plain its9/57.334ms/3.416e-9；mixed its11/92.807ms/3.300e-10，
+    reldiff4.862e-9，finite=True。
+  * Job11989403 4-rank grid(2,1,2,1) phase(-1,1,-1,-1)（x/z/t antiperiodic）：
+    plain its9/48.300ms/3.477e-9；mixed its12/78.598ms/1.604e-11，
+    reldiff4.571e-9，finite=True。
+- 结果：非切分轴/切分轴的全局边界 phase 符号在多 rank 路径正确生效（mixed 与
+  plain 收敛一致，真残差 fail-closed 通过）；队列当前无运行作业。

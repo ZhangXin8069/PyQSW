@@ -315,6 +315,18 @@
     * time-split + antiperiodic-t 2-rank grid(1,1,1,2) Job11977938（local (16,16,16,16)，
       phase (1,1,1,-1)）：maxdiff 0.0，true_rel 7.098e-9/2.787e-7；
     三者 rhs_tile=1/2 与逐源单解逐位一致，finite=True。
+  - **L8 多方向 phase 组合补充（SW Job，plain c128 + PYQSW_CLOVER_MIXED=1，B=2）**：
+    * Job11989203 x-split grid(2,1,1,1) phase(-1,1,1,-1)：plain its9/40.348ms/
+      true_rel4.127e-9；mixed its11/68.460ms/true_rel6.212e-10/reldiff5.576e-9；
+    * Job11989306 y-split grid(1,2,1,1) phase(1,-1,1,-1)：plain its9/59.252ms/
+      2.652e-9；mixed its11/102.030ms/1.716e-10/reldiff3.567e-9；
+    * Job11989371 z-split grid(1,1,2,1) phase(1,1,-1,-1)：plain its9/57.334ms/
+      3.416e-9；mixed its11/92.807ms/3.300e-10/reldiff4.862e-9；
+    * Job11989403 4-rank xz-split grid(2,1,2,1) phase(-1,1,-1,-1)：plain its9/
+      48.300ms/3.477e-9；mixed its12/78.598ms/1.604e-11/reldiff4.571e-9；
+    全部 finite=True。探针 data/tmp/probe_a6_phase_mpi.py（已上传远程
+    pyqsw_sw/probe/，未入库）在非切分/切分轴均施加 antiperiodic phase，验证
+    SW 多 rank 全局边界符号仅作用于全局边界。
   - 剩余：L8/L16 6 rank/非均匀、Stout/Clover halo/Stout/MPI 细项、MG transfer/coarse
     neighbor exchange 全 rank 组合与更多 phase 组合；记录通信耗时但不以性能替代正确性。
 - **A7 Laplacian time-split grid[3]!=1 — N/A（与上游 3D plan -2 语义一致）**

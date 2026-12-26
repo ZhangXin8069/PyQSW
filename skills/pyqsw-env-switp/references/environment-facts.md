@@ -2400,3 +2400,9 @@
 ### 2026-12-26 — B1 LegacyMultigrid antiperiodic-t boundary_phase
 - c64 4^4 dof[12,4] B=2 boundary_phase=(1,1,1,-1)：full/parity × bicgstab/
   fgmres 与 parity batch fgmres 上游直接差分全 diff=0.0；81 tests。
+
+### 2026-12-26 — A6 L8 多方向 antiperiodic phase SW 实测
+- Jobs11989203 x-split(-1,1,1,-1)、11989306 y-split(1,-1,1,-1)、11989371
+  z-split(1,1,-1,-1)、11989403 4-rank xz(-1,1,-1,-1)：plain+mixed 均 finite，
+  true_rel 3.5e-9 / 1.6e-11..6.2e-10，reldiff 3.6-5.6e-9；remote probe
+  `pyqsw_sw/probe/probe_a6_phase_mpi.py`（本地 data/tmp 未入库）。

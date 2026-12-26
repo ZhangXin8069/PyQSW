@@ -934,3 +934,15 @@
 > （full fgmres 1.5771e-7，parity fgmres 3.4112e-7，batch rel 2.7238e-7）。
 > 本地 81 tests；上游差分 L8 96/96 + L16 9/9。剩余 B1：SW 真实 MPI torch 与
 > L16 标准格点差分。
+
+
+> 2026-12-26 A6 L8 多方向 antiperiodic phase（SW Jobs 11989203/11989306/
+> 11989371/11989403）：L8 8^3×16 B=2 plain c128 + PYQSW_CLOVER_MIXED=1：
+> x-split grid(2,1,1,1) phase(-1,1,1,-1) plain its9/40.348ms/rel4.127e-9，
+> mixed its11/68.460ms/6.212e-10/reldiff5.576e-9；
+> y-split grid(1,2,1,1) phase(1,-1,1,-1) plain 59.252ms/2.652e-9，mixed
+> 102.030ms/1.716e-10/reldiff3.567e-9；
+> z-split grid(1,1,2,1) phase(1,1,-1,-1) plain 57.334ms/3.416e-9，mixed
+> 92.807ms/3.300e-10/reldiff4.862e-9；
+> 4-rank xz-split grid(2,1,2,1) phase(-1,1,-1,-1) plain 48.300ms/3.477e-9，
+> mixed its12/78.598ms/1.604e-11/reldiff4.571e-9；全部 finite=True。
