@@ -165,10 +165,10 @@
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
 - SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1520252 B，sha256
-  `9070ba2d01ea3f3f29a1b1724af11802c5aedc5d80d28080f754f04e59adcaaa`
+  `b16ccc4f3e0995ca58f430af8b7d78bf2e51d37b8a07bcaa9194b28d96b813ff`
   （含非均匀 MG/Gauss/Stout、batch 顺序回退、plain/mixed 残差复用、plain
-  multi-RHS compact Clover 逆打包缓存；临时实验库已清理，host-only 重链复用
-  slave.o）；远程队列仅历史 DONE/EXIT；探针运行前清空
+  multi-RHS compact Clover 逆打包缓存 + 单源工作区复用；临时实验库已清理，
+  host-only 重链复用 slave.o）；远程队列仅历史 DONE/EXIT；探针运行前清空
   `PYQSW_*`/`KUPL_*`/`PROD_*`/`MG_*` 实验环境，profile/阈值变量须在 screen shell
   export 后直接 bsub python3（见 §7 经验）。
 - screen：`1997.sw`、`75946.sw` 均 Attached。
@@ -310,17 +310,25 @@
     solve-only0.968/0.973（前0.881/0.948）、c64 1.018/1.014（前0.966/
     0.961，已略超串行），all-in c1281.963/2.023、c64 2.457/2.438；
     its/rel/max_true不变、maxdiff0、finite。仍未实现 M1–M3 共享批内核。
-  - **plain multi-RHS 复用 compact Clover 逆打包缓存（Jobs12011625/12011728）**：
+  - **plain multi-RHS 复用 compact Clover 逆打包缓存 + 工作区缓存
+    （Jobs12011625/12011728/12012163/12012209）**：
     generic multi-RHS 循环中同一对 Clover 逆的 `pack_clover_blockdiag` 原先
     每 RHS 重做（L16 c128 每次数百 MB 扫描/拷贝）；新增 per-call
     `QswPlainPackCache` 仅在 multi-RHS 同步循环激活，首个 RHS 打包后复用
     compact 逆指针（block-diag 不满足仍 dense 回退），单源 API 不缓存，
-    循环结束释放。新生产库 1520252 B sha `9070ba2d…caaa`。
-    L8 Job12011625 c128 tile1/2 solve-only **1.082/1.123**（前0.968/0.973）
-    all-in2.207/2.332，c64 **1.153/1.153**（前1.018/1.014）all-in2.794/2.769；
-    L16 Job12011728 c128 tile1/2 multi2287.196/2276.561ms vs solve_total
-    2787.570/2783.191ms，solve-only **1.219/1.223**（前0.988/0.988）
-    all-in2.407/2.385；its/max_true/maxdiff0 全部不变、finite。
+    循环结束释放；进一步复用单源 solver 9-vec 工作区（避免每 RHS
+    mmap/page-fault，首 RHS 分配后复用；单源/mixed 路径不变）。
+    当前生产库 1520252 B sha `b16ccc4f…b813ff`。
+    * L8 Job12012163：c128 tile1/2 multi163.092/154.835ms vs solve_total
+      182.132/175.063ms，solve-only **1.117/1.131**（前0.968/0.973），
+      all-in2.290/2.356；c64 **1.154/1.152**（前1.018/1.014）；
+      打包缓存版 Job12011625 为 c128 1.082/1.123、c64 1.153；
+    * L16 Job12012209：c128 tile1/2 multi **2064.867/2058.112ms** vs
+      solve_total 2784.619/2781.626ms，solve-only **1.349/1.352**
+      （打包缓存版 Job12011728 1.219/1.223，原始 0.988/0.988），
+      all-in **2.666/2.637**；
+    * 全部 its[10,9,10,9]/[8,7,7,7]、max_true_rel3.085e-9/2.116e-7/
+      7.256e-9、maxdiff0.0、finite；M1–M3 共享批内核仍待做。
   - **mixed multi-RHS 复用有效残差优化（Job12005808）**：`clover_mrhs_mixed_impl`
     记录 round>0 残差检查的 last_rel/rel_valid，最终汇总对已收敛且 x 未变
     的 RHS 复用（跳过重复 c128 applyCloverDiracQsw+dot）；生产库新 sha
@@ -1128,7 +1136,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12011728 DONE（A1 plain multi-RHS 打包缓存优化 L16 c128 solve-only1.219/1.223，maxdiff0）；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12012209 DONE（A1 plain multi-RHS 打包+工作区缓存 L16 c128 solve-only1.349/1.352，maxdiff0）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1262,11 +1270,12 @@
   rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
   ba500013…af43 确认；monitor 重派 `b5ictvb16`。
 
-- 2026-12-26 A1 plain multi-RHS compact Clover 逆打包缓存优化
-  （Jobs12011625/12011728）：新生产库 1520252B sha9070ba2d；“单源 API 不缓存；
-  multi-RHS 循环复用打包结果”，L8 c128 solve-only1.082/1.123、c64 1.153/1.153，
-  L16 c128 1.219/1.223（前0.988/0.988），all-in 2.385–2.794，maxdiff0/
-  its/max_true 不变、finite。M1–M3 共享批内核仍待做。
+- 2026-12-26 A1 plain multi-RHS compact Clover 逆打包缓存 + 工作区复用优化
+  （Jobs12011625/12011728/12012163/12012209）：生产库 1520252B sha b16ccc4f；
+  “单源 API 不缓存；multi-RHS 循环复用打包结果与 9-vec 工作区”，L8 c128
+  solve-only1.117/1.131、c64 1.154/1.152，L16 c128 1.349/1.352
+  （前0.988/0.988），all-in 2.356–2.803，maxdiff0/its/max_true 不变、
+  finite。M1–M3 共享批内核仍待做。
 
 - 2026-12-26 A5 L16 mixed 阈值扫描（Jobs12009282/12009393/12009443/12009507）：
   first3e-4/1e-3 同值 its11 1664.5–1666.8ms/rel8.694e-10（默认1e-4为

@@ -117,10 +117,11 @@ native Gauss/Stout 在非均匀 6-rank 上与单 rank 全局参考逐位 maxdiff
 （Jobs12002840/12004909）。plain/mixed multi-RHS 复用已算真残差去除重复
 Dirac，使 L16 mixed 单源 solve 提升约4.4%、L16 plain c128 solve-only
 0.988× 串行（L8 c64 1.018×）；L16 mixed multi-RHS 已在 2/4-rank 对齐。
-plain multi-RHS 增加 per-call compact Clover 逆打包缓存
-（Jobs12011625/12011728）去除逐 RHS 重复打包，solve-only 提升至
-1.08–1.22× 串行（L16 c128 1.219/1.223×、L8 c64 1.153×、all-in 2.39–2.79×，
-maxdiff0），新生产库 1520252B sha256 9070ba2d…caaa。真实 SWPyTorch
+plain multi-RHS 增加 per-call compact Clover 逆打包缓存 + 9-vec 工作区
+复用（Jobs12011625/12011728/12012163/12012209）去除逐 RHS 重复打包与
+工作区分配，solve-only 提升至 1.12–1.35× 串行（L16 c128 1.349/1.352×、
+L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），当前生产库 1520252B
+sha256 b16ccc4f…b813ff。真实 SWPyTorch
 2-MPE compact parity maxdiff0（Job12008580）、多 rank Legacy-MG 反周期相位
 L16 2/4-rank PASS（Jobs12010478/12010554）。剩余主要缺口：不缩小 LDM
 z-tile 的共享 fused M1–M3 multi-RHS 内核、真实进程 L16 规模 torch 对比、

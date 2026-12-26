@@ -138,10 +138,11 @@ Plain and mixed multi-RHS solvers reuse already computed true residuals to
 remove duplicate Dirac matvecs, improving L16 mixed single-source solve by
 ~4.4% and L16 plain c128 solve-only to 0.988x serial (L8 c64 1.018x);
 L16 mixed multi-RHS was aligned on 2/4-rank grids.  A per-call compact
-Clover-inverse packing cache in the plain multi-RHS driver (Jobs12011625/
-12011728) removes per-RHS repacking and raises plain solve-only to 1.08-1.22x
-serial (L16 c128 1.219/1.223x, L8 c64 1.153x, all-in 2.39-2.79x, maxdiff0),
-with new production SW library 1520252 B, sha256 9070ba2d…caaa.  Real
+Clover-inverse packing cache plus 9-vector workspace reuse in the plain
+multi-RHS driver (Jobs12011625/12011728/12012163/12012209) removes per-RHS
+repacking and workspace allocation, raising plain solve-only to 1.12-1.35x
+serial (L16 c128 1.349/1.352x, L8 c64 1.154x, all-in 2.36-2.80x, maxdiff0),
+with current production SW library 1520252 B, sha256 b16ccc4f…b813ff.  Real
 SWPyTorch 2-MPE compact parity matches the global reference maxdiff=0
 (Job12008580), and antiperiodic multi-rank Legacy-MG phases pass L16 2/4-rank
 (Jobs12010478/12010554).  Remaining major gaps: shared fused M1-M3

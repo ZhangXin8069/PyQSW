@@ -4128,6 +4128,8 @@ typedef struct {
     const void *oo_src;
     void *ee_pack;
     void *oo_pack;
+    void *work_mem;
+    size_t work_bytes;
 } QswPlainPackCache;
 static QswPlainPackCache g_plain_pack;
 
@@ -4242,6 +4244,7 @@ done:
         g_plain_pack.active = 0;
         free(g_plain_pack.ee_pack);
         free(g_plain_pack.oo_pack);
+        free(g_plain_pack.work_mem);
         memset(&g_plain_pack, 0, sizeof(g_plain_pack));
     }
     free(mem);
@@ -5956,6 +5959,7 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
     int64_t len;
     size_t csize, vec_bytes;
     void *mem = 0, *base;
+    int use_cached_work = 0;
     void *x_o, *b__o, *rhs_sym, *r, *r_tilde, *pvec, *v, *sv, *tv;
     void *tmp_e, *tmp_o, *tmp_sum;
     void *compact_ee_inv = 0, *compact_oo_inv = 0;
@@ -6070,9 +6074,28 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
     if (vec_bytes > SIZE_MAX / 9) return QSW_STATUS_MEMORY;
     /* Nine vectors: x_o, b__o(prepare)/tmp_e, rhs_sym, r, r_tilde, pvec/
      * tmp_sum(reconstruct), v, sv, tv.  tmp_o is folded into out by
-     * clover_msym_apply and final residual reuses tmp_e for odd dslash. */
-    mem = malloc(vec_bytes * 9);
-    if (mem == 0) return QSW_STATUS_MEMORY;
+     * clover_msym_apply and final residual reuses tmp_e for odd dslash.
+     * During the plain multi-RHS loop the workspace is allocated once and
+     * reused across RHS (all vectors are initialized before use). */
+    {
+        size_t work_need = vec_bytes * 9u;
+        int work_match = g_plain_pack.active &&
+            g_plain_pack.dtype == dtype &&
+            g_plain_pack.half_sites == b.half_sites;
+        if (work_match && g_plain_pack.work_mem == 0) {
+            mem = malloc(work_need);
+            if (mem == 0) return QSW_STATUS_MEMORY;
+            g_plain_pack.work_mem = mem;
+            g_plain_pack.work_bytes = work_need;
+            use_cached_work = 1;
+        } else if (work_match && g_plain_pack.work_bytes == work_need) {
+            mem = g_plain_pack.work_mem;
+            use_cached_work = 1;
+        } else {
+            mem = malloc(work_need);
+            if (mem == 0) return QSW_STATUS_MEMORY;
+        }
+    }
     base = (char *)mem;
     x_o = (char *)base + 0 * vec_bytes;
     b__o = (char *)base + 1 * vec_bytes;
@@ -6304,7 +6327,7 @@ done:
     }
     free(compact_ee_inv);
     free(compact_oo_inv);
-    free(mem);
+    if (!use_cached_work) free(mem);
     return status;
 }
 

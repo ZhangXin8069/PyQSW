@@ -1,0 +1,34 @@
+================================================================================
+时间: 2026-12-26 23:43 (v20261226234335)
+阶段: A1 plain multi-RHS 跨 RHS 复用单源求解器工作区优化（Jobs12012163/12012209）
+================================================================================
+- 进一步根因：`applyCloverBistabCgQsw` 每 RHS 分配 9*vec_bytes 求解工作区
+  （L16 c128 约113MB），在 multi-RHS 循环中重复 malloc/free 导致 mmap/页故障
+  与清零开销；各向量在首次使用前均显式初始化，可安全复用。
+- 实现（`cpp/qsw/src/qsw_host.c`）：扩展 `QswPlainPackCache` 增加
+  `work_mem/work_bytes`，仅 multi-RHS 同步循环激活期间复用单源 solver 的
+  9-vec 工作区；首个 RHS 分配并缓存，后续 RHS 直接使用同一指针；单源 API
+  与 mixed 路径行为不变；multi-RHS 循环结束统一释放；错误路径仍经 done
+  清理，cache 命中时不单独释放。
+- 远端 host-only 重链（复用 slave.o/qsw_hop_span.o）成功 rc=0；新生产库
+  `libpyqsw_qsw.so` 1520252 B，sha256
+  `b16ccc4f3e0995ca58f430af8b7d78bf2e51d37b8a07bcaa9194b28d96b813ff`。
+- 验证（`probe_a1_mrhs_perf_iso.py`，B=4，单 rank，新库）：
+  * Job12012163（L8 8^3×16）：
+    - c128 tile1/2：multi 163.092/154.835ms（前打包缓存版165.389/155.280ms）
+      vs 逐源 solve_total 182.132/175.063ms，solve-only **1.117/1.131**
+      （前打包缓存版1.082/1.123；原始 0.968/0.973）；all-in 2.290/2.356；
+      its[10,9,10,9]、max_true_rel3.085e-9、maxdiff0.0、finite；
+    - c64 tile1/2：multi 97.326/97.395ms vs solve_total112.345/112.209ms，
+      solve-only **1.154/1.152**（与打包缓存版持平），all-in 2.803/2.778；
+      its[8,7,7,7]、max_true_rel2.116e-7、maxdiff0.0、finite；
+  * Job12012209（L16 16^3×32 c128）：
+    - tile1/2：multi **2064.867/2058.112ms**（前打包缓存版 2287.196/2276.561ms）
+      vs 逐源 solve_total 2784.619/2781.626ms，solve-only **1.349/1.352**
+      （前打包缓存版1.219/1.223；原始 0.988/0.988），all-in **2.666/2.637**；
+      its[9,9,10,9]、max_true_rel7.256e-9、maxdiff0.0、finite=True。
+- 结论：打包缓存 + 工作区复用使 plain multi-RHS 相对原始 L16 c128 的 multi
+  282?（约2276→2058ms，额外约10%）及 solve-only 0.988→1.35×；L8 c128
+  1.08→1.13×、c64 1.15×；数值仍逐位 maxdiff0、迭代/真残差不改变。仍为
+  串行单源内核循环（M1–M3 共享批内核待续）。
+- 远端备份/日志/补丁待清理；本地 tests/文档/任务书/skills 同步后提交。

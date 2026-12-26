@@ -2736,6 +2736,16 @@
   2787.570/2783.191ms，solve-only1.219/1.223（前0.988/0.988），all-in2.407/2.385；
   its/max_true/maxdiff0 不变、finite。M1–M3 共享批内核仍待做。
 
+### 2026-12-26 — A1 plain multi-RHS 9-vec 工作区复用（Jobs12012163/12012209）
+- 继打包缓存后再复用单源 solver 9*vec_bytes 工作区（L16 c128 约113MB/RHS，
+  避免 malloc/mmap/页故障；各向量首次使用前均显式初始化），仅在 multi-RHS
+  循环激活；单源/mixed 路径不变。新生产库 1520252 B sha256
+  `b16ccc4f3e0995ca58f430af8b7d78bf2e51d37b8a07bcaa9194b28d96b813ff`。
+- L8 Job12012163：c128 multi163.092/154.835ms solve-only1.117/1.131、c64
+  solve-only1.154/1.152，all-in2.290–2.803；L16 Job12012209：c128
+  multi2064.867/2058.112ms vs single solve_total2784.619/2781.626ms，
+  solve-only1.349/1.352、all-in2.666/2.637；its/max_true/maxdiff0 不变。
+
 ### 2026-12-26 — B2 弃用范围确认（BatchedLocalSchur/build_stencil_local）
 - 上游 `pyqcu.torch.tools._multigrid` 的 `BatchedLocalSchur`、
   `BatchedLocalWilsonClover`、`build_stencil_local` 属已弃用 local windowed
