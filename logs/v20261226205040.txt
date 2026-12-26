@@ -1,0 +1,25 @@
+================================================================================
+时间: 2026-12-26 20:50 (v20261226205040)
+阶段: 非均匀 batch wide-MG 顺序回退功能通过（Job12004371）
+================================================================================
+- 承接 Job12003791（batch 非均匀入口 fail-closed status4）与 Job12003289
+  （fused batch fine64 halo 等步长假设导致 message truncated）：将
+  `applyCloverWideMgFgmresBatchQsw` 的非均匀 local dims 分支从返回
+  UNSUPPORTED 改为顺序调用单源 `applyCloverWideMgFgmresQsw` 处理 batch
+  buffer 的每个 RHS slice（布局仍为 `[n_rhs][2][e][half_sites]` complex128，
+  per-RHS 字节=2*e*half_sites*16；iterations/converged/final_true_residual/
+  allocated_bytes 汇总）；均匀 local dims 保持原 fused batch/v8 路径不变。
+- 验证（生产库重建 `libpyqsw_qsw.so` 1520180 B，sha256
+  8c8a5f9c7a497e880bc19bd2f9aee9fc2238c80c3501ef5902d38db085d60386）：
+  * Job12004371（6-rank 非均匀 L16 grid(2,1,1,3)，local T12/12/8，
+    coarse T3/3/2）：setup null_s1.146–1.223s/stencil_s0.887–0.892s rc0；
+    Galerkin c64 rel4.870039e-7；单源 mixed solve its2 true_rel3.540994e-14
+    s0.544 finite；
+  * batch wide-MG（n_rhs=2，rhs2=0.5*rhs1）：st=0，its=[2,2]，
+    conv=[1,1]，fres=[3.625e-11,1.813e-11]，
+    true_rel=[3.541e-14,3.541e-14]，s=0.743 finite（全部 rank 通过）；
+  * V-cycle st=0 s=0.137 norm=3.388e+02 finite；DONE。
+- 结论：非均匀 batch wide-MG 现具备功能正确性（顺序单源回退，非 fused
+  batch 性能路径）；均匀 fused batch 路径未改。远端 fallback2 备份库/源/
+  build log 已清理；生产库保留修复版；本地 82 tests（1 skipped）通过。
+- 会话 monitor 到期重派为 `btmgkr0ch`（前序 `bijmhchrq`）；队列空。

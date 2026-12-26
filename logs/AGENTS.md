@@ -1265,3 +1265,4 @@
 - `v20261226200624.txt` — 里程碑标签stab7创建并推送origin/gitlab（target885799d，tag对象0b5197f）：非均匀Legacy-MG tagged origins修复+生产库1514804B验证Job12002157/12002238、82 tests/Sphinx/form通过。
 - `v20261226201952.txt` — native Gauss非均匀多rank修复：QswGaussArgs origin/gdims+mg_axis_tables；Job12002789全局参考norm1.254e3；Job12002840 6-rank非均匀maxdiff0/rel0 finite；生产库1515316B sha f9cdbc80；82 tests。
 - `v20261226204116.txt` — 非均匀batch wide-MG fail-closed：Job12003289 halo message truncated审计；入口mg_axis_tables guard返回status4；Job12003791生产库1515828B sha4d0829 batch st4/单源3.541e-14/Vcycle正常DONE；82 tests。
+- `v20261226205040.txt` — 非均匀batch wide-MG顺序单源回退 Job12004371：batch st0 its[2,2] conv[1,1] true_rel3.541e-14 s0.743 finite；生产库1520180B sha8c8a5f9；单源/Vcycle正常；82 tests。

@@ -14383,26 +14383,56 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
     }
     /* The fused batch fine64 halo path assumes equal local fine/coarse
      * volumes across ranks (equal-stride halo/v8 staging); variable local
-     * dims would truncate MPI face messages.  Fail closed here; the single-
-     * RHS wide-MG path supports axis-separable nonuniform decompositions. */
+     * dims would truncate MPI face messages.  For axis-separable nonuniform
+     * decompositions, fall back to sequential single-RHS wide-MG solves on
+     * the same batch buffer (layout [n_rhs][2][e][half_sites] complex128). */
     if (b.mpi_mode && mpi_multi()) {
         int local_f[4] = {Xf, Yf, Zf, Tf};
         int local_c[4] = {Xc, Yc, Zc, Tc};
         int axis_c[4][QSW_MG_AXIS_MAX];
         int64_t Gc[4], Oc[4];
-        int d, k;
+        int d, k, nonuniform = 0;
         if (!mg_axis_tables(&b, local_f, Gc, Oc, axis_c))
             return QSW_STATUS_UNSUPPORTED;
         for (d = 0; d < 4; ++d)
             for (k = 0; k < b.grid[d]; ++k)
-                if (axis_c[d][k] != local_f[d])
-                    return QSW_STATUS_UNSUPPORTED;
+                if (axis_c[d][k] != local_f[d]) nonuniform = 1;
         if (!mg_axis_tables(&b, local_c, Gc, Oc, axis_c))
             return QSW_STATUS_UNSUPPORTED;
         for (d = 0; d < 4; ++d)
             for (k = 0; k < b.grid[d]; ++k)
-                if (axis_c[d][k] != local_c[d])
-                    return QSW_STATUS_UNSUPPORTED;
+                if (axis_c[d][k] != local_c[d]) nonuniform = 1;
+        if (nonuniform) {
+            size_t per_rhs_bytes = (size_t)2u * (size_t)e *
+                (size_t)b.half_sites * sizeof(qsw_c128);
+            unsigned long long total_alloc = 0;
+            for (r = 0; r < n_rhs; ++r) {
+                int it_r = 0, cv_r = 0;
+                double fres_r = 0.0;
+                unsigned long long alloc_r = 0;
+                long long out_r = (long long)(intptr_t)(
+                    (char *)(intptr_t)full_out_batch +
+                    (size_t)r * per_rhs_bytes);
+                long long rhs_r = (long long)(intptr_t)(
+                    (char *)(intptr_t)full_rhs_batch +
+                    (size_t)r * per_rhs_bytes);
+                status = applyCloverWideMgFgmresQsw(
+                    out_r, rhs_r, gauge, clover_ee, clover_oo,
+                    clover_ee_inv, clover_oo_inv, fine_null_vectors,
+                    sitting, hop_nn, hop_diag, set_ptrs, params,
+                    E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                    restart, max_iter, tolerance, nu_pre, nu_post,
+                    coarse_max_iter, coarse_tol, &it_r, &cv_r, &fres_r,
+                    &alloc_r);
+                if (status != QSW_STATUS_OK) return status;
+                iterations[r] = it_r;
+                converged[r] = cv_r;
+                final_true_residual[r] = fres_r;
+                total_alloc += alloc_r;
+            }
+            *allocated_bytes = total_alloc;
+            return QSW_STATUS_OK;
+        }
     }
     mg_clover_target = parity == 0 ? (const void *)(intptr_t)clover_ee
                                    : (const void *)(intptr_t)clover_oo;

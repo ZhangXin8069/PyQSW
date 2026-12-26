@@ -2662,3 +2662,11 @@
   fres[0,0] s0.001；单源 its2 rel3.541e-14/V-cycle norm3.388e2 正常 DONE。
 - 测试教训：status4 后探针只能在 status0 时全体调用 true_rel collective，
   否则 rank0 单独 collective 与其余 rank V-cycle 失配（Job12003604）。
+
+### 2026-12-26 — 非均匀 batch wide-MG 顺序回退（Job12004371）
+- `applyCloverWideMgFgmresBatchQsw` 对非均匀 fine/coarse local dims 改为
+  顺序调用单源 `applyCloverWideMgFgmresQsw` 处理 `[n_rhs][2][e][half_sites]`
+  slices；均匀 fused batch 路径不变。生产库 1520180B sha8c8a5f9…0386。
+- Job12004371（6-rank 非均匀 L16 grid(2,1,1,3)）：batch st0 its[2,2]
+  conv[1,1] fres[3.625e-11,1.813e-11] true_rel[3.541e-14,3.541e-14]
+  s0.743 finite；单源 its2 rel3.541e-14；V-cycle norm3.388e2 DONE。
