@@ -142,7 +142,14 @@ Clover-inverse packing cache plus 9-vector workspace reuse in the plain
 multi-RHS driver (Jobs12011625/12011728/12012163/12012209) removes per-RHS
 repacking and workspace allocation, raising plain solve-only to 1.12-1.35x
 serial (L16 c128 1.349/1.352x, L8 c64 1.154x, all-in 2.36-2.80x, maxdiff0),
-with current production SW library 1520252 B, sha256 b16ccc4f…b813ff.  Real
+with production SW library 1520252 B sha b16ccc4f…b813ff (pack/workspace cache).
+An opt-in c64 row-major batch compact Clover kernel (`compact=3`) plus lockstep
+plain path (`PYQSW_MRHS_C64_BATCH=1`) is now in production SW library 1523173 B
+sha256 e4ab6297…7bed: L8 c64 multi84.13/86.85ms vs generic97.33/97.40ms
+(solve-only1.338/1.275, maxdiff1.192e-6), L16 c64 1064.79/1063.99ms
+(solve-only1.397/1.399, maxdiff0.0); L16 generic baseline 1047.18/1028.81ms
+remains slightly faster, so default stays generic; L16 mixed regression
+unchanged.  Real
 SWPyTorch 2-MPE compact parity matches the global reference maxdiff=0
 (Job12008580), and antiperiodic multi-rank Legacy-MG phases pass L16 2/4-rank
 (Jobs12010478/12010554).  Remaining major gaps: shared fused M1-M3

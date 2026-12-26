@@ -2844,3 +2844,33 @@
   `data/tmp/self_monitor_20261227.sh`（PID 文件 `data/tmp/self_monitor_20261227.pid`，
   日志 `data/tmp/self_monitor_20261227.log`，PID 18585，PPID 1）；旧守护 PID 2070
   退出；旧 shell sleep 守护脚本/日志保留。
+
+
+### 2026-12-27 — A1 M1 第一步：c64 row-major batch Clover 内核与 opt-in lockstep
+- `qsw_slave.c` 新增 `clover_apply_compact_ldm_batch_c64`（`compact=3`）：
+  row-major compact Clover `[72][HS]` 每个 site tile 只 DMA 装入一次 lA，
+  B 个 RHS 逐个流式使用固定 lV/lS/lOut 缓冲，行求和顺序与单源 row-major kernel
+  一致；`qsw_clover_apply_slave` 派发 compact=3。
+- `qsw_host.c`：`spawn_clover_apply_batch` 增加 `compact_mode`（2 site-major/
+  3 row-major）；`clover_mrhs_msym_apply_c64`/`clover_mrhs_c64_solve` 透传；
+  新增 `clover_mrhs_c64_plain_batch_impl`：仅 `PYQSW_MRHS_C64_BATCH=1`、单 rank、
+  c64 plain、n_rhs 2..16、无 warm start 启用；一次 `pack_clover_blockdiag`
+  row-major 打包（非 block-diag 回退 generic）、planar↔RHS-major 转换、
+  lockstep solve、逐 RHS `applyCloverDiracQsw`+dot fail-closed 真残差检查；
+  条件不满足/不支持返回 generic；debug 修复：batch helper 入口需设置
+  `b.gauge = (const void*)(intptr_t)gauge`（Job12014927 缺 gauge 时 CPE DMA
+  对齐异常）。
+- 结果（新生产库 1523173 B sha e4ab6297…7bed；host qsw_host.c 05711c52…f0d、
+  slave qsw_slave.c 3e3fa035…3aa）：
+  * Job12015291 L8 c64 multi84.130/86.854ms vs generic97.326/97.395ms
+    （solve-only1.338/1.275，all-in3.274/3.143，its[8,7,7,7]，
+    max_true2.116e-7，maxdiff1.192e-6）；
+  * Job12015381 L16 c64 multi1064.787/1063.989ms（solve-only1.397/1.399，
+    its[7,7,7,7]，max_true2.768e-7，maxdiff0.0）；
+  * Job12015535 L16 c64 generic baseline1047.176/1028.805ms（solve-only1.429/
+    1.445，all-in3.444）仍快2–3.4%，故保持 opt-in 默认关闭；
+  * Job12015611 L16 mixed multi-RHS 回归未变（its[11,11,11,11]、rel3.301e-10、
+    maxdiff0）。
+- 监控更新：旧会话 `bozzp9tak` 到期，重派 `bocg9x1v6`（100s，任务书
+  logs/v20261227.txt）；独立守护 PID18585 存活。后续：优化 lockstep 残差检查/
+  转换开销、实现 c128 batch dslash/Clover/vecdot，评估按体积自动切换。

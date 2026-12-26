@@ -1,0 +1,63 @@
+================================================================================
+时间: 2026-12-27 00:49 (v20261227004945)
+阶段: A1 M1 第一步——c64 row-major batch Clover 内核与 lockstep multi-RHS 原型
+================================================================================
+- 目标（新任务书 A1 M1–M3）：在不大幅缩小 LDM z-tile、不破坏既有数值契约的
+  前提下实现共享 LDM/DMA 批 Clover 内核与 lockstep c64 multi-RHS 求解路径。
+- 实现：
+  * `cpp/qsw/src/qsw_slave.c` 新增 `clover_apply_compact_ldm_batch_c64`
+    （`compact=3`）：Clover 逆为 row-major compact `[72][HS]`，每个 site tile
+    只 DMA 装载一次 lA（72 行），对 B 个 RHS 逐个流式装入 lV/lS、用与单源
+    row-major compact 内核完全相同的行/列求和顺序计算到 lOut、再写回；每 RHS
+    仅使用 12 行源+12 行 subtract+12 行输出（固定缓冲），不随 B 增大 LDM 行数。
+    单源 `compact=1` 路径不变；`qsw_clover_apply_slave` 增加 compact=3 派发。
+  * `cpp/qsw/src/qsw_host.c`：`spawn_clover_apply_batch` 增加 `compact_mode`
+    参数（2=site-major、3=row-major）；`clover_mrhs_msym_apply_c64`/
+    `clover_mrhs_c64_solve` 透传 compact_mode，原有 mixed 调用保持 2；
+    新增 `clover_mrhs_c64_plain_batch_impl`：
+    - 仅当 `PYQSW_MRHS_C64_BATCH=1`、单 rank (`!b.mpi_mode`)、c64、plain
+      multi-RHS、n_rhs 2..16、无 warm start 时启用；默认走原 generic 路径；
+    - 用 `pack_clover_blockdiag` 一次打包 row-major compact 逆（非 block-diag
+      自动返回 UNSUPPORTED 回退 generic）；
+    - 将 API planar `[parity][n_rhs][vec]` 与求解器 RHS-major `[n_rhs][2][vec]`
+      互转，调用 lockstep `clover_mrhs_c64_solve(..., compact_mode=3)`；
+    - 解后对每个 RHS 用 `applyCloverDiracQsw`+`dot_op` 做 fail-closed 真残差
+      检查（c64 阈值 max(atol,2048*eps)*(bnorm>1?bnorm:1)），写
+      iterations_out/relative_out/g_iterations，失败打印 true residual 并返回
+      internal。
+  * 调试修复：首次运行 Job12014927 因 helper 中 `b.gauge` 未赋值（outer
+    `resolve_solver` 只填状态，不含 gauge 指针）触发 CPE DMA 异常
+    （“accessed local LDM with 1B/2B alignment”）；在 multi-RHS 入口
+    `resolve_solver` 后设置 `b.gauge = (const void *)(intptr_t)gauge;` 后
+    重建 host 通过（Job12015291）。
+  * 构建：远端 full host+slave 重编成功；生产库 `libpyqsw_qsw.so`
+    **1523173 B**，sha256 `e4ab629708545f381d238a64c4f41e061c373cc1ce5859684e692ac604257bed`；
+    源码 sha256：qsw_host.c `05711c52…f0d`、qsw_slave.c `3e3fa035…3aa`
+    （与本地一致）；旧备份/patch/日志已清理。
+- 验证（单 rank，`probe_a1_mrhs_perf_iso.py`；L16 c64 用探测副本
+  `probe_a1_mrhs_perf_l16c64.py`）：
+  * Job12015291（L8 8^3×16，PYQSW_MRHS_C64_BATCH=1）：
+    - c128 未受影响（generic）：tile1/2 multi 161.752/155.098ms、
+      solve-only 1.116/1.113、maxdiff0、its[10,9,10,9]、finite；
+    - **c64 批路径**：tile1/2 multi **84.130/86.854ms**，vs 逐源
+      solve_total 112.595/110.741ms，solve-only **1.338/1.275**，all-in
+      **3.274/3.143**；its[8,7,7,7]、max_true_rel 2.116e-7、maxdiff 1.192e-6
+      （锁步归约舍入差，非逐位）、finite；对照 generic 新版（Job12012163）
+      c64 multi 97.326/97.395ms，L8 批路径约快 **13.6%**。
+  * Job12015381（L16 16^3×32 c64，批路径）：
+    - tile1/2 multi **1064.787/1063.989ms**，vs 逐源 solve_total
+      1487.570/1488.225ms，solve-only **1.397/1.399**，all-in 3.418/3.310；
+      its[7,7,7,7]、max_true_rel 2.768e-7、**maxdiff 0.000e+00**、finite；
+  * Job12015535（同 L16 c64，env 关闭走 generic 基线）：
+    - multi **1047.176/1028.805ms**，solve-only 1.429/1.445，all-in 3.444；
+      即 L16 规模下当前 generic（打包+工作区+残差复用）仍略快 2–3.4%；
+  * Job12015611（L16 mixed multi-RHS 回归，验证签名/compact=2 路径未破坏）：
+    - multi 3508.743/2786.045ms，single 2535.407/2486.813ms，its[11,11,11,11]、
+      rel3.301e-10、maxdiff0、finite；与既有行为一致（未因新函数改变）。
+- 结论：A1 M1 的 row-major batch Clover 共享内核与 c64 lockstep solver 已验证
+  可行；L8 c64 获得约 13.6% 额外收益，L16 因锁步残差检查/转换等固定开销暂时
+  略慢于优化后的 generic；**保持 `PYQSW_MRHS_C64_BATCH` opt-in、默认 generic
+  不变**，后续优化方向：减少锁步路径的 fail-closed 残差检查/主机转换开销、
+  扩展 c128 batch dslash 与 lockstep 驱动，再判断是否按体积切换默认。
+- 监控：会话 Monitor 到期重派为 **`bocg9x1v6`**（100s，logs/v20261227.txt）；
+  独立守护 PID 18585 存活；队列仅历史 DONE。

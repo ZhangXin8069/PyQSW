@@ -120,8 +120,13 @@ Dirac，使 L16 mixed 单源 solve 提升约4.4%、L16 plain c128 solve-only
 plain multi-RHS 增加 per-call compact Clover 逆打包缓存 + 9-vec 工作区
 复用（Jobs12011625/12011728/12012163/12012209）去除逐 RHS 重复打包与
 工作区分配，solve-only 提升至 1.12–1.35× 串行（L16 c128 1.349/1.352×、
-L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），当前生产库 1520252B
-sha256 b16ccc4f…b813ff。真实 SWPyTorch
+L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），生产库 1520252B
+sha256 b16ccc4f…b813ff；2026-12-27 起新增 c64 row-major batch compact
+Clover 内核 `compact=3` 与 `PYQSW_MRHS_C64_BATCH=1` opt-in lockstep 路径，
+生产库 1523173B sha256 e4ab6297…7bed：L8 c64 multi84.13/86.85ms（generic
+97.33/97.40ms，solve-only1.338/1.275，maxdiff1.192e-6）、L16 c64
+1064.79/1063.99ms（solve-only1.397/1.399，maxdiff0），L16 generic 基线
+1047.18/1028.81ms 略快故默认不改；L16 mixed 回归未变。真实 SWPyTorch
 2-MPE compact parity maxdiff0（Job12008580）、多 rank Legacy-MG 反周期相位
 L16 2/4-rank PASS（Jobs12010478/12010554）。剩余主要缺口：不缩小 LDM
 z-tile 的共享 fused M1–M3 multi-RHS 内核、真实进程 L16 规模 torch 对比、

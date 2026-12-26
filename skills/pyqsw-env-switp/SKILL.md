@@ -863,7 +863,7 @@ metadata:
   * C4 `PYQCD_EINSUM_PROFILE=0` 278/278 回归与 SW 利用率/skills 吸收 KPI。
 - B2 弃用项（`BatchedLocalSchur`/`BatchedLocalWilsonClover`/`build_stencil_local`）
   保持 N/A 不移植；旧任务书会话 Monitor `bnjguuse5` 已停止，新会话 Monitor
-  `bozzp9tak`（100 s）指向 `logs/v20261227.txt`；新独立 OS 守护
+  `bocg9x1v6`（100 s，旧 `bozzp9tak` 到期重派）指向 `logs/v20261227.txt`；新独立 OS 守护
   `data/tmp/self_monitor_20261227.sh`（PID 18585，PPID 1）运行，旧守护 PID 2070
   已退出；旧日志保留。
 - 代码注释/AGENTS（`pyqsw/qsw/torch_backend.py`、`cpp/qsw/src/qsw_host.c`、
