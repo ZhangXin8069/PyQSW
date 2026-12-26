@@ -1,0 +1,33 @@
+================================================================================
+时间: 2026-12-26 19:01 (v20261226190110)
+阶段: B1 SWPyTorch 真实 2-rank full/parity/batch 全通过；SWPyTorch += 修复
+================================================================================
+- 多场景 2-rank 独立 MPE 进程探针（`probe_b1_torch_mg_sw_mpi2_cases.py`，
+  `-n 2 -share_size 4096`，同一 FileComm + RMS_RANK/SJOB_STASK_NUM）：
+  * Job11999060（修复前）：p0_b0（full-field 单源）PASS rel1.869867e-05；
+    p1_b0（parity 单源）PASS rel3.790412e-05；p0_b1（full-field batch）
+    PASS rel1.869867e-05；p1_b1（parity batch）在
+    `OperatorTorch.matvec_oe_batch` line 4680 `dest += self._parity_batch_hop(...)`
+    抛 `RuntimeError: Expected a proper Tensor but got None ... argument #0 'self'`
+    （SWPyTorch 1.13 complex Tensor 原地 `__iadd__` 派发问题），随后进程
+    segfault exit139/1；torch import 14.33s。
+  * 代码修复：`pyqsw/qsw/torch_backend.py` 的 `OperatorTorch.matvec_eo_batch`
+    与 `matvec_oe_batch` 把 8 处（各4次）`dest += self._parity_batch_hop(...)`
+    改为函数式 `dest = dest + self._parity_batch_hop(...)`（保持 ward 顺序/加法
+    顺序与上游 `+=` 数值等价；本地 82 tests 通过；注释说明规避 SWPyTorch
+    1.13 complex Tensor `__iadd__` 派发失败）。本地 `torch_backend.py` 上传为
+    远端 `pyqsw_sw/probe/torch_backend_latest.py`（sha256 2ffe3053...ae9bd）。
+  * Job11999292（修复后重跑同一 multi-case 探针，新日志
+    `b1_torch_mg_sw_mpi2_cases2.log`；torch import 14.22/15.02s）：
+    - p0_b0 full-field 单源：init2.585s/solve1.079s/it2，rel1.869867e-05 PASS；
+    - p1_b0 parity 单源：init3.36s/solve2.337s/it2，rel3.790412e-05 PASS；
+    - p0_b1 full-field batch：init2.79s/solve1.56s，batch_rel1.870e-05，
+      rel1.869867e-05 PASS；
+    - p1_b1 parity batch：init3.568s/solve3.684s，batch_rel3.790e-05，
+      rel3.790412e-05 PASS；全部 finite=True，两 rank 结果一致。
+- 方法学：独立 MPE 进程 + 文件通信器（marker 文件 Barrier、原子 .npy
+  Sendrecv/Allreduce、`mpi4py.MPI.SUM` 哨兵）可稳定运行 SWPyTorch 多 rank
+  torch_backend；避免 native qsw MPI 初始化与 SWPyTorch 混用（segfault）。
+  另已将本地探针交换目录按 `RMS_OUTPUTFILE` basename 唯一化，避免旧 ready
+  文件引起启动竞争（下次复用）。
+- 本地 82 tests（1 skipped）通过；未改生产库；队列无运行作业。

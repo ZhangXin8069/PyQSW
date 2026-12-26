@@ -4666,10 +4666,13 @@ class OperatorTorch:
     def matvec_eo_batch(self, src_o):
         dest = torch.zeros_like(src_o)
         for ward in range(4):
-            dest += self._parity_batch_hop(
+            # Functional adds (not in-place) avoid a SWPyTorch 1.13
+            # complex-Tensor __iadd__ dispatch failure on this batch path;
+            # same ward order gives identical arithmetic to upstream +=.
+            dest = dest + self._parity_batch_hop(
                 src_o, ward, self.hopping.M_e_plus_list[ward], True,
                 1 if ward == 3 else None)
-            dest += self._parity_batch_hop(
+            dest = dest + self._parity_batch_hop(
                 src_o, ward, self.hopping.M_e_minus_list[ward], False,
                 1 if ward == 3 else None)
         return dest
@@ -4677,10 +4680,10 @@ class OperatorTorch:
     def matvec_oe_batch(self, src_e):
         dest = torch.zeros_like(src_e)
         for ward in range(4):
-            dest += self._parity_batch_hop(
+            dest = dest + self._parity_batch_hop(
                 src_e, ward, self.hopping.M_o_plus_list[ward], True,
                 0 if ward == 3 else None)
-            dest += self._parity_batch_hop(
+            dest = dest + self._parity_batch_hop(
                 src_e, ward, self.hopping.M_o_minus_list[ward], False,
                 0 if ward == 3 else None)
         return dest

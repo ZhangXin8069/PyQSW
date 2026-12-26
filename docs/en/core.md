@@ -115,8 +115,14 @@ solve_batch driver).  Direct upstream torch-qcu differentials on standard L8
 N/A (deprecated).  A per-API synchronization matrix is maintained in
 `synchronization.md`.  SWPyTorch single-rank LegacyMultigrid full-field and
 parity solves were also validated on a compute node (c64 4^4,
-Jobs 11993737/11993890); Python-thread fake-MPI was unreliable under
-SWPyTorch and real multi-rank torch needs a multi-process/MPI design.
+Jobs 11993737/11993890); real multi-rank torch was then validated with
+independent MPE processes plus a filesystem Sendrecv/Allreduce/Barrier
+communicator and `RMS_RANK`/`SJOB_STASK_NUM` (2 ranks, c64 8x4x4x4 grid
+(2,1,1,1): full-field, parity, full-batch and parity-batch all PASS with
+global residuals 1.87e-5/3.79e-5/1.87e-5/3.79e-5, Jobs 11998906/11999292;
+parity-batch required replacing in-place `dest +=` with functional adds for
+SWPyTorch 1.13 complex tensors).  Python-thread/fork fake-MPI remains
+unreliable under SWPyTorch; L16-scale real-process runs are pending.
 
 Second, SW compute-potential utilization and absorption of the local confidential SW
 documentation skill are still low: single-core-group microbenchmarks reach 23.89 GB/s

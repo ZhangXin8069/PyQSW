@@ -762,20 +762,30 @@
     证明 torch_backend LegacyMultigrid 在 SWPyTorch 单进程 full/parity 均可运行，
     问题仅在 Python 线程伪 MPI 场景。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
-  **SWPyTorch 真实 2-rank 独立 MPE 进程验证（Job11998906，PASS）**：
+  **SWPyTorch 真实 2-rank 独立 MPE 进程验证（Jobs11998906/11999292，全 PASS）**：
   负结果：SWPyTorch 进程内 `from pyqsw import qsw; qsw.mpi_rank()` native
   SW-MPI MPI_Init 会 segfault（Job11998627 exit139）。改用 MPE 任务环境
   `RMS_RANK`/`SJOB_STASK_NUM` 获取 rank/size（Job11998800 探测确认两任务
   RMS_RANK=0/1、SJOB_STASK_NUM=2、无 OMPI/PMI 变量），并用文件通信器实现
   Sendrecv/Allreduce/Barrier（marker 文件屏障 + 原子 .npy 文件交换）及
-  `mpi4py.MPI.SUM` 哨兵。Job11998906（-n2，SWPyTorch 1.13，SWDNN=OFF+
-  blacklist）：全局 (8,4,4,4) c64 grid(2,1,1,1) local(4,4,4,4) dof[12,2]
-  min_size2 max_level2 tol1e-4 max_iter6 seed123 full-field，两 rank torch
-  导入均44.82s；init2.726/2.722s、solve1.099/1.102s、it=2；拼回全局后用全局
-  OperatorTorch 真残差 rel1.869867e-5 finite=True PASS（与本地 CPU 线程伪MPI
-  ~2.2e-5 一致）。此前线程/fork 伪MPI 挂起问题由独立 MPE 进程方案绕过。
-  剩余：真实多进程 parity/batch/L16 规模对比与性能；CPU/单 rank 数值面
-  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐。
+  `mpi4py.MPI.SUM` 哨兵。
+  * Job11998906（-n2，SWPyTorch 1.13，SWDNN=OFF+blacklist）：full-field
+    全局(8,4,4,4) c64 grid(2,1,1,1) local(4,4,4,4) dof[12,2] min_size2
+    max_level2 tol1e-4 max_iter6 seed123；torch导入44.82s；init2.726/2.722s、
+    solve1.099/1.102s、it2；全局 OperatorTorch 真残差 rel1.869867e-5 finite
+    PASS。
+  * Job11999060 多场景探针：p0_b0/p1_b0/p0_b1 PASS；p1_b1 在
+    `OperatorTorch.matvec_oe_batch` 的 `dest +=` 抛运行时错误（SWPyTorch 1.13
+    complex Tensor `__iadd__` 派发问题）并崩溃。已将 `matvec_eo_batch`/
+    `matvec_oe_batch` 的 `dest +=` 改为函数式 `dest = dest + ...`（ward/加法
+    顺序不变，本地 82 tests 通过；注释说明 SWPyTorch 规避）。
+  * Job11999292（修复后同探针四场景）：p0_b0 init2.585s/solve1.079s/it2,
+    rel1.869867e-5；p1_b0 init3.36s/solve2.337s/it2, rel3.790412e-5；
+    p0_b1 init2.79s/solve1.56s, batch_rel1.870e-5, rel1.869867e-5；
+    p1_b1 init3.568s/solve3.684s, batch_rel3.790e-5, rel3.790412e-5；
+    全部 finite=True/PASS（两 rank 一致）；torch 导入14.22/15.02s。
+  剩余：真实多进程 L16 规模对比/性能；CPU/单 rank 数值面 4^4/4^3×8/8^3×8/
+  8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

@@ -2587,3 +2587,16 @@
   2.726/2.722s、solve1.099/1.102s、it2；全局 OperatorTorch 残差
   rel1.869867e-5 finite PASS。线程/fork 伪MPI 挂起可由独立 MPE 进程绕过；
   真实 parity/batch/L16 待续。
+
+### 2026-12-26 — SWPyTorch 真实 2-rank full/parity/batch 全 PASS 与 += 修复
+- Job11999060 多场景：p0_b0/p1_b0/p0_b1 PASS；p1_b1 在 `dest +=` 抛
+  `RuntimeError: Expected a proper Tensor but got None ... argument #0 'self'`
+  并 crash，判断为 SWPyTorch 1.13 complex Tensor 原地 `__iadd__` 派发问题。
+- 修复 `torch_backend.py` OperatorTorch `matvec_eo_batch`/`matvec_oe_batch`
+  将 `dest +=` 改为函数式 `dest = dest + ...`（ward/加法顺序不变；本地82
+  tests通过）。
+- Job11999292 重跑四场景全 PASS：p0_b0 rel1.869867e-5 init2.59/solve1.08s；
+  p1_b0 rel3.790412e-5 init3.36/solve2.34s；p0_b1 rel1.869867e-5
+  init2.79/solve1.56s；p1_b1 rel3.790412e-5 init3.57/solve3.68s；均finite。
+- 独立 MPE 进程文件通信器方案可复用；探针交换目录应按 RMS_OUTPUTFILE 唯一化
+  避免旧 ready 竞争。

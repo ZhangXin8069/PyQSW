@@ -98,8 +98,13 @@ MR V-cycle 预条件、warm start、parity 回填、coarse_assets 缓存与 solv
 驱动）。标准 L8（c64 8^3×16 dof[12,24]）与 3-level 小格点上与上游 torch-qcu 直接
 差分均为 0.0；Strict-MG 仍为 N/A（已弃用）。逐 API 同步矩阵维护在
 `synchronization.md`。SWPyTorch 单 rank LegacyMultigrid full/parity 已在计算节点
-验证（c64 4^4，Jobs11993737/11993890）；SWPyTorch 下 Python 线程 fake-MPI
-不可靠，真实多 rank torch 需多进程/MPI 方案。
+验证（c64 4^4，Jobs11993737/11993890）；真实多 rank torch 随后用独立 MPE
+进程 + 文件 Sendrecv/Allreduce/Barrier 通信器 + `RMS_RANK`/`SJOB_STASK_NUM`
+验证通过（2 rank c64 8×4×4×4 grid (2,1,1,1)：full-field/parity/full-batch/
+parity-batch 全 PASS，全局残差1.87e-5/3.79e-5/1.87e-5/3.79e-5，
+Jobs11998906/11999292；parity-batch 需将原地 `dest +=` 改为函数式加法以规避
+SWPyTorch 1.13 complex tensor 派发问题）。SWPyTorch 下 Python 线程/fork
+fake-MPI 仍不可靠，真实 L16 规模进程对比待续。
 
 其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、double 计算 116.85 GFLOPS，
