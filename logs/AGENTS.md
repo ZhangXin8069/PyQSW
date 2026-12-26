@@ -1244,3 +1244,4 @@
 - `v20261226174141.txt` — A9非均匀偶数x切分3-rank SW Job11995535(6,6,4)通过：Clover make+BiCGStab its9/319.544ms/true_rel5.1276e-9 finite；x/z偶数非均匀均可。
 - `v20261226174248.txt` — 新增test_torch_backend_python310_syntax（ast feature_version3.10）；本地总82 tests（1 skipped）OK；任务书基线计数更新。
 - `v20261226174648.txt` — A9非均匀偶数z切分Stout SW Job11995654：finite unit_err1.075e-9；Clover solve复现its9/529.622ms/5.7065e-9。
+- `v20261226175304.txt` — A9奇数切分6,5,5临时库SW Job11995959：Stout unit1.075e-9、Clover内部true_rel5.828e-9 finite；自洽未独立参考验证，已回退清理，生产库未改。

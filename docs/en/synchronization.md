@@ -1277,3 +1277,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 2026-12-26 A9 non-uniform even z-split Stout (SW Job 11995654):
 > grid(1,1,3,1) local Z=(6,6,4), Stout finite with compact->full unitarity
 > err1.075e-9; Clover solve reproduces its9/529.622ms/true_rel5.7065e-9.
+
+
+> 2026-12-26 A9 odd-split internal-consistency exploration (SW Job 11995959,
+> temp library not installed): relaxing validate_geometry to odd X/Y/Z (T
+> even) + monkeypatched make_params on 3-rank z split (6,5,5) origins
+> (0,6,11) gives Stout unit_err1.075e-9 and Clover BiCGStab its9/529.032ms/
+> internal true_rel5.8283e-9 finite.  This true residual uses the same
+> multi-rank operator; independent global single-rank operator/solution
+> comparison is still required (rank2 origin z=11 odd).  Temp library cleaned,
+> production unchanged.

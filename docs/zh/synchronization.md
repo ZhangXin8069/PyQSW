@@ -1114,3 +1114,11 @@
 > 2026-12-26 A9 非均匀偶数 z 切分 Stout（SW Job11995654）：grid(1,1,3,1)
 > local Z=(6,6,4)，Stout finite 幺正误差1.075e-9；Clover solve 复现
 > its9/529.622ms/true_rel5.7065e-9。
+
+
+> 2026-12-26 A9 奇数切分内部一致性探索（SW Job11995959，临时库未安装）：
+> 仅放开 validate_geometry 奇数 X/Y/Z（T 偶）+ monkeypatch make_params，3-rank
+> z 切分 (6,5,5) origins (0,6,11)：Stout unit_err1.075e-9；Clover BiCGStab
+> its9/529.032ms/内部 true_rel5.8283e-9 finite。该真残差由同一多 rank 算子计算，
+> 仍需与全局单 rank 独立算子/解比对（rank2 origin z=11 为奇）；临时库已清理，
+> 生产库未改。

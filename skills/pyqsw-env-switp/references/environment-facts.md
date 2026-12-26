@@ -2514,3 +2514,7 @@
 
 ### 2026-12-26 — A9 非均匀偶数 z 切分 Stout
 - SW Job11995654：Stout unit_err1.075e-9；Clover solve 复现 PASS。
+
+### 2026-12-26 — A9 奇数切分内部一致性探索
+- SW Job11995959（临时库）：6,5,5 3-rank Stout unit1.075e-9/Clover内部true_rel
+  5.828e-9 finite；自洽未独立参考，临时库清理，生产库未改。
