@@ -13,10 +13,12 @@ prolong (single+batch), apply_stencil/build_stencil, give_null_vecs, the
 mixed MG V-cycle/cycle preconditioner classes, OperatorTorch parity_only
 release plus coarse-Galerkin P^H D_fine P materialization (aligned with
 upstream, 44/44 direct differential), and the optional TileLang matmul
-surface (TileLangUnavailable/matmul_gpu/matmul_cpu; Eexyzt alias).  Still
-missing: distributed multi-rank torch rollout/MPI context and Legacy MG
-hierarchy/drivers; CUDA host tuning/session utilities remain N/A for the SW
-runtime (see A8 audit).  Upstream deprecated
+surface (TileLangUnavailable/matmul_gpu/matmul_cpu; Eexyzt alias), the
+distributed roll context (`_mpi_roll` port) wired into Hopping/Operator/
+apply_stencil with global-boundary phase gating, and the Legacy MG cached/
+lazy coarse operator helpers.  Still missing: the LegacyMultigrid hierarchy
+init/cycle/solve drivers (B1); CUDA host tuning/session utilities remain N/A
+for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -3112,6 +3114,87 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
                         "EeXYZT,eXYZT->EXYZT", hop_diag[s1i, s2i, pi],
                         v_shift)
     return out
+
+
+class _CachedLegacyCoarseOperator:
+    """Torch action of a cached 33-tensor Legacy coarse operator.
+
+    Port of upstream ``pyqcu.torch.solver._legacy_multigrid`` helper: wraps
+    cached ``hop_nn``/``hop_diag``/``sit`` tensors and applies
+    ``apply_stencil_torch`` inside a distributed roll context so multi-rank
+    coarse exchanges use the same halo machinery as the fine operator.
+    """
+
+    def __init__(self, hop_nn: torch.Tensor, hop_diag: torch.Tensor,
+                 sitting: torch.Tensor, *, comm, process_grid,
+                 local_extents):
+        from types import SimpleNamespace
+        self.hop_nn = hop_nn
+        self.hop_diag = hop_diag
+        self.sitting = SimpleNamespace(M=sitting)
+        self.comm = comm
+        self.process_grid = tuple(int(value) for value in process_grid)
+        self.local_extents = tuple(int(value) for value in local_extents)
+        self.hopping = SimpleNamespace(
+            M_plus_list=[hop_nn[0, direction] for direction in range(4)],
+            M_minus_list=[hop_nn[1, direction] for direction in range(4)],
+        )
+
+    def matvec(self, src: torch.Tensor) -> torch.Tensor:
+        if self.comm is None:
+            return apply_stencil_torch(
+                self.hop_nn, self.hop_diag, self.sitting.M, src)
+        with distributed_roll(
+                self.comm, self.process_grid, self.local_extents):
+            return apply_stencil_torch(
+                self.hop_nn, self.hop_diag, self.sitting.M, src)
+
+    def matvec_batch(self, src: torch.Tensor) -> torch.Tensor:
+        if self.comm is None:
+            return apply_stencil_torch(
+                self.hop_nn, self.hop_diag, self.sitting.M, src)
+        with distributed_roll(
+                self.comm, self.process_grid, self.local_extents):
+            return apply_stencil_torch(
+                self.hop_nn, self.hop_diag, self.sitting.M, src)
+
+
+class _LazyGalerkinOperator:
+    """Lazy coarse operator ``A_c = R A_fine P`` for a parity hierarchy.
+
+    Port of upstream ``pyqcu.torch.solver._legacy_multigrid`` helper: level-1
+    applies the odd Schur complement through prolong/compact fine matvec/
+    restrict; deeper levels compose the previous lazy operator.  It is the
+    correctness-first reference form before cached 33-stencil assets.
+    """
+
+    def __init__(self, fine_matvec, null_vectors, *, fine_dtype,
+                 fine_device, fine_matvec_batch=None):
+        self.fine_matvec = fine_matvec
+        self.fine_matvec_batch = (
+            fine_matvec_batch if fine_matvec_batch is not None
+            else fine_matvec)
+        self.null_vectors = null_vectors
+        self.fine_dtype = fine_dtype
+        self.fine_device = fine_device
+
+    def matvec(self, coarse_vec):
+        fine = prolong_torch(
+            self.null_vectors, coarse_vec).to(
+                dtype=self.fine_dtype, device=self.fine_device)
+        image = self.fine_matvec(fine)
+        return restrict_torch(
+            self.null_vectors,
+            image.to(dtype=self.null_vectors.dtype))
+
+    def matvec_batch(self, coarse_vec):
+        fine = prolong_batch_torch(
+            self.null_vectors, coarse_vec).to(
+                dtype=self.fine_dtype, device=self.fine_device)
+        image = self.fine_matvec_batch(fine)
+        return restrict_batch_torch(
+            self.null_vectors,
+            image.to(dtype=self.null_vectors.dtype))
 
 
 def _require_coarse_extents_torch(lat_coarse_odd) -> None:

@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 14:18 (v20261226141800)
+阶段: B1 LegacyMultigrid 首批辅助类移植（cached coarse / lazy Galerkin）
+================================================================================
+- torch_backend 新增 `_CachedLegacyCoarseOperator`：包装 cached hop_nn/hop_diag/
+  sitting 33-tensor，在 distributed roll 上下文中调用 apply_stencil_torch（无
+  comm/单 rank 直接 apply_stencil_torch），支持 matvec/matvec_batch。
+- 新增 `_LazyGalerkinOperator`：prolong_torch/restrict_torch（及 batch 版）组合
+  懒惰 Galerkin A_c = R A_fine P，支持 fine_dtype/fine_device 与 fine_matvec_batch。
+- 对上游 refer/git-rep/PyQCU `_legacy_multigrid` 同名类同输入（c64 E=2 小格点随机
+  stencil/null vectors）直接差分：cached matvec 0.0 / batch 0.0；lazy matvec 0.0 /
+  batch 0.0。
+- 新增本地单测 test_legacy_mg_coarse_operator_helpers_torch_reference；本地 77 tests
+  （1 skipped）OK。
+- 结论：B1 进入部分完成状态；后续按上游方法逐项移植 LegacyMultigrid 层级
+  __init__/init/setup/levels_back/cycle/vcycle_preconditioner/ca_gcr_cycle/
+  fgmres_cycle/solve/solve_batch/end 与资产缓存，并做 L8/L16 差分。

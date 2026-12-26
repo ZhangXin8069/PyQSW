@@ -791,3 +791,13 @@
 > OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e 与全局
 > 单 rank maxdiff=0（c128）；本地 76 tests；上游直接差分 L8 96/96 + L16 9/9
 > 全部 PASS。剩余：真实 MPI/SW-MPI 实机对比与 build_stencil 等接入。
+
+
+> 2026-12-26 B1 LegacyMultigrid 首批辅助类：移植 `_CachedLegacyCoarseOperator`
+> （33-tensor coarse `apply_stencil` 包装，接入 distributed roll 上下文）与
+> `_LazyGalerkinOperator`（prolong→fine matvec→restrict，支持批处理）。对上游
+> `_legacy_multigrid` 同名类同输入 c64 E=2 小格点 stencil/null-vector 直接差分：
+> matvec/matvec_batch maxdiff=0.0（新增单测
+> `test_legacy_mg_coarse_operator_helpers_torch_reference`；本地 77 tests）。
+> 剩余 B1：LegacyMultigrid 层级 __init__/init/setup/levels_back/cycle/V-cycle
+> preconditioner/CA-GCR/FGMRES/solve/solve_batch/end 与资产缓存。

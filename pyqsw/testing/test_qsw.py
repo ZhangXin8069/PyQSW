@@ -2950,6 +2950,47 @@ class TestQswTorchBackend(unittest.TestCase):
         partial = tb.OperatorTorch(fine_hopping=fh, fine_sitting=fs)
         self.assertFalse(partial.parity_only)
 
+    def test_legacy_mg_coarse_operator_helpers_torch_reference(self):
+        tb = self.tb
+        torch = self.torch
+        torch.manual_seed(45)
+        dtype = torch.complex64
+        E, X, Y, Z, T = 2, 2, 2, 2, 2
+
+        def rand(shape):
+            return (torch.randn(*shape, dtype=dtype) +
+                    1j * torch.randn(*shape, dtype=dtype))
+
+        sit = rand((E, E, X, Y, Z, T))
+        hop_nn = rand((2, 4, E, E, X, Y, Z, T))
+        hop_diag = rand((2, 2, 6, E, E, X, Y, Z, T))
+        src = rand((E, X, Y, Z, T))
+        cached = tb._CachedLegacyCoarseOperator(
+            hop_nn, hop_diag, sit, comm=None,
+            process_grid=(1, 1, 1, 1), local_extents=(X, Y, Z, T))
+        ref = tb.apply_stencil_torch(hop_nn, hop_diag, sit, src)
+        self.assertTrue(bool(torch.allclose(cached.matvec(src), ref,
+                                            atol=1e-5)))
+        batch = torch.stack([src, 2.0 * src], dim=0)
+        ref_b = tb.apply_stencil_torch(hop_nn, hop_diag, sit, batch)
+        self.assertTrue(bool(torch.allclose(
+            cached.matvec_batch(batch), ref_b, atol=1e-5)))
+
+        e = 2
+        nv = rand((E, e, 1, 2, 1, 2, 1, 2, 2, 2))
+        coarse = rand((E, 1, 1, 1, 2))
+        lazy = tb._LazyGalerkinOperator(
+            lambda x: 2.0 * x, nv, fine_dtype=dtype, fine_device=nv.device)
+        fine = tb.prolong_torch(nv, coarse)
+        expected = tb.restrict_torch(nv, 2.0 * fine)
+        self.assertTrue(bool(torch.allclose(
+            lazy.matvec(coarse), expected, atol=2e-5)))
+        cbatch = torch.stack([coarse, 3.0 * coarse], dim=0)
+        fb = tb.prolong_batch_torch(nv, cbatch)
+        expected_b = tb.restrict_batch_torch(nv, 2.0 * fb)
+        self.assertTrue(bool(torch.allclose(
+            lazy.matvec_batch(cbatch), expected_b, atol=2e-5)))
+
     def test_linear_operator_adapter_torch_reference(self):
         torch = self.torch
         tb = self.tb

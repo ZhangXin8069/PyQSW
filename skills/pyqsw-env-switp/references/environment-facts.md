@@ -2325,3 +2325,8 @@
   t-split grid(1,1,1,2) phase(1,1,1,-1)，OperatorTorch full/eo/oe/ee/oo/
   matvec_parity/give_b_parity/give_x_e vs 全局单 rank maxdiff=0；76 tests；
   上游差分 L8 96/96 + L16 9/9 PASS。
+
+### 2026-12-26 — B1 LegacyMultigrid 首批辅助类
+- torch_backend 新增 `_CachedLegacyCoarseOperator` 与 `_LazyGalerkinOperator`；
+  对上游 refer/git-rep/PyQCU `_legacy_multigrid` 同名类同输入 c64 直接差分
+  matvec/matvec_batch maxdiff=0.0；77 tests。剩余 LegacyMultigrid 层级与驱动。

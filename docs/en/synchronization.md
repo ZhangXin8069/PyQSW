@@ -899,3 +899,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > matvec_parity/give_b_parity/give_x_e match global single-rank maxdiff=0
 > (c128); 76 local tests; upstream direct differentials L8 96/96 + L16 9/9
 > PASS. Remaining: real MPI/SW-MPI comparison and build_stencil rollout.
+
+
+> 2026-12-26 B1 LegacyMultigrid helpers (first step): ported
+> `_CachedLegacyCoarseOperator` (33-tensor coarse apply_stencil wrapper using
+> the distributed roll context) and `_LazyGalerkinOperator`
+> (prolong -> fine matvec -> restrict, single/batch).  Same-input direct
+> differential vs upstream `_legacy_multigrid` helpers on a c64 E=2 small
+> stencil/null-vector case gives matvec/matvec_batch maxdiff=0.0 (new unit
+> test `test_legacy_mg_coarse_operator_helpers_torch_reference`; 77 local
+> tests).  Remaining B1: LegacyMultigrid hierarchy __init__/init/setup/
+> levels_back/cycle/V-cycle preconditioner/CA-GCR/FGMRES/solve/solve_batch/
+> end and asset caches.

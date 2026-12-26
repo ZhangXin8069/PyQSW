@@ -349,8 +349,16 @@
   - L48 跨节点 `(3,1,1,4)` 12 rank（B8）与 AC9R 对照；gf 通信/内存配额先评估。
 
 ### 4.B torch-qsw 与 torch-qcu 未对齐项
-- **B1 LegacyMultigrid 层级与驱动**：按上游类/接口逐项移植 Legacy 生产路径（层级 init/setup、
-  VCycle/FGMRES/外层驱动、cache/资产、多级），L8/L16 小格点与 `pyqcu.torch` 逐项比对。
+- **B1 LegacyMultigrid 层级与驱动（部分完成）**：按上游类/接口逐项移植 Legacy 生产路径
+  （层级 init/setup、VCycle/FGMRES/外层驱动、cache/资产、多级），L8/L16 小格点与
+  `pyqcu.torch` 逐项比对。已完成首批辅助类：`_CachedLegacyCoarseOperator`
+  （33-tensor coarse `apply_stencil_torch` 包装，接入 distributed roll 上下文）与
+  `_LazyGalerkinOperator`（prolong→fine matvec→restrict 的懒惰 Galerkin/批处理），
+  对上游同名类同输入 `matvec`/`matvec_batch` diff=0（c64 小格点；本地单测
+  `test_legacy_mg_coarse_operator_helpers_torch_reference`，本地 77 tests）。
+  剩余：`LegacyMultigrid` 层级 __init__/init/setup/levels_back/cycle/
+  vcycle_preconditioner/ca_gcr_cycle/fgmres_cycle/solve/solve_batch/end、资产缓存与
+  多级递归驱动，逐项 L8/L16 对比。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
