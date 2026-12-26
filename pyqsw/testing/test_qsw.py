@@ -4293,5 +4293,111 @@ class TestQswTorchBackend(unittest.TestCase):
                 bad()
 
 
+class TestLegacyMgCacheTools(unittest.TestCase):
+    def test_global_and_ranked_cache_roundtrip(self):
+        import importlib.util
+        import pathlib
+        import tempfile
+
+        try:
+            import h5py  # noqa: F401
+        except Exception as exc:  # pragma: no cover - h5py optional locally
+            self.skipTest(f"h5py unavailable: {exc}")
+        from pyqsw.tools import _legacy_mg_cache as lm
+
+        lattice = (8, 4, 4, 8)
+        mg_grid = (2, 2, 2, 2)
+        dof = [12, 4]
+        identity = {
+            "lattice": list(lattice), "dtype": "complex64", "mass": 0.1,
+            "csw": 1.0, "dof": dof, "mg_grid": list(mg_grid),
+            "nv_iters": 1, "seed": 42, "gauge_sha256": "0" * 64,
+        }
+        shapes = lm.legacy_mg_cache_shapes(lattice, mg_grid, dof)
+        rng = np.random.default_rng(123)
+        datasets = {
+            name: (rng.standard_normal(shapes[name]) +
+                   1j * rng.standard_normal(shapes[name])).astype(np.complex64)
+            for name in lm.LEGACY_MG_ASSET_NAMES
+        }
+        upstream_path = (pathlib.Path(__file__).resolve().parents[2] /
+                         "refer" / "git-rep" / "PyQCU" / "pyqcu" /
+                         "tools" / "_legacy_mg_cache.py")
+        up = None
+        if upstream_path.is_file():
+            spec = importlib.util.spec_from_file_location(
+                "upstream_legacy_mg_cache", upstream_path)
+            up = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(up)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp) / "cache.h5"
+            manifest = lm.save_legacy_mg_cache(
+                root, datasets, identity=identity, setup_method="unit",
+                setup_backend="torch")
+            self.assertEqual(manifest["status"], "PASS")
+            slab = lm.load_legacy_mg_cache_slab(root, np.complex64)
+            for name in lm.LEGACY_MG_ASSET_NAMES:
+                self.assertEqual(float(np.max(
+                    np.abs(slab[name] - datasets[name]))), 0.0)
+            self.assertEqual(lm.validate_legacy_mg_cache(
+                root, identity).get("status"), "PASS")
+
+            ranked = pathlib.Path(tmp) / "ranked.h5"
+            pgrid = (2, 1, 1, 1)
+            local = (2, 2, 2, 2)
+            local_shapes = lm.legacy_mg_local_shapes(shapes, local)
+            records = []
+            for rank in range(2):
+                starts = (2 * rank, 0, 0, 0)
+                local_ds = {}
+                for name in lm.LEGACY_MG_ASSET_NAMES:
+                    axes = lm.LEGACY_MG_ASSET_COARSE_AXES[name]
+                    selection = [slice(None)] * datasets[name].ndim
+                    for index, axis in enumerate(axes):
+                        selection[axis] = slice(
+                            starts[index], starts[index] + local[index])
+                    local_ds[name] = np.ascontiguousarray(
+                        datasets[name][tuple(selection)])
+                records.append(lm.write_legacy_mg_rank_slice(
+                    ranked, local_ds, rank=rank,
+                    coordinate=(rank, 0, 0, 0), process_grid=pgrid,
+                    starts=starts, local_coarse=local,
+                    global_shapes=shapes, identity=identity, mode="w"))
+            ranked_manifest = lm.build_legacy_mg_ranked_cache_manifest(
+                ranked, identity, process_grid=pgrid, ranks=records,
+                global_shapes=shapes, local_shapes=local_shapes,
+                global_coarse=(4, 2, 2, 2), local_coarse=local,
+                setup_method="unit", setup_backend="torch")
+            lm.write_legacy_mg_ranked_cache(ranked, ranked_manifest)
+            self.assertTrue(lm.is_legacy_mg_ranked_cache(ranked))
+            self.assertEqual(lm.read_legacy_mg_ranked_manifest(
+                ranked)["status"], "PASS")
+            assembled = lm.assemble_legacy_mg_cache(ranked, np.complex64)
+            for name in lm.LEGACY_MG_ASSET_NAMES:
+                self.assertEqual(float(np.max(
+                    np.abs(assembled[name] - datasets[name]))), 0.0)
+            slab1 = lm.load_legacy_mg_cache_slab(
+                ranked, np.complex64, starts=(2, 0, 0, 0),
+                local_shape=local)
+            for name in lm.LEGACY_MG_ASSET_NAMES:
+                axes = lm.LEGACY_MG_ASSET_COARSE_AXES[name]
+                selection = [slice(None)] * datasets[name].ndim
+                for index, axis in enumerate(axes):
+                    lo = 2 if index == 0 else 0
+                    selection[axis] = slice(lo, lo + local[index])
+                expected = datasets[name][tuple(selection)]
+                self.assertEqual(float(np.max(
+                    np.abs(slab1[name] - expected))), 0.0)
+            self.assertEqual(lm.validate_legacy_mg_cache(
+                ranked, identity, verify_file_sha256=True).get("status"),
+                "PASS")
+            if up is not None:
+                up_asm = up.assemble_legacy_mg_cache(ranked, np.complex64)
+                for name in lm.LEGACY_MG_ASSET_NAMES:
+                    self.assertEqual(float(np.max(
+                        np.abs(assembled[name] - up_asm[name]))), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

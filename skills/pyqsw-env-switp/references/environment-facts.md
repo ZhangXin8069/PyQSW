@@ -2750,6 +2750,16 @@
   solve-only1.06 vs1.15）且 maxdiff9.54e-7（非逐位），故 plain plain c64
   保持 row-major compact=1；不要用 site-major 单源 Clover 代替 M1–M3 共享批内核。
 
+### 2026-12-27 — B1 ranked/slab HDF5 Legacy-MG cache 工具移植
+- 新增 `pyqsw/tools/__init__.py` 与 `pyqsw/tools/_legacy_mg_cache.py`
+  （上游 `pyqcu.tools._legacy_mg_cache.py` 完整移植，1647 行，仅依赖
+  numpy/h5py/stdlib）：全局/ranked-slab HDF5 读写、manifest、slab/patch load、
+  assemble、validate（file/dataset sha256/ranks 局部校验）与 identity/geometry。
+- `test_qsw.py::TestLegacyMgCacheTools` 覆盖全局 roundtrip 与 ranked 2-rank
+  grid(2,1,1,1) coarse(4,2,2,2) local(2,2,2,2) 写读/manifest/validate，
+  maxdiff0 且与上游 assemble diff0；本地 84 tests（1 skipped）。上游
+  `load_legacy_mg_assets` 对仅含 manifest 的 ranked 根文件仍保持原 fail-closed 契约。
+
 ### 2026-12-26 — B2 弃用范围确认（BatchedLocalSchur/build_stencil_local）
 - 上游 `pyqcu.torch.tools._multigrid` 的 `BatchedLocalSchur`、
   `BatchedLocalWilsonClover`、`build_stencil_local` 属已弃用 local windowed

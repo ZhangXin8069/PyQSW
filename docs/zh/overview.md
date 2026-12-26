@@ -49,3 +49,8 @@ MG 基础入口、LDM/DMA 高带宽内核与多 rank Stout/Clover 支持。其�
   使用 rank-local compact 场；Stout/Clover 由 host 扩展一格 ghost 后复用 LDM 内核）。SW 计算节点加载 `cpp/qsw/libpyqsw_qsw.so`；多 rank Python 进程须由
   `bsub` 直接作为 MPE 任务启动（例如 `bsub ... -n 4 ... python3 script.py`），并在
   提交 shell 中预先 export SWPyTorch 环境；`pyqsw.qsw.torch_backend` 提供同环境性能基线。
+- `pyqsw.tools` — 从 `pyqcu.tools` 移植的共享工具；当前含
+  `_legacy_mg_cache`：后端无关 Legacy-MG 33-tensor 全局/ranked-slab HDF5 缓存
+  读写、manifest 构建、slab/patch 加载与校验
+  （`pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab`、
+  `assemble_legacy_mg_cache` 等）。

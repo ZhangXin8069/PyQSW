@@ -161,11 +161,13 @@
   均不可靠（Jobs11993343/11994818）。2026-12-26 22:50 本地重跑上游差分 harness：
   L8 96/96 + L16 9/9 PASS；并已将该差分 harness 入库为
   `pyqsw/testing/torch_upstream_diff.py` + `test_torch_upstream_direct_diff_harness`
-  （本地 83 tests）。剩余 B1/B3/B5/B6 项：L16-size 真实多进程规模对比、
-  ranked/slab HDF5 coarse-asset manifest、已移植 build_stencil/build_stencil_mt
-  的真实多进程对比及新函数差分追加（BatchedLocalSchur/build_stencil_local 属 B2
+  （本地 83 tests；新增 cache 工具测试后共 84 tests）。B1 ranked/slab HDF5
+  cache 工具已移植到 `pyqsw/tools/_legacy_mg_cache.py`（单/多 rank 缓存
+  读写、manifest、slab/patch load、validate；见下）。剩余 B1/B3/B5/B6 项：
+  L16-size 真实多进程规模对比、已移植 build_stencil/build_stencil_mt 的真实
+  多进程对比及新函数差分追加（BatchedLocalSchur/build_stencil_local 属 B2
   弃用，不移植）。
-- 最新里程碑标签 `stab10`（target `b41c67b`，see §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
+- 最新里程碑标签 `stab11`（target `5700bb6`，see §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
 - SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1520252 B，sha256
@@ -899,6 +901,19 @@
   manifest、无 lonv/hnn/hdg/sit datasets）会先触发 missing datasets ValueError，
   本地保持相同 fail-closed；ranked/slab 缓存 loader 属上游 cache 工具而非
   LegacyMultigrid 资产入口。
+  **ranked/slab HDF5 cache 工具已移植**：新增 `pyqsw/tools/__init__.py` 与
+  `pyqsw/tools/_legacy_mg_cache.py`（上游 `pyqcu.tools._legacy_mg_cache`
+  完整移植，1647 行，仅依赖 numpy/h5py/stdlib；Python3.10 AST 通过）。
+  提供全局 HDF5 save/load/slab/patch、ranked rank-slice/manifest/root+sidecar
+  写、`is_legacy_mg_ranked_cache`/`read_legacy_mg_ranked_manifest`/
+  `assemble_legacy_mg_cache`/slab load、`validate_legacy_mg_cache`
+  (file/dataset sha256/ranks 校验) 与 identity/geometry 工具；
+  `load_legacy_mg_assets_torch` 对 ranked 根文件仍保持上游 fail-closed 契约。
+  测试 `pyqsw/testing/test_qsw.py::TestLegacyMgCacheTools`：全局 roundtrip
+  maxdiff0/validate PASS；ranked 2-rank grid(2,1,1,1) coarse(4,2,2,2)
+  local(2,2,2,2) rank slices+manifest+root/sidecar 写出，assemble/slab/
+  validate(verify_file_sha256=True) maxdiff0 且与上游模块 assemble diff0；
+  本地 84 tests（1 skipped）通过；文档/AGENTS/overview/skills 同步。
   **antiperiodic-t boundary_phase 直接差分**：c64 4^4 dof[12,4] B=2，
   boundary_phase=(1,1,1,-1)，full/parity × bicgstab/fgmres 四组解 diff=0.0，
   it/stop/full_rel 一致（full bicgstab it4/native_tolerance；full fgmres it8/

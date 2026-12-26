@@ -1,0 +1,35 @@
+================================================================================
+时间: 2026-12-27 00:04 (v20261227000411)
+阶段: B1 ranked/slab HDF5 Legacy-MG cache 工具移植（pyqsw.tools._legacy_mg_cache）
+================================================================================
+- 背景：任务书 B1 剩余“ranked/slab HDF5 coarse-asset manifest”；上游
+  `refer/git-rep/PyQCU/pyqcu/tools/_legacy_mg_cache.py`（只读参考子库）为
+  后端无关 Legacy-MG 33-tensor 缓存格式/校验/读写工具（1647 行，仅依赖
+  numpy/h5py/stdlib，无 pyqcu 内部 import）。
+- 移植：新增 `pyqsw/tools/__init__.py` 与
+  `pyqsw/tools/_legacy_mg_cache.py`（与上游固定提交完全一致的功能移植），
+  提供：
+  * 常量/几何：`LEGACY_MG_CACHE_SCHEMA`/`LAYOUT`/`RANKED_LAYOUT`、
+    `legacy_mg_geometry`/`legacy_mg_cache_shapes`/`legacy_mg_local_shapes`；
+  * 单文件全局 HDF5：`save_legacy_mg_cache`/`write_legacy_mg_assets`/
+    `load_legacy_mg_cache_slab`/`load_legacy_mg_cache_patch`；
+  * ranked/slab 多 rank：`write_legacy_mg_rank_slice`/
+    `build_legacy_mg_ranked_cache_manifest`/`write_legacy_mg_ranked_cache`/
+    `is_legacy_mg_ranked_cache`/`read_legacy_mg_ranked_manifest`/
+    `assemble_legacy_mg_cache`/`load_legacy_mg_cache_slab(starts,local_shape)`；
+  * 校验/身份：`legacy_mg_cache_identity`/`identity_sha256`/
+    `logical_array_sha256(_chunked)`/`file_sha256`/`validate_legacy_mg_cache`
+    (支持 verify_file_sha256/verify_dataset_sha256/ranks 局部校验)。
+  Python 3.10 AST 解析通过；`load_legacy_mg_assets_torch` 对仅含 manifest 的
+  ranked 根文件保持与上游一致的 fail-closed（未修改其契约）。
+- 测试：`pyqsw/testing/test_qsw.py` 新增 `TestLegacyMgCacheTools.
+  test_global_and_ranked_cache_roundtrip`（h5py 缺失时 skip；上游子模块可用时
+  还直接对比 `assemble_legacy_mg_cache` 输出）：
+  * 全局缓存：save→load slab maxdiff0、validate PASS；
+  * ranked 2-rank grid(2,1,1,1) coarse(4,2,2,2) local(2,2,2,2)：rank slice
+    + manifest + root/sidecar写出，is_legacy_mg_ranked_cache=True，
+    read manifest PASS，assemble 与全局 datasets maxdiff0，slab1 maxdiff0，
+    validate(verify_file_sha256=True) PASS，与上游模块 assemble maxdiff0。
+  * 本地 `unittest`：Ran 84 tests（约9.3s），OK (skipped=1)。
+- 文档/任务书/skills 同步：新增 `pyqsw/tools` 说明；B1 剩余移除该缓存工具项；
+  logs/AGENTS 索引；生产库未改（仍 1520252 B sha256 b16ccc4f…b813ff）。

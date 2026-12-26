@@ -62,3 +62,8 @@ the local reference workflow are still under development.
   the `bsub` MPE task (for example `bsub ... -n 4 ... python3 script.py`) with
   the SWPyTorch environment exported at submit time. The torch backend under
   `pyqsw.qsw.torch_backend` provides the same-environment performance baseline.
+- `pyqsw.tools` — shared tools ported from `pyqcu.tools`; currently
+  `_legacy_mg_cache`, the backend-neutral Legacy-MG 33-tensor HDF5/ranked-slab
+  cache writer, manifest builder, slab/patch loader and validator (including
+  `pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab` and
+  `assemble_legacy_mg_cache`).
