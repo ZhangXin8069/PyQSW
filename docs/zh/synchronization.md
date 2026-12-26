@@ -31,7 +31,7 @@
 
 ## torch-qcu → torch-qsw
 
-`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5872行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
+`pyqsw/qsw/torch_backend.py` 目前是渐进补齐的参考子集（约5958行；基础算子之外已含 Wuppertal/Stout 涂抹、Eexyzt 收缩、SU(3) 规范场生成/检查、格点源、本地 linalg/stencil/传递/null-vector 构建器、strict Galerkin 链接/内存模型/site-batch+colored 构建器、Wilson/Clover 公共API 与 Hopping/Sitting/Operator/LinearOperator 类、本地API控制驱动、HDF5/分层缓存；MR、FGMRES、CACG、多shift CG、通用/块 BiCGStab、two-stage、TR-Lanczos/CA-GCR/Laplacian 本征对、单源/批量混合精度 BiCGStab 与混合MG V-cycle 类）。
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
@@ -536,3 +536,8 @@
 > 2026-12-26 13:15 torch-qsw 同步矩阵增量：新增 `MRHSControl` 本地镜像 API
 > 模型（`block_size`/`convergence_policy` joint|per_rhs/
 > `parity_preconditioned`/`locks_per_rhs`）及校验测试；70 tests。
+
+
+> 2026-12-26 13:30 torch-qsw 同步矩阵增量：新增剩余 API 配置镜像
+> `CoarsenConfig`、`MRConfig`、`CycleConfig`、`StrictMultigridConfig`、
+> `LegacyMultigridConfig`（含校验与上游一致默认工厂）；71 tests。

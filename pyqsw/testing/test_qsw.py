@@ -3350,6 +3350,31 @@ class TestQswTorchBackend(unittest.TestCase):
         with self.assertRaises(ValueError):
             tb.MRHSControl(convergence_policy="bad")
 
+    def test_api_config_mirrors_torch_reference(self):
+        tb = self.tb
+        coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)
+        self.assertEqual(coarsen.block_size, (2, 2, 2, 2))
+        self.assertEqual(coarsen.levels, 3)
+        self.assertEqual(tb.MRConfig(4).steps, 4)
+        cycle = tb.CycleConfig("w", 1, 3)
+        self.assertEqual(cycle.kind, "W")
+        self.assertEqual((cycle.pre, cycle.post), (1, 3))
+        strict = tb.StrictMultigridConfig(coarsen)
+        self.assertEqual(strict.smoother.steps, 2)
+        self.assertEqual(strict.cycle.kind, "V")
+        self.assertEqual(strict.outer.restart, 20)
+        legacy = tb.LegacyMultigridConfig(coarsen)
+        self.assertEqual(legacy.outer.restart, 10)
+        for bad in (
+                lambda: tb.CoarsenConfig(0, (2, 2, 2, 2), 2),
+                lambda: tb.CoarsenConfig(1, (2, 2, 2), 2),
+                lambda: tb.CoarsenConfig(1, (2, 2, 2, 2), 1),
+                lambda: tb.MRConfig(-1),
+                lambda: tb.CycleConfig("X"),
+                lambda: tb.CycleConfig("V", -1, 0)):
+            with self.assertRaises(ValueError):
+                bad()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,9 @@
+================================================================================
+时间: 2026-12-26 13:30 (v20261226133000)
+阶段: torch-qsw 同步矩阵增量：剩余配置镜像 dataclass
+================================================================================
+- pyqsw/qsw/torch_backend.py 新增 CoarsenConfig/MRConfig/CycleConfig/
+  StrictMultigridConfig/LegacyMultigridConfig，校验与默认值对齐上游；
+  本地测试新增test_api_config_mirrors_torch_reference，71 tests通过（1 skipped）。
+- docs/en|zh/synchronization.md、任务书、日志索引同步。
+监控 b9gzs3nub(100s)+独立守护PID35685。

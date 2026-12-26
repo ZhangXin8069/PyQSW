@@ -5870,3 +5870,89 @@ class TorchCGDriver:
 
     def solve(self, rhs, x0=None):
         return self.solve_result(rhs, x0=x0).x
+
+
+@_dataclass(frozen=True)
+class CoarsenConfig:
+    """Shared block-coarsening geometry (local mirror API model)."""
+
+    nvec: int
+    block_size: tuple
+    levels: int
+
+    def __post_init__(self):
+        nvec = int(self.nvec)
+        block_size = tuple(int(v) for v in self.block_size)
+        levels = int(self.levels)
+        if len(block_size) != 4 or any(v <= 0 for v in block_size):
+            raise ValueError("block_size must contain four positive integers")
+        if nvec <= 0:
+            raise ValueError("nvec must be positive")
+        if levels < 2:
+            raise ValueError("levels must be at least 2")
+        object.__setattr__(self, "nvec", nvec)
+        object.__setattr__(self, "block_size", block_size)
+        object.__setattr__(self, "levels", levels)
+
+
+@_dataclass(frozen=True)
+class MRConfig:
+    """Fixed-step MR smoother configuration (local mirror API model)."""
+
+    steps: int = 2
+
+    def __post_init__(self):
+        steps = int(self.steps)
+        if steps < 0:
+            raise ValueError("steps must be non-negative")
+        object.__setattr__(self, "steps", steps)
+
+
+@_dataclass(frozen=True)
+class CycleConfig:
+    """Recursive cycle shape and smoothing counts (local mirror API model)."""
+
+    kind: str = "V"
+    pre: int = 2
+    post: int = 2
+
+    def __post_init__(self):
+        kind = str(self.kind).strip().upper()
+        if kind not in {"V", "W", "F", "K"}:
+            raise ValueError("kind must be one of V, W, F, K")
+        pre, post = int(self.pre), int(self.post)
+        if pre < 0 or post < 0:
+            raise ValueError("pre/post smoother counts must be non-negative")
+        object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "pre", pre)
+        object.__setattr__(self, "post", post)
+
+
+@_dataclass(frozen=True)
+class StrictMultigridConfig:
+    """Strict multigrid configuration (local mirror API model)."""
+
+    coarsen: CoarsenConfig
+    smoother: MRConfig = None
+    cycle: CycleConfig = None
+    outer: FGMRESControl = None
+
+    def __post_init__(self):
+        if self.smoother is None:
+            object.__setattr__(self, "smoother", MRConfig())
+        if self.cycle is None:
+            object.__setattr__(self, "cycle", CycleConfig())
+        if self.outer is None:
+            object.__setattr__(self, "outer", FGMRESControl())
+
+
+@_dataclass(frozen=True)
+class LegacyMultigridConfig:
+    """Legacy multigrid configuration (local mirror API model)."""
+
+    coarsen: CoarsenConfig
+    outer: SolverControl = None
+
+    def __post_init__(self):
+        if self.outer is None:
+            object.__setattr__(self, "outer", FGMRESControl(restart=10))
