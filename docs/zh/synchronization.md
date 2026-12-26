@@ -1162,3 +1162,14 @@
 > 现存 qsw host halo/compact 已支持变尺寸偶数 2D x/T 切分，无需改 C；
 > 下一步 L16 6-rank grid(2,1,1,3)（local X8，T 12/12/8），再按配额提交
 > 单个 L32 6CG grid(2,1,1,3) 正确性/性能作业。
+
+> 2026-12-26 B7 L16 6-rank grid(2,1,1,3) 独立参考验证（SW Jobs11997893/
+> 11997974）：单 rank 生产库 L16 16^3×32 phase(1,1,1,-1) c128 全局 Clover
+> BiCGStab its12/908.883ms/true_rel3.0820e-11 finite（norm2.0873e+03，已
+> 保存）；6-rank grid(2,1,1,3)，X origins 0/8、T origins 0/12/24，local dims
+> t coord0/1=(8,16,16,12)、coord2=(8,16,16,8)（均偶）；各 rank its12/
+> 202.2..264.1ms/内部真残差3.0820e-11 finite，与全局参考
+> vs_global_rel1.8357e-16（各 rank 1.8298e-16..1.8415e-16）PASS。结合 L8
+> Job11997653，B7 全偶 6CG grid(2,1,1,3) 的 L8/L16 独立参考验证全部通过；
+> 下一步 L24 6CG grid(2,1,1,3)（local X12,Y24,Z24,T16/16/16）基线/性能，
+> 再按配额提交单个 L32 6CG grid(2,1,1,3) 作业。

@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 18:30 (v20261226183049)
+阶段: B7 L16 6-rank grid (2,1,1,3) 独立全局参考 PASS
+================================================================================
+- L16 独立全局参考（SW Job11997893，单 rank 生产库，未改 C）：
+  L16 16^3×32，phase(1,1,1,-1)，c128，`probe_a9_l16_global.py`：
+  gauge/Clover make+inverse + Clover BiCGStab its=12/ms908.883/
+  true_rel=3.082028e-11 finite=True，norm=2.087269e+03；保存 full 全局解
+  `a9_ref_l16_out.npy`（25165952 B）。
+- L16 6-rank 2D 非均匀 grid 验证（SW Job11997974，生产库，未改 C）：
+  grid `(2,1,1,3)`，local dims：coord_t=0/1 → (8,16,16,12)（origins t=0/12），
+  coord_t=2 → (8,16,16,8)（origin t=24）；X 切分 origin x=0/8；全部 local
+  extents 与 origins 均为偶数。各 rank Clover make+inverse + Clover BiCGStab：
+  its=12/ms202.2-264.1（X=8 两半各 3 ranks；t 末块 8 因 T 较小略慢或近似）；
+  internal_tr=3.082028e-11 finite=True；与同一 L16 全局参考逐点比较：各 rank
+  loc_rel 1.8298e-16..1.8415e-16，全局 vs_global_rel=1.835725e-16 PASS。
+- 结论：B7 L32 6CG 全偶 grid `(2,1,1,3)` 的 L8/L16 合成/独立参考验证均通过
+  （Job11997653 L8 vs 1.633550e-16；Job11997974 L16 vs 1.835725e-16）；
+  现存 qsw host halo/compact 已正确支持 2D 非均匀偶数 x/T 切分与变尺寸 T。
+- 下一步（按配额与任务书门禁）：优先 L24 6CG grid `(2,1,1,3)` 单节点短作业
+  验证/性能基线（L24 24^3×48，grid (2,1,1,3)，local X12,Y24,Z24,T16/16/16），
+  再在配额允许时提交单个 L32 6CG `(2,1,1,3)`（local X16,T22/22/20）短作业。
+  临时 odd 库早已清理；生产库 1513485 B 未改；本地 82 tests（1 skipped）通过。

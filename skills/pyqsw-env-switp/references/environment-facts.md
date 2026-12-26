@@ -2553,3 +2553,12 @@
   its11/internal4.5216e-11 finite；vs_global_rel1.6336e-16 PASS。
 - 现存 host halo/compact 已支持非均匀偶数 x/T 2D 切分，无需改 C；下一步
   L16 6-rank `(2,1,1,3)`（X8，T 12/12/8）后按配额验证 L32 6CG。
+
+### 2026-12-26 — B7 L16 6-rank grid(2,1,1,3) 独立参考 PASS
+- SW Job11997893 单 rank L16 16^3×32 全局参考：its12/908.9ms/
+  true_rel3.0820e-11 finite norm2.0873e+03，保存 a9_ref_l16_out.npy。
+- SW Job11997974 6-rank grid(2,1,1,3)：X origins0/8，T origins0/12/24，
+  local dims (8,16,16,12)/(8,16,16,12)/(8,16,16,8)，全部偶数；各 rank
+  its12/202.2-264.1ms/internal3.0820e-11 finite；与全局参考
+  vs_global_rel1.8357e-16 PASS。B7 全偶 6CG L8/L16 验证齐；下一步 L24
+  grid(2,1,1,3) 基线，再配额允许时 L32 单短作业。

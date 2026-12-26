@@ -1336,3 +1336,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Thus existing host halo/compact already handles variable even 2D x/T
 > splits with no C changes.  Next: L16 6-rank grid(2,1,1,3) (local X8, T
 > 12/12/8), then one L32 6CG grid(2,1,1,3) job when quota allows.
+
+> 2026-12-26 B7 L16 6-rank grid(2,1,1,3) independent reference (SW Jobs
+> 11997893/11997974): single-rank production L16 16^3x32 phase(1,1,1,-1)
+> c128 global Clover BiCGStab its12/908.883ms/true_rel3.0820e-11 finite
+> (norm2.0873e+03, saved).  Six-rank grid(2,1,1,3) with X split origins 0/8
+> and T split origins 0/12/24 gives local dims (8,16,16,12) for t-coords
+> 0/1 and (8,16,16,8) for t-coord 2 (all even); each rank its12/
+> 202.2..264.1ms/internal true_rel3.0820e-11 finite and matches the global
+> reference at vs_global_rel1.8357e-16 (per-rank 1.8298e-16..1.8415e-16)
+> PASS.  Together with L8 Job11997653, B7 all-even 6CG grid(2,1,1,3) passes
+> L8/L16 independent-reference validation.  Next: L24 6CG grid(2,1,1,3)
+> (local X12,Y24,Z24,T16/16/16) baseline/performance, then one L32 6CG
+> grid(2,1,1,3) job when quota allows.
