@@ -2630,3 +2630,18 @@
 - plain c128 L16 16^3×32 B=4：tile1 multi2957.4ms vs 逐源 solve2776.2ms
   （0.939×，all-in1.858）；tile2 2948.2ms vs 2774.1ms（0.941×，all-in1.837）；
   its[9,9,10,9]，max_true_rel7.256e-9 finite，maxdiff0.0；共享批内核仍缺。
+
+### 2026-12-26 — 6-rank 非均匀 Legacy-MG tagged origin 修复（Jobs12001037/12002157/12002238）
+- 失败：L16 6-rank grid(2,1,1,3) nonuniform T local (12,12,8) coarse (3,3,2)
+  mixed Legacy-MG 旧库 Galerkin rel0.1968（setup rc0 静默错误）。
+- 根因：tagged builder/demux 用 `GXc=Xc*grid*`, `coord*local` 计算全局 coarse
+  tag 坐标，非均匀 T 下 rank 原点错位。
+- 修复：host `mg_axis_tables()` MPI allgather 轴段/global extent/origin；
+  builder 使用 G/O；`QswMgTaggedDemuxArgs` 增 OXc..OTc 并传入 slave；
+  `applyMultigridACoarseSolveBatchQsw` 对非均匀 local dims fail-closed。
+  生产库重建 1514804 B sha256 3954dae3…20d7。
+- 验证：Job12002157 非均匀6-rank Galerkin rel4.870e-7、mixed solve its2
+  true_rel3.541e-14 s0.543 finite、V-cycle st0 deterministic norm3.388e2；
+  Job12002238 均匀 L8 2-rank 回归 Galerkin3.721e-7、solve its2 rel2.153e-14。
+- 操作教训：远端 `cp` 为 `cp -i` 会卡在覆盖提示，脚本用 `\cp -f`；
+  `sw_upload_slow_gz.py` 要求 screen cwd 在测试根目录（先 `cd` 回根再上传）。

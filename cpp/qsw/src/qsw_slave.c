@@ -4323,10 +4323,10 @@ static void mgtd_run(QswMgTaggedDemuxArgs *a, int tid)
         int cz = (int)(lc % Zc); lc /= Zc;
         int cy = (int)(lc % Yc);
         int cx = (int)(lc / Yc);
-        int64_t cgx = (int64_t)a->coord[0] * Xc + cx;
-        int64_t cgy = (int64_t)a->coord[1] * Yc + cy;
-        int64_t cgz = (int64_t)a->coord[2] * Zc + cz;
-        int64_t cgt = (int64_t)a->coord[3] * Tc + ct;
+        int64_t cgx = a->OXc + cx;
+        int64_t cgy = a->OYc + cy;
+        int64_t cgz = a->OZc + cz;
+        int64_t cgt = a->OTc + ct;
         for (s_i = 0; s_i < 33; ++s_i) {
             int64_t gx = (cgx + shifts[s_i][0] + a->GXc * 4) % a->GXc;
             int64_t gy = (cgy + shifts[s_i][1] + a->GYc * 4) % a->GYc;

@@ -381,6 +381,89 @@ static int ensure_mpi(void) { return QSW_STATUS_UNSUPPORTED; }
 static int mpi_multi(void) { return 0; }
 #endif
 
+/* Axis-separable non-uniform local extents: gather each rank's local extent
+ * per axis and build per-axis segment tables (axis[d][coord]), global extent
+ * G[d], and this rank's origin O[d].  Falls back to the historical uniform
+ * formula when MPI allgather is unavailable.  Returns 0 on inconsistent
+ * segment tables (fail-closed for non-separable decompositions). */
+#define QSW_MG_AXIS_MAX 256
+static int mg_axis_tables(const QswBase *b, const int local[4],
+                          int64_t G[4], int64_t O[4],
+                          int axis[4][QSW_MG_AXIS_MAX])
+{
+    int d, k;
+    for (d = 0; d < 4; ++d) {
+        for (k = 0; k < QSW_MG_AXIS_MAX; ++k) axis[d][k] = 0;
+        G[d] = local[d];
+        O[d] = 0;
+    }
+    if (b == 0 || b->mpi_mode == 0) {
+        for (d = 0; d < 4; ++d) axis[d][0] = local[d];
+        return 1;
+    }
+#ifdef QSW_WITH_MPI
+    if (q_mpi_allgather != 0 && g_mpi_size > 0) {
+        int ok = 1;
+        int *gathered;
+        int r;
+        for (d = 0; d < 4; ++d) {
+            if (b->grid[d] <= 0 || b->grid[d] >= QSW_MG_AXIS_MAX) return 0;
+        }
+        gathered = (int *)malloc((size_t)g_mpi_size * 4u * sizeof(int));
+        if (gathered == 0) return 0;
+        if (q_mpi_allgather(local, 4, MPI_INT, gathered, 4, MPI_INT,
+                            MPI_COMM_WORLD) != MPI_SUCCESS) {
+            free(gathered);
+            return 0;
+        }
+        for (r = 0; r < g_mpi_size; ++r) {
+            int rem = r;
+            int c[4];
+            c[3] = rem % b->grid[3]; rem /= b->grid[3];
+            c[2] = rem % b->grid[2]; rem /= b->grid[2];
+            c[1] = rem % b->grid[1]; rem /= b->grid[1];
+            c[0] = rem;
+            for (d = 0; d < 4; ++d) {
+                int kk = c[d];
+                int v = gathered[4 * r + d];
+                if (kk < 0 || kk >= b->grid[d] || v <= 0) {
+                    ok = 0;
+                    continue;
+                }
+                if (axis[d][kk] == 0) axis[d][kk] = v;
+                else if (axis[d][kk] != v) ok = 0;
+            }
+        }
+        free(gathered);
+        if (!ok) return 0;
+        for (d = 0; d < 4; ++d) {
+            int64_t sum = 0, orig = 0;
+            for (k = 0; k < b->grid[d]; ++k) {
+                if (axis[d][k] <= 0) return 0;
+                if (k < b->coord[d]) orig += axis[d][k];
+                sum += axis[d][k];
+            }
+            G[d] = sum; O[d] = orig;
+        }
+        return 1;
+    }
+    /* Fallback when MPI allgather is unavailable: uniform-local table. */
+    for (d = 0; d < 4; ++d) {
+        for (k = 0; k < QSW_MG_AXIS_MAX; ++k) axis[d][k] = local[d];
+        G[d] = (int64_t)local[d] * b->grid[d];
+        O[d] = (int64_t)b->coord[d] * local[d];
+    }
+    return 1;
+#else
+    for (d = 0; d < 4; ++d) {
+        for (k = 0; k < QSW_MG_AXIS_MAX; ++k) axis[d][k] = local[d];
+        G[d] = (int64_t)local[d] * b->grid[d];
+        O[d] = (int64_t)b->coord[d] * local[d];
+    }
+    return 1;
+#endif
+}
+
 /* ------------------------- small complex helpers ------------------------- */
 
 static qsw_acc qc_make(double re, double im)
@@ -6656,6 +6739,18 @@ static int applyMultigridACoarseSolveBatchQsw(
     T = p[QSW_MG_LEVEL1_T];
     if (E <= 0 || E > 64 || X <= 0 || Y <= 0 || Z <= 0 || T <= 0)
         return QSW_STATUS_INVALID;
+    if (b.mpi_mode && mpi_multi()) {
+        int local_c[4] = {X, Y, Z, T};
+        int axis_c[4][QSW_MG_AXIS_MAX];
+        int64_t Gc[4], Oc[4];
+        int d, k;
+        if (!mg_axis_tables(&b, local_c, Gc, Oc, axis_c))
+            return QSW_STATUS_UNSUPPORTED;
+        for (d = 0; d < 4; ++d)
+            for (k = 0; k < b.grid[d]; ++k)
+                if (axis_c[d][k] != local_c[d])
+                    return QSW_STATUS_UNSUPPORTED;
+    }
     vol = X * Y * Z * T;
     n_local = E * vol;
     rank_elems = n_rhs * n_local;
@@ -9577,7 +9672,8 @@ static int spawn_mg_tagged_demux(QswBase *b, const void *q,
                                  void *hop_nn, void *hop_diag, int E,
                                  int Xc, int Yc, int Zc, int Tc,
                                  int64_t GXc, int64_t GYc, int64_t GZc,
-                                 int64_t GTc, int64_t Gvol, int64_t cvol)
+                                 int64_t GTc, int64_t Gvol, int64_t cvol,
+                                 const int64_t O[4])
 {
     QswMgTaggedDemuxArgs args;
     memset(&args, 0, sizeof(args));
@@ -9590,6 +9686,7 @@ static int spawn_mg_tagged_demux(QswBase *b, const void *q,
     args.coord[2] = b->coord[2]; args.coord[3] = b->coord[3];
     args.GXc = GXc; args.GYc = GYc; args.GZc = GZc; args.GTc = GTc;
     args.Gvol = Gvol; args.cvol = cvol;
+    args.OXc = O[0]; args.OYc = O[1]; args.OZc = O[2]; args.OTc = O[3];
     args.tags = gtags; args.q = q;
     args.sitting = sitting; args.hop_nn = hop_nn; args.hop_diag = hop_diag;
     args.error = 0;
@@ -9667,6 +9764,9 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     int bx, by, bz, bt;
     int64_t sites, lvol, cvol, gvol, nsites, vbytes, qelems;
     int64_t GXc, GYc, GZc, GTc;
+    int64_t Gc[4], Oc[4];
+    int axis_c[4][QSW_MG_AXIS_MAX];
+    int local_c[4];
     size_t csize;
     void *src = 0, *tmp_a = 0, *tmp_b = 0, *schur = 0;
     void *tags_local = 0, *q = 0, *schur_batch = 0, *gtags = 0;
@@ -9706,10 +9806,11 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     sites = (int64_t)Xf * Yf * Zf * Tf;
     lvol = (int64_t)Xc * Yc * Zc * Tc;
     cvol = lvol;
-    GXc = (int64_t)Xc * b.grid[0];
-    GYc = (int64_t)Yc * b.grid[1];
-    GZc = (int64_t)Zc * b.grid[2];
-    GTc = (int64_t)Tc * b.grid[3];
+    local_c[0] = Xc; local_c[1] = Yc; local_c[2] = Zc; local_c[3] = Tc;
+    if (!mg_axis_tables(&b, local_c, Gc, Oc, axis_c)) {
+        return QSW_STATUS_INVALID;
+    }
+    GXc = Gc[0]; GYc = Gc[1]; GZc = Gc[2]; GTc = Gc[3];
     gvol = GXc * GYc * GZc * GTc;
     nsites = (int64_t)e * sites;
     if (sites <= 0 || (uint64_t)nsites > (uint64_t)SIZE_MAX / csize)
@@ -9832,10 +9933,10 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
         for (cz = 0; cz < Zc; ++cz)
         for (cy = 0; cy < Yc; ++cy)
         for (cx = 0; cx < Xc; ++cx) {
-            int64_t gx = (int64_t)b.coord[0] * Xc + cx;
-            int64_t gy = (int64_t)b.coord[1] * Yc + cy;
-            int64_t gz = (int64_t)b.coord[2] * Zc + cz;
-            int64_t gt = (int64_t)b.coord[3] * Tc + ct;
+            int64_t gx = Oc[0] + cx;
+            int64_t gy = Oc[1] + cy;
+            int64_t gz = Oc[2] + cz;
+            int64_t gt = Oc[3] + ct;
             int64_t gi = (((gx * GYc + gy) * GZc + gz) * GTc + gt);
             int64_t lc = (((cx * Yc + cy) * Zc + cz) * Tc + ct);
             double tr, ti;
@@ -9915,7 +10016,7 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     status = spawn_mg_tagged_demux(
         &b, q, gtags, (void *)(intptr_t)sitting,
         (void *)(intptr_t)hop_nn, (void *)(intptr_t)hop_diag,
-        E, Xc, Yc, Zc, Tc, GXc, GYc, GZc, GTc, gvol, lvol);
+        E, Xc, Yc, Zc, Tc, GXc, GYc, GZc, GTc, gvol, lvol, Oc);
     if (status != QSW_STATUS_OK) goto done;
     t_demux = mgt_now() - t_demux;
     status = QSW_STATUS_OK;

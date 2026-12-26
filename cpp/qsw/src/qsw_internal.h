@@ -406,6 +406,7 @@ typedef struct {
     int32_t Xc, Yc, Zc, Tc;
     int32_t grid[4], coord[4];
     int64_t GXc, GYc, GZc, GTc, Gvol, cvol;
+    int64_t OXc, OYc, OZc, OTc; /* global coarse-axis origins (non-uniform) */
     const void *tags;
     const void *q;
     void *sitting;

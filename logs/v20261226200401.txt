@@ -1,0 +1,48 @@
+================================================================================
+时间: 2026-12-26 20:04 (v20261226200401)
+阶段: 修复 6-rank 非均匀 Legacy-MG tagged builder/demux 全局坐标（Job12002157 通过）
+================================================================================
+- 失败发现（Job12001037，生产旧库，L16 6-rank 非均匀 grid `(2,1,1,3)`，
+  ldims=(8,16,16,12)/(8,16,16,12)/(8,16,16,8)，coarse=(4,8,8,3)/(4,8,8,2)，
+  混合 Legacy-MG 探针 `probe_a5_mixed_mg_mpi_nonuniform.py`）：
+  null/stencil setup rc=0（null_s1.147–1.227s，stencil_s0.906–0.911s），但
+  c64 Galerkin 检查 rel=1.967694e-01 FAIL（assert gal<2e-2）。
+- 根因审计（代码）：`applyMultigridBuildStencilTaggedQsw` 假定各 rank local
+  coarse dims 相同：`GXc=Xc*grid[0]`、`gx=coord[0]*Xc+cx`；slave-side
+  `qsw_mg_tagged_demux`（`mgtd_run`）同样用 `coord*local` 计算全局 coarse
+  坐标。非均匀 T 切分（rank2 Tc=2，rank0/1 Tc=3）导致 rank2 的全局 tag 原点
+  错位（实际 origin 6，但被算成 2*2=4），各 rank 的全局 tag 网格也不一致，
+  产生静默错误的 stencil。另审计 `applyMultigridACoarseSolveBatchQsw` 的
+  replicated gather/`coarse_nb_table` 假定各 rank local coarse 体积相同，
+  对非均匀 local dims 也会错位。
+- 修复（本地 C 源，已编译进生产库）：
+  * `qsw_host.c` 新增 `mg_axis_tables()`：通过既有动态绑定 `q_mpi_allgather`
+    收集各 rank local extents，按 axis-separable 分解生成每轴 segment 表、
+    全局 extent G 和 origin O；MPI allgather 失败/不一致时 fail-closed 返回
+    0（无 allgather 符号时保留历史 uniform fallback）。
+  * `applyMultigridBuildStencilTaggedQsw` 使用 G/O（GXc..GTc 与局部全局 tag
+    坐标 `Oc[d]+cx`）；`QswMgTaggedDemuxArgs` 新增 `OXc/OYc/OZc/OTc`
+    （`qsw_internal.h`），host `spawn_mg_tagged_demux` 传入 origin，slave
+    `mgtd_run` 改为 `cgx=OXc+cx` 等；host/slave 同步重编译。
+  * `applyMultigridACoarseSolveBatchQsw` 在 MPI 多 rank 时用 `mg_axis_tables`
+    检查 uniform-local；若发现非均匀 local coarse dims 返回
+    `QSW_STATUS_UNSUPPORTED` fail-closed（避免静默错误；非均匀单源 wide MG
+    FGMRES 路径不依赖该 batch gather）。
+- 验证（SW 作业，生产/临时库源码一致）：
+  * Job12001665（临时库 libpyqsw_qsw_nu.so）：Galerkin c64 rel=4.870039e-07；
+    mixed c128 API+c64 coarse old MG solve its=2 true_rel=3.540994e-14 s=0.545
+    finite；V-cycle st=0 s=0.138 norm=3.388e+02 finite，两次调用
+    deterministic；DONE。
+  * Job12002157（重建生产库 libpyqsw_qsw.so）：同一非均匀 6-rank 探针
+    Galerkin c64 rel=4.870039e-07；setup null_s1.217–1.295s/stencil_s
+    0.898–0.903s rc=0；solve its=2 true_rel=3.540994e-14 s=0.543 finite；
+    V-cycle st=0 s=0.137 norm=3.388e+02 finite；DONE。
+  * Job12002238（均匀回归，生产新库，L8 2-rank grid(2,1,1,1) 混合 Legacy-MG）：
+    setup null_s0.197–0.198s/stencil_s0.209s rc=0；c64 Galerkin
+    rel=3.721373e-07；solve its=2 true_rel=2.153065e-14 s=0.137 finite；
+    V-cycle st=0 s=0.050 norm=1.386e+02 finite；DONE，确认均匀路径无回归。
+- 生产库：远端 `libpyqsw_qsw.so` 1514804 B（sha256
+  3954dae3f1bfdc5356737e591ad81837c6c207a3913af5840dd3634be32820d7）；
+  远端临时 nu 源/对象/库/备份已清理；本地 82 tests（1 skipped）通过。
+- 备注：native Gauss `gg_run` 仍使用 uniform 全局坐标公式（非均匀多 rank
+  applyGauss 未在本修复内）；Batch 非均匀 coarse 路径已显式 fail-closed。
