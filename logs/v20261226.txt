@@ -305,8 +305,13 @@
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
-- **B3 分布式 MPI rollout/多 rank 上下文**：移植 `mpi_roll`/分布式上下文（单 rank 目前可用）；
-  L8/L16 多 rank 与 SW-MPI 结果对比，核对 local/global rank、halo、Allreduce。
+- **B3 分布式 MPI rollout/多 rank 上下文（部分完成）**：`torch_backend` 已移植上游
+  `_mpi_roll` 核心（RollContext/activate/deactivate/set_local_extents/distributed_roll/
+  global_shape/local_coordinate/is_distributed/face_tag/roll）；本地 2-rank 假
+  communicator 线程测试对 x/y/z/t 四轴 roll 与 `torch.roll`/上游 diff=0，face_tag/
+  global_shape/local_coordinate 一致；新增单元测试。剩余：把 HoppingTorch/MG 工具
+  全面接入 roll 上下文并做 L8/L16 多 rank 与 SW-MPI 结果对比（需 mpi4py/fake MPI
+  环境或 SW 计算节点 torch 多 rank）。
 - **B4 tilelang matul / tuning / session 工具（部分完成）**：`torch_backend` 新增
   `TileLangUnavailable`、`_require_tilelang`、MMA legalize hotfix、`matmul_gpu`/
   `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测

@@ -673,3 +673,12 @@
 > `PYQSW_NULL_NO_V8`、`PYQSW_MG_FINE64`、`PYQSW_MG_NO_V8`、`PYQSW_V8_FUSE`、
 > `PYQSW_V8_DOT`、profiling/contract 标志、`KUPL_REQUIRE_MG_CORRECTION`、
 > `PYQCU_MG_MU_POST`）完成默认值/fail-closed 审计，生产/对齐作业显式清空。
+
+
+> 2026-12-26 B3 部分完成（分布式 roll 上下文）：`torch_backend.py` 移植上游
+> `_mpi_roll` 核心（`RollContext`、`activate/deactivate`、`set_local_extents`、
+> `distributed_roll`、`global_shape`、`local_coordinate`、`is_distributed`、
+> `face_tag`、`roll`）。本地 2-rank 假 communicator 测试四轴 roll 与 `torch.roll`/
+> 上游完全一致（diff=0），`face_tag`/`global_shape`/`local_coordinate` 一致，
+> 新增单元测试。剩余：HoppingTorch/MG 工具通过上下文接入及 L8/L16 多 rank 与 SW-MPI
+> 结果对比。

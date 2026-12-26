@@ -770,3 +770,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `PYQSW_V8_FUSE`, `PYQSW_V8_DOT`, profiling/contract flags,
 > `KUPL_REQUIRE_MG_CORRECTION`, `PYQCU_MG_MU_POST`) were audited for defaults and
 > fail-closed behavior; production/alignment jobs clear them explicitly.
+
+
+> 2026-12-26 B3 partial (distributed roll context): ported upstream
+> `_mpi_roll` core (`RollContext`, `activate/deactivate`,
+> `set_local_extents`, `distributed_roll`, `global_shape`,
+> `local_coordinate`, `is_distributed`, `face_tag`, `roll`) into
+> `torch_backend.py`.  Local 2-rank fake-communicator test matches
+> `torch.roll` and upstream exactly on all four axes (diff=0), with matching
+> face_tag/global_shape/local_coordinate; unit test added.  Remaining:
+> wiring HoppingTorch/MG tools through the context and L8/L16 multi-rank
+> SW-MPI comparison.

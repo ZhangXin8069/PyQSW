@@ -3430,6 +3430,89 @@ class TestQswTorchBackend(unittest.TestCase):
             self.assertIsNotNone(tb.matmul_cpu(4, 4, 4))
         del full, flat
 
+    def test_distributed_roll_context_torch_reference(self):
+        tb = self.tb
+        torch = self.torch
+        import threading
+        import numpy as np
+        self.assertIsNone(tb.current_context())
+        self.assertFalse(tb.is_distributed())
+        tensor = torch.arange(2 * 4 * 2 * 2 * 2).reshape(
+            2, 4, 2, 2, 2).to(torch.complex64)
+        self.assertTrue(bool(torch.equal(
+            tb.roll(tensor, shifts=1, dims=-4),
+            torch.roll(tensor, shifts=1, dims=-4))))
+        with tb.distributed_roll() as ctx:
+            self.assertFalse(ctx.distributed)
+            self.assertEqual(tb.global_shape((2, 2, 2, 2)), (2, 2, 2, 2))
+            self.assertEqual(tb.local_coordinate((3, 2, 2, 2),
+                                                 (4, 2, 2, 2)), None)
+        self.assertIsNone(tb.current_context())
+
+        class FakeWorld:
+            def __init__(self, size):
+                self.size = size
+                self.boxes = [{} for _ in range(size)]
+                self.cond = threading.Condition()
+
+            def sendrecv(self, rank, sendbuf, dest, tag, recvbuf, source):
+                with self.cond:
+                    self.boxes[dest].setdefault(tag, []).append(
+                        np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while not self.boxes[rank].get(tag):
+                        self.cond.wait()
+                    arr = self.boxes[rank][tag].pop(0)
+                recvbuf[...] = arr
+
+        class FakeComm:
+            def __init__(self, world, rank):
+                self.world = world
+                self.rank = rank
+
+            def Get_size(self):
+                return self.world.size
+
+            def Get_rank(self):
+                return self.rank
+
+            def Sendrecv(self, sendbuf, dest, sendtag, recvbuf, source,
+                         recvtag):
+                return self.world.sendrecv(
+                    self.rank, sendbuf, dest, sendtag, recvbuf, source)
+
+        world = FakeWorld(2)
+        outputs = [None, None]
+
+        def worker(r):
+            local = tensor[:, r * 2:(r + 1) * 2].clone()
+            with tb.distributed_roll(
+                    FakeComm(world, r), process_grid=(2, 1, 1, 1),
+                    local_extents=(2, 2, 2, 2)) as ctx:
+                self.assertTrue(ctx.distributed)
+                self.assertTrue(tb.is_distributed())
+                self.assertEqual(tb.global_shape((2, 2, 2, 2)),
+                                 (4, 2, 2, 2))
+                self.assertEqual(
+                    tb.local_coordinate((2 * r, 1, 1, 1), (2, 2, 2, 2)),
+                    (0, 1, 1, 1))
+                self.assertEqual(
+                    tb.local_coordinate((2 * r + 1, 1, 1, 1), (2, 2, 2, 2)),
+                    (1, 1, 1, 1))
+                outputs[r] = tb.roll(local, shifts=1, dims=-4)
+
+        threads = [threading.Thread(target=worker, args=(r,))
+                   for r in (0, 1)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        joined = torch.cat(outputs, dim=1)
+        self.assertTrue(bool(torch.equal(
+            joined, torch.roll(tensor, shifts=1, dims=-4))))
+        self.assertEqual(tb.face_tag(0, "low"), 8448)
+        self.assertEqual(tb.face_tag(3, "high"), 8707)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

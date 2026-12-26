@@ -1152,7 +1152,7 @@
 - `v20261226120000.txt` — 监控器beayumqoj到期重派btrx6e8uq(100s)；screens Attached/PID35685存活/队列空/70 tests。
 - `v20261226123000.txt` — torch-qsw同步增量：新增FGMRESControl镜像与restart校验测试，70 tests通过。
 - `v20261226130000.txt` — 监控器btrx6e8uq到期重派b9gzs3nub(100s)；screens Attached/PID35685存活/队列空/70 tests。
-- `v20261226131500.txt` — torch-qsw同步增量：新增MRHSControl API镜像与校验测试（70 tests通过）。
+- `v20261226130800.txt` — torch-qsw同步增量：新增MRHSControl API镜像与校验测试（70 tests通过）。
 - `v20261226133000.txt` — torch-qsw同步增量：新增Coarsen/MR/Cycle/Strict/Legacy multigrid配置镜像与测试，71 tests通过。
 - `v20261226140000.txt` — 监控器b9gzs3nub到期重派bb8mjwaxs(100s)；screens Attached/PID35685存活/队列空/71 tests。
 - `v20261226143000.txt` — 监控器bb8mjwaxs到期重派b6sf6puo7(100s)；screens Attached/PID35685存活/队列空/71 tests。
@@ -1178,3 +1178,4 @@
 - `v20261226125800.txt` — B4 TileLang matmul参考面：TileLangUnavailable/matmul_gpu/matmul_cpu/Eexyzt alias；本地TileLang返回PrimFunc、缺失fail-closed、Eexyzt diff0；新增测试，73 tests；tuning/session待续。
 - `v20261226130200.txt` — A7 Laplacian time-split核查：上游3D plan -2 T=1仅x/y/z通信，SW grid[3]!=1 fail-closed保持，标N/A并同步任务书/同步矩阵/skills。
 - `v20261226130700.txt` — A8 tuning/cache/runtime审计：CUDA QcuSession/block-size/autotune cache无SW对应项标N/A；SW内部缓存与env开关默认/fail-closed审计完成；任务书/同步矩阵同步。
+- `v20261226130800.txt` — B3部分：torch_backend移植mpi_roll(RollContext/activate/deactivate/distributed_roll/global_shape/local_coordinate/face_tag/roll)；假2-rank线程四轴roll vs torch.roll/上游diff0；新增测试，74 tests。

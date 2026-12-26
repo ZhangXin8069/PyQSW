@@ -513,3 +513,9 @@
   `matmul_cpu`/`Eexyzt_exyzt2Exyzt` 别名（TileLang 缺失 fail-closed；本地有
   TileLang 时返回 PrimFunc；Eexyzt c64/c128 diff=0）；本地 73 tests（含新增
   `test_tilelang_matul_surface_torch_reference`）。tuning/session 参考待续。
+
+- 2026-12-26 B3（部分）：`torch_backend` 移植上游 `_mpi_roll` 分布式 roll 上下文
+  （RollContext/activate/deactivate/distributed_roll/global_shape/local_coordinate/
+  is_distributed/face_tag/roll）；本地 2-rank 假 communicator 四轴 roll 与 torch.roll/
+  上游 diff=0（新增 `test_distributed_roll_context_torch_reference`）；HoppingTorch/MG
+  工具接入与 SW-MPI 多 rank 对比待续。

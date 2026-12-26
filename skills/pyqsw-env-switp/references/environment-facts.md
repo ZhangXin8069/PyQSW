@@ -2235,3 +2235,10 @@
 ### 2026-12-26 — A7 Laplacian time-grid
 - 3D plan -2 Laplacian（物理 T=1）上游 CUDA/DCU 仅做 x/y/z face 通信；t-split 进程
   网格无物理意义，SW 维持 fail-closed UNSUPPORTED，并在任务书/同步矩阵标 N/A 与理由。
+
+### 2026-12-26 — B3 torch 分布式 roll 上下文（部分）
+- `torch_backend` 新增 `RollContext`/`activate`/`deactivate`/`distributed_roll`/
+  `global_shape`/`local_coordinate`/`is_distributed`/`face_tag`/`roll`（上游
+  `_mpi_roll` 移植）；本地 2-rank 假 communicator 线程测试 x/y/z/t 四轴 roll 与
+  `torch.roll`/上游 diff=0；face_tag 低/高=8448/8707 等一致。HoppingTorch/MG 工具
+  接入与 SW-MPI 多 rank 对比待续。
