@@ -394,8 +394,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 7. 监控器与保活（新任务书日志）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261227.txt]`；
-  30 分钟到期后立即重派；当前 Task ID：**`bs43nu2vo`**（100 s；旧 `b3li7pv7d`
-  到期重派；更早 `bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
+  30 分钟到期后立即重派；当前 Task ID：**`bprk9mwhn`**（100 s；旧 `bs43nu2vo`
+  到期重派；更早 `b3li7pv7d`/`bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261227.sh`，PID 文件
   `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -537,3 +537,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   L16 2019.84/1763.52ms（vs generic2064.87/2058.11）、2-rank x 560.21/499.69ms、
   4-rank x 316.59/263.90ms，maxdiff0；docs/AGENTS/skills/注释/任务书同步；
   日志 v20261227023842.txt。
+
+- 2026-12-27 A1 默认启用回归（Jobs12021049/12021116）：`PYQSW_CLOVER_MIXED=1`
+  时 c128 仍优先 mixed（its[11,11,11,11]、max_true4.376e-10、maxdiff0）；
+  `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 正确回退 generic
+  （c128 165.22/159.15ms、c64 98.46/99.29ms，maxdiff0）。日志
+  v20261227024900.txt。

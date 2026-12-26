@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 02:49 (v20261227024900)
+阶段: c64/c128 默认启用回归（mixed 优先级与 env=0 opt-out）
+================================================================================
+- 环境：最终生产库 `libpyqsw_qsw.so` 1562805 B sha256
+  `75ec81e995cb53f949c05276e2bd95dd17ef7ccb8285ecb6a5320544d76ec69a`，
+  L8 B=4，默认 c64/c128 batch lockstep 已开启。
+- Job12021049（`PYQSW_CLOVER_MIXED=1`）：混合路径优先级保持，c128 走 mixed
+  its[11,11,11,11]，rel=[2.514e-10,3.085e-10,4.376e-10,1.310e-10]，
+  max_true4.376e-10，maxdiff0，multi tile1/2 256.652/198.311ms（single
+  solve_total195.524/190.375ms，speedup_solve0.762/0.960，all-in1.502/1.888）；
+  c64 default 80.194/71.428ms，maxdiff0。确认 c128 plain batch 默认启用不会
+  抢占 mixed 路径。
+- Job12021116（`PYQSW_MRHS_C64_BATCH=0 PYQSW_MRHS_C128_BATCH=0`）：opt-out
+  回退 generic 生效，c128 165.220/159.153ms（solve-only1.124/1.122，
+  all-in2.279/2.313）、c64 98.460/99.289ms（solve-only1.141/1.128），
+  maxdiff0/真残差不变；与历史 generic 基线一致。
+- 临时日志已清理；工作树/生产库无功能改动，仅记录文档日志。
