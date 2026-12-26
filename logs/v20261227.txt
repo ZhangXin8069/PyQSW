@@ -90,10 +90,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` 里程碑提交 `3132235`；最新里程碑标签 `stab13`（target
-  `3132235`，tag 对象 `b18ed18a801a1af5b8af96c30d06e9982a0dcc6a`，已推送
-  origin/gitlab）；前序标签 `stab12`（target `7ff81f9`）、`stab11`（target
-  `5700bb6`）、`stab10`（target `b41c67b`）/`stab9`（target `d0bbc18`）等均保留。
+- 仓库：`main` 里程碑提交 `04b57d3`；最新里程碑标签 `stab14`（target
+  `04b57d3`，tag 对象 `8fc2ac23daa1df8ad0834693dbc60e99df6a91f5`，已推送
+  origin/gitlab）；前序标签 `stab13`（target `3132235`）、`stab12`（target
+  `7ff81f9`）、`stab11`（target `5700bb6`）、`stab10`（target `b41c67b`）/
+  `stab9`（target `d0bbc18`）等均保留。
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
@@ -410,8 +411,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 当前远程库：`1579249 B`，sha256 `22174f6b…8f35`；最近作业
   Job12022558 及 Job12022045/12022003/12022150 等全 DONE（xz-split 4-rank
   与 L8 回归校验）；队列无活跃大作业。
-- 当前标签/里程碑：最新里程碑标签 `stab13`（target `3132235`，tag 对象
-  `b18ed18a…cc6a`，已推送 origin/gitlab）；`stab12`（target `7ff81f9`）
+- 当前标签/里程碑：最新里程碑标签 `stab14`（target `04b57d3`，tag 对象
+  `8fc2ac23…91f5`，已推送 origin/gitlab）；`stab13`（target `3132235`）
   保留；测试 84 tests；生产库源码/备份均按 §3 记录清理。
 
 ## 8. 关键文件与索引
@@ -556,3 +557,6 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   0bd31283…e011f）；L16 4-rank xz 默认 c128 344.58/283.96ms vs generic
   367.45/333.89ms、c64 159.61/138.96ms vs generic164.87/163.43ms，maxdiff0；
   文档/AGENTS/skills/注释/任务书同步；日志 v20261227032700.txt。
+
+- 里程碑标签：`stab14` 已创建并推送 origin/gitlab（target `04b57d3`，tag 对象
+  `8fc2ac23daa1df8ad0834693dbc60e99df6a91f5`；tag message follow stab13 三点格式）。

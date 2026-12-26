@@ -44,3 +44,6 @@
   Gy>1 多 rank batch 与 mixed multi-RHS 复用，以及 A5/A6 fused allgatherv。
 - 监控：会话 Monitor 重派为 `b50bd8xce`（100s）；独立守护 PID18585 存活；
   队列仅历史 DONE。
+
+- 里程碑：`stab14` 已创建并推送 origin/gitlab（target `04b57d3`，tag 对象
+  `8fc2ac23daa1df8ad0834693dbc60e99df6a91f5`）。
