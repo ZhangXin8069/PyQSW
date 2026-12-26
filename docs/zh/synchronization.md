@@ -602,3 +602,10 @@
 > maxdiff=0.0：c128 its[9,9]/max_true_rel 7.098e-9/0.87–0.89s；c64 [7,7]/
 > 2.787e-7/0.39–0.41s；finite。连同 Job11976544/11976640 覆盖 x切/2D xz切/
 > 时间切 2/4 rank Clover multi-RHS 与 Dirac 全局真残差。
+
+
+> 2026-12-26 SW L16 混合精度（Job11978566）：单 rank L16 16^3×32 plain c128
+> its=10/848.8ms/true_rel 2.514e-9；`PYQSW_CLOVER_MIXED=1` its=11/1705.8ms
+> （单源下 cast/cache 固定开销主导），true_rel 3.164e-10，与 plain 解
+> maxdiff 3.442e-8/reldiff 3.390e-9，finite。L8/L16 mixed 单 rank 已通过，
+> 多 rank/多配置待续。

@@ -174,6 +174,11 @@
       its [10,9,10,9]，max_true_rel **3.085e-9**，finite=True，tile1/2 184–198ms；
     * c64 B=4，`rhs_tile=1/2`：maxdiff **0.0**，its [8,7,7,7]，max_true_rel
       **2.116e-7**，finite=True，tile1/2 116ms。
+  - **L16 mixed 首轮验证（Job11978566，单 rank，L16 16^3×32）**：
+    * plain c128：its=10，848.8ms，true_rel 2.514e-9，finite=True；
+    * `PYQSW_CLOVER_MIXED=1`：its=11，1705.8ms（L16 cast/cache 固定开销使单源慢于
+      plain），true_rel **3.164e-10**，与 plain c128 解 maxdiff 3.442e-8 /
+      reldiff 3.390e-9，finite=True；fail-closed 真残差通过。
   - **L8 mixed 首轮验证（Job11976037，单 rank，L8 8^3×16）**：
     * plain c128：its=9，58.9ms，true_rel 3.728e-9，finite=True；
     * `PYQSW_CLOVER_MIXED=1`：its=11，119.2ms（L8 小体积有缓存/cast 固定开销），

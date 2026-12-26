@@ -809,3 +809,10 @@ metadata:
   time-split(1,1,1,2)+phase(1,1,1,-1)：普通 Clover BiCGStab multi-RHS B=2 c128/c64
   rhs_tile=1/2 与逐源单解全局 maxdiff=0.0；true_rel c128 2.406e-9..7.098e-9、
   c64 2.736e-7..2.801e-7，finite。Dirac 真残差经全 rank MPI allreduce。
+
+
+### 2026-12-26 — SW L16 mixed 单 rank 对齐
+- Job11978566（单 rank L16 16^3×32）：plain c128 its10/848.8ms/true_rel
+  2.514e-9；`PYQSW_CLOVER_MIXED=1` its11/1705.8ms/true_rel 3.164e-10，vs plain
+  maxdiff 3.442e-8/reldiff 3.390e-9，finite=True。L16 单源 cast/cache 开销使其慢于
+  plain；L8/L16 mixed 单 rank 数值对齐已完成，多 rank/多配置待续。

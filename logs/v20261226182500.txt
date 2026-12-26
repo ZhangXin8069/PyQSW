@@ -1,0 +1,12 @@
+================================================================================
+时间: 2026-12-26 18:25 (v20261226182500)
+阶段: SW L16 mixed precision 单 rank 对齐 PASS（Job11978566）
+================================================================================
+- Job11978566（single rank 1CG，L16 16^3×32，c128 API，解析SU3 gauge）：
+  * plain c128 Clover BiCGStab: its=10，848.8ms，true_rel=2.514e-9，finite=True；
+  * PYQSW_CLOVER_MIXED=1: its=11，1705.8ms，true_rel=3.164e-10，
+    vs plain maxdiff=3.442e-8 / reldiff=3.390e-9，finite=True；
+  * L16 单源下 c64 cast/cache 固定开销使 mixed 慢于 plain；L8/L16 mixed
+    单 rank 与 L8/L16/L16 2/4 rank 普通 multi-RHS 数值对齐均已通过。
+- 任务书/双语文档/skills/日志同步；本地71 tests通过（1 skipped）。
+监控 bukowgh0v(100s)+独立守护PID2070；screens Attached；队列空。

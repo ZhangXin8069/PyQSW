@@ -690,3 +690,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 7.098e-9, 0.87-0.89 s; c64 [7,7], 2.787e-7, 0.39-0.41 s; finite=True.
 > Together with Jobs 11976544/11976640 covers x-split, 2D xz-split and
 > time-split 2/4-rank Clover multi-RHS + Dirac global true residuals.
+
+
+> 2026-12-26 SW L16 mixed precision (Job 11978566): single-rank L16 16^3x32
+> plain c128 its=10, 848.8 ms, true_rel 2.514e-9; PYQSW_CLOVER_MIXED=1 its=11,
+> 1705.8 ms (cast/cache fixed overhead dominates single-source L16), true_rel
+> 3.164e-10, solution maxdiff 3.442e-8 / rel 3.390e-9 vs plain, finite.
+> L8/L16 mixed single-rank parity done; multi-rank/multi-config remains.
