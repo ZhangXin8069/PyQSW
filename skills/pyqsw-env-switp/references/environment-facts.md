@@ -2717,3 +2717,9 @@
 - 在 clover_mrhs_msym_apply_c64 直接调 spawn_dslash_clover_batch_c64
   mode1/3 融合 → L16 mixed B4 true residual5.048e-1 vs tol1.77e-5 (status3)；
   布局/模式契约不匹配；已恢复生产库 ba500013…af43，合并尝试撤销。
+
+### 2026-12-26 — mode4 fused batch msym 负性能结果（Jobs12007518/12007608）
+- `qsw_dslash_batch_ldm.h` fuse mode4（src - scale*A*dslash）使 msym 正确
+  （L16 mixed maxdiff0/max_true不变），但额外72行 LDM 使 z-tile 减半，
+  L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
+  （+3.5%）；已回退，生产库 ba500013…af43。

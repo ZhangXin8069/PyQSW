@@ -320,6 +320,12 @@
     融合 dslash+Clover，L16 single-rank mixed B4 报 true residual5.048e-1
     exceeds tolerance（status3）；判定 site-major/布局/模式契约不匹配，
     已恢复生产库 ba500013…af43 与源码，本地82 tests通过。
+  - **mode4 fused batch msym 正确但更慢的负结果（Jobs12007518/12007608,
+    已回退）**：在 `qsw_dslash_batch_ldm.h` 加 fuse mode4
+    `out=src - scale*(A*dslash)` 匹配 msym；L16 mixed single/2-rank 数值
+    正确（maxdiff0/max_true不变）但 tile2 慢4.5%/3.5%；根因为额外72行
+    site-major Clover 逆使 rows 12B+21→12B+93，z-tile 减半，开销超过收益；
+    已恢复生产库 ba500013…af43 与源码，82 tests通过。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

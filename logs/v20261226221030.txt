@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-26 22:10 (v20261226221030)
+阶段: A1 mode4 fused batch msym 正确但更慢的负结果（Jobs12007518/12007608）与回退
+================================================================================
+- 背景：Job12007116 用 mode1/mode3 融合因数学顺序不匹配失败（mode3 =
+  A*src - scale*dslash，而 msym 需要 src - scale*A*dslash）。
+- 实现：在 `qsw_dslash_batch_ldm.h` 新增 fuse mode4：
+  out = src_vec - scale*(A*dslash_out)，对应
+  msym = in - kappa^2*A_oo^{-1}*H*A_ee^{-1}*H*in；host 在
+  `clover_mrhs_msym_apply_c64` 调用 mode1 + mode4（代替原4个 spawn）。
+- 验证（临时生产库 1520215B sha4cd39adc）：
+  * Job12007518（L16 single-rank mixed B4）：数值正确（its[11x4]、
+    max_true_rel3.301e-10、maxdiff0、finite），但 tile1 3501.252ms
+    （基线3501.698）、tile2 2923.646ms（基线2797.546，慢~4.5%）；
+    solve-only0.721/0.848，all-in1.490/1.760，较非融合版本变慢。
+  * Job12007608（L16 2-rank mixed B2）：数值正确（max_true_rel3.401e-10、
+    maxdiff0、finite），tile1 1105.374ms（基线1104.983）、tile2 745.338ms
+    （基线720.168，慢~3.5%）。
+  * 根因分析：mode4 需要额外 72 行 LDM 存放 site-major Clover 逆，
+    rows 从 12*B+21 增到 12*B+93，使 z-tile 容量减半（L16/L24 上非融合
+    可整 Z 或更大 tz，融合被迫半 tile），额外 pass/DMA 开销大于 Clover
+    加载复用收益。
+- 已回退：本地恢复 `qsw_host.c`/`qsw_dslash_batch_ldm.h`；远端恢复
+  `libpyqsw_qsw.so` 为 ba500013…af43 (1520215B)，删除临时备份源/库/
+  build log；git 工作树干净（仅只读子库状态）；本地82 tests通过。
+- 结论：mode4 融合路径数学与实现已验证正确但当前 LDM tile 约束下无性能
+  收益，保留为非采用的实验记录；A1 共享批内核仍待用更优 tile/LDM 设计。
