@@ -1290,3 +1290,4 @@
 - `v20261226233224.txt` — A1 plain multi-RHS compact Clover 逆打包缓存 Jobs12011625/12011728：L16 c128 solve-only1.219/1.223（前0.988）、L8 c64 1.153、c128 1.082/1.123，maxdiff0；新生产库1520252B sha9070ba2d。
 - `v20261226233604.txt` — 里程碑标签 stab10 创建并推送 origin/gitlab（target b41c67b，tag对象 ba0a7a1，tag message follow stab9 三点格式）；C++/文档/测试/日志同步。
 - `v20261226234335.txt` — A1 plain multi-RHS 工作区复用 Jobs12012163/12012209：L16 c128 solve-only1.349/1.352（multi2064.9/2058.1ms）、L8 c128 1.117/1.131、c64 1.154，maxdiff0；新生产库1520252B sha b16ccc4f。
+- `v20261226234921.txt` — 优化后生产库（b16ccc4f）L24 真实 gauge 6CG 回归 Job12012476：LOAD7.806–7.839s、Clover p0 2128.7–2284.6ms/p1 1386.8–1484.3ms、solve its10 952.8–1015.4ms、rel5.589e-7 finite，与 Job12008078 一致无回归。

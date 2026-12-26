@@ -96,6 +96,10 @@
   local X12/Y24/Z24、T22/22/20，c128 Clover BiCGStab，生产库 ba500013…af43）：LOAD
   8.525–8.865s、Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
   rel=5.589e-7 finite，与 Job11998298 一致无回归。
+- **优化后生产库 L24 真实 gauge 6CG 回归**：Job **12012476**（库 b16ccc4f…b813ff，
+  同 Job12008078 几何）：LOAD 7.806–7.839s、Clover p0 2128.7–2284.6ms/p1
+  1386.8–1484.3ms、solve its10 952.8–1015.4ms、rel=5.589e-7 finite=True，
+  与优化前逐项一致无回归。
 - **L32 门禁后实测**：Job **11956595**（64CG，16 节点×4 rank，grid `(8,1,1,8)`，local
   `(4,32,32,8)`，12 源）：null 7.808 s / stencil 1.216 s / load 5.168 s；12/12 收敛，
   its 66/69，true_rel 1.359e-9–5.241e-9；solve_total 76.860 s，per_source 6.405 s，
