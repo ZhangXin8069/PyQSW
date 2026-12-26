@@ -830,3 +830,17 @@
 > 绝对残差完全一致；solve_batch_sources 输出 diff=0.0、报告键一致；本地 78 tests；
 > 上游差分 L8 96/96 + L16 9/9 保持。剩余：coarse_assets HDF5、
 > _cycle_absolute_tolerance_reference、真实多 rank 与 L8/L16 较大格点对比。
+
+
+> 2026-12-26 B1 LegacyMultigrid cached coarse assets：新增
+> `load_legacy_mg_assets_torch`（Mapping 或全局 HDF5 读取 lonv/hnn/hdg/sit，
+> 形状校验、dtype/device 转换、与上游一致的 file/dataset sha256 身份），并接入
+> LegacyMultigrid 全字段/parity init 的 `coarse_assets`（transitions 数量、
+> coarse_shape/dof/blocked fine 校验、`_CachedLegacyCoarseOperator`、
+> asset_identities、level0 parity_only）。上游直接差分 c64 4^3×8 L=4^4×8
+> dof[12,4]：parity cached asset（build_stencil_torch）与 HDF5 roundtrip
+> bicgstab/fgmres 解 diff=0.0 且 stop/迭代/全残差/identities 一致；cached batch
+> diff=0.0；全字段 cached asset bicgstab/fgmres diff=0.0。新增单测
+> `test_legacy_multigrid_cached_assets_torch_reference`；本地 79 tests；上游
+> 差分 L8 96/96 + L16 9/9 保持。剩余 B1：ranked/slab 多 rank HDF5 缓存 manifest、
+> _cycle_absolute_tolerance_reference、真实多 rank 与 L8/L16 较大格点对比。

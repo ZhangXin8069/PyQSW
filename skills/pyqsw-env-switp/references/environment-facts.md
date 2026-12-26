@@ -2350,3 +2350,9 @@
   `_parity_batch_hop` 的批量 einsum 求和顺序（逐源 stack 会造成 ~1e-7 舍入差）；
   t 方向 parity mask 规则 plus/minus 相反，不要混用。
 - 直接上游差分 c64 4^4 B=2 4 组解/stats diff=0；78 tests；L8 96/96 + L16 9/9。
+
+### 2026-12-26 — B1 LegacyMultigrid cached coarse assets
+- `load_legacy_mg_assets_torch` 支持 Mapping 与全局 HDF5（形状校验 + sha256 身份）；
+  LegacyMultigrid coarse_assets 全字段/parity 分支接入。上游 c64 4^3×8 直接差分
+  parity/HDF5/batch/full-field cached 解 diff=0、identities 一致；79 tests。
+  剩余 ranked/slab HDF5 manifest、oracle、多 rank、L8/L16 大格点。

@@ -380,9 +380,20 @@
   stop_reasons/relative/absolute_residuals 完全一致；`solve_batch_sources` 输出
   diff=0.0 且报告键一致。本地单测扩展 batch 断言，本地 78 tests（1 skipped）；
   上游直接差分保持 L8 96/96+L16 9/9。
-  剩余：coarse_assets HDF5 加载、_cycle_absolute_tolerance_reference 回归 oracle、
-  真实多 rank（SW-MPI/假 MPI）与 L8/L16 较大格点差分（当前 4^4 小格点已对齐，
-  尚未宣称 L8/L16 数值等价）。
+  **cached coarse assets 已移植**：`load_legacy_mg_assets_torch` 支持 Mapping 与
+  全局 HDF5（lonv/hnn/hdg/sit 形状校验、file/dataset sha256 身份、dtype/device
+  转换），`LegacyMultigrid.init` 全字段与 parity 分支接入 `coarse_assets`：
+  校验 transitions 数量、coarse_shape/dof/blocked fine（parity），构建
+  `_CachedLegacyCoarseOperator` 并记录 asset_identities；level0 OperatorTorch
+  按上游 `parity_only=bool(coarse_assets)`。直接差分（c64 4^3×8，L=4^4x8，
+  min_size=2, dof[12,4]）：parity cached（`build_stencil_torch` 生成 asset）与全局
+  HDF5 roundtrip，bicgstab/fgmres 解 diff=0.0、asset_identities 一致、batch
+  diff=0.0；全字段 cached（lonv 10-D blocked full-field 布局）bicgstab/fgmres
+  diff=0.0。本地新增 `test_legacy_multigrid_cached_assets_torch_reference`，
+  本地 79 tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
+  剩余：ranked/slab 多 rank HDF5 manifest 缓存（当前未支持，形状校验 fail-closed）、
+  _cycle_absolute_tolerance_reference 回归 oracle、真实多 rank（SW-MPI/假 MPI）与
+  L8/L16 较大格点差分（当前 4^4/4^3×8 小格点已对齐，尚未宣称 L8/L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。

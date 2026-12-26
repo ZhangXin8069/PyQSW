@@ -20,12 +20,14 @@ coarse operator helpers, and the LegacyMultigrid hierarchy core
 (__init__/init/setup/levels_back/cycle with BiCGStab+coarse correction,
 CA-GCR and FGMRES(10) outers, MR V-cycle preconditioner, warm start and
 parity finalization; aligned with upstream on small-lattice direct
-differentials) and the batched LegacyMG driver (`solve_batch_tensors_torch`/
+differentials), the batched LegacyMG driver (`solve_batch_tensors_torch`/
 `solve_batch_sources_torch` for BiCGStab/FGMRES, with upstream-matching
-batched parity hops; `OperatorTorch.matvec_*_batch`).  Still missing for B1:
-coarse_assets HDF5 loading and the legacy absolute-tolerance regression
-oracle; CUDA host tuning/session utilities remain N/A for the SW runtime
-(see A8 audit).  Upstream deprecated
+batched parity hops; `OperatorTorch.matvec_*_batch`), and cached coarse
+assets (`load_legacy_mg_assets_torch` for mappings/global HDF5 caches,
+wired into full-field and parity hierarchies via coarse_assets).  Still
+missing for B1: ranked/slab multi-rank HDF5 cache manifests and the legacy
+absolute-tolerance regression oracle; CUDA host tuning/session utilities
+remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
@@ -6238,6 +6240,113 @@ class _LegacySerialComm:
         return None
 
 
+LEGACY_MG_ASSET_NAMES_TORCH = ("lonv", "hnn", "hdg", "sit")
+
+
+def _legacy_mg_logical_array_sha256(array):
+    import hashlib
+    import json
+    import numpy as np
+    value = np.ascontiguousarray(array)
+    digest = hashlib.sha256()
+    metadata = {"shape": tuple(int(v) for v in value.shape),
+                "dtype": str(np.dtype(value.dtype))}
+    digest.update(json.dumps(metadata, sort_keys=True,
+                             separators=(",", ":")).encode("utf-8"))
+    digest.update(value.tobytes())
+    return digest.hexdigest()
+
+
+def _legacy_mg_file_sha256(path):
+    import hashlib
+    from pathlib import Path as _Path
+    digest = hashlib.sha256()
+    with _Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(8 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_legacy_mg_assets_torch(source, dtype=None, device=None):
+    """Load/validate the backend-neutral Legacy MG 33-tensor assets.
+
+    Port of upstream `pyqcu.torch.tools._multigrid.load_legacy_mg_assets`:
+    accepts a mapping with `lonv`/`hnn`/`hdg`/`sit` or a global HDF5 cache
+    path (ranked slab caches are not yet handled here; fail closed via shape
+    validation).  Tensors are converted to the requested dtype/device and
+    shape-checked against the blocked lonv layout.
+    """
+    import numpy as np
+    from pathlib import Path as _Path
+    if isinstance(source, dict):
+        missing = sorted(set(LEGACY_MG_ASSET_NAMES_TORCH) - set(source))
+        if missing:
+            raise ValueError(f"Legacy MG asset mapping is missing {missing}")
+        values = {name: source[name] for name in LEGACY_MG_ASSET_NAMES_TORCH}
+        identities = dict(source.get("identities", {}))
+        path = source.get("path")
+        file_sha = source.get("file_sha256")
+    else:
+        import h5py
+        path_value = _Path(source).expanduser().resolve()
+        if not path_value.is_file():
+            raise FileNotFoundError(
+                f"Legacy MG asset cache not found: {path_value}")
+        values = {}
+        identities = {}
+        with h5py.File(path_value, "r") as handle:
+            missing = sorted(set(LEGACY_MG_ASSET_NAMES_TORCH) - set(handle))
+            if missing:
+                raise ValueError(
+                    f"Legacy MG cache {path_value} is missing datasets "
+                    f"{missing}")
+            for name in LEGACY_MG_ASSET_NAMES_TORCH:
+                dataset = handle[name]
+                identities[name] = _legacy_mg_logical_array_sha256(
+                    dataset[...])
+                values[name] = np.ascontiguousarray(dataset[...])
+        file_sha = _legacy_mg_file_sha256(path_value)
+        path = str(path_value)
+    converted = {}
+    for name, value in values.items():
+        tensor = value if hasattr(value, "to") else torch.as_tensor(value)
+        kwargs = {}
+        if device is not None:
+            kwargs["device"] = device
+        if dtype is not None:
+            kwargs["dtype"] = dtype
+        converted[name] = tensor.to(**kwargs).contiguous()
+    lonv = converted["lonv"]
+    hnn = converted["hnn"]
+    hdg = converted["hdg"]
+    sit = converted["sit"]
+    if lonv.ndim != 10:
+        raise ValueError(
+            f"Legacy MG lonv must be 10-D blocked layout, got "
+            f"{tuple(lonv.shape)}")
+    dof, local_dof = int(lonv.shape[0]), int(lonv.shape[1])
+    coarse_shape = tuple(int(lonv.shape[index]) for index in (2, 4, 6, 8))
+    if hnn.shape != (2, 4, dof, dof, *coarse_shape):
+        raise ValueError(
+            f"Legacy MG hnn shape {tuple(hnn.shape)} is inconsistent with "
+            f"lonv {tuple(lonv.shape)}")
+    if hdg.shape != (2, 2, 6, dof, dof, *coarse_shape):
+        raise ValueError(
+            f"Legacy MG hdg shape {tuple(hdg.shape)} is inconsistent with "
+            f"lonv {tuple(lonv.shape)}")
+    if sit.shape != (dof, dof, *coarse_shape):
+        raise ValueError(
+            f"Legacy MG sit shape {tuple(sit.shape)} is inconsistent with "
+            f"lonv {tuple(lonv.shape)}")
+    return {
+        **converted,
+        "path": path,
+        "file_sha256": file_sha,
+        "dataset_sha256": identities,
+        "coarse_shape": coarse_shape,
+    }
+
+
 class LegacyMultigrid:
     """Torch reference for upstream ``pyqcu.torch.solver.LegacyMultigrid``.
 
@@ -6368,7 +6477,8 @@ class LegacyMultigrid:
             U=U, clover_term=clover_term, verbose=self.verbose,
             kappa=self.kappa, u_0=self.u_0,
             support_parity=self.support_parity,
-            parity_only=False, clover_ee_inv=self.clover_ee_inv,
+            parity_only=bool(self.coarse_assets),
+            clover_ee_inv=self.clover_ee_inv,
             clover_oo_inv=self.clover_oo_inv,
             boundary_phase=self.boundary_phase, t_boundary=self.t_boundary)]
         if seed is not None:
@@ -6404,12 +6514,14 @@ class LegacyMultigrid:
     def init(self):
         if self._setup_done:
             return self
-        if self.coarse_assets:
-            raise NotImplementedError(
-                "LegacyMultigrid coarse_assets HDF5 loading is not ported yet"
-                " (B1 partial); pass coarse_assets=None for the lazy hierarchy")
         if hasattr(self.comm, "Barrier"):
             self.comm.Barrier()
+        transitions = len(self.lat_size_list) - 1
+        if self.coarse_assets and len(self.coarse_assets) < transitions:
+            raise ValueError(
+                f"coarse_assets provides {len(self.coarse_assets)} transitions, "
+                f"but the hierarchy requires {transitions}")
+        self._use_cached_assets = bool(self.coarse_assets)
         parity_fine = None
         for i in range(1, len(self.lat_size_list)):
             if self.support_parity:
@@ -6418,6 +6530,55 @@ class LegacyMultigrid:
                         if i == 1 else parity_fine)
                 coarse = [fine[axis] // self.mg_grid_size[axis]
                           for axis in range(4)]
+                if self.coarse_assets:
+                    expected_shape = tuple(int(v) for v in coarse)
+                    asset = load_legacy_mg_assets_torch(
+                        self.coarse_assets[i - 1],
+                        dtype=self.dtype_list[i],
+                        device=self.device_list[i])
+                    lonv_shape = tuple(int(v) for v in asset["lonv"].shape)
+                    if len(lonv_shape) != 10:
+                        raise ValueError(
+                            f"Legacy parity cache level {i} lonv must be "
+                            f"10-D blocked layout, got {lonv_shape}")
+                    if (lonv_shape[0] != int(self.dof_list[i]) or
+                            lonv_shape[1] != int(self.dof_list[i - 1])):
+                        raise ValueError(
+                            f"Legacy parity cache level {i} dofs "
+                            f"({lonv_shape[0]}, {lonv_shape[1]}) != expected "
+                            f"({self.dof_list[i]}, {self.dof_list[i - 1]})")
+                    if tuple(asset["coarse_shape"]) != expected_shape:
+                        raise ValueError(
+                            f"Legacy parity cache level {i} coarse shape "
+                            f"{asset['coarse_shape']} != expected "
+                            f"{expected_shape}")
+                    blocked_fine = (
+                        lonv_shape[2] * lonv_shape[3],
+                        lonv_shape[4] * lonv_shape[5],
+                        lonv_shape[6] * lonv_shape[7],
+                        lonv_shape[8] * lonv_shape[9],
+                    )
+                    if blocked_fine != tuple(int(v) for v in fine):
+                        raise ValueError(
+                            f"Legacy parity cache level {i} blocked fine "
+                            f"shape {blocked_fine} != expected "
+                            f"{tuple(fine)}")
+                    self.nv_list.append(None)
+                    self.lonv_list.append(asset["lonv"])
+                    self.b_list.append(torch.zeros(
+                        size=[int(self.dof_list[i]), *expected_shape],
+                        dtype=self.dtype_list[i],
+                        device=self.device_list[i]))
+                    self.op_list.append(_CachedLegacyCoarseOperator(
+                        asset["hnn"], asset["hdg"], asset["sit"],
+                        comm=self.comm, process_grid=self.process_grid,
+                        local_extents=expected_shape))
+                    self.asset_identities.append({
+                        key: asset[key]
+                        for key in ("path", "file_sha256",
+                                    "dataset_sha256", "coarse_shape")})
+                    parity_fine = coarse
+                    continue
                 _null_vecs = torch.randn(
                     size=[self.dof_list[i], self.dof_list[i - 1]] + fine,
                     dtype=self.dtype_list[i - 1],
@@ -6448,6 +6609,40 @@ class LegacyMultigrid:
                     fine_matvec_batch=fine_matvec_batch))
                 parity_fine = coarse
                 continue
+            if self.coarse_assets:
+                asset = load_legacy_mg_assets_torch(
+                    self.coarse_assets[i - 1],
+                    dtype=self.dtype_list[i],
+                    device=self.device_list[i])
+                expected_shape = tuple(
+                    self.lat_size_list[i - 1][axis] //
+                    self.mg_grid_size[axis] for axis in range(4))
+                expected_shape = (*expected_shape[:3],
+                                  expected_shape[3] // 2)
+                if tuple(asset["coarse_shape"]) != expected_shape:
+                    raise ValueError(
+                        f"Legacy cache level {i} coarse shape "
+                        f"{asset['coarse_shape']} != expected "
+                        f"{expected_shape}")
+                if int(asset["lonv"].shape[1]) != int(self.dof_list[i - 1]):
+                    raise ValueError(
+                        f"Legacy cache level {i} input dof "
+                        f"{asset['lonv'].shape[1]} != {self.dof_list[i - 1]}")
+                self.nv_list.append(None)
+                self.lonv_list.append(asset["lonv"])
+                self.b_list.append(torch.zeros(
+                    size=[asset["lonv"].shape[0], *expected_shape],
+                    dtype=self.dtype_list[i],
+                    device=self.device_list[i]))
+                self.op_list.append(_CachedLegacyCoarseOperator(
+                    asset["hnn"], asset["hdg"], asset["sit"],
+                    comm=self.comm, process_grid=self.process_grid,
+                    local_extents=expected_shape))
+                self.asset_identities.append({
+                    key: asset[key]
+                    for key in ("path", "file_sha256",
+                                "dataset_sha256", "coarse_shape")})
+                continue
             _null_vecs = torch.randn(
                 size=[self.dof_list[i], self.dof_list[i - 1]] +
                 self.lat_size_list[i - 1],
@@ -6473,6 +6668,8 @@ class LegacyMultigrid:
                 fine_sitting=self.op_list[i - 1].sitting,
                 local_ortho_null_vecs=_local_ortho_null_vecs,
                 verbose=self.verbose))
+        if not self.coarse_assets:
+            self._use_cached_assets = False
         if hasattr(self.comm, "Barrier"):
             self.comm.Barrier()
         self._setup_done = True

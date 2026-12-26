@@ -947,3 +947,19 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > report keys; 78 local tests; upstream differentials L8 96/96 + L16 9/9.
 > Remaining B1: coarse_assets HDF5 loading, _cycle_absolute_tolerance_reference,
 > real multi-rank and larger L8/L16 comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid cached coarse assets: added
+> `load_legacy_mg_assets_torch` (mapping or global HDF5 lonv/hnn/hdg/sit
+> with shape validation, dtype/device conversion and upstream-matching
+> file/dataset sha256 identities) and wired `coarse_assets` into
+> LegacyMultigrid full-field/parity init (transition count, coarse_shape/
+> dof/blocked-fine checks, `_CachedLegacyCoarseOperator`, asset_identities,
+> level-0 parity_only).  Direct upstream diff c64 4^3x8 L=4^4x8 dof[12,4]:
+> parity cached asset (build_stencil_torch) and HDF5 roundtrip bicgstab/
+> fgmres solution diff=0.0 with identical stop/it/full residual/identities;
+> cached batch diff=0.0; full-field cached asset bicgstab/fgmres diff=0.0.
+> New unit test `test_legacy_multigrid_cached_assets_torch_reference`;
+> 79 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B1:
+> ranked/slab multi-rank HDF5 cache manifests, _cycle_absolute_tolerance_reference
+> oracle, real multi-rank and larger L8/L16 comparisons.

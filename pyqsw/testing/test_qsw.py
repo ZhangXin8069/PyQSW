@@ -3815,8 +3815,8 @@ class TestQswTorchBackend(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             build(outer_solver="cg")
-        with self.assertRaises(NotImplementedError):
-            build(coarse_assets=["x"]).init()
+        with self.assertRaises(FileNotFoundError):
+            build(coarse_assets=["/nonexistent/legacy_mg_asset.h5"]).init()
 
         mg = build()
         self.assertEqual(mg.lat_size_list,
@@ -3881,6 +3881,88 @@ class TestQswTorchBackend(unittest.TestCase):
             self.assertLess(row["relative_residual"], 1e-5)
         pmg.end()
         self.assertFalse(pmg._setup_done)
+
+    def test_legacy_multigrid_cached_assets_torch_reference(self):
+        tb = self.tb
+        torch = self.torch
+        import tempfile
+        import os
+        torch.manual_seed(47)
+        dt = torch.complex64
+        X, Y, Z, T = 4, 4, 4, 8
+        U = (torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt)) * 0.1
+        cl = (torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt) +
+              1j * torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt)) * 0.01
+        cl = cl + torch.eye(12, dtype=dt).reshape(
+            4, 3, 4, 3, 1, 1, 1, 1)
+        b = (torch.randn(4, 3, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(4, 3, X, Y, Z, T, dtype=dt))
+        kwargs = dict(
+            dtype_list=[dt, dt],
+            device_list=[torch.device("cpu"), torch.device("cpu")],
+            U=U, clover_term=cl, kappa=0.125, u_0=1.0, min_size=2,
+            max_level=2, dof_list=[12, 4], tol=1e-8, max_iter=8,
+            num_restart=2, support_parity=True, verbose=False, seed=123,
+            adaptive_correction=False)
+        base = tb.LegacyMultigrid(**kwargs)
+        base.init()
+        lonv = base.lonv_list[0]
+        self.assertEqual(tuple(lonv.shape), (4, 12, 2, 2, 2, 2, 2, 2, 2, 2))
+        hnn, hdg, sit = tb.build_stencil_torch(
+            base.op_list[0].matvec_parity, lonv, 4, 12,
+            (X, Y, Z, T // 2), (2, 2, 2, 2), dt, torch.device("cpu"),
+            verbose=False)
+        asset = {"lonv": lonv, "hnn": hnn, "hdg": hdg, "sit": sit}
+        loaded = tb.load_legacy_mg_assets_torch(asset, dtype=dt)
+        self.assertEqual(loaded["coarse_shape"], (2, 2, 2, 2))
+        with self.assertRaises(ValueError):
+            tb.load_legacy_mg_assets_torch({"lonv": lonv})
+        with self.assertRaises(ValueError):
+            tb.load_legacy_mg_assets_torch(
+                {"lonv": lonv, "hnn": hnn[..., :-1], "hdg": hdg,
+                 "sit": sit})
+        cached = tb.LegacyMultigrid(**kwargs, coarse_assets=[asset])
+        cached.init()
+        self.assertTrue(cached._use_cached_assets)
+        self.assertIsNone(cached.nv_list[0])
+        x = cached.solve(b)
+        self.assertEqual(tuple(x.shape), (4, 3, X, Y, Z, T))
+        self.assertTrue(bool(torch.isfinite(x).all()))
+        self.assertLess(
+            cached.last_solve_report["full_relative_residual"], 1e-5)
+        outs = [torch.zeros_like(b), torch.zeros_like(b)]
+        rows = cached.solve_batch(
+            [b, 0.5 * b], outs, source_indices=[0, 1], batch_index=0,
+            tolerance=1e-6)
+        for row, out in zip(rows, outs):
+            self.assertTrue(bool(torch.isfinite(out).all()))
+            self.assertLess(row["relative_residual"], 1e-5)
+        try:
+            import h5py
+        except Exception:
+            h5py = None
+        if h5py is not None:
+            path = tempfile.mktemp(suffix=".h5")
+            try:
+                with h5py.File(path, "w") as handle:
+                    for key, value in asset.items():
+                        handle.create_dataset(key, data=value.numpy())
+                loaded_h5 = tb.load_legacy_mg_assets_torch(
+                    path, dtype=dt)
+                self.assertEqual(loaded_h5["coarse_shape"], (2, 2, 2, 2))
+                self.assertEqual(len(loaded_h5["file_sha256"]), 64)
+                self.assertEqual(
+                    set(loaded_h5["dataset_sha256"].keys()),
+                    {"lonv", "hnn", "hdg", "sit"})
+                cached_h5 = tb.LegacyMultigrid(
+                    **kwargs, coarse_assets=[path])
+                cached_h5.init()
+                x2 = cached_h5.solve(b)
+                self.assertLess(float((x - x2).abs().max()), 1e-6)
+            finally:
+                if os.path.exists(path):
+                    os.remove(path)
 
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb

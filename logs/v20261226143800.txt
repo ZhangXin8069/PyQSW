@@ -1,0 +1,26 @@
+================================================================================
+时间: 2026-12-26 14:38 (v20261226143800)
+阶段: B1 LegacyMultigrid cached coarse assets（Mapping/全局 HDF5）移植与对齐
+================================================================================
+- torch_backend 新增 `load_legacy_mg_assets_torch`：
+  * Mapping 与全局 HDF5 路径读取 lonv/hnn/hdg/sit；
+  * 形状校验（lonv 10-D blocked、hnn/hdg/sit 与 coarse_shape/dof 一致）；
+  * dtype/device 转换、file_sha256 与逐 dataset sha256 身份字段（与上游
+    tools._multigrid.load_legacy_mg_assets 同算法，HDF5 roundtrip 与上游 identities
+    完全一致）；
+  * ranked/slab 多 rank manifest 缓存未支持，按形状校验 fail-closed。
+- LegacyMultigrid.init 接入 coarse_assets：transitions 数量校验、level0
+  OperatorTorch `parity_only=bool(coarse_assets)`、parity 分支校验 lonv 10-D/
+  dofs/coarse_shape/blocked_fine 并构建 `_CachedLegacyCoarseOperator` 记录
+  asset_identities；全字段分支校验 coarse_shape 与 lonv input dof。
+- 直接上游差分（c64 4^3×8，L=4,4,4,8，min_size=2，levels=2，dof_list=[12,4]）：
+  * parity cached asset（由 build_stencil_torch 生成）：bicgstab/fgmres 解
+    diff=0.0、stop/iterations/full_relative_residual/asset_identities 一致；
+    cached batch solve diff=0.0。
+  * 全局 HDF5 roundtrip：bicgstab/fgmres 解 diff=0.0，asset_identities 完全一致。
+  * 全字段 cached（full-field 10-D lonv 布局，len t 轴=4）：bicgstab/fgmres 解
+    diff=0.0。
+- 本地新增 test_legacy_multigrid_cached_assets_torch_reference；本地 79 tests
+  （1 skipped）OK；上游直接差分 L8 76/76+extra 20/20、--l16 L16 9/9 全部 PASS。
+- 结论：B1 剩余 ranked/slab 多 rank HDF5 缓存、_cycle_absolute_tolerance_reference
+  回归 oracle、真实多 rank 与 L8/L16 较大格点差分。

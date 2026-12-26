@@ -1197,3 +1197,4 @@
 - `v20261226141800.txt` — B1首批辅助类：torch_backend `_CachedLegacyCoarseOperator`/`_LazyGalerkinOperator` 移植；对上游同名类 matvec/matvec_batch diff0（c64）；新增单测，77 tests；B1标部分完成，剩余LegacyMultigrid层级/循环/驱动。
 - `v20261226142800.txt` — B1 LegacyMultigrid核心移植（init/cycle/BiCGStab+粗校正/CA-GCR/FGMRES/V-cycle/parity/solve）；修正bistabcg/fgmres/ca_gcr norm/标量口径；上游直接差分6组+强制校正组解/stop/it全diff0；78 tests；剩余coarse_assets/solve_batch/oracle/多rank/L8L16。
 - `v20261226143300.txt` — B1 LegacyMultigrid批驱动移植（solve_batch_tensors/sources，BiCGStab/FGMRES，CA-GCR批抛错）；OperatorTorch批量 parity hop改为上游_parity_batch_hop口径；上游c64 4^4 B2 4组解/stats全diff0；78 tests；剩余coarse_assets/oracle/多rank/L8L16。
+- `v20261226143800.txt` — B1 coarse_assets：load_legacy_mg_assets_torch（Mapping/全局HDF5+sha身份+形状校验）接入LegacyMultigrid；上游c64 4^3x8 parity cached/HDF5/batch与full-field cached bicgstab+fgnres解diff0、identities一致；79 tests；剩余ranked HDF5/oracle/多rank/L8L16。
