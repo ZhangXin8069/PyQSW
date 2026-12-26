@@ -1318,3 +1318,21 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > reference in a separate single-rank job (instead of a rank0 serial solve
 > inside an MPI job) avoids the earlier hang.  Temp odd source/library cleaned;
 > production library unchanged; local 82 tests pass (1 skipped).
+
+> 2026-12-26 A9 retargeted / B7 all-even 6CG grid (SW Jobs 11997441/
+> 11997653): upstream PyQCU torch `_operator.py` rejects odd local extents
+> on any domain-decomposed parity axis (and KUPL/production docs likewise
+> require even local extents), so odd-local parity support is not part of
+> upstream alignment; current qsw fail-closed validation is consistent with
+> upstream.  B7 L32 6CG is therefore retargeted to all-even grid (2,1,1,3):
+> X split 2 (16), T split 3 (64 -> 22/22/20, all even), Y/Z unsplit.
+> * Job11997441: L8 8^3x16, 3-rank grid(1,1,1,3), local T=(6,6,4) origins
+>   0/6/12, production library, boundary phase (1,1,1,-1), c128; Clover
+>   BiCGStab each rank its11/internal true_rel4.5216e-11 finite; versus the
+>   saved independent global reference vs_global_rel1.6638e-16 PASS.
+> * Job11997653: L8, 6-rank grid(2,1,1,3), local X=4 origins 0/4 and local T
+>   by t-coord (6,6,4) origins 0/6/12 (2D non-uniform even x/T); each rank
+>   its11/internal4.5216e-11 finite; vs_global_rel1.6336e-16 PASS.
+> Thus existing host halo/compact already handles variable even 2D x/T
+> splits with no C changes.  Next: L16 6-rank grid(2,1,1,3) (local X8, T
+> 12/12/8), then one L32 6CG grid(2,1,1,3) job when quota allows.

@@ -2540,3 +2540,16 @@
 - 方法学：全局参考拆独立单 rank bsub 作业落盘，多 rank 作业只读参考比对，
   避免 MPI 作业内 rank0 串行全局 solve 挂起；临时 odd 库已清理，生产库
   1513485 B 未改；82 tests（1 skipped）通过。
+
+### 2026-12-26 — B7/A9 重定位：全偶 grid (2,1,1,3) 与变尺寸 T 切分
+- 上游 PyQCU torch `_operator.py` 拒绝奇数 local extent（split axis），
+  KUPL/production 同样要求 even local extents；odd-local 不再实现，qsw
+  当前奇数校验 fail-closed 与上游一致。
+- B7 L32 6CG 改用全偶 grid `(2,1,1,3)`（X16，T 22/22/20；Y/Z 32 不切）。
+- SW Job11997441：L8 3-rank T 切分 `(6,6,4)` origins0/6/12，生产库，
+  Clover BiCGStab its11/internal4.5216e-11 finite；独立全局参考
+  vs_global_rel1.6638e-16 PASS。
+- SW Job11997653：L8 6-rank grid `(2,1,1,3)`（X=4 origin0/4，T=(6,6,4)），
+  its11/internal4.5216e-11 finite；vs_global_rel1.6336e-16 PASS。
+- 现存 host halo/compact 已支持非均匀偶数 x/T 2D 切分，无需改 C；下一步
+  L16 6-rank `(2,1,1,3)`（X8，T 12/12/8）后按配额验证 L32 6CG。

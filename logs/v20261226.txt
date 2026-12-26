@@ -448,7 +448,7 @@
     `PYQSW_NORM_CHECK`, `KUPL_REQUIRE_MG_CORRECTION`, `PYQCU_MG_MU_POST`。
     fail-closed 路径（混合 conc、真残差验收、unsupported mode/levels）已由 A1/A2/A5/B4
     测试覆盖；L8/L16 对齐作业均在清空 `PYQSW_*`/`KUPL_*`/`PROD_*` 环境后运行，数值不退化。
-- **A9 B7：L32 单节点 6 核组非均匀 local dims**
+- **A9 B7：L32 单节点 6 核组非均匀 local dims（已重定位：全偶 grid (2,1,1,3)，odd-local 不再实现）**
   - 先做 L8/L16 合成非均匀切分（如 6/5/5 奇偶/变尺寸 z/x）验证 C compact/halo/Clover/dslash
     内核与 local/global parity；再实现 L32 单节点 grid `(2,1,3,1)`（x16、z 11/11/10）
     所需的变尺寸与奇数 extent 支持；L8/L16 通过后（配额允许）提交单个 L32 6CG 作业验证
@@ -536,7 +536,27 @@
     校验，当前 Python/C 入口继续拒绝奇数 local extent 是正确的 fail-closed。
     方法学：把全局参考拆到独立单 rank 作业预计算并落盘，避免上次 MPI 作业内
     rank0 串行全局 solve 的挂起；临时源/库已清理，生产库未改；82 tests通过。
-  - **实现拆解（待启动）**：
+  - **A9 重定位与变尺寸 T 切分验证（Jobs11997441/11997653，2026-12-26）**：
+    上游 PyQCU torch `_operator.py` 明确对 domain-decomposed parity 的奇数
+    local extent 抛 ValueError（要求每个切分轴 local extent 偶数），KUPL
+    `_matvec.py`/`lattice_multigrid.cpp` 与 production 文档同样要求 even
+    local extents；因此 odd-local parity 支持不是上游对齐所需，当前
+    `validate_geometry` 拒绝奇数 local extent 与上游一致（fail-closed），
+    odd-local 实现不再推进（保留历史失败证据）。B7 L32 6CG 改为全偶
+    grid `(2,1,1,3)`：X 切 2（16）、T 切 3（64→22/22/20，全偶），Y/Z 不
+    切（32/32），只需非均匀偶数 T 切分：
+    * Job11997441（L8，3-rank `(1,1,1,3)`，local T `(6,6,4)` origins
+      0/6/12，生产库，phase(1,1,1,-1) c128）：Clover BiCGStab 各 rank
+      its11/内部真残差4.521638e-11 finite，与独立全局参考逐点
+      vs_global_rel=1.663771e-16 PASS；
+    * Job11997653（L8，6-rank `(2,1,1,3)`，X=4 origin0/4，T=(6,6,4)
+      origins0/6/12，全偶 2D 非均匀）：各 rank its11/内部4.521638e-11
+      finite，与同一全局参考 vs_global_rel=1.633550e-16（各 rank
+      1.620e-16..1.652e-16）PASS。
+    结论：现存 qsw host halo/compact 已正确支持 2D 非均匀偶数 x/T 切分，
+    无需 C 修改；下一步 L16 6-rank `(2,1,1,3)`（local X8，T 12/12/8）验证，
+    再在配额允许时提交单个 L32 6CG `(2,1,1,3)` 正确性与性能作业。
+  - **实现拆解（已被上述重定位取代，保留作历史记录；不再实现 odd-local）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧
        均匀路径兼容）；对体积奇/偏移冲突 fail-closed。
@@ -548,9 +568,10 @@
        time-face 棋盘子集打包、v8 batch、wide coarse neighbor exchange 等对偶数
        local extent 的隐含假设；用 L8/L16 合成奇数切分（如 z 3/5、5/5/6 或
        x/y/z 变尺寸）先做单 rank/多 rank Clover/dslash/Stout/Dirac/CG 数值对齐。
-    4) 验收顺序：L8/L16 合成奇数/非均匀通过 → 单个 L32 6CG grid (2,1,3,1)
-       (x16,z 11/11/10) 短作业正确性/性能 → 再考虑生产用量；任何未覆盖路径
-       status/fail-closed 记录。
+    4) 验收顺序（已重定位）：L8 全偶 6-rank `(2,1,1,3)` 已通过（Job11997653）
+       → L16 6-rank `(2,1,1,3)` → 单个 L32 6CG `(2,1,1,3)`（local X16，T
+       22/22/20）短作业正确性/性能 → 再考虑生产用量；奇数 local extent 与
+       上游一致继续 fail-closed。
 - **A10 L32/L48 生产与跨节点（对齐完成后配额允许时）**
   - L32 outer/post 调优（当前 outer66 vs CUDA45–49；setup null7.8+s stencil1.2 是差距）；
   - L48 单节点 grid `(3,1,1,2)` 完整 MG/生产 solve（B6 setup 已关闭，可复用 direct_out）；

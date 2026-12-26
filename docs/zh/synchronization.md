@@ -1145,3 +1145,20 @@
 > 正确 fail-closed。把全局参考拆到独立单 rank 作业可避免上次 MPI 内串行参考
 > solve 挂起。临时 odd 源/库已清理，生产库未改；本地 82 tests（1 skipped）
 > 通过。
+
+> 2026-12-26 A9 重定位 / B7 全偶 6CG grid（SW Jobs11997441/11997653）：
+> 上游 PyQCU torch `_operator.py` 对 domain-decomposed parity 奇数 local
+> extent 抛 ValueError，KUPL/production 文档同样要求 even local extents，
+> 故 odd-local parity 支持不属于上游对齐范围，当前 qsw 拒绝奇数 local
+> extent 的 fail-closed 与上游一致。B7 L32 6CG 改为全偶 grid `(2,1,1,3)`：
+> X 切2（16）、T 切3（64→22/22/20 全偶）、Y/Z 不切。
+> * Job11997441：L8 8^3×16，3-rank grid(1,1,1,3)，local T=(6,6,4)
+>   origins 0/6/12，生产库，phase(1,1,1,-1)，c128；各 rank Clover
+>   BiCGStab its11/内部真残差4.5216e-11 finite，与独立全局参考
+>   vs_global_rel1.6638e-16 PASS。
+> * Job11997653：L8，6-rank grid(2,1,1,3)，local X=4 origins 0/4，T 按
+>   coord_t=(6,6,4) origins 0/6/12（2D 非均匀偶数 x/T）；各 rank its11/
+>   内部4.5216e-11 finite，vs_global_rel1.6336e-16 PASS。
+> 现存 qsw host halo/compact 已支持变尺寸偶数 2D x/T 切分，无需改 C；
+> 下一步 L16 6-rank grid(2,1,1,3)（local X8，T 12/12/8），再按配额提交
+> 单个 L32 6CG grid(2,1,1,3) 正确性/性能作业。

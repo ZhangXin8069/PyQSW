@@ -1247,3 +1247,4 @@
 - `v20261226175304.txt` — A9奇数切分6,5,5临时库SW Job11995959：Stout unit1.075e-9、Clover内部true_rel5.828e-9 finite；自洽未独立参考验证，已回退清理，生产库未改。
 - `v20261226180503.txt` — A9 独立全局参考探针失败/挂起：Job11996305 NameError make_gauge（已修 helper），Job11996414 3-rank 内串行全局 solve >2min 无输出已 bkill；未得独立参考，临时库清理/生产库未改；82 tests。
 - `v20261226181715.txt` — A9 独立参考判定：Job11996929 单rank参考its11/rel4.5216e-11；Job11997277 偶切分(4,2,2) vs全局2.13e-16 PASS；Job11997124 奇切分(3,3,2)内部自洽但vs全局0.2098 FAIL；临时库清理/生产库未改；82 tests。
+- `v20261226182527.txt` — B7/A9重定位：上游要求even local extents，odd-local不实现；全偶grid(2,1,1,3)；Job11997441 L8 T切分(6,6,4) vs全局1.664e-16 PASS；Job11997653 L8 6-rank (2,1,1,3) vs全局1.634e-16 PASS。
