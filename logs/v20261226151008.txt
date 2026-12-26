@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 15:10 (v20261226151008)
+阶段: B1 LegacyMultigrid antiperiodic-t boundary_phase 直接差分
+================================================================================
+- 本地直接差分（c64 4^4，dof[12,4]，min_size=2，levels=2，B=2，
+  boundary_phase=(1,1,1,-1)，seed=123，verbose=False）：
+  * full bicgstab：解 maxdiff=0.0，it4/native_tolerance；
+  * full fgmres：解 maxdiff=0.0，it8/iteration_limit，full_rel
+    1.577094732691834e-7 一致；
+  * parity bicgstab：解 maxdiff=0.0，it4/iteration_limit，full_rel
+    1.4495215276739502e-7 一致；
+  * parity fgmres：解 maxdiff=0.0，it8/iteration_limit，full_rel
+    3.41124344240414e-7 一致；
+  * parity batch fgmres：解 maxdiff=0.0，it[8,8]，
+    relative_residuals [2.723781203350166e-7, 2.723781203350166e-7] 一致。
+- 本地 81 tests（1 skipped）OK；上游差分 L8 96/96+L16 9/9 保持。
+- 结论：B1 LegacyMultigrid 在 antiperiodic-t 边界相位下 full/parity/batch 路径
+  与上游一致；剩余 SW 真实 MPI 与 L16 标准格点差分。

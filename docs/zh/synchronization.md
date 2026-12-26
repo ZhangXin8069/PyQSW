@@ -926,3 +926,11 @@
 > 与 matvec_ops 列表。上游直接差分 c64 E2e2 coarse2^4：fast/slow/batch 三路径
 > maxdiff=0.0，本地三路径互差 <1e-12。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
 > 剩余 B3：真实 SW-MPI torch 多 rank 对比（上游 build_stencil 本身为单 rank 口径）。
+
+
+> 2026-12-26 B1 LegacyMultigrid antiperiodic-t boundary_phase：c64 4^4
+> dof[12,4] B=2 boundary_phase=(1,1,1,-1) 上游直接差分：full/parity ×
+> bicgstab/fgmres 及 parity batch fgmres 解均 diff=0.0，it/stop/全残差一致
+> （full fgmres 1.5771e-7，parity fgmres 3.4112e-7，batch rel 2.7238e-7）。
+> 本地 81 tests；上游差分 L8 96/96 + L16 9/9。剩余 B1：SW 真实 MPI torch 与
+> L16 标准格点差分。

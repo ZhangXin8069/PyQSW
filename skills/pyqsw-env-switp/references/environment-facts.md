@@ -2396,3 +2396,7 @@
 ### 2026-12-26 — B3 build_stencil_mt fast/slow/batch 补齐
 - `_probe_point_torch`/`_probe_point_batch_torch`/`_stencil_matvec_batch_torch`
   与 build_stencil_mt_torch fast/slow/batch 路径上游直接差分 0.0；81 tests。
+
+### 2026-12-26 — B1 LegacyMultigrid antiperiodic-t boundary_phase
+- c64 4^4 dof[12,4] B=2 boundary_phase=(1,1,1,-1)：full/parity × bicgstab/
+  fgmres 与 parity batch fgmres 上游直接差分全 diff=0.0；81 tests。

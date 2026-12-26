@@ -452,6 +452,11 @@
   manifest、无 lonv/hnn/hdg/sit datasets）会先触发 missing datasets ValueError，
   本地保持相同 fail-closed；ranked/slab 缓存 loader 属上游 cache 工具而非
   LegacyMultigrid 资产入口。
+  **antiperiodic-t boundary_phase 直接差分**：c64 4^4 dof[12,4] B=2，
+  boundary_phase=(1,1,1,-1)，full/parity × bicgstab/fgmres 四组解 diff=0.0，
+  it/stop/full_rel 一致（full bicgstab it4/native_tolerance；full fgmres it8/
+  1.577095e-7；parity bicgstab it4/1.449522e-7；parity fgmres it8/3.411243e-7）；
+  parity batch fgmres B=2 diff=0.0，it[8,8]/rel 2.723781e-7 一致。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
   剩余：SW 计算节点真实 MPI torch 多 rank 对比与 L16 标准格点（16^3×32）较大
   差分（4^4/4^3×8/8^3×8/8^3×16 及 3-level 已对齐，尚未宣称 L16 数值等价）。

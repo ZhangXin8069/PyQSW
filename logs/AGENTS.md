@@ -1209,3 +1209,4 @@
 - `v20261226150136.txt` — 同步矩阵 torch-qcu→torch-qsw 表头及5行状态/证据更新（roll/全局reduction/B1缓存批驱动/3-level/L8 diff0、TileLang面、Strict-MG N/A）；SW screens存活队列空。
 - `v20261226150603.txt` — B3 build_stencil_mt fast/slow/batch补齐（_probe_point_torch/_probe_point_batch_torch/_stencil_matvec_batch_torch）；上游三路径diff0、本地互差<1e-12；81 tests；剩余真实SW-MPI。
 - `v20261226150748.txt` — 同步矩阵 SW 表9行状态/证据更新（A1 multi-RHS/mixed、A2/A5 MG lifecycle/mixed V-cycle、A4 builder、null builder、A8 tuning N/A、多rank halo）；form审计通过。
+- `v20261226151008.txt` — B1 LegacyMultigrid antiperiodic-t boundary_phase直接差分：full/parity×bicgstab/fgmres及parity batch解/it/stop/rel全diff0；81 tests；剩余SW真实MPI/L16。

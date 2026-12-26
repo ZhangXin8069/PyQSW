@@ -1060,3 +1060,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > fast/slow/batch agree <1e-12.  81 local tests; upstream differentials
 > L8 96/96 + L16 9/9.  Remaining B3: real SW-MPI torch multi-rank comparison
 > (upstream build_stencil itself is single-rank).
+
+
+> 2026-12-26 B1 LegacyMultigrid antiperiodic-t boundary_phase: c64 4^4
+> dof[12,4] B=2 boundary_phase=(1,1,1,-1) direct upstream diff: full/parity
+> x bicgstab/fgmres and parity batch fgmres all solution diff=0.0 with
+> identical iterations/stop/full residuals (full fgmres 1.5771e-7, parity
+> fgmres 3.4112e-7, batch rel 2.7238e-7).  81 local tests; upstream
+> differentials L8 96/96 + L16 9/9.  Remaining B1: real SW-MPI torch and
+> L16-scale comparisons.
