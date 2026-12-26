@@ -1,0 +1,12 @@
+================================================================================
+时间: 2026-12-26 15:44 (v20261226154447)
+阶段: 里程碑 stab4 标签创建与推送
+================================================================================
+- 基线 stab3..HEAD 改动 59 文件 +6202/-164（torch_backend.py +2996 行、test_qsw.py
+  +907 行等）；本地 81 tests（1 skipped）OK；Sphinx en/zh -W 通过；form/data/diff/
+  large-files 通过。
+- 创建注释标签 stab4（follow stab3, 3 项变更 + [claude code]），推送 origin 与
+  gitlab：origin/gitlab 均新增 refs/tags/stab4。
+- tag-chain 检查：origin PASS（6 managed tags）；gitlab 报既有 stab2 标签对象
+  f47cd0e9... vs 本地/origin 84670f29... 差异（peel 目标均为 73692658...，属既有
+  远端标签注释对象差异，按约定不改写已推送标签），stab4 对象一致。

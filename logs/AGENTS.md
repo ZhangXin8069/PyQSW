@@ -1218,3 +1218,4 @@
 - `v20261226153551.txt` — B1 LegacyMultigrid antiperiodic phase单测断言补充（parity finite+full_rel<1e-5）；81 tests OK。
 - `v20261226153902.txt` — A9 SW Job11990257 2-rank odd local (4,8,7,16) applyInitQsw status1 invalid fail-closed（两rank）。
 - `v20261226154240.txt` — B1 LegacyMultigrid L16默认dof[12,24]全量直接差分：full/parity bicgstab解diff0、it/stop/full_rel一致（init247.1/90.4s,solve4.65/4.85s）；81 tests；剩余SW真实MPI torch。
+- `v20261226154447.txt` — 里程碑标签stab4创建并推送origin/gitlab（59文件+6202/-164，81 tests/Sphinx通过）；tag-chain origin PASS，gitlab既有stab2注释对象差异备注。

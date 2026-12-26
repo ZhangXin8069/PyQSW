@@ -753,3 +753,11 @@
   time-split Job11984724 旧 MG 全解/真 V-cycle/Group/MultiRhs 均与 direct wide MG
   diff=0、Dirac true_rel~2.6e-14、independent V-cycle ref~2.3e-16、vs BiCG rel
   7.7e-11–1.1e-10；monitor 重派 bdjwgx03j。
+
+- **里程碑标签 stab4（2026-12-26）**：torch-qsw 分布式 roll/全局 reduction/parity
+  批量 hop/边界 phase、LegacyMultigrid 核心/缓存/批驱动/oracle/build_stencil_mt、
+  L8/L16(E4/E24) 上游直接差分 0.0、SW L8 多方向 phase Jobs11989203/11989306/
+  11989371/11989403、A9 奇数 local dims fail-closed 审计 Job11989681/11990257、
+  A4 性能/内存基线；本地 81 tests、Sphinx -W 双语构建通过；tag `stab4` 已推送
+  origin/gitlab（tag-chain origin PASS；gitlab 历史 stab2 标签对象差异为既有问题，
+  peel 目标一致，未改写远端标签）。
