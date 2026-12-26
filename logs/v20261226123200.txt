@@ -1,0 +1,60 @@
+================================================================================
+时间: 2026-12-26 12:32 (v20261226123200)
+阶段: A2 旧 Clover MG lifecycle/preconditioner/group/multiRhs 真 Legacy-MG 路由（L8/L16 单/2 rank）
+================================================================================
+- 实现（cpp/qsw/src/qsw_host.c，最终库已重建）：
+  * applyCloverMultigridQsw：levels=2 走 applyCloverWideMgFgmresQsw 真 wide MG
+    （compact odd Schur S_p、prepared RHS、_MG_LEVEL1_* 参数、set_ptrs[30..33] 资产，
+    旧 ABI 签名不变）；levels=1 保留上游 fine-only 参考；levels>2/不支持 outer mode
+    显式 fail-closed；KUPL_REQUIRE_MG_CORRECTION=1 对 levels>1 真 MG 放行。
+  * PreconditionerQsw：真正一 V-cycle（pre-smooth→restrict→coarse BiCGStab→prolong→
+    残差→post-smooth，输出 odd-half；independent Python V-cycle 参考逐项一致）。
+  * GroupSolveQsw/MultiRhsQsw：走真 MG；MultiRhs 保持旧 planar [parity][n_rhs]
+    [12][half_sites] 布局并打包/解包（c128 non-mixed 逐 RHS true MG；mixed c64-coarse
+    PYQSW_MG_FINE64=1 走 fused batch wide MG；c64 返回 3）。
+  * verifyCloverMultigridQsw：新增 compact odd-Schur 资产验证路径（fine dims
+    [X,Y,Z,T/2]、S_1 parent=0、coarse wide parent>0、MPI halo；投影误差 c64≤2e-3/
+    c128≤1e-8、Galerkin c64≤5e-2/c128≤1e-6），compact 投影不匹配回落历史 full-time
+    布局（兼容旧 identity contract）；不再在真实 builder compact 资产上越界崩溃。
+  * c64 主循环容差下限 4*FLT_EPSILON（与 BistabCg 一致）。
+- SW 最终库证据（data/tmp/probe_legacy_mg_route_align.py / _mpi.py）：
+  * L8 c128 单 rank（Job11981339）：setup null0.246s/stencil0.314s；Galerkin
+    rel 1.381e-12/9.200e-13；OLD_MG its2 true_rel6.576e-16 s0.123；direct wide MG
+    its2/2 diff0；warm its0 diff0；PRECOND ref_rel2.381e-16；GROUP true_rel6.576e-16；
+    MRHS its[2,2] trel6.576e-16/3.214e-16；compact verify=0；REF_BICG its11
+    true_rel5.292e-11 old_vs_ref5.476e-11。
+  * L8 c64 单 rank（Job11980644，求解逻辑同最终库）：Galerkin rel4.238e-7/3.490e-7；
+    OLD_MG its1 true_rel1.642e-7 s0.258；direct diff0；warm0；PRECOND ref_rel1.334e-7；
+    GROUP true_rel1.642e-7；MRHS status3；REF_BICG its7 true_rel2.012e-7
+    old_vs_ref2.167e-7。
+  * L16 c128 单 rank（Job11981545 最终库）：setup null4.466s/stencil4.515s；Galerkin
+    rel2.627e-11/2.421e-11；OLD_MG its2 true_rel3.268e-16 s1.694；direct diff0；
+    warm0；PRECOND ref_rel2.596e-16；GROUP true_rel3.268e-16；MRHS trel3.268e-16/
+    2.861e-16；compact verify=0；REF_BICG its11 true_rel4.565e-11 old_vs_ref5.675e-11。
+  * L16 c64 单 rank（Job11980894）：Galerkin rel4.979e-7/5.602e-7；OLD_MG its1
+    true_rel1.638e-7 s5.031；direct diff0；warm0；PRECOND ref_rel1.443e-7；GROUP
+    true_rel1.638e-7；REF_BICG its7 true_rel4.034e-7 old_vs_ref4.642e-7。
+  * L8 2-rank x-split grid(2,1,1,1) local(4,8,8,16) coarse(2,4,4,4)：
+    - c128 Job11981425（最终库）：Galerkin rel9.395e-13；OLD_MG its2
+      true_rel8.033e-15 s0.185；direct diff0；warm0；PRECOND ref_rel1.684e-16；
+      GROUP true_rel8.033e-15；MRHS its[2,2] trel8.033e-15/7.937e-15；compact verify=0；
+      REF_BICG its15 true_rel3.225e-11 old_vs_ref4.127e-11。
+    - c64 Job11981489（最终库）：Galerkin rel3.726e-7；OLD_MG its1 true_rel1.530e-7
+      s0.167；direct diff0；warm0；PRECOND ref_rel1.182e-7；GROUP true_rel1.530e-7；
+      compact verify=0；REF_BICG its9 true_rel2.439e-7 old_vs_ref2.950e-7。
+  * L16 2-rank x-split grid(2,1,1,1) local(8,16,16,32) coarse(4,8,8,8)：
+    - c128 Job11980982：Galerkin rel1.829e-11；OLD_MG its2 true_rel2.511e-14 s0.966；
+      direct diff0；warm0；PRECOND ref_rel2.440e-16；GROUP true_rel2.511e-14；
+      MRHS its[2,2] trel2.511e-14/2.511e-14；REF_BICG its16 true_rel1.773e-11
+      old_vs_ref3.272e-11。
+    - c64 Job11981117：Galerkin rel4.863e-7；OLD_MG its1 true_rel1.615e-7 s2.049；
+      direct diff0；warm0；PRECOND ref_rel1.287e-7；GROUP true_rel1.615e-7；
+      REF_BICG its10 true_rel3.604e-7 old_vs_ref5.131e-7。
+  * 回归：upstream legacy contract Job11980705（levels1/2 verify 2/0，err c64
+    1.537e-8/c128 6.533e-16，warm0）；旧 full-time lifecycle Job11981359（verify0，
+    c128 maxdiff4.705e-15/precond_diff0/group_diff4.705e-15/mrhs ok；c64
+    maxdiff2.384e-7/precond_diff0/group_diff2.384e-7/status3）。
+- 剩余边界：levels>2 递归层次未实现（显式 UNSUPPORTED）；mixed persistent V-cycle
+  显式 unsupported（A5 覆盖）；当前 L8/L16 对齐完成，L24 旧入口回归/性能可后续按配额补。
+- 本地：71 tests OK（1 skipped）；form/data/diff/Sphinx 检查；taskbook/docs/AGENTS/skills
+  同步；monitor 重新派发 bzscw246e（100s）+ 独立守护 PID2070；screens Attached；队列空。

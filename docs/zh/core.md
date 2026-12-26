@@ -569,3 +569,13 @@ share_size≥12000，本轮因算力额度未提交72CG作业。
 采用 L8/L16 快速迭代差分对齐；上游已弃用路径（如 strict-MG）不再移植并标
 N/A。L24 门禁已过，L32 64CG 与 L48 单节点 B6 setup 已验证；L48 完整 MG
 生产实测待配额。
+
+**旧 Clover MG 入口真 Legacy-MG 对齐（2026-12-26，A2）：** 旧
+`applyCloverMultigridQsw`/persistent preconditioner/group/multiRhs 生命周期入口的
+levels=2 已改走 native wide 33-point MG 引擎与真实 odd-Schur V-cycle，不再转发 fine
+Clover BiCGStab。L8/L16 单 rank 与 2-rank x-split c128/c64 与精确 Galerkin stencil、
+direct wide MG 解、独立 Clover BiCGStab 参考及全局 Dirac 真残差对齐（旧 MG vs direct
+diff=0；Dirac 真残差 3.3e-16–1.6e-7；V-cycle vs 独立参考 1.7e-16–1.4e-7）。
+`verifyCloverMultigridQsw` 优先校验 compact odd-Schur 资产（支持 MPI），保留历史
+full-time 布局回落；levels=1 保留 fine-only 参考，levels>2 与 mixed persistent
+V-cycle 显式 fail-closed。

@@ -761,3 +761,16 @@ with L8/L16 fast-iteration differential alignment for remaining gaps; deprecated
 upstream paths (e.g. strict-MG) are not ported and marked N/A.  L24 gate passed,
 L32 64CG and L48 single-node B6 setup validated; L48 full MG production awaits
 quota.
+
+**Legacy Clover MG old-entry alignment (2026-12-26, A2):** the old
+`applyCloverMultigridQsw` / persistent preconditioner / group / multiRhs
+lifecycle entries now route levels=2 through the native wide 33-point MG
+engine and a true odd-Schur V-cycle instead of the fine Clover BiCGStab
+fallback.  L8/L16 single-rank and 2-rank x-split c128/c64 runs match exact
+Galerkin stencils, the direct wide-MG solve, an independent Clover BiCGStab
+reference, and global Dirac true residuals (old-MG vs direct diff=0; Dirac
+true residual 3.3e-16..1.6e-7; V-cycle vs independent reference 1.7e-16..
+1.4e-7).  `verifyCloverMultigridQsw` now checks compact odd-Schur assets
+first (MPI aware) and retains the historical full-time fallback; levels=1
+remains the fine-only reference, while levels>2 and mixed persistent
+V-cycles fail closed.

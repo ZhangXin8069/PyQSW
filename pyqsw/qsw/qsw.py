@@ -593,7 +593,15 @@ def applyMultigridLocalOrthogonalizeQsw(flat_in, blocked_out, E, e,
 def applyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
                              clover_oo, clover_ee_inv, clover_oo_inv,
                              set_ptrs, params) -> None:
-    """Clover multigrid solve entry (currently fine-grid Clover BiCGStab)."""
+    """Legacy Clover MG solve entry.
+
+    levels=2 routes the compact odd-Schur system through the native two-level
+    wide 33-point MG FGMRES engine (coarse assets from
+    ``set_ptrs[30..33]`` and ``_MG_LEVEL1_*`` params).  levels=1 is the
+    upstream fine-only reference solve (fine Clover BiCGStab); levels>2 fail
+    closed.  ``verifyCloverMultigridQsw`` still checks the coarse-transfer /
+    Galerkin consistency.
+    """
     _clover_call("applyCloverMultigridQsw",
                  {"fermion_out": fermion_out, "fermion_in": fermion_in,
                   "gauge": gauge, "clover_ee": clover_ee,
@@ -605,7 +613,13 @@ def applyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
 def verifyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
                               clover_oo, clover_ee_inv, clover_oo_inv,
                               set_ptrs, params) -> int:
-    """Verify fine-level Clover preconditioned operator consistency (0/1/2)."""
+    """Verify Legacy-MG assets and fine preconditioned Clover consistency (0/1/2).
+
+    Prefers the compact odd-Schur asset layout used by real builders (fine
+    null ``[E,12,X,Y,Z,T/2]``, odd Schur ``S_1`` for the parent Galerkin
+    check, MPI halo aware), then falls back to the historical full-time
+    identity-state layout for backward compatibility.
+    """
     fn = _load_library().verifyCloverMultigridQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(fn(_pointer(fermion_out, "fermion_out"),
@@ -621,7 +635,12 @@ def verifyCloverMultigridQsw(fermion_out, fermion_in, gauge, clover_ee,
 def applyCloverMultigridPreconditionerInitQsw(
         fermion_out, fermion_in, gauge, clover_ee, clover_oo,
         clover_ee_inv, clover_oo_inv, set_ptrs, params) -> int:
-    """Initialize persistent Clover MG preconditioner state (returns status)."""
+    """Initialize persistent Legacy Clover MG state for V-cycle/group/RHS use.
+
+    The hierarchy fields and coarse assets are read from
+    ``set_ptrs``/``params``; the persistent entry is keyed by the set_ptrs
+    address and ``_SET_INDEX_`` slot.
+    """
     fn = _load_library().applyCloverMultigridPreconditionerInitQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(fn(_pointer(fermion_out, "fermion_out"),
@@ -636,7 +655,13 @@ def applyCloverMultigridPreconditionerInitQsw(
 
 def applyCloverMultigridPreconditionerQsw(fermion_out, fermion_in,
                                           set_ptrs, params) -> int:
-    """Apply one persistent Clover MG preconditioner action (odd half)."""
+    """Apply one true Legacy-MG V-cycle on an odd-half Schur vector.
+
+    Input/output are compact odd vectors ``[12, X, Y, Z, T/2]`` (upstream
+    ``applyCloverMultigridPreconditionerQcu`` convention).  The two-level
+    hierarchy uses the native wide MG restrict/coarse/prolong kernels and MR
+    smoothing; it is not a fine-grid solve.
+    """
     fn = _load_library().applyCloverMultigridPreconditionerQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(fn(_pointer(fermion_out, "fermion_out"),
@@ -646,7 +671,7 @@ def applyCloverMultigridPreconditionerQsw(fermion_out, fermion_in,
 
 def applyCloverMultigridGroupSolveQsw(fermion_out, fermion_in, set_ptrs,
                                       params) -> int:
-    """Solve a grouped RHS with a persistent Clover MG state."""
+    """Solve one full RHS with the persistent Legacy-MG hierarchy (true MG)."""
     fn = _load_library().applyCloverMultigridGroupSolveQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(fn(_pointer(fermion_out, "fermion_out"),
@@ -657,7 +682,13 @@ def applyCloverMultigridGroupSolveQsw(fermion_out, fermion_in, set_ptrs,
 def applyCloverMultigridMultiRhsQsw(
         fermion_out_batch, fermion_in_batch, iterations_out, relative_out,
         set_ptrs, params, n_rhs, rhs_tile) -> int:
-    """Multi-RHS Clover MG entry on persistent state (c128 batch path)."""
+    """Multi-RHS Legacy-MG solve on persistent state.
+
+    c128 only (status 3 for non-c128).  Mixed c64-coarse
+    ``PYQSW_MG_FINE64=1`` hierarchies use the fused batch wide-MG engine when
+    n_rhs<=16; homogeneous c128 solves each RHS through the same two-level
+    wide-MG engine.
+    """
     fn = _load_library().applyCloverMultigridMultiRhsQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(fn(_pointer(fermion_out_batch, "fermion_out_batch"),

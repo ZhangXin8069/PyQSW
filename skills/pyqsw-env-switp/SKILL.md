@@ -816,3 +816,25 @@ metadata:
   2.514e-9；`PYQSW_CLOVER_MIXED=1` its11/1705.8ms/true_rel 3.164e-10，vs plain
   maxdiff 3.442e-8/reldiff 3.390e-9，finite=True。L16 单源 cast/cache 开销使其慢于
   plain；L8/L16 mixed 单 rank 数值对齐已完成，多 rank/多配置待续。
+
+### 2026-12-26 — A2 旧 Clover MG 入口真 Legacy-MG 路由与 L8/L16 对齐
+- `cpp/qsw/src/qsw_host.c`：`applyCloverMultigridQsw`、persistent
+  `PreconditionerInit/Preconditioner/GroupSolve/MultiRhs/End` levels=2 改走 native
+  wide 33-point MG 内核（compact odd Schur `S_p`、`_MG_LEVEL1_*`、set_ptrs[30..33]）；
+  `PreconditionerQsw` 为真正一 V-cycle；`MultiRhsQsw` 使用旧 planar
+  `[parity][n_rhs]` 打包/解包（c64 返回 3）；`verifyCloverMultigridQsw` 优先 compact
+  odd-Schur 验证（支持 MPI halo），compact 投影不匹配再回落历史 full-time 布局；
+  c64 主循环容差下限 `4*FLT_EPSILON`；levels=1 保留 fine-only 参考，levels>2、
+  不支持 outer mode 与 mixed persistent V-cycle 显式 fail-closed。
+- SW 证据（最终库）：L8/L16 单 rank 与 2-rank grid(2,1,1,1) c128/c64 全部 PASS
+  （Job11981339/11981425/11981489/11980811/11980894/11980982/11981117）：精确
+  Galerkin rel 9.2e-13–5.6e-7，旧 MG vs direct wide MG diff=0，Dirac 全局真残差
+  3.3e-16–1.6e-7，vs 独立 Clover BiCGStab rel 3.3e-11–5.1e-7，preconditioner vs
+  独立 Python V-cycle rel 1.7e-16–1.4e-7，warm0，compact verify=0；回归
+  Job11980705（levels1/2 verify2/0）与 Job11981359（旧 full-time lifecycle）通过。
+- 运维经验：在 screen shell 中 `source /usr/sw/SACA/setenv-All-SACA` 会改写
+  PATH/PYTHONPATH，随后直接 `bsub ... python3` 会落到缺 libpython3.6m 的 python；
+  relink 后必须重新 `source setenv-swpython; source setenv-swpytorch; export
+  PYTHONPATH=.../pyqsw_sw` 再提交。只改 host 时可用已编译 slave.o 快速 host-only
+  重编+重链，避免整编 qsw_slave；长命令/后台编译后若 screen gate 不回到提示符，
+  在该 screen 发 Ctrl+C/回车即可恢复。

@@ -2194,3 +2194,18 @@
   2.514e-9；`PYQSW_CLOVER_MIXED=1` its11/1705.8ms/true_rel 3.164e-10，vs plain
   maxdiff 3.442e-8/reldiff 3.390e-9，finite=True。L16 单源 cast/cache 开销使其慢于
   plain；L8/L16 mixed 单 rank 数值对齐已完成，多 rank/多配置待续。
+
+### 2026-12-26 — A2 Legacy-MG 旧入口真路由与 SW 运维细节
+- 旧 Clover MG 入口 levels=2 已走 native wide MG/真 V-cycle：L8/L16 单 rank、2-rank
+  x-split c128/c64 全部 PASS（Job11981339/11981425/11981489/11980811/11980894/
+  11980982/11981117）；direct wide MG diff=0、Dirac true_rel 3.3e-16–1.6e-7、
+  独立 V-cycle ref_rel 1.7e-16–1.4e-7、compact verify=0。回归 Job11980705/
+  11981359 PASS。
+- 经验：screen 登录 shell 里 source `setenv-All-SACA` 会污染 SWPython 环境；
+  host-only 重链后提交 bsub 前需重新 source `setenv-swpython`/`setenv-swpytorch`
+  并设置 PYTHONPATH，否则出现 `libpython3.6m.so.1.0` missing。只改 `qsw_host.c` 可
+  复用 slave.o：`swgcc -O3 -mhost -fPIC -DQSW_WITH_MPI -I... -c src/qsw_host.c ...
+  && swgcc -mdynamic -shared ... -lm -lm_slave -ldl -o libpyqsw_qsw.so`。
+- 参考探针（本地 data/tmp 不入库）：`probe_legacy_mg_route_align.py`、
+  `probe_legacy_mg_route_mpi.py`（compact builder + exact Galerkin + direct/wide/
+  BiCGStab/V-cycle 参考 + Dirac 真残差 + verify）。

@@ -55,23 +55,29 @@ Sunway SW64 原生 `pyqsw.qsw` 后端（PyQCU `qcu` 的 SW 移植）。当前实
   `_MG_NUM_LEVEL_<2` 或 `>18`（`1+(101-30)/4`）返回2；逐 transition 校验
   `set_ptrs[30+4t+0..3]` 非空（缺失返回1）；再对 `>5` 返回2（对齐上游 clamp/
   构造器顺序）；各 coarse level 参数 `E/X/Y/Z/T` 正且整除 parent、dtype 一致
-  （不合法返回2），（以下几项仅单 rank 执行：）逐 transition 用确定性复系数 seed 校验
-  prolong→restrict 投影误差（c64≤2e-3/c128≤1e-8）与分子算子 Galerkin 误差
-  `restrict(A·prolong seed)` vs `A_c·seed`（c64≤5e-2/c128≤1e-6；full-site
-  与 canonical/coarse 布局转换、parent=0 用 Clover full apply、parent>0 用
-  coarse wide 核；MPI 多 rank 时 fine apply 走 spawn_dslash MPI halo，
-  `verify_spawn_coarse_wide` 通过 `build_mg_full_halo` + `mg_coarse_wide_mpi_correct`
-  分布式计算），失败返回 1，最后检查 fine preconditioned Clover 一致性）、
+  （不合法返回2），最后检查 fine preconditioned Clover 一致性；随后优先按 compact
+  odd-Schur 资产布局校验（fine dims `[X,Y,Z,T/2]`、null `[E,12,X,Y,Z,T/2]`、
+  parent=0 用 `S_1 = A_oo - kappa^2 H_oe A_ee^{-1} H_eo`、parent>0 用 coarse wide，
+  逐 transition 投影误差 c64≤2e-3/c128≤1e-8、Galerkin c64≤5e-2/c128≤1e-6，
+  支持 MPI halo）；若 compact 投影不匹配则回落历史 full-time 布局校验，兼容旧
+  identity-state 契约。失败返回 1）、
   `applyCloverMultigridQsw` 还按上游拒绝 unsupported mode bits（打印
   `_MG_USE_OUTER_MODE_ mode bits=...` 返回 invalid）、`KUPL_REQUIRE_MG_CORRECTION=1`
-  未使用粗层修正时 fail-closed（stderr 含 `requires levels>1`/`without an accepted coarse correction`），
+  在 levels<=1 无粗层修正时 fail-closed（stderr 含 `requires levels>1`/
+  `without an accepted coarse correction`），levels>1 真 MG 放行；
   null 指针打印 `null pointer`；其余入口同样校验 mode bits）、
   `applyCloverMultigridPreconditionerInitQsw`/`PreconditionerQsw`/
-  `GroupSolveQsw`/`MultiRhsQsw`/`PreconditionerEndQsw`；当前以 32 槽静态 persistent
-  表保存字段/缓冲并委托现有 Clover BiCGStab 求解，PreconditionerQsw 在 odd 半空间
-  嵌入全字段求解后写回 odd，verify 检查 coarse transition 指针存在性、
-  coarse 几何/dtype、短向量 transfer/Galerkin 误差与 fine preconditioned
-  Clover 一致性；**尚未实现真正粗网格 MG 加速**）与
+  `GroupSolveQsw`/`MultiRhsQsw`/`PreconditionerEndQsw`：levels=2 走真 Legacy-MG
+  （复用 `applyCloverWideMgFgmresQsw`/Batch 内核与缓存，参数 `_MG_LEVEL1_*`、资产
+  set_ptrs[30..33]；`PreconditionerQsw` 为 odd 半空间真 V-cycle：
+  pre-smooth→restrict→coarse BiCGStab→prolong→残差→post-smooth；`GroupSolveQsw`
+  真全解；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c128 非 mixed
+  逐 RHS true MG，mixed c64-coarse `PYQSW_MG_FINE64=1` 走 fused batch wide MG）；
+  levels=1 保留上游 fine-only reference solve；levels>2/不支持 outer mode 与
+  mixed persistent V-cycle 显式 fail-closed（不静默回退 fine BiCGStab）；c64 主循环
+  容差下限 `4*FLT_EPSILON`；L8/L16 单 rank/2 rank 与 exact Galerkin、direct wide MG、
+  独立 Clover BiCGStab、Dirac 全局真残差与独立 V-cycle 参考对齐通过（Job11981339/
+  11981425/11981489/11981545/11980894/11980982/11981117））与
   `applyMultigridLocalOrthogonalizeQsw`
   （MG null-vector 块局部 CGS2 正交归一化，上游 `applyMultigridLocalOrthogonalizeQcu`
   对应项；`qsw_mg_ortho_ldm.h`，64 从核 LDM 块并行，`(E+1)*local_dim*elem<=96KiB`，
@@ -149,8 +155,9 @@ Sunway SW64 原生 `pyqsw.qsw` 后端（PyQCU `qcu` 的 SW 移植）。当前实
 - 修复 `applyCloverBistabCgQsw` 短步精确收敛分支：在 `sv=r-alpha*v` 后计算
   `norm2(sv)`，若有限且 `<=tol2` 立即执行 `x_o += alpha*pvec`、`iterations=iter+1`
   并退出，避免 c64 mass=1e6 在迭代前达到定点导致返回零解。
-- 尚未实现：真正粗网格加速的 Clover MG 求解与 coarse 资产校验，以及其余
-  cuTensor/QUDA 扩展入口。
+- 剩余边界：Clover MG 旧入口 levels=2 真路由已实现并有 L8/L16 单/2 rank 证据；
+  levels>2 递归层次、mixed persistent V-cycle 与不支持 outer mode 显式 fail-closed；
+  其余 cuTensor/QUDA 扩展入口待续。
 
 ## 文件
 

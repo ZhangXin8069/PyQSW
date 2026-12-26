@@ -205,20 +205,33 @@
   - 剩余：L16/L8 mixed 多配置（首轮/修正轮阈值、多 rank）、共享 LDS/Clover 性能优化
     （当前 multi-RHS 与逐源单解时间相近，共享批处理收益待测/实现）、更多边界 phase 组合。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
-  - 现状（2026-12-26 代码核查 + 上游确认）：真两层宽 MG FGMRES（fine64/coarse 路径）
-    可用（`applyCloverWideMgFgmresQsw`/Batch）；旧 `applyCloverMultigridQsw`、
-    `applyCloverMultigridPreconditionerQsw`、`applyCloverMultigridGroupSolveQsw`、
-    `applyCloverMultigridMultiRhsQsw` 当前显式转发到 fine Clover BiCGStab/MultiRhs
-    （无静默错误，但非真 MG）。
-  - **上游确认（2026-12-26）**：`refer/git-rep/PyQCU/cpp/cuda/qcu/src/apply_clover_multigrid.cu`
-    与 `pyqcu/_mrhs.py/test/native.py` 仍将 `applyCloverMultigridQcu` 作为 Legacy-MG
-    全解与 persistent preconditioner/group/multiRhs 主入口（非弃用；仅 strict-MG 弃用）。
-    因此 A2 **必须补齐**而非标 N/A：
-    * 目标：旧 lifecycle/preconditioner/group/multiRhs 入口走真 Legacy-MG（可复用
-      `applyCloverWideMgFgmresQsw`/Batch 内核与缓存；参数 E/Xc/.. 来自 `_MG_LEVEL1_*`，
-      资产来自 set_ptrs[30..33] 等约定，保持旧 ABI 签名）；
-    * 先 L8/L16（单 rank/2 rank）与 torch/精确 Galerkin 的 coarse 算子、解、Dirac
-      全局真残差比对，记录旧入口 fallback 消除；不允许静默回退 fine BiCGStab 冒充 MG。
+  - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
+    `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs
+    主入口（非弃用；仅 strict-MG 弃用）。SW 已将旧 `applyCloverMultigridQsw`、
+    `applyCloverMultigridPreconditionerInitQsw`/`PreconditionerQsw`、
+    `GroupSolveQsw`、`MultiRhsQsw` 切到真 Legacy-MG：
+    * levels=2 走 native `applyCloverWideMgFgmresQsw`/Batch 内核（compact odd Schur
+      `S_p = A_p - kappa^2 H A_{1-p}^{-1} H`、prepared RHS、33-point coarse stencil；
+      参数 `_MG_LEVEL1_*`、资产 set_ptrs[30..33]；旧 ABI 签名不变）；`PreconditionerQsw`
+      为真正一 V-cycle（pre-smooth → restrict → coarse BiCGStab → prolong → 残差 →
+      post-smooth，输出 odd-half）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 布局
+      打包/解包（c128 非 mixed 逐 RHS true MG；mixed c64-coarse `PYQSW_MG_FINE64=1` 走
+      fused batch wide MG）；`verifyCloverMultigridQsw` 新增 compact odd-Schur 验证路径
+      并保留 full-time 历史布局 fallback（真实 builder 资产不再越界崩溃）。
+    * 证据（最终库 Job11981339/11981425/11981489/11981545/11980894/11980982/11981117）：
+      L8/L16 单 rank c128/c64 与 2-rank x-split grid(2,1,1,1) c128/c64 全部 PASS：
+      精确 Galerkin rel 9.2e-13–5.6e-7；旧 MG 解 vs direct wide MG diff=0.0；Dirac 全局
+      真残差 3.3e-16–1.6e-7；vs 独立 Clover BiCGStab 解 rel 3.3e-11–5.1e-7；
+      preconditioner 与独立 Python V-cycle 逐项参考 rel 1.7e-16–1.4e-7；Group/MultiRhs
+      真残差同量级；warm start 0 iter diff=0；compact verify=0。回归：旧 upstream
+      contract Job11980705（levels1/2 verify2/0、warm0）与旧 full-time lifecycle
+      Job11981359（verify0、precond_diff0、c128 maxdiff4.7e-15/c64 2.4e-7、mrhs ok/3）
+      均通过。
+    * 剩余边界（不静默回退）：levels=1 保留上游 fine-only reference solve（无 coarse
+      transition）；levels>2 fail-closed（返回 UNSUPPORTED，后续如需再扩展递归层次）；
+      非 FGMRES/不支持 outer mode bits fail-closed；mixed persistent V-cycle 暂显式
+      unsupported（A5 继续覆盖 mixed 组合）；`KUPL_REQUIRE_MG_CORRECTION=1` 对
+      levels>1 真 MG 放行、levels<=1 仍 fail-closed。
 - **A3（已弃用，不移植）Strict-MG**
   - 用户 2026-12-26 指令：已弃用部分（例如 strict-MG）不再移植到 pyqsw。Strict-MG 的
     restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC、Init/End/VCycle/FGMRES、
@@ -362,7 +375,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bukowgh0v`**（旧任务书 Monitor `bprtnce7u` 与到期 `bu865h3tn` 已替换/重派）。
+  到期后立即重派；当前 Task ID：**`bzscw246e`**（前序 `bukowgh0v` 已到期重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -385,7 +398,8 @@
   `skills/sw-docs/`（保密本地）。
 - 探针（本地 `data/tmp/` 不入库）：`probe_qsw_prod_bench.py`、`probe_qsw_mg_batch.py`、
   `probe_qsw_mg_l24_batch.py`、`probe_l48_b6_clover.py`、`probe_mpi_v8_halo.py`、
-  `upstream_test_*_qsw_sw.py`、`l8_mg_diff_ref.py`、`probe_l8_mg_diff.py` 等。
+  `upstream_test_*_qsw_sw.py`、`l8_mg_diff_ref.py`、`probe_l8_mg_diff.py`、
+  `probe_legacy_mg_route_align.py`、`probe_legacy_mg_route_mpi.py` 等。
 
 ## 9. 首批执行队列（下一轮监控起按序推进）
 
@@ -431,3 +445,11 @@
   `继续推进.任务书为[logs/20261226.txt]`）；新独立 OS 守护 `data/tmp/self_monitor_20261226.sh`
   PID 2070（PPID 1），旧守护 PID 35685 已退出；screen `1997.sw`/`75946.sw` Attached；
   远程队列空，环境变量清空。
+
+- 2026-12-26 A2 旧 Clover MG 入口真 MG 路由完成（L8/L16 单 rank/2 rank c128/c64）：
+  `applyCloverMultigridQsw`/`PreconditionerQsw`/`GroupSolveQsw`/`MultiRhsQsw` 消除 fine
+  BiCGStab fallback，改走 wide MG 内核与真 V-cycle；`MultiRhsQsw` 修正 planar
+  `[parity][n_rhs]` 打包；`verifyCloverMultigridQsw` 支持 compact odd 资产（保留
+  full-time fallback）；c64 主循环增加 `4*FLT_EPSILON` 容差下限；作业
+  Job11981339/11981425/11981489/11981545/11980894/11980982/11981117 全部 PASS，
+  回归 Job11980705/11981359 PASS。剩余 levels>2/mixed persistent V-cycle 边界已记录在 A2。

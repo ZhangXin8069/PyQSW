@@ -202,29 +202,25 @@
   8³×16 c128 3.512ms/c64 2.719ms；2-rank grid `(2,1,1,1)` 多 rank 探针
   `probe_qsw_strict_finempi.py`（Job `11834072`）c128 err≤1.831e-15/
   c64 err≤9.541e-7 finite=True，验证 spawn_dslash MPI halo 路径）。
-- 新增 Clover MG 生命周期与求解入口：
-  `applyCloverMultigridQsw`/`...Qcu`（直接委托 Clover BiCGStab）、
-  `verifyCloverMultigridQsw`/`...Qcu`（先校验 `_MG_USE_OUTER_MODE_` accepted
-  bits 0x00FF00FF/互斥组合；`_MG_NUM_LEVEL_<2` 或 `>18` 返回2；先校验每
-  transition `set_ptrs[30+4t+0..3]` 非空（缺失返回1）；再 >5 返回2；coarse
-  level 参数 E/dims 非正/不整除 parent/dtype 不匹配返回2；单 rank 时逐 transition
-  做确定性 seed 的 transfer 投影误差（c64≤2e-3/c128≤1e-8）与 Galerkin 误差
-  `restrict(A·prolong seed)` vs `A_c·seed`（c64≤5e-2/c128≤1e-6，full-site/
-  canonical/coarse 布局转换 + Clover full apply / coarse wide 核，失败返回1），
-  最后检查 fine preconditioned Clover 一致性，返回 0/1/2；MPI 多 rank 时
-  fine apply/coarse-wide 均带 MPI halo，Galerkin 校验同样分布式执行）；`applyCloverMultigridQsw` 等入口拒绝
-  非法 mode bits 并打印 `_MG_USE_OUTER_MODE_ mode bits=...`，`KUPL_REQUIRE_MG_CORRECTION=1`
-  未使用粗层修正时 fail-closed（`requires levels>1` / `without an accepted
-  coarse correction`）、null 指针打印 `null pointer`）、`applyCloverMultigridPreconditionerInitQsw`/`...PreconditionerQsw`/
-  `GroupSolveQsw`/`MultiRhsQsw`/`PreconditionerEndQsw`（及 Qcu 别名；静态 32 槽
-  persistent 表保存字段和 full compact 缓冲，PreconditionerQsw 以 odd 半向量
-  嵌入求解并回写 odd，MultiRhs c64 返回 3，End 后再调 Preconditioner 返回 2）。
-  当前均委托现有 LDM Clover BiCGStab，**尚未使用粗网格加速**；本地
-  `test_native_clover_multigrid_lifecycle` 通过，全量 31 tests OK、qsw 23 tests；
-  SW Job `11818042`：c128/c64 solve/verify/precond/group/multirhs 全部一致
-  （maxdiff=0，verify=0），c128 4⁴ solve 17.869ms、c64 14.783ms；verify 单层语义
-  对齐 upstream（levels<2 返回2），identity-state 契约在本地与 SW Job `11820039`
-  复验通过（c64/c128 levels1/2 err=0、warm=0、source unchanged）。
+- Clover MG 生命周期与求解入口（2026-12-26 A2 真 Legacy-MG 路由）：
+  `applyCloverMultigridQsw`/`...Qcu`、`applyCloverMultigridPreconditionerInitQsw`/
+  `...PreconditionerQsw`/`GroupSolveQsw`/`MultiRhsQsw`/`PreconditionerEndQsw`
+  （及 Qcu 别名）：levels=2 走 native wide-MG 33-point 引擎与真实 V-cycle
+  （复用 `applyCloverWideMgFgmresQsw`/Batch、compact odd Schur、`_MG_LEVEL1_*`、
+  set_ptrs[30..33]）；levels=1 保留上游 fine-only reference solve；levels>2、
+  不支持 outer mode、mixed persistent V-cycle 显式 fail-closed（不静默回退 fine
+  BiCGStab）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c64 返回 3，
+  End 后再调 Preconditioner 返回 2；c64 容差下限 `4*FLT_EPSILON`；
+  `verifyCloverMultigridQsw` 先校验 accepted mode bits/levels/资产指针/几何/dtype
+  与 fine preconditioned Clover 一致性，再优先校验 compact odd-Schur 资产（支持
+  MPI halo），compact 投影不匹配时回落历史 full-time 布局（兼容旧 identity
+  contract）；`KUPL_REQUIRE_MG_CORRECTION=1` levels<=1 仍 fail-closed、levels>1
+  真 MG 放行。L8/L16 单 rank/2 rank c128/c64 证据（Job11981339/11981425/11981489/
+  11981545/11980894/11980982/11981117）：Galerkin rel 9.2e-13–5.6e-7，旧 MG vs
+  direct wide MG diff=0，Dirac 真残差 3.3e-16–1.6e-7，vs 独立 BiCGStab 3.3e-11–
+  5.1e-7，preconditioner vs 独立 V-cycle 1.7e-16–1.4e-7，Group/MultiRhs PASS，
+  warm 0 iter；回归 Job11980705（levels1/2 verify2/0）与 Job11981359（旧 full-time
+  lifecycle verify0/precond_diff0/mrhs ok）通过；本地 71 tests OK。
 - 新增 `applyMultigridBuildStencilLocalQsw` 真实实现（本地 33-point Galerkin
   stencil builder）：复用 LDM dslash/Clover apply 计算每输入块局部 S·V，收缩循环
   按 c128/c64 特化 typed 直访（一次 dtype 分支）后按 33 shift 写

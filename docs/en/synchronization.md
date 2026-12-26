@@ -23,7 +23,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 | Base MG transfer / coarse / wide / A-coarse solve | LDM + MPI halo | IMPL | Core kernels implemented/validated on small lattices; coarse-grid Clover-MG solve not wired |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI, recursion | N/A (deprecated) | Upstream strict-MG path is deprecated per 2026-12-26 user instruction; no longer ported/aligned (historical kernels kept, frozen) |
 | Strict Init/End/VCycle/FGMRES | recursive levels, FGMRES | N/A (deprecated) | Upstream strict-MG path deprecated per 2026-12-26 user instruction; no longer ported/aligned |
-| Clover MG lifecycle / preconditioner / multi-RHS | real coarse MG, fine64/coarse_c64, MR/FGMRES smoothing | PARTIAL | Lifecycle/verify/preconditioner entries delegate to fine-grid Clover BiCGStab; two-level wide FGMRES + tagged builder validated on small/large lattices (L24 E8 stencil 10.1s, solve profiling coarse 63%, random null convergence slow); M4 batched MG/mixed MG planned |
+| Clover MG lifecycle / preconditioner / multi-RHS | real coarse MG, fine64/coarse_c64, MR/FGMRES smoothing | PARTIAL (2-level true MG routed) | Old lifecycle/preconditioner/group/multiRhs entries now route levels=2 through native wide-MG/true V-cycle (L8/L16 single/2 rank c128/c64 PASS, exact Galerkin/direct wide-MG/BiCGStab/Dirac residual aligned; Levels=1 fine-only reference; levels>2 and mixed persistent V-cycle fail-closed; compact+full-time verify); two-level wide FGMRES + tagged builder validated on L24/L32/L48 setup |
 | Local/transition stencil builder | windowed/colored GPU builder, multi-rank | PARTIAL | 23-argument KUPL ABI + left extension; single-rank full-grid spawn + host contraction; no production windowed slave builder |
 | Null-vector builder / block-local CGS2 | inverse iteration / orthonormalization | IMPL | Implemented and small tests pass; not connected to production MG setup |
 | Mixed precision / coarse c64 / fine64 | c64 Krylov + c128 reliable residual, coarse c64 | PARTIAL | C opt-in mixed driver (c64 solve + c128 residual refinement) verified on L24 1.65× (Job 11866162); no multi-RHS mixed, no MG fine64/coarse_c64 assets yet; M3/M6 planned |
@@ -697,3 +697,24 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 1705.8 ms (cast/cache fixed overhead dominates single-source L16), true_rel
 > 3.164e-10, solution maxdiff 3.442e-8 / rel 3.390e-9 vs plain, finite.
 > L8/L16 mixed single-rank parity done; multi-rank/multi-config remains.
+
+
+> 2026-12-26 A2 old Clover MG lifecycle entries routed to true Legacy-MG:
+> `applyCloverMultigridQsw`, `applyCloverMultigridPreconditionerQsw`,
+> `GroupSolveQsw` and `MultiRhsQsw` no longer forward to fine Clover BiCGStab.
+> levels=2 uses the native wide 33-point MG engine (`_MG_LEVEL1_*` params,
+> set_ptrs[30..33] compact odd assets) with a true V-cycle preconditioner;
+> MultiRhs uses the old planar `[parity][n_rhs]` layout (c128 fused mixed
+> batch or per-RHS wide MG; c64 returns status 3).  `verifyCloverMultigridQsw`
+> now verifies compact odd-Schur assets first (MPI-halo aware) and keeps the
+> historical full-time fallback.  L8/L16 single-rank and 2-rank x-split
+> c128/c64 evidence (Jobs 11981339/11981425/11981489/11981545/11980894/
+> 11980982/11981117): exact Galerkin rel 9.2e-13..5.6e-7; old MG vs direct
+> wide MG diff=0; Dirac global true residual 3.3e-16..1.6e-7; vs independent
+> Clover BiCGStab rel 3.3e-11..5.1e-7; preconditioner vs independent Python
+> V-cycle rel 1.7e-16..1.4e-7; Group/MultiRhs true residual aligned; warm
+> start 0 iter; compact verify=0.  Regressions: upstream legacy contract Job
+> 11980705 (levels=1/2 verify 2/0, warm 0) and legacy full-time lifecycle Job
+> 11981359 (verify=0, precond_diff=0, c128/c64 maxdiff 4.7e-15/2.4e-7, mrhs
+> ok/3) pass.  Remaining boundaries are explicit fail-closed: levels>2,
+> unsupported outer modes, mixed persistent V-cycle (A5).

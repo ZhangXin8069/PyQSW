@@ -21,7 +21,7 @@
 | base MG transfer/coarse/wide/A-coarse solve | LDM+MPI halo | IMPL | 核心内核实现并通过小格点/2-rank 验证；已接入新两层 Clover MG FGMRES；wider halo/邻块缓存优化待重连验证 |
 | Strict-MG restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC | MPI、递归 | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐（历史内核保留冻结） |
 | Strict Init/End/VCycle/FGMRES | 递归、FGMRES | N/A（已弃用） | 按2026-12-26用户指令已弃用的 strict-MG 不再移植/对齐 |
-| Clover MG lifecycle/preconditioner/multi-RHS | 真 coarse MG、fine64/coarse_c64、MR/FGMRES | PARTIAL | 新增真两层宽33点 MG FGMRES（小格点 c128 13it/rel6.6e-11、2-rank13it/7.36e-11）；L24 E2/E8 原型正确但 setup/迭代开销大；lifecycle 旧入口仍回退 BiCGStab |
+| Clover MG lifecycle / preconditioner / multi-RHS | 真实 coarse MG、fine64/coarse_c64、MR/FGMRES 平滑 | PARTIAL（两层真 MG 路由完成） | 旧 lifecycle/preconditioner/group/multiRhs 入口 levels=2 改走 native wide-MG/真 V-cycle（L8/L16 单 rank/2 rank c128/c64 PASS，精确 Galerkin/direct wide-MG/BiCGStab/Dirac 真残差对齐；levels=1 保留 fine-only 参考；levels>2/mixed persistent V-cycle 显式 fail-closed；verify 支持 compact+full-time 双布局）；两层宽 FGMRES+tagged builder 已有 L24/L32/L48 setup 验证 |
 | local/transition stencil builder | GPU windowed/colored、多rank | IMPL | 新增分布式 tagged 33-run Galerkin builder（确定性全局tag+Cholesky demux，单/2-rank 与旧精确 builder rel~1e-15 c128）；L24 E2 实测匹配旧 builder，去重/性能优化待验证 |
 | null-vector builder/block CGS2 | 逆迭代/正交化 | PARTIAL | 小测试通过；新 MG 原型用随机 block-orthonormal，生产级逆迭代/批处理 null 加速待完成 |
 | 混合精度/coarse c64/fine64 | c64 Krylov+c128 reliable residual、coarse c64 | PARTIAL | C opt-in 混合驱动（c64解+c128残差修正）L24验证≈1.65×；MG 尚无 fine64/coarse_c64 生产资产 |
@@ -609,3 +609,22 @@
 > （单源下 cast/cache 固定开销主导），true_rel 3.164e-10，与 plain 解
 > maxdiff 3.442e-8/reldiff 3.390e-9，finite。L8/L16 mixed 单 rank 已通过，
 > 多 rank/多配置待续。
+
+
+> 2026-12-26 A2 旧 Clover MG 生命周期入口切到真 Legacy-MG：
+> `applyCloverMultigridQsw`、`applyCloverMultigridPreconditionerQsw`、
+> `GroupSolveQsw`、`MultiRhsQsw` 不再转发 fine Clover BiCGStab。levels=2 使用
+> native wide 33 点 MG 引擎（`_MG_LEVEL1_*` 参数、set_ptrs[30..33] compact odd
+> 资产）与真实一 V-cycle 预条件；MultiRhs 保持旧 planar `[parity][n_rhs]` 布局
+> （c128 mixed 走 fused batch 或逐 RHS wide MG；c64 返回 3）。
+> `verifyCloverMultigridQsw` 优先校验 compact odd-Schur 资产（支持 MPI halo），
+> 再回落历史 full-time 布局。L8/L16 单 rank 与 2-rank x-split c128/c64 证据
+> （Job11981339/11981425/11981489/11981545/11980894/11980982/11981117）：
+> 精确 Galerkin rel 9.2e-13–5.6e-7；旧 MG vs direct wide MG diff=0；Dirac 全局
+> 真残差 3.3e-16–1.6e-7；vs 独立 Clover BiCGStab rel 3.3e-11–5.1e-7；
+> preconditioner vs 独立 Python V-cycle rel 1.7e-16–1.4e-7；Group/MultiRhs 真残差
+> 对齐；warm start 0 iter；compact verify=0。回归：上游 legacy contract Job
+> 11980705（levels=1/2 verify 2/0、warm 0）与旧 full-time lifecycle Job
+> 11981359（verify=0、precond_diff=0、c128/c64 maxdiff 4.7e-15/2.4e-7、mrhs
+> ok/3）通过。剩余边界显式 fail-closed：levels>2、不支持 outer mode、mixed
+> persistent V-cycle（A5）。

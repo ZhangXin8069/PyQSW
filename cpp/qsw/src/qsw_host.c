@@ -9960,6 +9960,11 @@ static int clover_mg_require_correction_fail(const int32_t *p)
     const char *env = getenv("KUPL_REQUIRE_MG_CORRECTION");
     int enabled = env != 0 && env[0] != '\0' && env[0] != '0';
     if (!enabled) return 0;
+    /* A true two-level Legacy-MG solve always enters the coarse stencil and
+     * coarse BiCGStab in applyCloverWideMgFgmresQsw; the diagnostic gate now
+     * only rejects the levels<=1 fine-only path, which has no coarse
+     * correction to accept. */
+    if (p != 0 && p[QSW_MG_NUM_LEVEL] > 1) return 0;
     if (p != 0 && p[QSW_MG_NUM_LEVEL] <= 1) {
         fprintf(stderr,
                 "PYQSW::CLOVER_MULTIGRID:\n "
@@ -10014,6 +10019,453 @@ static QswCloverMgEntry *clover_mg_find(const int64_t *s, const int32_t *p)
         }
     }
     return 0;
+}
+
+/* --------------------- True Legacy-MG routing helpers --------------------
+ * Upstream applyCloverMultigridQcu / PreconditionerQcu / GroupSolveQcu /
+ * MultiRhsQcu are active Legacy-MG entries (not deprecated).  Their hierarchy
+ * is the compact odd-Schur system S_p = A_p - kappa^2 H A_{1-p}^{-1} H with
+ * prepared RHS b_p + kappa H A_{1-p}^{-1} b_{1-p}, the same convention as
+ * applyCloverWideMgFgmresQsw and the CUDA LatticeCloverMultigrid.  The SW
+ * legacy entries therefore route a levels=2 hierarchy through the native wide
+ * 33-point MG engine instead of forwarding to the fine-grid BiCGStab solver.
+ * levels=1 has no coarse transition (upstream uses a fine odd-Schur solve);
+ * levels>2 and unsupported outer modes fail closed instead of silently
+ * falling back to a fine solver. */
+
+QSW_API int applyCloverWideMgFgmresQsw(
+    long long full_out, long long full_rhs, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes);
+
+QSW_API int applyCloverWideMgFgmresBatchQsw(
+    long long full_out_batch, long long full_rhs_batch, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int n_rhs,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes);
+
+typedef struct {
+    int32_t p[QSW_PARAMS_SIZE];
+    int slot;
+    int E, Xc, Yc, Zc, Tc;
+    int Xf, Yf, Zf, Tf;
+    int nu_pre, nu_post, restart, max_iter, coarse_max_iter;
+    double tol, coarse_tol;
+    int mixed_coarse;
+} QswLegacyMgArgs;
+
+static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
+                             QswBase *b, QswLegacyMgArgs *a)
+{
+    int slot, levels, raw, mode, cdtype, fine_type, fdtype;
+    double mu_env;
+    if (p == 0 || s == 0 || b == 0 || a == 0) return QSW_STATUS_INVALID;
+    if (!clover_mg_mode_valid(p)) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "unsupported _MG_USE_OUTER_MODE_ mode bits=%d\n",
+                p[QSW_MG_USE_OUTER_MODE]);
+        return QSW_STATUS_INVALID;
+    }
+    slot = slot_index(p);
+    if (slot < 0 || !g_sets[slot].valid) return QSW_STATUS_INVALID;
+    levels = p[QSW_MG_NUM_LEVEL];
+    if (levels != 2) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "true Legacy-MG routing supports levels=2 (got %d)\n", levels);
+        return QSW_STATUS_UNSUPPORTED;
+    }
+    memset(a, 0, sizeof(*a));
+    memcpy(a->p, p, sizeof(a->p));
+    /* Legacy-MG always operates on the compact odd half-field; params parity
+     * selects the generic Clover dslash parity, not the Legacy Schur sector. */
+    a->p[QSW_PARITY] = 1;
+    a->slot = slot;
+    if (resolve_clover_state(p, s, b, 0) != QSW_STATUS_OK)
+        return QSW_STATUS_INVALID;
+    a->E = p[QSW_MG_LEVEL1_E];
+    a->Xc = p[QSW_MG_LEVEL1_X];
+    a->Yc = p[QSW_MG_LEVEL1_Y];
+    a->Zc = p[QSW_MG_LEVEL1_Z];
+    a->Tc = p[QSW_MG_LEVEL1_T];
+    a->Xf = b->dims[0]; a->Yf = b->dims[1];
+    a->Zf = b->dims[2]; a->Tf = b->dims[3] / 2;
+    if (a->E <= 0 || a->Xc <= 0 || a->Yc <= 0 || a->Zc <= 0 ||
+        a->Tc <= 0 || (b->dims[3] & 1) ||
+        a->Xf % a->Xc || a->Yf % a->Yc || a->Zf % a->Zc ||
+        a->Tf <= 0 || a->Tf % a->Tc) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "invalid Legacy-MG coarse geometry E=%d block=(%d,%d,%d,%d)\n",
+                a->E, a->Xc, a->Yc, a->Zc, a->Tc);
+        return QSW_STATUS_INVALID;
+    }
+    if (s[QSW_SET_PTRS_COARSE_BASE + 0] == 0 ||
+        s[QSW_SET_PTRS_COARSE_BASE + 1] == 0 ||
+        s[QSW_SET_PTRS_COARSE_BASE + 2] == 0 ||
+        s[QSW_SET_PTRS_COARSE_BASE + 3] == 0) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "coarse operator pointers are incomplete at level transition 0 "
+                "(need null_vecs, hop_nn, hop_diag and sitting)\n");
+        return QSW_STATUS_INVALID;
+    }
+    fine_type = p[QSW_DATA_TYPE];
+    cdtype = p[QSW_MG_LEVEL1_E + 6];
+    if (cdtype == 0) cdtype = fine_type;
+    if (cdtype != fine_type) {
+        if (fine_type == QSW_LAT_C128 && cdtype == QSW_LAT_C64) {
+            fdtype = getenv("PYQSW_MG_FINE64") != 0 &&
+                     getenv("PYQSW_MG_FINE64")[0] != '\0' &&
+                     getenv("PYQSW_MG_FINE64")[0] != '0';
+            if (!fdtype) {
+                fprintf(stderr,
+                        "PYQSW::CLOVER_MULTIGRID:\n "
+                        "mixed coarse c64 Legacy-MG requires "
+                        "PYQSW_MG_FINE64=1\n");
+                return QSW_STATUS_UNSUPPORTED;
+            }
+            a->mixed_coarse = 1;
+        } else {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n "
+                    "unsupported Legacy-MG dtype combination fine=%d coarse=%d\n",
+                    fine_type, cdtype);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+    } else if (fine_type == QSW_LAT_C128) {
+        const char *e = getenv("PYQSW_MG_FINE64");
+        if (e != 0 && e[0] != '\0' && e[0] != '0') {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n "
+                    "PYQSW_MG_FINE64=1 requires coarse dtype c64 "
+                    "(level1 data_type=%d)\n", cdtype);
+            return QSW_STATUS_INVALID;
+        }
+    }
+    raw = p[QSW_MG_USE_OUTER_MODE];
+    if (raw == 0) {
+        a->nu_pre = p[QSW_MG_MU_PRE] > 0 ? p[QSW_MG_MU_PRE] : 0;
+        a->nu_post = 20;
+    } else {
+        mode = raw & ~(0xFF << 16);
+        if ((mode & 1) == 0 || (mode & ~(1 | 2 | 16 | 32 | 64)) != 0) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n "
+                    "unsupported Legacy-MG outer mode bits=%d\n", raw);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        if (p[QSW_MG_MU_PRE] < 0) a->nu_pre = 0;
+        else if (p[QSW_MG_MU_PRE] == 0) a->nu_pre = 4;
+        else a->nu_pre = p[QSW_MG_MU_PRE];
+        a->nu_post = (raw >> 16) & 0xFF;
+        if (a->nu_post > 0) {
+            a->nu_post -= 1;
+        } else {
+            const char *e = getenv("PYQCU_MG_MU_POST");
+            mu_env = e != 0 ? (double)atoi(e) : 0.0;
+            a->nu_post = mu_env > 0.0 ? (int)mu_env : 0;
+        }
+    }
+    a->tol = g_sets[slot].atol;
+    if (!isfinite(a->tol) || !(a->tol > 0.0) || a->tol >= 1.0)
+        return QSW_STATUS_INVALID;
+    {
+        double tfloor = (b->dtype == QSW_LAT_C64)
+                            ? 4.0 * FLT_EPSILON
+                            : 4.0 * DBL_EPSILON;
+        if (a->tol < tfloor) a->tol = tfloor;
+    }
+    a->restart = 10; /* CUDA Legacy-MG FGMRES(10) */
+    a->max_iter = p[QSW_MAX_ITER] > 0 ? p[QSW_MAX_ITER]
+                                       : g_sets[slot].max_iter;
+    if (a->max_iter <= 0) a->max_iter = 200;
+    a->coarse_max_iter = p[QSW_MG_LEVEL1_E + 5];
+    if (a->coarse_max_iter <= 0) a->coarse_max_iter = 50;
+    a->coarse_tol = g_sets[slot].level_atol[0];
+    if (!isfinite(a->coarse_tol) || !(a->coarse_tol > 0.0) ||
+        a->coarse_tol >= 1.0)
+        a->coarse_tol = a->tol * 0.1;
+    if (!isfinite(a->coarse_tol) || !(a->coarse_tol > 0.0))
+        return QSW_STATUS_INVALID;
+    return QSW_STATUS_OK;
+}
+
+static int legacy_mg_full_true_residual(
+    const QswBase *b, const int32_t *p, const int64_t *s,
+    long long gauge, long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long full_out, long long full_rhs,
+    double *rnorm_out, double *rel_out)
+{
+    int64_t nvec = b->half_sites * 12;
+    int64_t total = 2 * nvec;
+    size_t csize = (b->dtype == QSW_LAT_C128) ? 16u : 8u;
+    size_t bytes;
+    void *chk = 0, *res = 0;
+    qsw_acc br, rr;
+    double bnorm, rnorm, rel;
+    int status;
+    if (nvec <= 0 || (uint64_t)total > (uint64_t)SIZE_MAX / csize)
+        return QSW_STATUS_INVALID;
+    bytes = (size_t)total * csize;
+    chk = malloc(bytes);
+    res = malloc(bytes);
+    if (chk == 0 || res == 0) {
+        free(chk); free(res);
+        return QSW_STATUS_MEMORY;
+    }
+    status = applyCloverDiracQsw(
+        (long long)(intptr_t)chk, full_out, gauge, clover_ee, clover_oo,
+        clover_ee_inv, clover_oo_inv, (long long)(intptr_t)s,
+        (long long)(intptr_t)p);
+    if (status == QSW_STATUS_OK)
+        status = vec_add_scaled(b->dtype, total, res,
+                                (const void *)(intptr_t)full_rhs, chk,
+                                qc_make(-1.0, 0.0));
+    if (status != QSW_STATUS_OK) {
+        free(chk); free(res);
+        return status;
+    }
+    rr = strict_vdot(res, res, b->dtype, total);
+    br = strict_vdot((const void *)(intptr_t)full_rhs,
+                     (const void *)(intptr_t)full_rhs, b->dtype, total);
+    rnorm = rr.re > 0.0 ? sqrt(rr.re) : 0.0;
+    bnorm = br.re > 0.0 ? sqrt(br.re) : 0.0;
+    rel = rnorm / (bnorm > 1e-300 ? bnorm : 1e-300);
+    if (rnorm_out != 0) *rnorm_out = rnorm;
+    if (rel_out != 0) *rel_out = rel;
+    free(chk); free(res);
+    return (isfinite(rnorm) && isfinite(rel)) ? QSW_STATUS_OK
+                                              : QSW_STATUS_INTERNAL;
+}
+
+static int legacy_mg_solve_full(
+    long long fermion_out, long long fermion_in,
+    long long gauge, long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long set_ptrs, long long params,
+    int *iterations_out, double *relative_out)
+{
+    const int32_t *p = (const int32_t *)(intptr_t)params;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswBase b;
+    QswLegacyMgArgs a;
+    int status, iterations = 0, converged = 0;
+    double fres = INFINITY, rnorm = INFINITY, rel = INFINITY, bnorm;
+    unsigned long long allocated = 0;
+    qsw_acc br;
+    double floor, accept_tol, limit;
+    if (p == 0 || s == 0 || fermion_out == 0 || fermion_in == 0 ||
+        gauge == 0 || clover_ee == 0 || clover_oo == 0 ||
+        clover_ee_inv == 0 || clover_oo_inv == 0)
+        return QSW_STATUS_INVALID;
+    status = legacy_mg_prepare(p, s, &b, &a);
+    if (status != QSW_STATUS_OK) return status;
+    if ((a.nu_pre < 0) || (a.nu_post < 0) || a.coarse_max_iter < 0)
+        return QSW_STATUS_INVALID;
+    b.gauge = (const void *)(intptr_t)gauge;
+    status = applyCloverWideMgFgmresQsw(
+        fermion_out, fermion_in, gauge, clover_ee, clover_oo,
+        clover_ee_inv, clover_oo_inv,
+        s[QSW_SET_PTRS_COARSE_BASE + 0],
+        s[QSW_SET_PTRS_COARSE_BASE + 3],
+        s[QSW_SET_PTRS_COARSE_BASE + 1],
+        s[QSW_SET_PTRS_COARSE_BASE + 2],
+        set_ptrs, (long long)(intptr_t)a.p,
+        a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc, a.Tc,
+        a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
+        a.coarse_max_iter, a.coarse_tol,
+        &iterations, &converged, &fres, &allocated);
+    if (status != QSW_STATUS_OK) return status;
+    if (!converged || !isfinite(fres)) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "Legacy-MG FGMRES did not converge: its=%d fres=%.6e "
+                "tol=%.3e max_iter=%d\n",
+                iterations, fres, a.tol, a.max_iter);
+        return QSW_STATUS_INTERNAL;
+    }
+    status = legacy_mg_full_true_residual(
+        &b, a.p, s, gauge, clover_ee, clover_oo, clover_ee_inv,
+        clover_oo_inv, fermion_out, fermion_in, &rnorm, &rel);
+    if (status != QSW_STATUS_OK) return status;
+    br = strict_vdot((const void *)(intptr_t)fermion_in,
+                     (const void *)(intptr_t)fermion_in,
+                     b.dtype, 2 * b.half_sites * 12);
+    bnorm = br.re > 0.0 ? sqrt(br.re) : 0.0;
+    floor = (b.dtype == QSW_LAT_C64) ? 2048.0 * FLT_EPSILON
+                                     : 128.0 * DBL_EPSILON;
+    accept_tol = a.tol > floor ? a.tol : floor;
+    limit = accept_tol * (bnorm > 1.0 ? bnorm : 1.0);
+    if (!isfinite(rnorm) || rnorm > limit) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "true residual %.6e exceeds tolerance %.6e "
+                "(relative %.6e)\n", rnorm, limit, rel);
+        return QSW_STATUS_INTERNAL;
+    }
+    g_iterations[a.slot] = iterations;
+    if (iterations_out != 0) *iterations_out = iterations;
+    if (relative_out != 0) *relative_out = rel;
+    return QSW_STATUS_OK;
+}
+
+static int legacy_mg_vcycle_odd(const QswCloverMgEntry *e,
+                                const int32_t *p, const int64_t *s,
+                                long long fermion_out, long long fermion_in)
+{
+    QswBase b;
+    QswLegacyMgArgs a;
+    int64_t fine_n, coarse_n;
+    size_t csize, fine_bytes, coarse_bytes;
+    void *mem = 0;
+    char *x = 0, *r = 0, *tmp0 = 0, *tmp1 = 0, *v = 0, *w = 0;
+    char *crhs = 0, *cout = 0;
+    int status;
+    (void)e;
+    if (p == 0 || s == 0 || fermion_out == 0 || fermion_in == 0 ||
+        clover_mg_mode_valid(p) == 0)
+        return QSW_STATUS_INVALID;
+    if (e == 0 || e->dtype != p[QSW_DATA_TYPE]) return QSW_STATUS_INVALID;
+    if (p[QSW_MG_NUM_LEVEL] <= 1) {
+        int mu_only;
+        if (p[QSW_MG_NUM_LEVEL] < 1) return QSW_STATUS_INVALID;
+        if (resolve_clover_state(p, s, &b, 0) != QSW_STATUS_OK)
+            return QSW_STATUS_INVALID;
+        b.gauge = e->gauge;
+        fine_n = (int64_t)b.half_sites * 12;
+        csize = (b.dtype == QSW_LAT_C128) ? 16u : 8u;
+        if (fine_n <= 0 || (uint64_t)fine_n > (uint64_t)SIZE_MAX / csize)
+            return QSW_STATUS_INVALID;
+        fine_bytes = (size_t)fine_n * csize;
+        if (p[QSW_MG_USE_OUTER_MODE] == 0) mu_only = 20;
+        else {
+            mu_only = (p[QSW_MG_USE_OUTER_MODE] >> 16) & 0xFF;
+            mu_only = mu_only > 0 ? mu_only - 1 : 0;
+        }
+        if (mu_only <= 0) {
+            memcpy((void *)(intptr_t)fermion_out,
+                   (const void *)(intptr_t)fermion_in, fine_bytes);
+            return QSW_STATUS_OK;
+        }
+        mem = malloc(fine_bytes * 5u);
+        if (mem == 0) return QSW_STATUS_MEMORY;
+        x = (char *)mem;
+        r = x + fine_bytes;
+        tmp0 = r + fine_bytes;
+        tmp1 = tmp0 + fine_bytes;
+        v = tmp1 + fine_bytes;
+        memset(x, 0, fine_bytes);
+        memcpy(r, (const void *)(intptr_t)fermion_in, fine_bytes);
+        status = wide_mg_smooth_raw(
+            &b, x, r, e->clover_oo, e->clover_ee_inv, 0, 0, 0, 1,
+            mu_only, tmp0, tmp1, v, fine_n, fine_bytes);
+        if (status == QSW_STATUS_OK)
+            memcpy((void *)(intptr_t)fermion_out, x, fine_bytes);
+        free(mem);
+        return status;
+    }
+    if (p[QSW_MG_NUM_LEVEL] != 2) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "persistent Legacy-MG V-cycle supports levels=2 (got %d)\n",
+                p[QSW_MG_NUM_LEVEL]);
+        return QSW_STATUS_UNSUPPORTED;
+    }
+    status = legacy_mg_prepare(p, s, &b, &a);
+    if (status != QSW_STATUS_OK) return status;
+    if (a.mixed_coarse) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n "
+                "persistent mixed Legacy-MG V-cycle requires the c64 mirror "
+                "path (A5); homogeneous c64/c128 is supported\n");
+        return QSW_STATUS_UNSUPPORTED;
+    }
+    b.gauge = e->gauge;
+    fine_n = (int64_t)12 * b.half_sites;
+    coarse_n = (int64_t)a.E * a.Xc * a.Yc * a.Zc * a.Tc;
+    csize = (b.dtype == QSW_LAT_C128) ? 16u : 8u;
+    if (fine_n <= 0 || coarse_n <= 0 ||
+        (uint64_t)fine_n > (uint64_t)SIZE_MAX / (6u * csize) ||
+        (uint64_t)coarse_n > (uint64_t)SIZE_MAX / (2u * csize))
+        return QSW_STATUS_MEMORY;
+    fine_bytes = (size_t)fine_n * csize;
+    coarse_bytes = (size_t)coarse_n * csize;
+    mem = malloc(fine_bytes * 6u + coarse_bytes * 2u);
+    if (mem == 0) return QSW_STATUS_MEMORY;
+    x = (char *)mem;
+    r = x + fine_bytes;
+    tmp0 = r + fine_bytes;
+    tmp1 = tmp0 + fine_bytes;
+    v = tmp1 + fine_bytes;
+    w = v + fine_bytes;
+    crhs = w + fine_bytes;
+    cout = crhs + coarse_bytes;
+    memset(x, 0, fine_bytes);
+    memcpy(r, (const void *)(intptr_t)fermion_in, fine_bytes);
+    if (a.nu_pre > 0) {
+        status = wide_mg_smooth_raw(
+            &b, x, r, e->clover_oo, e->clover_ee_inv, 0, 0, 0, 1,
+            a.nu_pre, tmp0, tmp1, v, fine_n, fine_bytes);
+        if (status != QSW_STATUS_OK) goto done;
+    }
+    status = spawn_mg_transfer(
+        &b, 0, a.E, a.Xc, a.Yc, a.Zc, a.Tc,
+        (const void *)(intptr_t)s[QSW_SET_PTRS_COARSE_BASE + 0],
+        r, 0, crhs, 0);
+    if (status != QSW_STATUS_OK) goto done;
+    memset(cout, 0, coarse_bytes);
+    (void)applyMultigridACoarseSolveQsw(
+        (long long)(intptr_t)cout, (long long)(intptr_t)crhs,
+        s[QSW_SET_PTRS_COARSE_BASE + 3], s[QSW_SET_PTRS_COARSE_BASE + 1],
+        s[QSW_SET_PTRS_COARSE_BASE + 2], (long long)(intptr_t)s,
+        (long long)(intptr_t)a.p, a.coarse_max_iter, a.coarse_tol);
+    status = spawn_mg_transfer(
+        &b, 1, a.E, a.Xc, a.Yc, a.Zc, a.Tc,
+        (const void *)(intptr_t)s[QSW_SET_PTRS_COARSE_BASE + 0],
+        0, cout, 0, v);
+    if (status != QSW_STATUS_OK) goto done;
+    status = vec_add_scaled(b.dtype, fine_n, x, x, v,
+                            qc_make(1.0, 0.0));
+    if (status != QSW_STATUS_OK) goto done;
+    if (a.nu_post > 0) {
+        status = wide_mg_schur_raw(
+            &b, w, x, e->clover_oo, e->clover_ee_inv, 0, 0, 0, 1,
+            tmp0, tmp1, fine_bytes);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_copy(b.dtype, fine_n, r,
+                          (const void *)(intptr_t)fermion_in);
+        if (status != QSW_STATUS_OK) goto done;
+        status = vec_add_scaled(b.dtype, fine_n, r, r, w,
+                                qc_make(-1.0, 0.0));
+        if (status != QSW_STATUS_OK) goto done;
+        status = wide_mg_smooth_raw(
+            &b, x, r, e->clover_oo, e->clover_ee_inv, 0, 0, 0, 1,
+            a.nu_post, tmp0, tmp1, w, fine_n, fine_bytes);
+        if (status != QSW_STATUS_OK) goto done;
+    }
+    memcpy((void *)(intptr_t)fermion_out, x, fine_bytes);
+done:
+    free(mem);
+    return status;
 }
 
 QSW_API int applyCloverMultigridPreconditionerInitQsw(
@@ -10095,21 +10547,8 @@ QSW_API int applyCloverMultigridPreconditionerQsw(
     e = clover_mg_find(s, p);
     if (e == 0) return 2;
     if (p[QSW_DATA_TYPE] != e->dtype) return 1;
-    memset(e->full_rhs, 0, e->full_bytes);
-    memcpy((char *)e->full_rhs + e->half_bytes,
-           (const void *)(intptr_t)fermion_in, e->half_bytes);
-    status = applyCloverBistabCgQsw(
-        (long long)(intptr_t)e->full_sol,
-        (long long)(intptr_t)e->full_rhs,
-        (long long)(intptr_t)e->gauge, (long long)(intptr_t)e->clover_ee,
-        (long long)(intptr_t)e->clover_oo,
-        (long long)(intptr_t)e->clover_ee_inv,
-        (long long)(intptr_t)e->clover_oo_inv, set_ptrs, params);
-    if (status == QSW_STATUS_OK) {
-        memcpy((void *)(intptr_t)fermion_out,
-               (const char *)e->full_sol + e->half_bytes, e->half_bytes);
-        return 0;
-    }
+    status = legacy_mg_vcycle_odd(e, p, s, fermion_out, fermion_in);
+    if (status == QSW_STATUS_OK) return 0;
     return status == QSW_STATUS_MEMORY ? 2 : 1;
 }
 
@@ -10120,19 +10559,32 @@ QSW_API int applyCloverMultigridGroupSolveQsw(
     const int32_t *p = (const int32_t *)(intptr_t)params;
     const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
     QswCloverMgEntry *e;
+    int status;
     if (params == 0 || set_ptrs == 0 || fermion_out == 0 || fermion_in == 0)
         return 1;
     if (!clover_mg_mode_valid(p)) return 1;
     e = clover_mg_find(s, p);
     if (e == 0) return 2;
     if (p[QSW_DATA_TYPE] != e->dtype) return 1;
-    return applyCloverBistabCgQsw(
-               fermion_out, fermion_in, (long long)(intptr_t)e->gauge,
-               (long long)(intptr_t)e->clover_ee,
-               (long long)(intptr_t)e->clover_oo,
-               (long long)(intptr_t)e->clover_ee_inv,
-               (long long)(intptr_t)e->clover_oo_inv, set_ptrs, params) == 0
-               ? 0 : 1;
+    if (p[QSW_MG_NUM_LEVEL] <= 1) {
+        status = applyCloverBistabCgQsw(
+            fermion_out, fermion_in, (long long)(intptr_t)e->gauge,
+            (long long)(intptr_t)e->clover_ee,
+            (long long)(intptr_t)e->clover_oo,
+            (long long)(intptr_t)e->clover_ee_inv,
+            (long long)(intptr_t)e->clover_oo_inv, set_ptrs, params);
+        return status == QSW_STATUS_OK ? 0
+             : (status == QSW_STATUS_MEMORY ? 2 : 1);
+    }
+    status = legacy_mg_solve_full(
+        fermion_out, fermion_in, (long long)(intptr_t)e->gauge,
+        (long long)(intptr_t)e->clover_ee,
+        (long long)(intptr_t)e->clover_oo,
+        (long long)(intptr_t)e->clover_ee_inv,
+        (long long)(intptr_t)e->clover_oo_inv,
+        set_ptrs, params, 0, 0);
+    return status == QSW_STATUS_OK ? 0
+         : (status == QSW_STATUS_MEMORY ? 2 : 1);
 }
 
 QSW_API int applyCloverMultigridMultiRhsQsw(
@@ -10154,15 +10606,151 @@ QSW_API int applyCloverMultigridMultiRhsQsw(
     if (e == 0) return 2;
     if (p[QSW_DATA_TYPE] != QSW_LAT_C128) return 3;
     if (e->dtype != QSW_LAT_C128) return 3;
-    status = applyCloverBistabCgMultiRhsQsw(
-        fermion_out_batch, fermion_in_batch, iterations_out, relative_out,
-        (long long)(intptr_t)e->gauge,
-        (long long)(intptr_t)e->clover_ee,
-        (long long)(intptr_t)e->clover_oo,
-        (long long)(intptr_t)e->clover_ee_inv,
-        (long long)(intptr_t)e->clover_oo_inv, set_ptrs, params,
-        n_rhs, rhs_tile);
-    return status == 0 ? 0 : (status == QSW_STATUS_MEMORY ? 2 : 1);
+    if (p[QSW_MG_NUM_LEVEL] <= 1) {
+        status = applyCloverBistabCgMultiRhsQsw(
+            fermion_out_batch, fermion_in_batch, iterations_out, relative_out,
+            (long long)(intptr_t)e->gauge,
+            (long long)(intptr_t)e->clover_ee,
+            (long long)(intptr_t)e->clover_oo,
+            (long long)(intptr_t)e->clover_ee_inv,
+            (long long)(intptr_t)e->clover_oo_inv, set_ptrs, params,
+            n_rhs, rhs_tile);
+        return status == 0 ? 0 : (status == QSW_STATUS_MEMORY ? 2 : 1);
+    }
+    {
+        QswBase b;
+        QswLegacyMgArgs a;
+        int r, max_it = 0, *itp = (int *)(intptr_t)iterations_out;
+        double *relp = (double *)(intptr_t)relative_out;
+        const char *in_base = (const char *)(intptr_t)fermion_in_batch;
+        char *out_base = (char *)(intptr_t)fermion_out_batch;
+        size_t half_bytes = e->half_bytes;
+        size_t full_bytes;
+        status = legacy_mg_prepare(p, s, &b, &a);
+        if (status != QSW_STATUS_OK)
+            return status == QSW_STATUS_MEMORY ? 2 : 1;
+        if (half_bytes == 0 || half_bytes > SIZE_MAX / 2u)
+            return 2;
+        full_bytes = 2u * half_bytes;
+        if ((uint64_t)n_rhs > (uint64_t)SIZE_MAX / full_bytes) return 2;
+        if (a.mixed_coarse && n_rhs <= 16) {
+            int its[16], conv[16];
+            double fres[16], rel[16];
+            unsigned long long alloc = 0;
+            char *rhs_batch, *out_batch;
+            int i;
+            (void)rhs_tile;
+            rhs_batch = (char *)malloc((size_t)n_rhs * full_bytes);
+            out_batch = (char *)malloc((size_t)n_rhs * full_bytes);
+            if (rhs_batch == 0 || out_batch == 0) {
+                free(rhs_batch); free(out_batch);
+                return 2;
+            }
+            /* Legacy batch layout is planar [parity][n_rhs][vec]; the fused
+             * wide-MG batch kernel uses contiguous [n_rhs][2][vec], so pack
+             * into scratch and unpack the solution afterwards. */
+            for (i = 0; i < n_rhs; ++i) {
+                char *dst = rhs_batch + (size_t)i * full_bytes;
+                memcpy(dst, in_base + (size_t)i * half_bytes, half_bytes);
+                memcpy(dst + half_bytes,
+                       in_base + (size_t)(n_rhs + i) * half_bytes, half_bytes);
+                its[i] = 0; conv[i] = 0; fres[i] = INFINITY; rel[i] = 0.0;
+            }
+            b.gauge = e->gauge;
+            status = applyCloverWideMgFgmresBatchQsw(
+                (long long)(intptr_t)out_batch,
+                (long long)(intptr_t)rhs_batch,
+                (long long)(intptr_t)e->gauge,
+                (long long)(intptr_t)e->clover_ee,
+                (long long)(intptr_t)e->clover_oo,
+                (long long)(intptr_t)e->clover_ee_inv,
+                (long long)(intptr_t)e->clover_oo_inv,
+                s[QSW_SET_PTRS_COARSE_BASE + 0],
+                s[QSW_SET_PTRS_COARSE_BASE + 3],
+                s[QSW_SET_PTRS_COARSE_BASE + 1],
+                s[QSW_SET_PTRS_COARSE_BASE + 2],
+                set_ptrs, (long long)(intptr_t)a.p,
+                a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc, a.Tc,
+                a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
+                a.coarse_max_iter, a.coarse_tol, n_rhs,
+                its, conv, fres, &alloc);
+            if (status != QSW_STATUS_OK) {
+                free(rhs_batch); free(out_batch);
+                return status == QSW_STATUS_MEMORY ? 2 : 1;
+            }
+            for (i = 0; i < n_rhs; ++i) {
+                double rnorm = INFINITY, rel_i = INFINITY;
+                const char *out_i = out_batch + (size_t)i * full_bytes;
+                const char *in_i = rhs_batch + (size_t)i * full_bytes;
+                if (!conv[i] || !isfinite(fres[i])) {
+                    fprintf(stderr,
+                            "PYQSW::CLOVER_MULTIGRID:\n "
+                            "multi-RHS Legacy-MG FGMRES rhs=%d did not converge "
+                            "its=%d fres=%.6e\n", i, its[i], fres[i]);
+                    free(rhs_batch); free(out_batch);
+                    return 1;
+                }
+                status = legacy_mg_full_true_residual(
+                    &b, a.p, s, (long long)(intptr_t)e->gauge,
+                    (long long)(intptr_t)e->clover_ee,
+                    (long long)(intptr_t)e->clover_oo,
+                    (long long)(intptr_t)e->clover_ee_inv,
+                    (long long)(intptr_t)e->clover_oo_inv,
+                    (long long)(intptr_t)out_i,
+                    (long long)(intptr_t)in_i, &rnorm, &rel_i);
+                if (status != QSW_STATUS_OK) {
+                    free(rhs_batch); free(out_batch);
+                    return 1;
+                }
+                memcpy(out_base + (size_t)i * half_bytes, out_i, half_bytes);
+                memcpy(out_base + (size_t)(n_rhs + i) * half_bytes,
+                       out_i + half_bytes, half_bytes);
+                itp[i] = its[i];
+                relp[i] = rel_i;
+                if (its[i] > max_it) max_it = its[i];
+            }
+            free(rhs_batch); free(out_batch);
+            g_iterations[a.slot] = max_it;
+            return 0;
+        }
+        {
+            char *in_buf = (char *)malloc(full_bytes);
+            char *out_buf = (char *)malloc(full_bytes);
+            if (in_buf == 0 || out_buf == 0) {
+                free(in_buf); free(out_buf);
+                return 2;
+            }
+            for (r = 0; r < n_rhs; ++r) {
+                int it = 0;
+                double rel_r = 0.0;
+                memcpy(in_buf, in_base + (size_t)r * half_bytes, half_bytes);
+                memcpy(in_buf + half_bytes,
+                       in_base + (size_t)(n_rhs + r) * half_bytes, half_bytes);
+                status = legacy_mg_solve_full(
+                    (long long)(intptr_t)out_buf,
+                    (long long)(intptr_t)in_buf,
+                    (long long)(intptr_t)e->gauge,
+                    (long long)(intptr_t)e->clover_ee,
+                    (long long)(intptr_t)e->clover_oo,
+                    (long long)(intptr_t)e->clover_ee_inv,
+                    (long long)(intptr_t)e->clover_oo_inv,
+                    set_ptrs, params, &it, &rel_r);
+                if (status != QSW_STATUS_OK) {
+                    free(in_buf); free(out_buf);
+                    return status == QSW_STATUS_MEMORY ? 2 : 1;
+                }
+                memcpy(out_base + (size_t)r * half_bytes, out_buf, half_bytes);
+                memcpy(out_base + (size_t)(n_rhs + r) * half_bytes,
+                       out_buf + half_bytes, half_bytes);
+                itp[r] = it;
+                relp[r] = rel_r;
+                if (it > max_it) max_it = it;
+            }
+            free(in_buf); free(out_buf);
+        }
+        g_iterations[a.slot] = max_it;
+        return 0;
+    }
 }
 
 QSW_API int applyCloverMultigridPreconditionerEndQsw(long long set_ptrs,
@@ -10200,9 +10788,16 @@ QSW_API int applyCloverMultigridQsw(
         return QSW_STATUS_INVALID;
     }
     if (clover_mg_require_correction_fail(p)) return QSW_STATUS_INVALID;
-    return applyCloverBistabCgQsw(
+    if (p[QSW_MG_NUM_LEVEL] <= 1) {
+        /* No coarse transition exists for levels=1; this is the upstream
+         * fine-only reference solve rather than a coarse-corrected MG run. */
+        return applyCloverBistabCgQsw(
+            fermion_out, fermion_in, gauge, clover_ee, clover_oo,
+            clover_ee_inv, clover_oo_inv, set_ptrs, params);
+    }
+    return legacy_mg_solve_full(
         fermion_out, fermion_in, gauge, clover_ee, clover_oo,
-        clover_ee_inv, clover_oo_inv, set_ptrs, params);
+        clover_ee_inv, clover_oo_inv, set_ptrs, params, 0, 0);
 }
 
 static int verify_spawn_coarse_wide(const QswBase *b, int E, int X, int Y,
@@ -10603,6 +11198,157 @@ layer_done:
     return 0;
 }
 
+/* Compact odd-Schur Legacy-MG verifier (upstream builder convention):
+ * fine parent dims are [X, Y, Z, T/2] with e=12 components and the coarse
+ * transfer/Galerkin blocks use the compact odd-Schur fine operator
+ * S_1 = A_oo - kappa^2 H_oe A_ee^{-1} H_eo.  On success this returns 0.
+ * When projection passes (proj_ok=1) the assets follow the compact layout,
+ * so a Galerkin/transfer failure is definitive; when projection fails
+ * (proj_ok=0) the historical full-time verifier may still handle assets
+ * built with the legacy full-time convention. */
+static int verify_galerkin_checks_compact(
+    const QswBase *b, const int32_t *p, const int64_t *s,
+    const void *clover_oo, const void *clover_ee_inv, int *proj_ok)
+{
+    const int levels = p[QSW_MG_NUM_LEVEL];
+    const int dtype = b->dtype;
+    const size_t csize = (dtype == QSW_LAT_C128) ? 16u : 8u;
+    int pd[4], parent;
+    int pe = 12;
+    if (proj_ok != 0) *proj_ok = 0;
+    if ((p[QSW_LAT_T] & 1) != 0) return 1;
+    pd[0] = p[QSW_LAT_X]; pd[1] = p[QSW_LAT_Y];
+    pd[2] = p[QSW_LAT_Z]; pd[3] = p[QSW_LAT_T] / 2;
+    if (pd[3] <= 0) return 1;
+    if (proj_ok != 0) *proj_ok = 1;
+    for (parent = 0; parent + 1 < levels; ++parent) {
+        int base = 19 + 8 * parent;
+        int cd[4];
+        int E, slot, prev;
+        int64_t pvol, cvol, psize, cn;
+        size_t pbytes, cbytes;
+        const void *null_vecs, *hnn_child, *hdg_child, *sit_child;
+        void *seed = 0, *back = 0, *gal = 0, *direct = 0;
+        void *image = 0, *pimg = 0, *tmp0 = 0, *tmp1 = 0;
+        int status = 0;
+        double proj_err, gal_err, seed_norm, direct_norm;
+        int64_t i;
+        E = p[base];
+        cd[0] = p[base + 1]; cd[1] = p[base + 2];
+        cd[2] = p[base + 3]; cd[3] = p[base + 4];
+        slot = 30 + 4 * parent;
+        null_vecs = (const void *)(intptr_t)s[slot + 0];
+        hnn_child = (const void *)(intptr_t)s[slot + 1];
+        hdg_child = (const void *)(intptr_t)s[slot + 2];
+        sit_child = (const void *)(intptr_t)s[slot + 3];
+        if (E <= 0 || cd[0] <= 0 || cd[1] <= 0 || cd[2] <= 0 ||
+            cd[3] <= 0 ||
+            pd[0] % cd[0] || pd[1] % cd[1] || pd[2] % cd[2] ||
+            pd[3] % cd[3]) {
+            if (proj_ok != 0) *proj_ok = 0;
+            return 1;
+        }
+        pvol = (int64_t)pd[0] * pd[1] * pd[2] * pd[3];
+        cvol = (int64_t)cd[0] * cd[1] * cd[2] * cd[3];
+        psize = (int64_t)pe * pvol;
+        cn = (int64_t)E * cvol;
+        if (pvol <= 0 || cvol <= 0 || psize <= 0 || cn <= 0 ||
+            (uint64_t)psize > (uint64_t)SIZE_MAX / csize ||
+            (uint64_t)cn > (uint64_t)SIZE_MAX / csize) {
+            if (proj_ok != 0) *proj_ok = 0;
+            return 2;
+        }
+        pbytes = (size_t)psize * csize;
+        cbytes = (size_t)cn * csize;
+        seed = malloc(cbytes);
+        back = malloc(cbytes);
+        gal = malloc(cbytes);
+        direct = malloc(cbytes);
+        image = malloc(pbytes);
+        pimg = malloc(pbytes);
+        if (parent == 0) {
+            tmp0 = malloc(pbytes);
+            tmp1 = malloc(pbytes);
+        }
+        if (seed == 0 || back == 0 || gal == 0 || direct == 0 ||
+            image == 0 || pimg == 0 ||
+            (parent == 0 && (tmp0 == 0 || tmp1 == 0))) {
+            status = 2;
+            if (proj_ok != 0) *proj_ok = 0;
+            goto layer_done;
+        }
+        for (i = 0; i < cn; ++i) {
+            double phase = 0.013 * (double)((i * 17 + parent * 31) % 101);
+            wide_vecc_set(seed, dtype, i,
+                          qc_make(cos(phase), 0.7 * sin(phase)));
+        }
+        verify_prolong_layer(dtype, E, pe, pd[0], pd[1], pd[2], pd[3],
+                             cd[0], cd[1], cd[2], cd[3], null_vecs,
+                             seed, image);
+        verify_restrict_layer(dtype, E, pe, pd[0], pd[1], pd[2], pd[3],
+                              cd[0], cd[1], cd[2], cd[3], null_vecs,
+                              image, back);
+        seed_norm = verify_sq_norm(seed, dtype, cn);
+        proj_err = seed_norm > 0.0
+                       ? verify_diff_norm(back, seed, dtype, cn) / seed_norm
+                       : 0.0;
+        if (!isfinite(proj_err) ||
+            proj_err > (dtype == QSW_LAT_C64 ? 2e-3 : 1e-8)) {
+            /* Not the compact layout (or a broken projector); let the
+             * historical full-time verifier decide if it can. */
+            if (proj_ok != 0) *proj_ok = 0;
+            status = 1;
+            goto layer_done;
+        }
+        if (parent == 0) {
+            status = spawn_dslash(b, 0, 0, tmp0, image);
+            if (status == QSW_STATUS_OK)
+                status = spawn_clover_apply(b, 0, clover_ee_inv, tmp0, 0,
+                                            tmp0, 0.0);
+            if (status == QSW_STATUS_OK)
+                status = spawn_dslash(b, 1, 0, tmp1, tmp0);
+            if (status == QSW_STATUS_OK)
+                status = spawn_clover_apply(b, 1, clover_oo, image, tmp1,
+                                            pimg, b->kappa * b->kappa);
+        } else {
+            prev = 30 + 4 * (parent - 1);
+            status = verify_spawn_coarse_wide(
+                b, pe, pd[0], pd[1], pd[2], pd[3],
+                (const void *)(intptr_t)s[prev + 3],
+                (const void *)(intptr_t)s[prev + 1],
+                (const void *)(intptr_t)s[prev + 2], image, pimg);
+        }
+        if (status != QSW_STATUS_OK) { status = 2; goto layer_done; }
+        verify_restrict_layer(dtype, E, pe, pd[0], pd[1], pd[2], pd[3],
+                              cd[0], cd[1], cd[2], cd[3], null_vecs,
+                              pimg, gal);
+        status = verify_spawn_coarse_wide(
+            b, E, cd[0], cd[1], cd[2], cd[3], sit_child, hnn_child,
+            hdg_child, seed, direct);
+        if (status != QSW_STATUS_OK) { status = 2; goto layer_done; }
+        direct_norm = verify_sq_norm(direct, dtype, cn);
+        gal_err = verify_diff_norm(gal, direct, dtype, cn) /
+                  (direct_norm > 1.0 ? direct_norm : 1.0);
+        if (!isfinite(gal_err)) { status = 1; goto layer_done; }
+        if (dtype == QSW_LAT_C64) {
+            if (gal_err > 5e-2) status = 1;
+        } else {
+            if (gal_err > 1e-6) status = 1;
+        }
+        if (status == 1)
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MG_VERIFY compact parent=%d proj=%.6e "
+                    "gal=%.6e\n", parent, proj_err, gal_err);
+layer_done:
+        free(seed); free(back); free(gal); free(direct);
+        free(image); free(pimg); free(tmp0); free(tmp1);
+        if (status != 0) return status;
+        pd[0] = cd[0]; pd[1] = cd[1]; pd[2] = cd[2]; pd[3] = cd[3];
+        pe = E;
+    }
+    return 0;
+}
+
 QSW_API int verifyCloverMultigridQsw(
     long long fermion_out, long long fermion_in, long long gauge,
     long long clover_ee, long long clover_oo, long long clover_ee_inv,
@@ -10725,6 +11471,14 @@ QSW_API int verifyCloverMultigridQsw(
     rel = sqrt(dn / (sn > 1e-30 ? sn : 1e-30));
     tol = (b.dtype == QSW_LAT_C128) ? 1e-8 : 2e-3;
     if (rel > tol) return 1;
+    {
+        int proj_ok = 0;
+        int cstatus = verify_galerkin_checks_compact(
+            &b, p, s, (const void *)(intptr_t)clover_oo,
+            (const void *)(intptr_t)clover_ee_inv, &proj_ok);
+        if (cstatus == 0) return 0;
+        if (proj_ok) return cstatus;
+    }
     return verify_galerkin_checks(&b, p, s,
                                   (const void *)(intptr_t)clover_ee,
                                   (const void *)(intptr_t)clover_oo);
