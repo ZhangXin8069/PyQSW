@@ -244,6 +244,10 @@
       已回退（源码恢复、临时库删除、生产库未变）。说明现有 c64 batch solver
       （site-major inverse+dot_batch 等）在 L8 小体积固定开销/同步开销大于共享
       收益，需要新实现/仅在更大体积或专门优化后评估。
+    * **L16 4-rank time-split mixed（Job11994515）**：grid(1,1,1,4) local
+      (16,16,16,8)，phase(1,1,1,-1)，c128 API + PYQSW_CLOVER_MIXED=1：
+      plain its9/265.362ms/true_rel4.354e-9；mixed its11/485.850ms/
+      true_rel3.972e-10/reldiff6.626e-9，finite=True。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.88–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

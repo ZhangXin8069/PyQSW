@@ -1235,3 +1235,4 @@
 - `v20261226170333.txt` — core.md补充SWPyTorch单rank LegacyMultigrid full/parity验证（Jobs11993737/11993890）与线程fake-MPI限制说明；Sphinx通过。
 - `v20261226171327.txt` — A9奇数extent临时库SW Jobs11994210/11994333：Gauss/Stout/Clover通过（unit2.387e-7/inv2.980e-7），Wilson dslash rel0.194失败；根因奇数Z wrap parity fold需t2偏移；已回退清理。
 - `v20261226171417.txt` — A9奇数extent根因修正：单rank奇数全局extent wrap连接同奇偶（非二分），compact parity块不闭合；A9 L32全局dim偶数仅local奇数，需全局奇偶原点/变尺寸halo。
+- `v20261226171656.txt` — A1/A6 L16 4-rank time-split mixed Clover BiCGStab SW Job11994515：plain its9/265.362ms/4.354e-9；mixed its11/485.850ms/3.972e-10/reldiff6.626e-9 finite。

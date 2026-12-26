@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 17:16 (v20261226171656)
+阶段: A1/A6 L16 4-rank time-split mixed Clover BiCGStab（Job11994515）
+================================================================================
+- SW Job11994515（-n 4，probe_a6_phase_mpi.py 1,1,1,4 l16 1,1,1,-1）：
+  L16 16^3×32，4-rank time-split grid(1,1,1,4)，local(16,16,16,8)，
+  phase(1,1,1,-1)，B=2，c128 API + PYQSW_CLOVER_MIXED=1：
+  * plain its9 ms265.362 true_rel4.354e-9；
+  * mixed its11 ms485.850 true_rel3.972e-10 reldiff6.626e-9 finite=True。
+- 结论：L16 4-rank time-split + antiperiodic-t 的 plain/mixed Clover BiCGStab
+  多 rank 对齐通过；A1 mixed 多 rank 覆盖进一步补齐。

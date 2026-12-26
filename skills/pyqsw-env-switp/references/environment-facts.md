@@ -2482,3 +2482,7 @@
 ### 2026-12-26 — A9 奇数 extent 根因修正
 - 单 rank 奇数全局空间 extent 使 wrap 连接同奇偶（非二分），compact parity
   dslash 不闭合；L32 目标全局 dim 偶数仅 local 奇数，需全局奇偶原点/变尺寸 halo。
+
+### 2026-12-26 — A1/A6 L16 4-rank time mixed
+- SW Job11994515：grid(1,1,1,4) phase(1,1,1,-1)：plain its9/265.362ms/4.354e-9；
+  mixed its11/485.850ms/3.972e-10/reldiff6.626e-9 finite。

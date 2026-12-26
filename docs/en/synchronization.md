@@ -1228,3 +1228,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > global parity-origin metadata, variable-size halo exchange and parity-
 > consistent compact layout per rank (plus Gauss/Stout/Clover already shown
 > usable on odd extents).
+
+
+> 2026-12-26 A1/A6 L16 4-rank time-split mixed Clover BiCGStab (SW Job
+> 11994515): grid(1,1,1,4), local(16,16,16,8), phase(1,1,1,-1), B=2:
+> plain its9/265.362ms/true_rel4.354e-9; mixed its11/485.850ms/
+> 3.972e-10/reldiff6.626e-9, finite=True.

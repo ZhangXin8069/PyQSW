@@ -1068,3 +1068,9 @@
 > dims 为偶数（32^3×64）、仅 local extent 11/11/10 奇数，全局二分保持；需要全局
 > 奇偶原点元数据、变尺寸 halo 交换与跨 rank 奇偶一致的 compact 布局（Gauss/
 > Stout/Clover 已在奇数 extent 验证可用）。
+
+
+> 2026-12-26 A1/A6 L16 4-rank time-split mixed Clover BiCGStab（SW Job11994515）：
+> grid(1,1,1,4)，local(16,16,16,8)，phase(1,1,1,-1)，B=2：plain its9/
+> 265.362ms/true_rel4.354e-9；mixed its11/485.850ms/3.972e-10/
+> reldiff6.626e-9，finite=True。
