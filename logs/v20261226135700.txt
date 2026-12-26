@@ -1,0 +1,11 @@
+================================================================================
+时间: 2026-12-26 13:57 (v20261226135700)
+阶段: A1 L8 2-rank mixed Clover BiCGStab SW 对齐
+================================================================================
+- Job11985409（2-rank grid(2,1,1,1)，local(4,8,8,16)，phase(1,1,1,-1)，
+  c128 API，PYQSW_CLOVER_MIXED=1）：
+  * plain c128：its=9，39.535ms，true_rel=2.968e-9；
+  * mixed：its=11，68.519ms，true_rel=3.151e-10，vs plain reldiff=4.244e-9，
+    finite=True。
+- 说明：与 L16 多 rank mixed 结果共同覆盖 L8/L16 mixed 多 rank 对齐；小体积 cast
+  开销使 mixed 慢于 plain；任务书/双语同步矩阵/skills/日志同步。

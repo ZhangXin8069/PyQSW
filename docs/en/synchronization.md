@@ -858,3 +858,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `test_distributed_hopping_operator_fake_mpi`; 75 local tests).  Upstream
 > direct differentials remain L8 96/96 + L16 9/9.  Remaining: build_stencil
 > rollout, compact parity multi-rank and real MPI/SW-MPI comparisons.
+
+
+> 2026-12-26 SW L8 2-rank mixed Clover BiCGStab (Job 11985409):
+> grid(2,1,1,1), local(4,8,8,16), phase(1,1,1,-1): plain c128 its9,
+> 39.535 ms, true_rel2.968e-9; mixed its11, 68.519 ms, true_rel3.151e-10,
+> reldiff4.244e-9, finite=True.

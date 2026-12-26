@@ -2294,3 +2294,8 @@
   full-field `HoppingTorch`/`OperatorTorch` matvec vs 全局单 rank diff=0（c128）；
   新增测试 `test_distributed_hopping_operator_fake_mpi`；本地 75 tests；上游差分
   L8 96/96 + L16 9/9 保持。
+
+### 2026-12-26 — SW L8 2-rank mixed Clover BiCGStab
+- Job11985409（grid(2,1,1,1)，local(4,8,8,16)，phase(1,1,1,-1)）：plain c128
+  its9/39.535ms/true_rel2.968e-9；mixed its11/68.519ms/true_rel3.151e-10，
+  reldiff4.244e-9，finite。
