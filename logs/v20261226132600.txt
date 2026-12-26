@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 13:26 (v20261226132600)
+阶段: A4 tagged 33-run Galerkin builder block4 变体 L8/L16 对齐
+================================================================================
+- L8 Job11983972（fine compact 8^3x8→coarse 2^4，block4，E=4）：
+  * c128：null_s0.259/stencil_s0.394，Gram6.661e-15，Galerkin rel2.278e-15，rc=0；
+  * c64：null_s0.371/stencil_s0.343，Gram1.669e-6，Galerkin rel4.757e-8，rc=0。
+- L16 Job11984034（fine compact 16^3x16→coarse 4^4，block4，E=4）：
+  * c128：null_s4.396/stencil_s4.222，Gram7.772e-15，Galerkin rel1.354e-12，rc=0；
+  * c64：null_s6.789/stencil_s3.229，Gram2.623e-6，Galerkin rel3.524e-7，rc=0。
+- 说明：A4 增加 block4 粗化因子证据（A2/A5 已有 block2 单/2-rank 证据）；剩余
+  coarse extent=1/奇数/非均匀退化行为与 local/windowed/transition builder 精确/torch
+  比对；任务书/双语同步矩阵/skills/日志同步；队列空。

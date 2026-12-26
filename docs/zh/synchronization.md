@@ -698,3 +698,11 @@
 > 2-rank time-split (1,1,1,2) + phase(1,1,1,-1) plain its9/455.718ms/5.549e-9，
 > mixed its11/920.883ms/4.202e-10/reldiff7.941e-9；全部 finite=True。小体积 mixed
 > cast/cache 开销仍慢于 plain；性能目标为 L24 生产。
+
+
+> 2026-12-26 A4 tagged builder block4 变体（L8/L16）：L8 Job11983972（fine
+> 8^3×8 compact→coarse 2^4，E=4）c128 gram6.661e-15/gal2.278e-15，c64
+> gram1.669e-6/gal4.757e-8；L16 Job11984034（fine 16^3×16 compact→coarse 4^4，
+> E=4）c128 gram7.772e-15/gal1.354e-12，c64 gram2.623e-6/gal3.524e-7；全部
+> rc=0。剩余 coarse extent=1/奇数退化行为与 local/windowed/transition builder
+> exact/torch 比对。

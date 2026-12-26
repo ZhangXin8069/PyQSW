@@ -247,11 +247,15 @@
     restrict/prolong/coarse/onsite/join/prepare/reconstruct/fine MATPC、Init/End/VCycle/FGMRES、
     Strict Galerkin builder 等均不做 L8/L16 对齐与生产验证；同步矩阵标 **N/A（deprecated）**。
     已有历史代码保留不删除、不继续扩大；如上游确认其他组件也已弃用，同样按此处理并记录。
-- **A4 local/windowed/transition stencil builder 与 tagged builder 覆盖**
-  - L8/L16：`tagged 33-run builder` 对任意局部 coarse dims、多 rank 交换、边界发度数、
-    Cholesky demux 与精确 `P^H S P` 比对（rel≤阈值）；local/windowed/transition builder
-    对相同算子/局部窗口输出与 exact/torch 比对；检查去重/内存/性能优化后数值不退化；
-    coarse extent=1/2/奇数等退化情形明确支持或 fail-closed。
+- **A4 local/windowed/transition stencil builder 与 tagged builder 覆盖（部分完成）**
+  - 已有证据：A2/A5 tagged 33-run builder L8/L16 单 rank/2-rank（block2 E4）c128/c64
+    与 exact Galerkin 对齐（rel 9.2e-13–5.8e-7）；本轮新增 block4 E4 变体：
+    * L8 Job11983972（fine 8^3x8 compact→coarse 2^4）：c128 gram6.661e-15/
+      gal2.278e-15；c64 gram1.669e-6/gal4.757e-8；
+    * L16 Job11984034（fine 16^3x16 compact→coarse 4^4）：c128 gram7.772e-15/
+      gal1.354e-12；c64 gram2.623e-6/gal3.524e-7；全部 rc=0。
+  - 剩余：coarse extent=1/奇数/非均匀局部块等退化情形明确行为（支持或 fail-closed 记录）、
+    local/windowed/transition builder 同算子对 exact/torch 比对与去重/内存/性能回归。
 - **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
   - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
     `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、
