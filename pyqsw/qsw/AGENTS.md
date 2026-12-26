@@ -538,3 +538,12 @@
   81.20/72.79ms（generic 97.33/97.40ms）、L16 968.51/835.43ms（generic
   1047.18/1028.81ms），c128 未受影响（Jobs12018052/12018105/12018166/
   12018258/12018405）。生产库 1528881 B sha256 `9d4c5ed7…94de0`。
+
+## 2026-12-27 更新（多 rank x/t-split plain c64 batch）
+
+- c64 plain lockstep 默认启用条件扩展为 `grid[1]=grid[2]=1` 且偶 T 的
+  geometry gate（单 rank 与 x/t-split 多 rank；xz-split/其他几何与 c128 仍
+  generic）；`PYQSW_MRHS_C64_BATCH=0` 回退。L16 2-rank x/t-split 与 4-rank
+  x-split 均 maxdiff0/真残差/its/finite（Jobs12018867/12018944/12019045；
+  2-rank x c64 278.60/243.54ms vs 旧 generic315.89/314.82ms）；最终生产库
+  1528881B sha256 `8d5e2dae…3be9`。详见日志 v20261227020505.txt。

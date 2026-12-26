@@ -999,3 +999,15 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
 - 待续：c128 batch dslash/Clover/vecdot 共享内核与多 rank plain 批路径；mixed
   multi-RHS 复用；保持 maxdiff0/真残差与 LDM z-tile。详见
   `logs/v20261227014809.txt` 与 `logs/v20261227.txt` A1。
+
+## 2026-12-27 — A1 M1 多 rank plain c64 batch 扩展
+
+- `applyCloverBistabCgMultiRhsQsw` 的 c64 plain lockstep 启用条件由
+  `!b.mpi_mode` 改为几何门禁 `grid[1]==1 && grid[2]==1 && dims>0 && dims[3]%2==0`
+  （单 rank 与 x/t-split 多 rank；xz-split 仍回退 generic；`PYQSW_MRHS_C64_BATCH=0`
+  回退 generic）。
+- 最终生产库 1528881 B sha256 `8d5e2dae…3be9`（qsw_host.c `a4b6a6b5…6c5c`，
+  slave `3e3fa035…3aa`）；L16 2-rank x/t-split、4-rank x-split c64 均 maxdiff0、
+  真残差 fail-closed（Jobs12018867/12018944/12019045），2-rank x 278.60/243.54ms
+  vs generic 315.89/314.82ms；L8 默认复核 Job12019154 maxdiff0。
+- 日志 `v20261227020505.txt`；待续 c128 batch dslash/Clover 与 xz-split。

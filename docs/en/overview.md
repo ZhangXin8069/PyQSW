@@ -35,7 +35,8 @@ Read the Docs site, together with three ported components:
 Subsequent `main`-branch development after the `0.1.0` preview added Laplacian,
 Stout, Gauss, Clover, basic multigrid entries, LDM/DMA high-bandwidth kernels,
 multi-rank Stout/Clover support, and a default-on shared batch lockstep path for
-single-rank plain c64 Clover multi-RHS (bitwise maxdiff0 vs per-source solves). Remaining PyQCU/PyQCD entry points (the
+eligible plain c64 Clover multi-RHS (single-rank and x/t-split multi-rank,
+bitwise maxdiff0 vs per-source solves). Remaining PyQCU/PyQCD entry points (the
 full multigrid hierarchy and other qcu operations), deeper qsw coverage, and
 the local reference workflow are still under development.
 

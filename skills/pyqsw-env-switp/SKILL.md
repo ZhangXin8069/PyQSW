@@ -887,3 +887,16 @@ metadata:
   （Jobs12018405/12018105/12018166/12018258）；c128 未受影响。
 - 任务书/双语文档/AGENTS/注释已同步；会话 Monitor `bhls45ru6` 到期重派
   `b3li7pv7d`，独立守护 PID18585 存活。
+
+### 2026-12-27 — A1 多 rank plain c64 batch（x/t-split）与源码逐字节校验
+
+- eligible 条件扩展为 geometry gate：单 rank 与 x/t-split 多 rank
+  （`grid[1]=grid[2]=1`、偶 T）默认走 c64 plain batch lockstep；
+  xz-split（`grid[2]>1`）仍回退 generic；`PYQSW_MRHS_C64_BATCH=0` 回退。
+- L16 2-rank x-split c64 278.60/243.54ms（旧 generic 315.89/314.82ms）、
+  2-rank t-split 342.52/308.60ms、4-rank x-split 132.91/131.51ms；
+  c64/c128 maxdiff0、真残差/its/finite（Jobs12018867/12018944/12019045）。
+- 运维教训：远端源若只缺注释也会生成不同库 hash；重建后必须核对远端
+  `qsw_host.c` sha256 与本地一致（本轮 `a4b6a6b5…6c5c`，库 1528881B
+  sha256 `8d5e2dae…3be9`），并清理 `.bak_*`/patch/log；L8 默认复核
+  Job12019154 c64 81.086/72.501ms、maxdiff0。

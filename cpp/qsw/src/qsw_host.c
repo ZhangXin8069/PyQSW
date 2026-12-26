@@ -4213,12 +4213,17 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     if (status != QSW_STATUS_OK) return status;
     b.gauge = (const void *)(intptr_t)gauge;
     {
-        /* Default-on for eligible single-rank c64 plain multi-RHS;
+        /* Default-on for eligible c64 plain multi-RHS (single-rank or
+         * x/t-split multi-rank with grid[1]=grid[2]=1 and even T);
          * PYQSW_MRHS_C64_BATCH=0 forces the generic serial path. */
         const char *e64b = getenv("PYQSW_MRHS_C64_BATCH");
         int batch_on = !(e64b != 0 && e64b[0] == '0');
-        if (batch_on && b.dtype == QSW_LAT_C64 &&
-            !b.mpi_mode && n_rhs > 1 && n_rhs <= 16 &&
+        int batch_geom_ok = (b.grid[1] == 1 && b.grid[2] == 1 &&
+                             b.dims[0] > 0 && b.dims[1] > 0 &&
+                             b.dims[2] > 0 && b.dims[3] > 0 &&
+                             (b.dims[3] & 1) == 0);
+        if (batch_on && b.dtype == QSW_LAT_C64 && batch_geom_ok &&
+            n_rhs > 1 && n_rhs <= 16 &&
             p[QSW_USE_INITIAL_GUESS] == 0) {
             int bst = clover_mrhs_c64_plain_batch_impl(
                 &b, fermion_out_batch, fermion_in_batch, iterations_out,
@@ -5584,8 +5589,9 @@ done:
 /* Plain c64 multi-RHS lockstep path: row-major compact Clover inverses packed
  * once per call (compact=3 batch kernel shares each inverse tile across the
  * RHS batch), followed by the same fail-closed true-residual check contract as
- * the single-source solver.  Enabled by default for eligible single-rank c64
- * plain multi-RHS calls; PYQSW_MRHS_C64_BATCH=0 forces the generic path. */
+ * the single-source solver.  Enabled by default for eligible c64 plain
+ * multi-RHS calls (single-rank or supported x/t-split multi-rank geometry);
+ * PYQSW_MRHS_C64_BATCH=0 forces the generic path. */
 static int clover_mrhs_c64_plain_batch_impl(
     const QswBase *b, long long fermion_out_batch,
     long long fermion_in_batch, long long iterations_out,

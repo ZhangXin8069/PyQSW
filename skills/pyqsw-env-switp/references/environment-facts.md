@@ -2931,3 +2931,20 @@
   env=1 复测一致。
 - 运维：本轮临时备份/patch/日志已清理；会话 Monitor `bhls45ru6` 30min 到期后
   重派 `b3li7pv7d`（100 s，任务书 logs/v20261227.txt）；独立守护 PID18585 存活。
+
+### 2026-12-27 — A1 M1 多 rank plain c64（x/t-split 几何门禁）
+
+- `applyCloverBistabCgMultiRhsQsw` c64 plain lockstep 条件从 `!b.mpi_mode`
+  改为 `grid[1]==1 && grid[2]==1 && dims>0 && (dims[3]&1)==0`；单 rank 与
+  x/t-split 多 rank 启用，xz-split（grid[2]>1）仍回退 generic；
+  `PYQSW_MRHS_C64_BATCH=0` 可回退。`spawn_dslash_batch_c64`/
+  `dslash_halo_phase1_c64`/`dslash_batch_p2_c64` 的多 rank halo 支持 x/t 分片。
+- L16 B=2 实测（`probe_l16_mrhs_mpi_align.py`，默认无 env）：2-rank x-split
+  c64 278.599/243.536ms（旧 generic315.885/314.817ms，约-12%/-23%），
+  2-rank t-split 342.518/308.603ms，4-rank x-split 132.907/131.513ms；
+  c64/c128 maxdiff0、真残差/its/finite（Jobs12018867/12018944/12019045）。
+- 最终生产库与仓库源码逐字节同步后重建：1528881 B sha256
+  `8d5e2dae3386856c80405b6c27ecb5c86dd2799801fce90d3489b3bd27de3be9`，
+  qsw_host.c `a4b6a6b5…6c5c`；L8 默认复核 Job12019154 c64 81.086/72.501ms、
+  maxdiff0。注意远端源仅注释缺失也会导致库 hash 不同；结束前核对源码
+  sha256 与本地一致并清理 `.bak_*`/patch/log。

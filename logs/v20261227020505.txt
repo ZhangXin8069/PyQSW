@@ -1,0 +1,38 @@
+================================================================================
+时间: 2026-12-27 02:05 (v20261227020505)
+阶段: A1 M1 多 rank plain c64 扩展（x/t-split 几何门禁，Jobs12018867/12018944/12019045）
+================================================================================
+- 实现：`applyCloverBistabCgMultiRhsQsw` 的 c64 plain batch lockstep 启用
+  条件由 `!b.mpi_mode` 改为几何门禁：
+  `b.grid[1]==1 && b.grid[2]==1 && dims>0 && (dims[3]&1)==0`，
+  同时保留 `PYQSW_MRHS_C64_BATCH=0` 回退 generic 与 n_rhs 2..16/无 warm start/
+  block-diag 检查。单 rank 与 x/t-split 多 rank 走 batch dslash
+  （`spawn_dslash_batch_c64` + `dslash_halo_phase1_c64`/`dslash_batch_p2_c64`）
+  与 batch Clover；xz-split（grid[2]>1）仍自动回退 generic。
+- 构建/源码同步：发现前轮远端源缺少 2 行注释（仅注释差异，库功能相同），
+  已补齐注释并重链使远端源与仓库源码逐字节一致。最终生产库
+  `libpyqsw_qsw.so` **1528881 B**，sha256
+  `8d5e2dae3386856c80405b6c27ecb5c86dd2799801fce90d3489b3bd27de3be9`；
+  `qsw_host.c` sha256
+  `a4b6a6b5bf5d5e5c6642bdf8e7f9e8ff4ed2e36f78cf0e6fc99acc1209506c5c`；
+  `qsw_slave.c` 保持 `3e3fa035…3aa`；临时备份/patch/日志清理。
+- 多 rank 实测（L16，B=2，`probe_l16_mrhs_mpi_align.py`，默认无 env）：
+  * Job12018867 2-rank x-split grid(2,1,1,1) local(8,16,16,32)：
+    c64 tile1/2 **278.599/243.536ms**（此前 generic Job12006606
+    315.885/314.817ms，约 -12%/-23%），its[7,7]，rel
+    [2.689e-7,2.737e-7]，max_true2.736e-7，**maxdiff0.000e+00** finite；
+    c128 未受影响 619.005/606.287ms、maxdiff0；
+  * Job12018944 2-rank t-split grid(1,1,1,2) local(16,16,16,16)：
+    c64 **342.518/308.603ms**，its[7,7]，max_true2.787e-7，
+    **maxdiff0.000e+00** finite；c128 maxdiff0；
+  * Job12019045 4-rank x-split grid(4,1,1,1) local(4,16,16,32)：
+    c64 **132.907/131.513ms**，its[7,7]，max_true2.833e-7，
+    **maxdiff0.000e+00** finite；c128 maxdiff0（its[9,10]）；
+  * Job12019154 最终库单 rank 默认 L8 B=4 复核：c64 81.086/72.501ms，
+    its[8,7,7,7]，max_true2.116e-7，maxdiff0；c128 maxdiff0。
+- 结论：A1 M1 plain c64 lockstep 已支持单 rank 与 x/t-split 多 rank，
+  L8/L16/2-rank/4-rank 均 maxdiff0/真残差 fail-closed 且有明显收益；
+  下一步 c128 batch dslash/Clover 共享内核与 xz-split（Gz>1）多 rank 支持。
+- 文档/注释同步：taskbook、logs/AGENTS、docs/{en,zh}/{core,overview,
+  synchronization}.md、AGENTS/skills、qsw_host.c、qsw.py；会话 Monitor
+  `b3li7pv7d` 活跃，独立守护 PID18585 存活。

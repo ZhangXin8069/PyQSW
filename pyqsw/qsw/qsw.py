@@ -1003,10 +1003,11 @@ def applyCloverBistabCgMultiRhsQsw(fermion_out_batch, fermion_in_batch,
     followed by the parity-1 block. Per-RHS iteration counts (int32) and full
     relative residuals (float64) are written into the caller's arrays.
 
-    Note: eligible single-rank c64 plain calls use the shared row-major batch
-    Clover lockstep path by default (``PYQSW_MRHS_C64_BATCH=0`` falls back to
-    the generic path); other cases currently run serially per RHS with
-    ``rhs_tile`` ignored. Further shared c128/multi-rank batch kernels and
+    Note: eligible c64 plain calls (single-rank or x/t-split multi-rank with
+    ``grid[1]=grid[2]=1`` and even T) use the shared row-major batch Clover
+    lockstep path by default (``PYQSW_MRHS_C64_BATCH=0`` falls back to the
+    generic path); other cases currently run serially per RHS with
+    ``rhs_tile`` ignored. Further shared c128/xz-split batch kernels and
     mixed multi-RHS acceleration are tracked in task book 4.E M1-M3.
     """
     if int(n_rhs) <= 0:
