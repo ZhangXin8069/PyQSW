@@ -1,0 +1,61 @@
+================================================================================
+时间: 2026-12-27 06:09 (v20261227060900)
+阶段: A5/A6 非均匀 axis-separable wide-MG fused batch 与 batch coarse 收敛修复
+================================================================================
+- 源码（仅 host `cpp/qsw/src/qsw_host.c`，最终 sha256
+  `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`）：
+  * `QswCoarseNbCache` 泛化为 axis-separable 非均匀表：mg_axis_tables 的
+    G/O/axis 表驱动 `rank_off/rank_elems/rank_vol` 及每个 (site,slot) 的
+    `nb_off/nb_vol/nb_peer`；`coarse_nb_exchange` 使用变长 per-peer 点对点
+    交换（各 rank 发送本地块大小、接收按 peer 块大小并放到 peer 专属
+    gather 偏移）；`coarse_rep_matvec_c64` 按 neighbor 的 vol stride 访问
+    replicated gather。该变量偏移 host replicated fused 路径通过
+    `PYQSW_MG_COARSE_HOST_NONUNIFORM=1` opt-in 保留（Job12028370 功能通过）。
+  * `applyMultigridACoarseSolveBatchQsw` 增加每 RHS 相对残差收敛判定：每次
+    BiCGStab 更新后本地 ||r||² 经 MPI_Allreduce，全部 RHS 满足
+    ||r||/||b|| < tol 才提前结束（与单源 `applyMultigridACoarseSolveQsw`
+    的 tol 契约一致）；此前 uniform batch coarse 无 tol 检查、跑到数值
+    breakdown 约 22 iters，修复后本轮 L16 6-rank 非均匀 coarse_its 44→6。
+  * 非均匀 coarse 默认改走逐 RHS 原生 `applyMultigridACoarseSolveQsw`
+    （axis-separable 原生 coarse wide dslash + 真残差/容差），因 host
+    replicated scalar matvec 对 B=2 的 6 次迭代 0.222s 慢于原生逐 RHS
+    0.147s；uniform 仍走 host lockstep replicated batch。
+  * `applyCloverWideMgFgmresBatchQsw` 删除非均匀 sequential fallback：
+    axis-separable 非均匀 fine/coarse 块直接走 fused batch；校验 fine/coarse
+    axis 表；`use_v8` 增加 Gy=Gz=1 条件并按实测对非均匀 B<=2 禁用 v8
+    （8-lane padding 开销大于融合收益）；`use_v8_tx` 依赖 `use_v8`。
+  * 非均匀 B>2 保持 v8；最终默认：B2 scalar batch + 逐 RHS 原生 coarse，
+    B8 v8 batch + 逐 RHS 原生 coarse。
+- SW 计算节点实测（6 rank grid(2,1,1,3)，L16 非均匀 local T=12/12/8，
+  coarse T=3/3/2，`PYQSW_MG_FINE64=1` mixed c128 API/c64 coarse）：
+  * Job12028192（host 非均匀 variable-offset fused B2，v8，未加 tol 早停）：
+    st0 its[2,2] true_rel3.547e-14 s2.344，coarse host 1.652s（确认 host
+    scalar matvec 为瓶颈，性能负结果）。
+  * Job12028370（+ per-RHS tol 早停）：B2 s0.918，coarse0.223（6 iters），
+    true_rel3.564e-14；Job12028438（NO_V8 标量路径）：s0.775，
+    coarse0.222、post0.282，true_rel3.543e-14。
+  * Job12028600（逐 RHS 原生 coarse + 非均匀 B2 自动禁用 v8）：B2
+    **s0.701**，coarse0.147、post0.280，true_rel3.541e-14；对比顺序单源
+    fallback Job12026075 **s0.771**（true_rel3.541e-14）→ **1.10×**。
+  * Job12028641（B8 v8 + 原生 coarse）：B8 **s1.909**，coarse0.562，
+    true_rel3.552e-14。
+  * 最终生产库 **1579946 B** sha256
+    `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
+    （host `3ab4439c…3e30`，slave/头文件不变）：
+    - Job12028892 最终 B2（无 profile）：**s0.698**，its[2,2] true_rel
+      [3.541e-14,3.541e-14] finite，Galerkin4.870039e-7；
+    - Job12028950 最终 B8 v8：**s1.898**，its全2 true_rel全3.552e-14
+      finite；Job12028988 同库 B8 顺序单源基线 **s3.086**
+      （true_rel3.541e-14）→ fused **1.626×**（1.898 vs 3.086）。
+  * 均匀回归（逻辑同构前序构建，之后仅加 opt-in env 注释/gate）：
+    - Job12028670 L8 单 rank `probe_legacy_mg_mixed_align`：Galerkin
+      4.343403e-7、OLD_MG its2 true_rel1.683583e-14 s0.142、ROUTE_DIRECT
+      diff0、WARM diff0、PRECOND ref_rel1.354e-7、GROUP1.683583e-14、
+      MRHS its[2,2] true_rel1.681e-14/1.675e-14（tol 早停后微小差异，仍远
+      低于门禁与历史 Job11982447 同量级）。
+    - Job12028790 均匀 2-rank x-split L8 mixed MRHS：Galerkin3.721373e-7、
+      solve its2 true_rel2.153065e-14 s0.139、V-cycle deterministic、
+      MRHS st0 its[2,2] true_rel2.108e-14/2.119e-14 s0.186，验证 uniform
+      多 rank 的 variable-offset cache/exchange 与早期收敛路径正确。
+- 本地：`test_placeholder`/`test_einsum`/`test_qsw` 84 tests OK（1 skipped）；
+  远端临时探针/备份/日志已清理，最终生产库与源码保持同步；无队列作业。

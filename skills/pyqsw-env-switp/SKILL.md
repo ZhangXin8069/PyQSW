@@ -956,3 +956,27 @@ metadata:
   按 chunk 容量惰性分配/复用），L16 tile1 3281.73→3214.97ms（tile2
   2462.29ms），L8 253.47/185.99ms，maxdiff0；生产库 1579869B sha
   `cc44aa57…d74d`（host `7bf0905e…782c`）。
+
+- **2026-12-27 非均匀 wide-MG fused batch / batch coarse 经验**（详见
+  `logs/v20261227060900.txt` 与 `references/environment-facts.md`）：
+  * axis-separable 非均匀 wide-MG fused batch 已默认启用（L16 6-rank
+    grid(2,1,1,3) B2 0.698s vs 顺序0.771s=1.10×、B8 1.898s vs 3.086s=1.626×，
+    true_rel3.541e-14/3.552e-14）。非均匀 coarse 默认逐 RHS 原生
+    `applyMultigridACoarseSolveQsw`；host replicated scalar matvec 对该小 coarse
+    块较慢（B2 0.222s vs 原生0.147s），host 变步长路径仅
+    `PYQSW_MG_COARSE_HOST_NONUNIFORM=1` opt-in。
+  * 排查发现 uniform batch coarse 原无 tol 早停，跑至 breakdown 约22 iters；
+    加每 RHS 相对残差全 reduce 早停后 coarse_its 44→6（单次求解 coarse
+    0.223s→0.147? 原生通道；host 通道 1.652→0.223s），注意 batch coarse 的
+    `tol` 与单源 solver 契约一致。
+  * 非均匀 B<=2 禁用 v8：8-lane 只填2 lane，B2 v8 fused 0.918s vs scalar
+    batch 0.775s；B8 v8 满 lane 优于 scalar（B8 fused 1.898s）。`use_v8` 同时
+    要求 Gy=Gz=1（非 v8 batch 已支持任意 4D）。
+  * SW 构建经验：本轮仅改 host `qsw_host.c`，采用“备份原 source+so → patch →
+    `swgcc -O3 -mhost -fPIC -DQSW_WITH_MPI ... -c qsw_host.c` → `-mdynamic -shared`
+    复用 `build/qsw_slave.o`/`build/qsw_hop_span.o` 重链”，产物 1579946B sha
+    `a83f4577…94a0`（host `3ab4439c…3e30`）；临时 patch/backup/probe/log 已清理。
+  * 回归命令：`probe_a5_mixed_mg_mpi_nonuniform.py`（6 rank 非均匀 mixed MG）/
+    `probe_legacy_mg_mixed_align.py --lat l8`（uniform 单 rank MRHS）/
+    `probe_a5_mixed_mg_mpi_mrhs.py --lat l8 --grid 2,1,1,1`（uniform 2-rank
+    MRHS）；所有优化迁移仍以 L8/L16 maxdiff/真残差 fail-closed 为准。

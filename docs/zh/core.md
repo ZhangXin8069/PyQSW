@@ -112,7 +112,8 @@ fake-MPI 仍不可靠，真实 L16 规模进程对比待续。
 L8/L16 独立参考与 L24/L32 真实 gauge 验证（Jobs11997653/11997441/11997974/
 11998298/11999757；L32 Clover+BiCGStab solve2.24–2.47s、rel3.879e-7 finite）。
 axis-separable 非均匀 local dims 已贯通 Legacy-MG 栈（tagged builder/demux
-MPI allgather 全局原点、batch wide-MG 顺序单源回退；Jobs12002157/12004371），
+MPI allgather 全局原点、batch wide-MG fused 路径；Jobs12002157/12004371/
+12028892/12028950/12028988），
 native Gauss/Stout 在非均匀 6-rank 上与单 rank 全局参考逐位 maxdiff0
 （Jobs12002840/12004909）。plain/mixed multi-RHS 复用已算真残差去除重复
 Dirac，使 L16 mixed 单源 solve 提升约4.4%、L16 plain c128 solve-only
@@ -650,3 +651,16 @@ diff=0；Dirac 真残差 3.3e-16–1.6e-7；V-cycle vs 独立参考 1.7e-16–1.
 `verifyCloverMultigridQsw` 优先校验 compact odd-Schur 资产（支持 MPI），保留历史
 full-time 布局回落；levels=1 保留 fine-only 参考，levels>2 与 mixed persistent
 V-cycle 显式 fail-closed。
+
+**非均匀 batch wide-MG 与 batch coarse 收敛修复（2026-12-27，A5/A6）：**
+`applyCloverWideMgFgmresBatchQsw` 对 axis-separable 非均匀 fine/coarse 块走
+fused 路径（删除顺序单源回退）：fine halo 只依赖非法向三轴（axis-neighbors
+共享尺寸）、fine/coarse 每 rank 局部整除块、coarse 默认逐 RHS 原生
+`applyMultigridACoarseSolveQsw`（tol 早停）；uniform coarse 仍走 host
+replicated lockstep batch，并增加每 RHS 相对残差全 reduce 早停（coarse_its 44→6）。
+`QswCoarseNbCache` 泛化为 axis-separable 变步长 gather 偏移/peer 表与变长
+P2P exchange，host 变步长 replicated 路径保留 `PYQSW_MG_COARSE_HOST_NONUNIFORM=1`
+opt-in。非均匀 B<=2 禁用 v8（lane padding 负收益）。L16 6-rank grid(2,1,1,3)
+B2 fused **0.698s vs 顺序0.771s（1.10×）**、B8 fused **1.898s vs 顺序3.086s
+（1.626×）**，true_rel 3.541e-14/3.552e-14 finite；uniform L8 单 rank/2-rank
+MRHS 回归 PASS（Jobs12028670/12028790）。详见 `logs/v20261227060900.txt`。

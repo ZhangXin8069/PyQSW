@@ -131,8 +131,8 @@ unreliable under SWPyTorch; L16-scale real-process runs are pending.
 gauges (Jobs11997653/11997441/11997974/11998298/11999757; L32 Clover+BiCGStab
 solve 2.24-2.47s, rel3.879e-7 finite).  Axis-separable nonuniform local dims
 are now supported across the legacy MG stack (tagged builder/demux global
-origins via MPI allgather, batch wide-MG sequential single-RHS fallback;
-Jobs12002157/12004371) and native Gauss/Stout match single-rank global
+origins via MPI allgather, batch wide-MG fused path; Jobs12002157/12004371/
+12028892/12028950/12028988) and native Gauss/Stout match single-rank global
 references bitwise on nonuniform 6-rank grids (Jobs12002840/12004909).
 Plain and mixed multi-RHS solvers reuse already computed true residuals to
 remove duplicate Dirac matvecs, improving L16 mixed single-source solve by
@@ -857,3 +857,22 @@ true residual 3.3e-16..1.6e-7; V-cycle vs independent reference 1.7e-16..
 first (MPI aware) and retains the historical full-time fallback; levels=1
 remains the fine-only reference, while levels>2 and mixed persistent
 V-cycles fail closed.
+
+**Nonuniform batch wide-MG and batch coarse convergence fix (2026-12-27,
+A5/A6):** `applyCloverWideMgFgmresBatchQsw` now runs fused wide-MG for
+axis-separable nonuniform fine/coarse blocks (the sequential single-RHS
+fallback was removed): fine halo faces depend only on the three non-normal
+axes (shared by axis neighbors), each rank has its own divisible fine/coarse
+block, and nonuniform coarse blocks default to per-RHS native
+`applyMultigridACoarseSolveQsw` with tolerance stopping.  Uniform coarse blocks
+keep the host replicated lockstep batch path and now stop early once every
+RHS meets the relative residual tolerance (all-reduced after each BiCGStab
+step; coarse_its 44 -> 6 in the measured case).  `QswCoarseNbCache` was
+generalized to axis-separable variable gather offsets / peer tables and
+variable-size point-to-point exchange; the host variable-offset replicated
+path remains opt-in via `PYQSW_MG_COARSE_HOST_NONUNIFORM=1`.  Nonuniform B<=2
+disables v8 (lane-padding overhead exceeds fusion gain).  L16 6-rank
+grid(2,1,1,3): B2 fused **0.698 s vs sequential 0.771 s (1.10x)**, B8 fused
+**1.898 s vs sequential 3.086 s (1.626x)**, true_rel 3.541e-14/3.552e-14
+finite; uniform L8 single-rank/2-rank MRHS regressions PASS
+(Jobs12028670/12028790).  Details in `logs/v20261227060900.txt`.

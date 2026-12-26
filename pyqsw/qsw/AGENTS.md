@@ -583,3 +583,17 @@
   scale），B=1 保持 site-major compact2；L16 mixed 3529.50/2803.27→
   3283.44/2473.15ms（-7.0%/-11.8%，maxdiff0），L8 mixed 256.65/198.31→
   252.34/186.71ms（maxdiff0）；生产库 1579821B sha256 `8cf622d2…557d`。
+
+## 2026-12-27 更新（非均匀 wide-MG fused batch / batch coarse tol 早停）
+
+- `applyCloverWideMgFgmresBatchQsw`（c128+c64 mirror）默认支持 axis-separable
+  非均匀 fine/coarse 块，删除顺序单源 fallback；非均匀 coarse 默认逐 RHS 原生
+  `applyMultigridACoarseSolveQsw`，uniform coarse 保留 host replicated lockstep
+  batch 并增加每 RHS 相对残差早停（`coarse_its` 44→6）；host 变步长 replicated
+  非均匀路径 opt-in `PYQSW_MG_COARSE_HOST_NONUNIFORM=1`。
+- `QswCoarseNbCache` 泛化为变步长 gather 偏移/peer 表与变长 P2P exchange；
+  非均匀 B<=2 禁用 v8 改 scalar batch；`pyqsw/qsw/qsw.py` docstring 已同步。
+- 实测：L16 6-rank 非均匀 grid(2,1,1,3) B2 **0.698s vs 顺序0.771s**（1.10×）、
+  B8 **1.898s vs 顺序3.086s**（1.626×），true_rel3.541e-14/3.552e-14 finite；
+  uniform L8 单 rank/2-rank MRHS 回归 PASS（Jobs12028670/12028790）；最终生产库
+  1579946B sha256 `a83f4577…94a0`。详见日志 v20261227060900.txt。

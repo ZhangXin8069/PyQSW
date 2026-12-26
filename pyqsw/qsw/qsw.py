@@ -863,6 +863,10 @@ def applyCloverWideMgFgmresBatchQsw(
 
     full_out_batch/full_rhs_batch layout is [n_rhs][2][e*half_sites]
     complex128; iterations/converged/final_true_residual are per-RHS arrays.
+    Supports single-rank, uniform multi-rank, and axis-separable non-uniform
+    multi-rank fine/coarse blocks; non-uniform coarse blocks solve per RHS
+    with the native distributed coarse solver, while uniform coarse blocks
+    use the replicated lockstep batch path with per-RHS tolerance stopping.
     """
     fn = _load_library().applyCloverWideMgFgmresBatchQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)

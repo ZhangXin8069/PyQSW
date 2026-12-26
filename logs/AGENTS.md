@@ -1320,3 +1320,4 @@
 - `v20261227051800.txt` — A5/A6 非均匀 fused batch 试验：绕过 fallback + coarse 逐 RHS 单源 fallback 后 Job12026751 功能通过（its[2,2]、true_rel3.552e-14、s0.824s）但慢于现有顺序 fallback 0.771s（无 fused halo 收益），已回退实验并重链生产库1579869B sha ccef3c1b；L8 smoke Job12026914 maxdiff0。
 - `v20261227052400.txt` — B5 真实 SWPyTorch 2-MPE compact parity 标准 L8 8x8x8x16（8192 sites）PASS：x_p1 12.78–12.79s、t_p0 12.63–12.63s，16/16 maxdiff0/rel0 finite，torch导入14.19s（Job12027130）；临时探针清理。
 - `v20261227053000.txt` — B1 真实 SWPyTorch 2-MPE LegacyMultigrid 标准 L8 8x8x8x16（8192 sites）PASS：init71.64s、solve10.98s its2、rel1.927607e-5 finite（Job12027333）；临时探针清理。
+- `v20261227060900.txt` — A5/A6 非均匀 axis-separable fused batch + batch coarse tol 早停/逐 RHS 原生 coarse：B2 0.698 vs 顺序0.771（1.10×）、B8 1.898 vs 3.086（1.626×），true_rel3.541e-14/3.552e-14；uniform L8 单 rank/2-rank MRHS 回归 PASS；生产库1579946B sha a83f4577；Jobs12028192/12028370/12028438/12028600/12028641/12028892/12028950/12028988/12028670/12028790。

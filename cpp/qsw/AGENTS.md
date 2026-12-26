@@ -1085,3 +1085,33 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   true_rel3.540994e-14、batch st0 its[2,2] true_rel3.541e-14 s0.771）；
   mixed 2-rank x-split Job12026163 c128 mixed 1084.39/721.04ms maxdiff0、
   c64 plain 245.07/245.06ms maxdiff0。
+
+## 2026-12-27 — A5/A6 非均匀 wide-MG fused batch 与 batch coarse 收敛
+
+- `applyCloverWideMgFgmresBatchQsw` 支持 axis-separable 非均匀 fine/coarse 块并
+  删除此前 sequential single-RHS 回退：fine halo 尺寸仅依赖非法向三轴（axis
+  neighbors 共享），每 rank 局部 fine/coarse 整除块由 `mg_transfer_v8_supported`
+  与局部 transfer 处理；校验 fine/coarse axis 表（`mg_axis_tables`）。
+- `QswCoarseNbCache` 泛化为 axis-separable 变步长 gather 布局：`rank_off/
+  rank_elems/rank_vol` 与每 `(site,slot)` 的 `nb_off/nb_vol/nb_peer`；
+  `coarse_nb_exchange` 使用变长 per-peer 点对点（sender 本地块字节数，receiver
+  按 peer 块大小与专属 gather 偏移）；`coarse_rep_matvec_c64` 用 neighbor
+  vol stride；host 变步长 replicated 非均匀路径保留
+  `PYQSW_MG_COARSE_HOST_NONUNIFORM=1` opt-in（默认非均匀改走逐 RHS 原生
+  `applyMultigridACoarseSolveQsw`，因 host scalar replicated matvec 对 B2
+  慢于原生；L16 6-rank B2 host0.222 vs 原生0.147s）。
+- `applyMultigridACoarseSolveBatchQsw` 增加每 RHS 相对残差收敛早停：更新后
+  本地 ||r||² 经 MPI_Allreduce，全部 RHS `||r||/||b|| < tol` 才结束（此前
+  uniform batch coarse 无 tol 检查跑到 breakdown；L16 6-rank coarse_its 44→6）。
+- `use_v8` 要求 `grid[1]==grid[2]==1`（非 v8 标量 batch 支持任意 4D）；非均匀
+  `n_rhs<=2` 禁用 v8（8-lane padding 负收益，B2 0.918→0.775s）；`use_v8_tx`
+  依赖 `use_v8`。
+- 实测（6 rank grid(2,1,1,3)，L16 非均匀，mixed c128/c64 fine64）：
+  B2 最终 **0.698s vs 顺序0.771s（1.10×）**、true_rel3.541e-14；
+  B8 最终 **1.898s vs 顺序3.086s（1.626×）**、true_rel3.552e-14；
+  uniform L8 单 rank `probe_legacy_mg_mixed_align` 与 2-rank x-split
+  `probe_a5_mixed_mg_mpi_mrhs` 回归 PASS（Jobs12028670/12028790）。
+- 最终生产库 **1579946 B** sha256
+  `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
+  （host `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`，
+  slave/头文件不变）；详见日志 `logs/v20261227060900.txt`。

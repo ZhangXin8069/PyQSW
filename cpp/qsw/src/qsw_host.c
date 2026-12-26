@@ -7551,37 +7551,124 @@ QSW_API int applyMultigridACoarseSolveQsw(
  * Allgathers the B local coarse vectors once, then each rank evaluates its
  * local stencil rows (33 shifts, shared coefficients across B RHS) against
  * the replicated global neighbor fields.  Avoids per-RHS slave spawns and
- * per-direction halo messages of the scalar distributed coarse dslash. */
+ * per-direction halo messages of the scalar distributed coarse dslash.
+ * Supports axis-separable non-uniform grids: each rank block has its own
+ * local volume/layout inside the concatenated gather (variable offsets,
+ * variable-point-to-point peer exchange, per-neighbor volume stride). */
 typedef struct {
     int valid, E, X, Y, Z, T, n_rhs, nranks;
     int grid[4], coord[4];
+    uint64_t axis_sig;
+    int64_t total_elems;
+    int64_t *rank_off;
+    int64_t *rank_elems;
+    int64_t *rank_vol;
     int64_t *nb_off;
+    int64_t *nb_vol;
+    int *nb_peer;
 } QswCoarseNbCache;
 static QswCoarseNbCache g_coarse_nb_cache;
 
-static const int64_t *coarse_nb_table(const QswBase *b, int E, int X,
-                                      int Y, int Z, int T, int n_rhs,
-                                      int nranks)
+static void coarse_nb_cache_free(QswCoarseNbCache *c)
+{
+    free(c->rank_off);
+    free(c->rank_elems);
+    free(c->rank_vol);
+    free(c->nb_off);
+    free(c->nb_vol);
+    free(c->nb_peer);
+    memset(c, 0, sizeof(*c));
+}
+
+static uint64_t coarse_axis_sig(const QswBase *b,
+                                const int axis[4][QSW_MG_AXIS_MAX],
+                                const int64_t G[4])
+{
+    uint64_t sig = UINT64_C(1469598103934665603);
+    int d, k;
+    for (d = 0; d < 4; ++d) {
+        sig = (sig ^ (uint64_t)(uint32_t)b->grid[d]) *
+              UINT64_C(1099511628211);
+        sig = (sig ^ (uint64_t)G[d]) * UINT64_C(1099511628211);
+        for (k = 0; k < b->grid[d]; ++k)
+            sig = (sig ^ (uint64_t)(uint32_t)axis[d][k]) *
+                  UINT64_C(1099511628211);
+    }
+    return sig;
+}
+
+static const QswCoarseNbCache *coarse_nb_table(
+    const QswBase *b, int E, int X, int Y, int Z, int T, int n_rhs,
+    int nranks, const int axis[4][QSW_MG_AXIS_MAX], const int64_t G[4])
 {
     QswCoarseNbCache *c = &g_coarse_nb_cache;
-    int gd[4], G[4], cidx;
-    int64_t rank_elems = (int64_t)n_rhs * E * ((int64_t)X * Y * Z * T);
+    int gd[4];
+    int64_t origin[4][QSW_MG_AXIS_MAX];
     int64_t vol = (int64_t)X * Y * Z * T;
+    uint64_t sig;
+    int d, k, r, cidx;
     static const int pairs[6][2] = {
         {0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}
     };
+    if (vol <= 0 || E <= 0 || n_rhs <= 0 || nranks <= 0) return 0;
+    for (d = 0; d < 4; ++d) gd[d] = b->grid[d];
+    sig = coarse_axis_sig(b, axis, G);
     if (c->valid && c->E == E && c->X == X && c->Y == Y && c->Z == Z &&
         c->T == T && c->n_rhs == n_rhs && c->nranks == nranks &&
+        c->axis_sig == sig &&
         memcmp(c->grid, b->grid, sizeof(gd)) == 0 &&
         memcmp(c->coord, b->coord, sizeof(gd)) == 0)
-        return c->nb_off;
-    free(c->nb_off);
+        return c;
+    coarse_nb_cache_free(c);
+    for (d = 0; d < 4; ++d) {
+        int64_t acc = 0;
+        int64_t expect = (d == 0) ? X : (d == 1) ? Y : (d == 2) ? Z : T;
+        if (gd[d] <= 0 || b->coord[d] < 0 || b->coord[d] >= gd[d])
+            return 0;
+        for (k = 0; k < gd[d]; ++k) {
+            if (axis[d][k] <= 0) return 0;
+            origin[d][k] = acc;
+            acc += axis[d][k];
+        }
+        if (acc != G[d]) return 0;
+        if (axis[d][b->coord[d]] != expect) return 0;
+    }
+    c->rank_off = (int64_t *)malloc((size_t)nranks * sizeof(int64_t));
+    c->rank_elems = (int64_t *)malloc((size_t)nranks * sizeof(int64_t));
+    c->rank_vol = (int64_t *)malloc((size_t)nranks * sizeof(int64_t));
     c->nb_off = (int64_t *)malloc((size_t)vol * 33u * sizeof(int64_t));
-    if (c->nb_off == 0) { memset(c, 0, sizeof(*c)); return 0; }
-    for (cidx = 0; cidx < 4; ++cidx) {
-        gd[cidx] = b->grid[cidx];
-        G[cidx] = gd[cidx] * ((cidx == 0) ? X : (cidx == 1) ? Y :
-                              (cidx == 2) ? Z : T);
+    c->nb_vol = (int64_t *)malloc((size_t)vol * 33u * sizeof(int64_t));
+    c->nb_peer = (int *)malloc((size_t)vol * 33u * sizeof(int));
+    if (c->rank_off == 0 || c->rank_elems == 0 || c->rank_vol == 0 ||
+        c->nb_off == 0 || c->nb_vol == 0 || c->nb_peer == 0) {
+        coarse_nb_cache_free(c);
+        return 0;
+    }
+    {
+        int64_t off = 0;
+        for (r = 0; r < nranks; ++r) {
+            int rem = r, coord_r[4], vol_r = 1;
+            int64_t elems;
+            for (d = 3; d >= 0; --d) {
+                coord_r[d] = rem % gd[d];
+                rem /= gd[d];
+                vol_r *= axis[d][coord_r[d]];
+            }
+            if (rem != 0 || vol_r <= 0) {
+                coarse_nb_cache_free(c);
+                return 0;
+            }
+            elems = (int64_t)n_rhs * E * (int64_t)vol_r;
+            if (elems <= 0 || off > INT64_MAX - elems) {
+                coarse_nb_cache_free(c);
+                return 0;
+            }
+            c->rank_off[r] = off;
+            c->rank_elems[r] = elems;
+            c->rank_vol[r] = vol_r;
+            off += elems;
+        }
+        c->total_elems = off;
     }
     for (cidx = 0; cidx < (int)vol; ++cidx) {
         int t = cidx % T, rem = cidx / T;
@@ -7589,18 +7676,18 @@ static const int64_t *coarse_nb_table(const QswBase *b, int E, int X,
         int y = rem % Y, x = rem / Y;
         int g0[4];
         int slot;
-        g0[0] = b->coord[0] * X + x;
-        g0[1] = b->coord[1] * Y + y;
-        g0[2] = b->coord[2] * Z + z;
-        g0[3] = b->coord[3] * T + t;
+        g0[0] = (int)(origin[0][b->coord[0]] + x);
+        g0[1] = (int)(origin[1][b->coord[1]] + y);
+        g0[2] = (int)(origin[2][b->coord[2]] + z);
+        g0[3] = (int)(origin[3][b->coord[3]] + t);
         for (slot = 0; slot < 33; ++slot) {
             int ds[4] = {0, 0, 0, 0};
-            int ng[4], cx[4], lx[4], li, rk, j;
-            int64_t off;
+            int cx[4], lx[4], j, rk;
+            int64_t li, off, vp = 1;
             if (slot >= 1 && slot <= 8) {
                 int idx = slot - 1;
-                int pm = idx / 4, d = idx % 4;
-                ds[d] = (pm == 0) ? 1 : -1;
+                int pm = idx / 4, dd = idx % 4;
+                ds[dd] = (pm == 0) ? 1 : -1;
             } else if (slot >= 9) {
                 int dslot = slot - 9;
                 int pi = dslot / 4, rem2 = dslot % 4;
@@ -7610,33 +7697,43 @@ static const int64_t *coarse_nb_table(const QswBase *b, int E, int X,
             }
             for (j = 0; j < 4; ++j) {
                 int v = g0[j] + ds[j];
-                int ld = (j == 0) ? X : (j == 1) ? Y : (j == 2) ? Z : T;
-                ng[j] = ((v % G[j]) + G[j]) % G[j];
-                cx[j] = ng[j] / ld;
-                lx[j] = ng[j] - cx[j] * ld;
+                int ng = (int)(((int64_t)v % G[j] + G[j]) % G[j]);
+                int seg = 0;
+                while (seg < gd[j] - 1 &&
+                       ng >= origin[j][seg] + axis[j][seg])
+                    ++seg;
+                cx[j] = seg;
+                lx[j] = (int)(ng - origin[j][seg]);
+                vp *= axis[j][seg];
             }
-            rk = (int)((((int64_t)cx[0] * gd[1] + cx[1]) * gd[2] +
-                        cx[2]) * gd[3] + cx[3]);
-            li = (int)((((int64_t)lx[0] * Y + lx[1]) * Z + lx[2]) *
-                       T + lx[3]);
-            off = (int64_t)rk * rank_elems + li;
+            rk = cx[3] + gd[3] * (cx[2] + gd[2] *
+                 (cx[1] + gd[1] * cx[0]));
+            if (rk < 0 || rk >= nranks) {
+                coarse_nb_cache_free(c);
+                return 0;
+            }
+            li = (((int64_t)lx[0] * axis[1][cx[1]] + lx[1]) *
+                  axis[2][cx[2]] + lx[2]) * axis[3][cx[3]] + lx[3];
+            off = c->rank_off[rk] + li;
             c->nb_off[(int64_t)cidx * 33 + slot] = off;
+            c->nb_vol[(int64_t)cidx * 33 + slot] = vp;
+            c->nb_peer[(int64_t)cidx * 33 + slot] = rk;
         }
     }
     c->valid = 1;
     c->E = E; c->X = X; c->Y = Y; c->Z = Z; c->T = T;
     c->n_rhs = n_rhs; c->nranks = nranks;
+    c->axis_sig = sig;
     memcpy(c->grid, b->grid, sizeof(gd));
     memcpy(c->coord, b->coord, sizeof(gd));
-    return c->nb_off;
+    return c;
 }
 
-static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
-                                 int Z, int T,
+static int coarse_rep_matvec_c64(int E, int X, int Y, int Z, int T,
                                  const void *sitting, const void *hop_nn,
-                                 const void *hop_diag,
-                                 int n_rhs, int nranks, const void *gather,
-                                 void *out_local)
+                                 const void *hop_diag, int n_rhs,
+                                 const QswCoarseNbCache *cache,
+                                 const void *gather, void *out_local)
 {
     const qsw_c64 *sit = (const qsw_c64 *)sitting;
     const qsw_c64 *nn = (const qsw_c64 *)hop_nn;
@@ -7644,11 +7741,12 @@ static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
     const qsw_c64 *gin = (const qsw_c64 *)gather;
     qsw_c64 *out = (qsw_c64 *)out_local;
     int64_t vol = (int64_t)X * Y * Z * T;
-    const int64_t *nb_off;
+    const int64_t *nb_off, *nb_vol;
     int c, slot;
     if (n_rhs <= 0 || n_rhs > 16 || E <= 0 || E > 64) return QSW_STATUS_INVALID;
-    nb_off = coarse_nb_table(b, E, X, Y, Z, T, n_rhs, nranks);
-    if (nb_off == 0) return QSW_STATUS_MEMORY;
+    if (cache == 0 || !cache->valid) return QSW_STATUS_INTERNAL;
+    nb_off = cache->nb_off;
+    nb_vol = cache->nb_vol;
     memset(out, 0, (size_t)n_rhs * (size_t)E * (size_t)vol *
                     sizeof(qsw_c64));
     /* Coefficient-streaming order: for each slot and (j,e) matrix element,
@@ -7679,13 +7777,14 @@ static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
             for (e = 0; e < E; ++e) {
                 const qsw_c64 *coefb = cbase +
                     (int64_t)(j * E + e) * vol;
-                int64_t eoff = (int64_t)e * vol;
                 for (c = 0; c < (int)vol; ++c) {
                     qsw_c64 coef = coefb[c];
-                    int64_t base = nb_off[(int64_t)c * 33 + slot] + eoff;
+                    int64_t idx = (int64_t)c * 33 + slot;
+                    int64_t vp = nb_vol[idx];
+                    const qsw_c64 *src0 = gin + nb_off[idx] +
+                                          (int64_t)e * vp;
                     for (rr = 0; rr < n_rhs; ++rr) {
-                        const qsw_c64 *xp =
-                            gin + base + (int64_t)rr * E * vol;
+                        const qsw_c64 *xp = src0 + (int64_t)rr * E * vp;
                         qsw_c64 *op = out +
                             (int64_t)(rr * E + j) * vol + c;
                         float xr = xp->re, xi = xp->im;
@@ -7700,31 +7799,28 @@ static int coarse_rep_matvec_c64(const QswBase *b, int E, int X, int Y,
 }
 
 #ifdef QSW_WITH_MPI
-/* Sparse neighbor exchange for the replicated coarse-matvec input.  When the
- * local coarse block is X=1,T=1 and the process grid only splits x/t
- * (Gy=Gz=1), the 33-point stencil needs only this rank plus its eight
- * (dx,dt) neighbors, so the full 9 KB*nranks allgather is replaced by eight
- * small point-to-point exchanges placed at the same gather[rank] offsets. */
+/* Sparse neighbor exchange for replicated coarse-matvec input.  Derives the
+ * distinct neighbor ranks from the cached 33-shift table and exchanges each
+ * rank's own variable-size [r][E][local_site] block into the peer-specific
+ * gather offset; supports axis-separable non-uniform local volumes. */
 static int coarse_nb_exchange(const QswBase *b, const void *local,
-                              void *gather, size_t bytes_local,
-                              int myrank, int nranks,
-                              const int64_t *nb_off, int64_t vol,
-                              int64_t rank_elems)
+                              void *gather, int myrank, int nranks,
+                              const QswCoarseNbCache *cache,
+                              size_t bytes_local)
 {
     int peers[64], npeers = 0, i, j;
-    int count = (int)bytes_local;
     MPI_Request reqs[128];
     int nreq = 0;
     int64_t c, slot;
+    if (cache == 0 || !cache->valid || myrank < 0 || myrank >= nranks)
+        return QSW_STATUS_INTERNAL;
     if (bytes_local > (size_t)INT_MAX) return QSW_STATUS_MEMORY;
-    memcpy((char *)gather + (size_t)myrank * bytes_local, local,
-           bytes_local);
-    /* Derive the distinct neighbor ranks from the cached 33-shift index
-     * table itself, so arbitrary local coarse dims / axis splits (e.g. L32
-     * Xc=2 or Tc=2, L48 Xc=3) use the same sparse full-block exchange. */
-    for (c = 0; c < vol; ++c) {
+    memcpy((char *)gather +
+               (size_t)cache->rank_off[myrank] * sizeof(qsw_c64),
+           local, bytes_local);
+    for (c = 0; c < cache->rank_vol[myrank]; ++c) {
         for (slot = 0; slot < 33; ++slot) {
-            int peer = (int)(nb_off[c * 33 + slot] / rank_elems);
+            int peer = cache->nb_peer[(int64_t)c * 33 + slot];
             if (peer == myrank || peer < 0 || peer >= nranks) continue;
             for (j = 0; j < npeers; ++j)
                 if (peers[j] == peer) break;
@@ -7741,12 +7837,23 @@ static int coarse_nb_exchange(const QswBase *b, const void *local,
         MPI_Comm comm = MPI_COMM_WORLD;
         int send_tag = 4300 + myrank * nranks + peer;
         int recv_tag = 4300 + peer * nranks + myrank;
+        size_t peer_bytes;
+        int recv_count, send_count;
+        if (cache->rank_elems[peer] <= 0 ||
+            (uint64_t)cache->rank_elems[peer] >
+                (uint64_t)SIZE_MAX / sizeof(qsw_c64))
+            return QSW_STATUS_MEMORY;
+        peer_bytes = (size_t)cache->rank_elems[peer] * sizeof(qsw_c64);
+        if (peer_bytes > (size_t)INT_MAX) return QSW_STATUS_MEMORY;
+        recv_count = (int)peer_bytes;
+        send_count = (int)bytes_local;
         qsw_comm_for_rank(peer, &pr, &comm);
         if (q_mpi_irecv((void *)((char *)gather +
-                                 (size_t)peer * bytes_local),
-                        count, MPI_BYTE, pr, recv_tag, comm,
+                                 (size_t)cache->rank_off[peer] *
+                                     sizeof(qsw_c64)),
+                        recv_count, MPI_BYTE, pr, recv_tag, comm,
                         &reqs[nreq++]) != MPI_SUCCESS ||
-            q_mpi_isend((void *)local, count, MPI_BYTE, pr, send_tag,
+            q_mpi_isend((void *)local, send_count, MPI_BYTE, pr, send_tag,
                         comm, &reqs[nreq++]) != MPI_SUCCESS)
             return QSW_STATUS_INTERNAL;
     }
@@ -7759,8 +7866,13 @@ static int coarse_nb_exchange(const QswBase *b, const void *local,
 
 /* Lockstep batch version of applyMultigridACoarseSolveQsw for c64 coarse
  * fields: B RHS BiCGStab recurrences sharing replicated-input matvec and
- * batched MPI collective dots.  Runs exactly max_iter steps (CUDA coarse
- * min_iters=8 contract with tiny coarse tol); returns iterations in *out_it. */
+ * batched MPI collective dots.  Convergence checks the per-RHS relative
+ * residual against tol after each iteration (matching the single-RHS native
+ * coarse solver contract) and stops when all RHS meet tol or max_iter.
+ * Uniform axis decompositions use the host replicated batch matvec; for
+ * axis-separable non-uniform local blocks the default routes to per-RHS
+ * native applyMultigridACoarseSolveQsw (variable-offset host path opt-in via
+ * PYQSW_MG_COARSE_HOST_NONUNIFORM=1).  Returns completed iterations. */
 static int applyMultigridACoarseSolveBatchQsw(
     long long x_out_batch, long long b_in_batch, long long sitting,
     long long hop_nn, long long hop_diag, long long set_ptrs,
@@ -7771,9 +7883,9 @@ static int applyMultigridACoarseSolveBatchQsw(
     QswBase b;
     int status, E, X, Y, Z, T, dtype, it = 0, rr;
     int n_local, rank_elems, nranks = 1, vol;
-    int use_nb = 0, myrank = 0;
-    const int64_t *nb_off = 0;
-    size_t bytes_local;
+    int use_nb = 0, myrank = 0, nonuniform = 0;
+    const QswCoarseNbCache *cache = 0;
+    size_t bytes_local, gather_bytes = 0;
     void *mem = 0, *gather = 0;
     char *base;
     qsw_c64 *x, *r, *rhat, *pvec, *v, *ss, *t, *w;
@@ -7782,6 +7894,7 @@ static int applyMultigridACoarseSolveBatchQsw(
     qsw_acc rs[16], rt[16], rho_cache[16];
     int rho_valid = 0;
     double loc[256], red[256];
+    double bnorm[16], res_norm[16], res_red[16];
     if (out_it) *out_it = 0;
     if (x_out_batch == 0 || b_in_batch == 0 || sitting == 0 ||
         hop_nn == 0 || params == 0 || max_iter < 0 || n_rhs <= 0 ||
@@ -7796,42 +7909,84 @@ static int applyMultigridACoarseSolveBatchQsw(
     T = p[QSW_MG_LEVEL1_T];
     if (E <= 0 || E > 64 || X <= 0 || Y <= 0 || Z <= 0 || T <= 0)
         return QSW_STATUS_INVALID;
-    if (b.mpi_mode && mpi_multi()) {
+    for (rr = 0; rr < 4; ++rr)
+        nranks *= b.grid[rr];
+    if (nranks <= 0) return QSW_STATUS_INTERNAL;
+    {
         int local_c[4] = {X, Y, Z, T};
         int axis_c[4][QSW_MG_AXIS_MAX];
         int64_t Gc[4], Oc[4];
-        int d, k;
         if (!mg_axis_tables(&b, local_c, Gc, Oc, axis_c))
             return QSW_STATUS_UNSUPPORTED;
-        for (d = 0; d < 4; ++d)
-            for (k = 0; k < b.grid[d]; ++k)
-                if (axis_c[d][k] != local_c[d])
-                    return QSW_STATUS_UNSUPPORTED;
+        if (b.coord[0] < 0 || b.coord[0] >= b.grid[0] ||
+            b.coord[1] < 0 || b.coord[1] >= b.grid[1] ||
+            b.coord[2] < 0 || b.coord[2] >= b.grid[2] ||
+            b.coord[3] < 0 || b.coord[3] >= b.grid[3] ||
+            axis_c[0][b.coord[0]] != X || axis_c[1][b.coord[1]] != Y ||
+            axis_c[2][b.coord[2]] != Z || axis_c[3][b.coord[3]] != T)
+            return QSW_STATUS_UNSUPPORTED;
+        {
+            int d, k;
+            for (d = 0; d < 4; ++d) {
+                int own = (d == 0) ? X : (d == 1) ? Y : (d == 2) ? Z : T;
+                for (k = 0; k < b.grid[d]; ++k)
+                    if (axis_c[d][k] != own) nonuniform = 1;
+            }
+        }
+        cache = coarse_nb_table(&b, E, X, Y, Z, T, n_rhs, nranks,
+                                axis_c, Gc);
+        if (cache == 0) return QSW_STATUS_MEMORY;
     }
     vol = X * Y * Z * T;
     n_local = E * vol;
     rank_elems = n_rhs * n_local;
-    bytes_local = (size_t)rank_elems * 8u;
+    bytes_local = (size_t)rank_elems * sizeof(qsw_c64);
     if (n_rhs > INT_MAX / (E * vol)) return QSW_STATUS_MEMORY;
-    for (rr = 0; rr < 4; ++rr)
-        nranks *= b.grid[rr];
-    if (nranks <= 0) return QSW_STATUS_INTERNAL;
 #ifdef QSW_WITH_MPI
     if (b.mpi_mode && mpi_multi() && nranks > 1) {
         use_nb = 1;
         myrank = g_mpi_rank;
-        nb_off = coarse_nb_table(&b, E, X, Y, Z, T, n_rhs, nranks);
-        if (nb_off == 0) return QSW_STATUS_MEMORY;
+        if (myrank < 0 || myrank >= nranks) return QSW_STATUS_INTERNAL;
     }
 #endif
+    if (cache->rank_vol[myrank] != vol ||
+        cache->rank_elems[myrank] != rank_elems)
+        return QSW_STATUS_INTERNAL;
+    if (nonuniform) {
+        const char *he = getenv("PYQSW_MG_COARSE_HOST_NONUNIFORM");
+        int host_nonuniform = he != 0 && he[0] != '\0' && he[0] != '0';
+        if (!host_nonuniform) {
+            /* Axis-separable non-uniform local coarse blocks: the native
+             * distributed coarse BiCGStab (per RHS) is faster than the host
+             * replicated scalar matvec on the swapped/non-uniform path while
+             * preserving the same per-RHS tolerance contract.  The generic
+             * variable-offset host replicated batch path above/after remains
+             * available via PYQSW_MG_COARSE_HOST_NONUNIFORM=1. */
+            size_t per_rhs = (size_t)E * (size_t)vol * sizeof(qsw_c64);
+            int max_it = 0;
+            for (rr = 0; rr < n_rhs; ++rr) {
+                long long xo = (long long)(intptr_t)(
+                    (char *)(intptr_t)x_out_batch + (size_t)rr * per_rhs);
+                long long bi = (long long)(intptr_t)(
+                    (char *)(intptr_t)b_in_batch + (size_t)rr * per_rhs);
+                int it_r = applyMultigridACoarseSolveQsw(
+                    xo, bi, sitting, hop_nn, hop_diag, set_ptrs, params,
+                    max_iter, tol);
+                if (it_r > max_it) max_it = it_r;
+            }
+            if (out_it) *out_it = max_it;
+            return QSW_STATUS_OK;
+        }
+    }
+    if (cache->total_elems <= 0 ||
+        (uint64_t)cache->total_elems >
+            (uint64_t)SIZE_MAX / sizeof(qsw_c64))
+        return QSW_STATUS_MEMORY;
+    gather_bytes = (size_t)cache->total_elems * sizeof(qsw_c64);
     mem = malloc(bytes_local * 7u);
     if (mem == 0) return QSW_STATUS_MEMORY;
     if (nranks > 1) {
-        if ((uint64_t)bytes_local * (uint64_t)nranks > (uint64_t)SIZE_MAX) {
-            free(mem);
-            return QSW_STATUS_MEMORY;
-        }
-        gather = malloc(bytes_local * (size_t)nranks);
+        gather = malloc(gather_bytes);
         if (gather == 0) { free(mem); return QSW_STATUS_MEMORY; }
     }
     base = (char *)mem;
@@ -7848,6 +8003,42 @@ static int applyMultigridACoarseSolveBatchQsw(
     memset(v, 0, bytes_local);
     memcpy(r, (const void *)(intptr_t)b_in_batch, bytes_local);
     memcpy(rhat, (const void *)(intptr_t)b_in_batch, bytes_local);
+    for (rr = 0; rr < n_rhs; ++rr) {
+        const qsw_c64 *bb = r + (int64_t)rr * n_local;
+        double sum = 0.0;
+        int i;
+        for (i = 0; i < n_local; ++i) {
+            double ar = (double)bb[i].re, ai = (double)bb[i].im;
+            sum += ar * ar + ai * ai;
+        }
+        res_norm[rr] = sum;
+    }
+#ifdef QSW_WITH_MPI
+    if (b.mpi_mode && mpi_multi()) {
+        if (q_mpi_allreduce(res_norm, res_red, n_rhs, MPI_DOUBLE, MPI_SUM,
+                            MPI_COMM_WORLD) != MPI_SUCCESS) {
+            free(gather); free(mem); return QSW_STATUS_INTERNAL;
+        }
+        for (rr = 0; rr < n_rhs; ++rr)
+            bnorm[rr] = sqrt(res_red[rr] > 0.0 ? res_red[rr] : 0.0);
+    } else
+#endif
+    {
+        for (rr = 0; rr < n_rhs; ++rr)
+            bnorm[rr] = sqrt(res_norm[rr] > 0.0 ? res_norm[rr] : 0.0);
+    }
+    {
+        int all_zero = 1;
+        for (rr = 0; rr < n_rhs; ++rr)
+            if (bnorm[rr] != 0.0) all_zero = 0;
+        if (all_zero) {
+            memcpy((void *)(intptr_t)x_out_batch, x, bytes_local);
+            if (out_it) *out_it = 0;
+            free(gather);
+            free(mem);
+            return QSW_STATUS_OK;
+        }
+    }
     for (rr = 0; rr < n_rhs; ++rr) {
         rho[rr] = qc_make(1.0, 0.0);
         rho_old[rr] = qc_make(1.0, 0.0);
@@ -7917,9 +8108,8 @@ static int applyMultigridACoarseSolveBatchQsw(
 #ifdef QSW_WITH_MPI
                 if (use_nb) {
                     status = coarse_nb_exchange(&b, pvec, gather,
-                                                bytes_local, myrank, nranks,
-                                                nb_off, (int64_t)vol,
-                                                (int64_t)rank_elems);
+                                                myrank, nranks, cache,
+                                                bytes_local);
                     if (status != QSW_STATUS_OK) {
                         free(gather); free(mem); return status;
                     }
@@ -7934,11 +8124,11 @@ static int applyMultigridACoarseSolveBatchQsw(
                 gp = pvec;
 #endif
             }
-            status = coarse_rep_matvec_c64(&b, E, X, Y, Z, T,
+            status = coarse_rep_matvec_c64(E, X, Y, Z, T,
                                            (const void *)(intptr_t)sitting,
                                            (const void *)(intptr_t)hop_nn,
                                            (const void *)(intptr_t)hop_diag,
-                                           n_rhs, nranks, gp, v);
+                                           n_rhs, cache, gp, v);
             if (status != QSW_STATUS_OK) { free(gather); free(mem); return status; }
         }
         /* den = <rhat, v> */
@@ -7992,9 +8182,8 @@ static int applyMultigridACoarseSolveBatchQsw(
 #ifdef QSW_WITH_MPI
                 if (use_nb) {
                     status = coarse_nb_exchange(&b, ss, gather,
-                                                bytes_local, myrank, nranks,
-                                                nb_off, (int64_t)vol,
-                                                (int64_t)rank_elems);
+                                                myrank, nranks, cache,
+                                                bytes_local);
                     if (status != QSW_STATUS_OK) {
                         free(gather); free(mem); return status;
                     }
@@ -8009,11 +8198,11 @@ static int applyMultigridACoarseSolveBatchQsw(
                 gs = ss;
 #endif
             }
-            status = coarse_rep_matvec_c64(&b, E, X, Y, Z, T,
+            status = coarse_rep_matvec_c64(E, X, Y, Z, T,
                                            (const void *)(intptr_t)sitting,
                                            (const void *)(intptr_t)hop_nn,
                                            (const void *)(intptr_t)hop_diag,
-                                           n_rhs, nranks, gs, t);
+                                           n_rhs, cache, gs, t);
             if (status != QSW_STATUS_OK) { free(gather); free(mem); return status; }
         }
         /* ts = <t,ss>, tt = <t,t>, plus rs = <rhat,ss> and rt = <rhat,t>
@@ -8085,6 +8274,35 @@ static int applyMultigridACoarseSolveBatchQsw(
             rho_cache[rr] = qc_sub(rs[rr], qc_mul(omega[rr], rt[rr]));
         }
         rho_valid = 1;
+        for (rr = 0; rr < n_rhs; ++rr) {
+            const qsw_c64 *rrv = r + (int64_t)rr * n_local;
+            double sum = 0.0;
+            int i;
+            for (i = 0; i < n_local; ++i) {
+                double ar = (double)rrv[i].re, ai = (double)rrv[i].im;
+                sum += ar * ar + ai * ai;
+            }
+            res_norm[rr] = sum;
+        }
+#ifdef QSW_WITH_MPI
+        if (b.mpi_mode && mpi_multi()) {
+            if (q_mpi_allreduce(res_norm, res_red, n_rhs, MPI_DOUBLE,
+                                MPI_SUM, MPI_COMM_WORLD) != MPI_SUCCESS) {
+                free(gather); free(mem); return QSW_STATUS_INTERNAL;
+            }
+            for (rr = 0; rr < n_rhs; ++rr)
+                res_norm[rr] = res_red[rr] > 0.0 ? res_red[rr] : 0.0;
+        }
+#endif
+        {
+            int all_done = 1;
+            for (rr = 0; rr < n_rhs; ++rr) {
+                if (bnorm[rr] == 0.0) continue;
+                if (!(sqrt(res_norm[rr]) / bnorm[rr] < tol))
+                    all_done = 0;
+            }
+            if (all_done) { ++it; break; }
+        }
     }
     memcpy((void *)(intptr_t)x_out_batch, x, bytes_local);
     if (out_it) *out_it = it;
@@ -15380,7 +15598,7 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
          *v8tmp1 = 0, *v8v = 0;
     void *v8craw = 0, *v8coarse = 0;
     size_t v8_bytes = 0, coarse_v8_bytes = 0;
-    int use_v8 = 0, use_v8_tx = 0;
+    int use_v8 = 0, use_v8_tx = 0, nonuniform = 0;
     qsw_acc one8[8], neg_one8[8];
     char *cur, *Vbase, *Zbase, *rvec_b, *wvec_b, *xvec_b;
     qsw_acc *H = 0, *cs = 0, *sn = 0, *g = 0, *y = 0;
@@ -15438,17 +15656,18 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
         p[QSW_MG_LEVEL1_Z] != Zc || p[QSW_MG_LEVEL1_T] != Tc) {
         return QSW_STATUS_INVALID;
     }
-    /* The fused batch fine64 halo path assumes equal local fine/coarse
-     * volumes across ranks (equal-stride halo/v8 staging); variable local
-     * dims would truncate MPI face messages.  For axis-separable nonuniform
-     * decompositions, fall back to sequential single-RHS wide-MG solves on
-     * the same batch buffer (layout [n_rhs][2][e][half_sites] complex128). */
+    /* Validate axis-separable local decompositions for the fine and coarse
+     * levels.  The fused batch fine64 path now supports non-uniform axis
+     * splits: fine halo face sizes depend only on the three non-normal axes
+     * (shared by axis-neighbors), local restrict/prolong only needs each
+     * rank's own divisible fine/coarse block, and the coarse batch solver
+     * uses variable-offset replicated gather/exchange (coarse_nb_table). */
     if (b.mpi_mode && mpi_multi()) {
         int local_f[4] = {Xf, Yf, Zf, Tf};
         int local_c[4] = {Xc, Yc, Zc, Tc};
         int axis_c[4][QSW_MG_AXIS_MAX];
         int64_t Gc[4], Oc[4];
-        int d, k, nonuniform = 0;
+        int d, k;
         if (!mg_axis_tables(&b, local_f, Gc, Oc, axis_c))
             return QSW_STATUS_UNSUPPORTED;
         for (d = 0; d < 4; ++d)
@@ -15459,37 +15678,6 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
         for (d = 0; d < 4; ++d)
             for (k = 0; k < b.grid[d]; ++k)
                 if (axis_c[d][k] != local_c[d]) nonuniform = 1;
-        if (nonuniform) {
-            size_t per_rhs_bytes = (size_t)2u * (size_t)e *
-                (size_t)b.half_sites * sizeof(qsw_c128);
-            unsigned long long total_alloc = 0;
-            for (r = 0; r < n_rhs; ++r) {
-                int it_r = 0, cv_r = 0;
-                double fres_r = 0.0;
-                unsigned long long alloc_r = 0;
-                long long out_r = (long long)(intptr_t)(
-                    (char *)(intptr_t)full_out_batch +
-                    (size_t)r * per_rhs_bytes);
-                long long rhs_r = (long long)(intptr_t)(
-                    (char *)(intptr_t)full_rhs_batch +
-                    (size_t)r * per_rhs_bytes);
-                status = applyCloverWideMgFgmresQsw(
-                    out_r, rhs_r, gauge, clover_ee, clover_oo,
-                    clover_ee_inv, clover_oo_inv, fine_null_vectors,
-                    sitting, hop_nn, hop_diag, set_ptrs, params,
-                    E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
-                    restart, max_iter, tolerance, nu_pre, nu_post,
-                    coarse_max_iter, coarse_tol, &it_r, &cv_r, &fres_r,
-                    &alloc_r);
-                if (status != QSW_STATUS_OK) return status;
-                iterations[r] = it_r;
-                converged[r] = cv_r;
-                final_true_residual[r] = fres_r;
-                total_alloc += alloc_r;
-            }
-            *allocated_bytes = total_alloc;
-            return QSW_STATUS_OK;
-        }
     }
     mg_clover_target = parity == 0 ? (const void *)(intptr_t)clover_ee
                                    : (const void *)(intptr_t)clover_oo;
@@ -15585,7 +15773,12 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
     fine_n = (int64_t)e * (int64_t)b.half_sites;
     coarse_n = (int64_t)E * Xc * Yc * Zc * Tc;
     if (fine_n <= 0 || coarse_n <= 0) return QSW_STATUS_INVALID;
-    use_v8 = (n_rhs <= 8 && getenv("PYQSW_MG_NO_V8") == 0) ? 1 : 0;
+    /* v8 lanes process up to 8 RHS together; for non-uniform B<=2 the
+     * lane padding overhead exceeds the fused transfer/smoother gain, so
+     * the scalar batch path is selected there (measured L16 6-rank). */
+    use_v8 = (n_rhs <= 8 && b.grid[1] == 1 && b.grid[2] == 1 &&
+              getenv("PYQSW_MG_NO_V8") == 0 &&
+              !(nonuniform && n_rhs <= 2)) ? 1 : 0;
     csize = sizeof(qsw_c128);
     fine_bytes = (size_t)fine_n * csize;
     coarse_bytes = (size_t)coarse_n * csize;
@@ -15646,7 +15839,8 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
         v8craw = malloc(coarse_v8_bytes + 64u);
         if (v8craw == 0) { status = QSW_STATUS_MEMORY; goto cleanup; }
         v8coarse = (void *)(((uintptr_t)v8craw + 63u) & ~(uintptr_t)63u);
-        use_v8_tx = mg_transfer_v8_supported(&b64, E, Xc, Yc, Zc, Tc);
+        use_v8_tx = use_v8 &&
+                    mg_transfer_v8_supported(&b64, E, Xc, Yc, Zc, Tc);
         for (r = 0; r < 8; ++r) {
             one8[r] = qc_make(1.0, 0.0);
             neg_one8[r] = qc_make(-1.0, 0.0);

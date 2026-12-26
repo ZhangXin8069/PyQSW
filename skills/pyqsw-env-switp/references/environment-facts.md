@@ -3028,3 +3028,41 @@
   惰性分配/扩容，cache_clear 释放），消除每 chunk malloc/calloc/free；
   L16 tile1 3281.73→3214.97ms（tile2 2462.29ms），L8 253.47/185.99ms，
   maxdiff0；生产库 1579869B sha cc44aa57…d74d（host 7bf0905e…782c）。
+
+### 2026-12-27 — A5/A6 非均匀 wide-MG fused batch 与 batch coarse tol 早停（最终生产库 a83f4577）
+
+- 实现（`cpp/qsw/src/qsw_host.c`，host-only）：
+  * `QswCoarseNbCache` 泛化 axis-separable 非均匀表：`mg_axis_tables` 的
+    axis/G/O 驱动 `rank_off/rank_elems/rank_vol`，每 `(site,slot)` 存
+    `nb_off/nb_vol/nb_peer`（gather 元素偏移、peer 局部 vol、peer rank）；
+    `coarse_nb_exchange` 变长 per-peer P2P（发送本地块、接收 peer 块到
+    `rank_off[peer]`）；host 变步长 replicated 路径 opt-in
+    `PYQSW_MG_COARSE_HOST_NONUNIFORM=1`，默认非均匀逐 RHS 原生
+    `applyMultigridACoarseSolveQsw`。
+  * `applyMultigridACoarseSolveBatchQsw` 加每 RHS 相对残差 allreduce 早停：
+    每步更新后全部 `sqrt(||r||²)/||b|| < tol` 才结束（此前无 tol 检查，
+    breakdown 停在约 22 iters；L16 6-rank coarse_its 44→6）。
+  * `applyCloverWideMgFgmresBatchQsw` 支持 axis-separable 非均匀 fine/coarse
+    块 fused，删 sequential single-RHS fallback；校验 axis 表；`use_v8` 要求
+    `grid[1]==grid[2]==1` 且非均匀 `n_rhs<=2` 禁用 v8；`use_v8_tx` 依赖
+    `use_v8`。
+- 关键实测（SW 6 rank grid(2,1,1,3)，L16 local T12/12/8、coarse T3/3/2，
+  mixed c128 fine/c64 coarse，`PYQSW_MG_FINE64=1`）：
+  * host 非均匀 fused 初始 v8（无 tol 早停）Job12028192：B2 s2.344s
+    （coarse host 1.652s，负结果）；+早停 Job12028370 B2 s0.918s（coarse
+    0.223s）；NO_V8 Job12028438 B2 s0.775s（coarse0.222/post0.282）。
+  * 逐 RHS 原生 coarse + 非均匀 B2 自动禁 v8 Job12028600：B2 s0.701s
+    （coarse0.147/post0.280，true_rel3.541e-14）；B8 v8 Job12028641 s1.909s
+    （coarse0.562，true_rel3.552e-14）。
+  * 最终库 1579946B sha256
+    `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
+    （host `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`）：
+    Job12028892 B2 s0.698s vs 顺序基线 Job12026075 s0.771s（1.10×）；
+    Job12028950 B8 s1.898s vs Job12028988 同库顺序 B8 s3.086s（1.626×）；
+    均 its[2] true_rel3.541e-14/3.552e-14 finite。
+  * uniform 回归：Job12028670 L8 单 rank `probe_legacy_mg_mixed_align` PASS
+    （Galerkin4.343403e-7、OLD true_rel1.683583e-14/s0.142、precond
+    ref1.354e-7、MRHS its[2,2] rel1.681e-14/1.675e-14）；Job12028790 均匀
+    2-rank x-split L8 mixed MRHS PASS（Galerkin3.721373e-7、solve
+    2.153065e-14/s0.139、MRHS rel2.108e-14/2.119e-14/s0.186）。
+- 本地 84 tests OK（1 skipped）；远端临时探针/日志/backup 已清理。
