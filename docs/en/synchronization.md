@@ -682,3 +682,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > max true rel 5.451e-9, 0.79-0.81s; c64 [7,7], 2.736e-7, 0.33-0.35s;
 > 4-rank c128 [10,10], 2.406e-9, 0.81-0.86s; c64 [7,7], 2.801e-7, 0.52s;
 > finite=True.  Mixed multi-config/shared-batch performance remain.
+
+
+> 2026-12-26 SW L16 time-split multi-RHS (Job 11977938): 2-rank grid(1,1,1,2),
+> local (16,16,16,16), boundary phase (1,1,1,-1), B=2 rhs_tile=1/2 matches
+> per-source single solves exactly (maxdiff 0.0): c128 its [9,9], max true rel
+> 7.098e-9, 0.87-0.89 s; c64 [7,7], 2.787e-7, 0.39-0.41 s; finite=True.
+> Together with Jobs 11976544/11976640 covers x-split, 2D xz-split and
+> time-split 2/4-rank Clover multi-RHS + Dirac global true residuals.

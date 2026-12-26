@@ -1168,3 +1168,4 @@
 - `v20261226174500.txt` — 监控器bu865h3tn到期重派bukowgh0v(100s，任务书logs/v20261226.txt)；PID2070存活/队列空/71 tests。
 - `v20261226180000.txt` — SW L16 A1 single-rank Job11976258：B2 rhs_tile1/2 vs单解 maxdiff0；c128 its10 rel4.041e-9/1.53s；c64 its7 rel2.809e-7/0.806s；finite；71 tests。
 - `v20261226181500.txt` — SW L16 A1 multi-rank 2/4 rank Job11976544/11976640：B2 c128/c64 rhs_tile1/2 与逐源单解全局 maxdiff0；2-rank true_rel5.451e-9/2.736e-7，4-rank 2.406e-9/2.801e-7；finite；71 tests。
+- `v20261226182000.txt` — SW L16 time-split+antiperiodic-t Job11977938：2-rank grid(1,1,1,2) B2 rhs_tile1/2 vs单解 maxdiff0；c128 its9/true_rel7.098e-9/0.87-0.89s；c64 its7/2.787e-7/0.39-0.41s；finite；A6多rank齐聚。

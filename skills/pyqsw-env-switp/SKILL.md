@@ -802,3 +802,10 @@ metadata:
   maxdiff=0.0；2-rank c128 its[9,9]/true_rel5.451e-9/0.79-0.81s，c64 [7,7]/
   2.736e-7/0.33-0.35s；4-rank c128 [10,10]/2.406e-9/0.81-0.86s，c64 [7,7]/
   2.801e-7/0.52s；finite=True。剩余 mixed 多配置与共享批处理性能。
+
+
+### 2026-12-26 — SW L16 多 rank 齐聚（x/2D xz/time-split + antiperiodic t）
+- Job11976544 2-rank x-split、Job11976640 4-rank xz-split、Job11977938 2-rank
+  time-split(1,1,1,2)+phase(1,1,1,-1)：普通 Clover BiCGStab multi-RHS B=2 c128/c64
+  rhs_tile=1/2 与逐源单解全局 maxdiff=0.0；true_rel c128 2.406e-9..7.098e-9、
+  c64 2.736e-7..2.801e-7，finite。Dirac 真残差经全 rank MPI allreduce。
