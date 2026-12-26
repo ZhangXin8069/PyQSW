@@ -501,3 +501,10 @@
 - 用户指令：已弃用部分（例如 strict-MG）不再移植到 pyqsw；`torch_backend.py` 中历史
   strict Galerkin 参考保留冻结，不再扩大对齐/移植范围，同步矩阵标 N/A（deprecated）。
 - 当前 torch-qsw 参考约 5958 行、71 tests 通过；新任务书与日志同步更新。
+
+- 2026-12-26 B5：`torch_backend.OperatorTorch` 补全 `parity_only` 释放与粗
+  Galerkin `P^H D_fine P`（factor-2 blocked stencil，Wilson/Clover）分支；
+  `matvec_eo/oe/ee/oo/ee_inv/oo_inv/parity` 改直接 compact stencil 路径；
+  `data/tmp/align_b5_op_torch.py` 对上游 `pyqcu.torch` 直接差分 44/44 PASS
+  （c64/c128 × periodic/(1,1,1,-1) × Wilson/Clover，diff=0）；本地 72 tests OK。
+  HoppingTorch 多 rank MPI halo 仍待 MPI 环境注入验证。

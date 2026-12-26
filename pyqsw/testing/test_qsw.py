@@ -2896,9 +2896,59 @@ class TestQswTorchBackend(unittest.TestCase):
         ob = op.matvec_batch(batch)
         self.assertTrue(bool(torch.allclose(
             ob[1], 2.0 * out_flat, atol=1e-5)))
-        with self.assertRaises(NotImplementedError):
-            tb.OperatorTorch(U=u, clover_term=cl, kappa=0.125,
-                             parity_only=True)
+        op_par = tb.OperatorTorch(
+            U=u, clover_term=cl, kappa=0.125, support_parity=True,
+            parity_only=True)
+        self.assertTrue(op_par.parity_only)
+        self.assertIsNone(op_par.hopping.M_plus_list[0])
+        self.assertIsNone(op_par.sitting.M)
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec(src), out, atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec(flat), out_flat, atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec_batch(batch), ob, atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec_parity(b_o), op.matvec_parity(b_o), atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec_eo(b_o), op.matvec_eo(b_o), atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            op_par.matvec_oe(b_e), op.matvec_oe(b_e), atol=1e-5)))
+
+    def test_operator_torch_coarse_galerkin_reference(self):
+        torch = self.torch
+        tb = self.tb
+        torch.manual_seed(44)
+        x, y, z, t = 2, 2, 2, 4
+        u = torch.empty((3, 3, 4, x, y, z, t), dtype=torch.complex64)
+        tb.generate_gauge_field_torch(u, sigma=0.1, seed=6, verbose=False)
+        cl = tb.make_clover(u, kappa=0.125, csw=1.0)
+        fh = tb.HoppingTorch(U=u, kappa=0.125, u_0=1.0)
+        fs = tb.SittingTorch(clover_term=cl)
+        e = 2
+        nv = (torch.randn(e, 12, 1, 2, 1, 2, 1, 2, 2, 2,
+                          dtype=torch.complex64) +
+              1j * torch.randn(e, 12, 1, 2, 1, 2, 1, 2, 2, 2,
+                               dtype=torch.complex64))
+        coarse = tb.OperatorTorch(
+            fine_hopping=fh, fine_sitting=fs, local_ortho_null_vecs=nv,
+            kappa=0.125, u_0=1.0)
+        cvec = (torch.randn(e, 1, 1, 1, 2, dtype=torch.complex64) +
+                1j * torch.randn(e, 1, 1, 1, 2, dtype=torch.complex64))
+        fine = tb.prolong_torch(nv, cvec)
+        manual = tb.restrict_torch(
+            nv, fh.matvec(fine) + fs.matvec(fine))
+        got = coarse.matvec(cvec)
+        self.assertTrue(bool(torch.allclose(got, manual, atol=1e-5)))
+        batch = torch.stack([cvec, 2.0 * cvec], dim=0)
+        got_b = coarse.matvec_batch(batch)
+        self.assertTrue(bool(torch.allclose(
+            got_b[0], manual, atol=1e-5)))
+        self.assertTrue(bool(torch.allclose(
+            got_b[1], 2.0 * manual, atol=1e-5)))
+        # Partial coarse inputs leave an ordinary fine operator in place.
+        partial = tb.OperatorTorch(fine_hopping=fh, fine_sitting=fs)
+        self.assertFalse(partial.parity_only)
 
     def test_linear_operator_adapter_torch_reference(self):
         torch = self.torch

@@ -37,7 +37,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 
 | Upstream torch-qcu area | torch-qsw status | Missing / notes |
 |---|---|---|
-| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic) | Host eager reference plus give_wilson/give_wilson_eo/oe, give_hopping_plus/minus, give_wilson_plus/minus, HoppingTorch/OperatorTorch; coarse-Galerkin/parity-only branches raise NotImplementedError |
+| Wilson dslash / Schur / Wilson BiCGStab / CG | OK (basic) | Host eager reference plus give_wilson/give_wilson_eo/oe, give_hopping_plus/minus, give_wilson_plus/minus, HoppingTorch/OperatorTorch; parity_only release and coarse-Galerkin P^H D P branch implemented and aligned with upstream (44/44 diff=0); HoppingTorch multi-rank MPI halo pending |
 | Laplacian | OK (basic) | Reference operator, gamma/gamma5/gamma_gamma constants; single-rank laplacian_eigenpairs reference |
 | Clover make/inverse/apply/split | OK (basic) | Faddeev–Leverrier inverse, parity split, parity t/2 layout helpers, SittingTorch, upstream-compatible parameter ordering and give_clover_ee/oo |
 | Stout smear | OK (basic) | Stout projection/exponential and single-rank Wuppertal Gaussian smear |
@@ -718,3 +718,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 11981359 (verify=0, precond_diff=0, c128/c64 maxdiff 4.7e-15/2.4e-7, mrhs
 > ok/3) pass.  Remaining boundaries are explicit fail-closed: levels>2,
 > unsupported outer modes, mixed persistent V-cycle (A5).
+
+
+> 2026-12-26 B5 OperatorTorch parity_only / coarse Galerkin alignment:
+> `OperatorTorch` now forwards `parity_only` to HoppingTorch/SittingTorch
+> (full stencils released after compact sectors are built), implements direct
+> compact `matvec_eo`/`matvec_oe`/`matvec_ee`/`matvec_oo`/`matvec_ee_inv`/
+> `matvec_oo_inv`/`matvec_parity` paths, and materializes the blocked coarse
+> Galerkin operator `P^H D_fine P` when fine hopping/sitting and null vectors
+> are supplied (factor-2 convention, clover and Wilson cases).  Direct
+> differential against upstream torch reference: 44/44 PASS, maxdiff=0 across
+> c64/c128, periodic and (1,1,1,-1) boundary, single/batch and coarse
+> matvec/sitting/hopping block comparisons.  HoppingTorch multi-rank MPI halo
+> remains pending (single-rank torch path only).

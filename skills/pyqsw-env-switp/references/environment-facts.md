@@ -2209,3 +2209,10 @@
 - 参考探针（本地 data/tmp 不入库）：`probe_legacy_mg_route_align.py`、
   `probe_legacy_mg_route_mpi.py`（compact builder + exact Galerkin + direct/wide/
   BiCGStab/V-cycle 参考 + Dirac 真残差 + verify）。
+
+### 2026-12-26 — B5 torch OperatorTorch parity_only/粗 Galerkin 对齐
+- `OperatorTorch` parity_only 释放完整 stencil、直接 compact parity matvec 与粗
+  Galerkin `P^H D_fine P`（factor2）已与上游 `pyqcu.torch.dslash.operator` 对齐；
+  直接差分 `data/tmp/align_b5_op_torch.py` 44/44 PASS、diff=0（c64/c128、periodic/
+  (1,1,1,-1)、Wilson/Clover、单/批/coarse 块）；本地 72 tests。HoppingTorch 多 rank
+  MPI halo 需注入 MPI comm 后验证。

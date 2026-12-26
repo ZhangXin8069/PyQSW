@@ -35,7 +35,7 @@
 
 | 上游 torch-qcu 模块 | torch-qsw 状态 | 缺口 |
 |---|---|---|
-| Wilson dslash/Schur/BiCGStab/CG | OK（基础） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；粗Galerkin/parity_only分支抛NotImplementedError |
+| Wilson dslash/Schur/BiCGStab/CG | OK（基础） | eager参考之外已补 give_wilson/give_wilson_eo/oe、give_hopping_plus/minus、give_wilson_plus/minus、HoppingTorch/OperatorTorch；parity_only 释放与粗 Galerkin P^H D P 分支已实现并与上游对齐（44/44 diff=0）；HoppingTorch 多 rank MPI halo 待补 |
 | Laplacian | OK（基础） | 参考算子、gamma/gamma5/gamma_gamma常量；单rank laplacian_eigenpairs参考 |
 | Clover make/inverse/apply/split | OK（基础） | Faddeev–Leverrier inverse、宇称拆分、宇称t/2布局辅助、SittingTorch、上游参数顺序兼容与give_clover_ee/oo |
 | Stout smear | OK（基础） | Stout 投影/指数与单rank Wuppertal 高斯涂抹 |
@@ -628,3 +628,14 @@
 > 11981359（verify=0、precond_diff=0、c128/c64 maxdiff 4.7e-15/2.4e-7、mrhs
 > ok/3）通过。剩余边界显式 fail-closed：levels>2、不支持 outer mode、mixed
 > persistent V-cycle（A5）。
+
+
+> 2026-12-26 B5 OperatorTorch parity_only / 粗 Galerkin 对齐：
+> `OperatorTorch` 将 `parity_only` 传给 HoppingTorch/SittingTorch（构造 compact
+> sector 后释放 full stencils），直接实现 compact `matvec_eo`/`matvec_oe`/
+> `matvec_ee`/`matvec_oo`/`matvec_ee_inv`/`matvec_oo_inv`/`matvec_parity` 路径，
+> 并在提供 fine hopping/sitting 与 null vectors 时物化 blocked 粗 Galerkin 算子
+> `P^H D_fine P`（factor-2，Wilson/Clover 均支持）。对上游 torch 参考直接差分：
+> 44/44 PASS，c64/c128、periodic/(1,1,1,-1) 边界、单/批、coarse matvec/sitting/
+> hopping 块比较 maxdiff=0。HoppingTorch 多 rank MPI halo 仍待补（当前单 rank
+> torch 路径）。

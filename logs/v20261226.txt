@@ -283,8 +283,13 @@
   L8/L16 多 rank 与 SW-MPI 结果对比，核对 local/global rank、halo、Allreduce。
 - **B4 tilelang matul / tuning / session 工具**：按环境存在性对齐（无 tilelang 时抛出
   对应异常）；补齐 tuning/session API 参考；记录与上游差异。
-- **B5 OperatorTorch 粗 Galerkin / parity_only 分支；HoppingTorch MPI halo**：
-  消除显式 NotImplementedError（或给出上游一致错误语义）；L8/L16 补测试。
+- **B5 OperatorTorch 粗 Galerkin / parity_only 分支；HoppingTorch MPI halo（部分完成）**：
+  OperatorTorch `parity_only` 释放与粗 Galerkin `P^H D_fine P`（factor2 blocked stencil）
+  分支已按上游实现，直接差分（c64/c128 × periodic/t-antiperiodic × Wilson/Clover）
+  44/44 PASS、diff=0；`OperatorTorch.matvec_{eo,oe,ee,oo,ee_inv,oo_inv,parity}` 改为
+  直接 compact stencil 路径；本地新增 `test_operator_torch_parity_only`/
+  `test_operator_torch_coarse_galerkin` 测试（总 72 tests）。剩余：HoppingTorch 多 rank
+  MPI halo 需注入 MPI comm/环境后验证（当前单 rank torch 路径）。
 - **B6 torch-qsw 直接上游差分测试套件**：现有 71 tests 以本地构造/自洽为主；需在 L8/L16
   对 `pyqcu.torch` 的 solver/tools/dslash 每个已移植函数做同输入差分（dtype/layout/边界/
   多 RHS/MG）；新增函数必带对应测试；同步矩阵逐项标证据。
@@ -375,7 +380,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bzscw246e`**（前序 `bukowgh0v` 已到期重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`b6fje6a2w`**（前序 `bukowgh0v` 已到期重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -453,3 +458,8 @@
   full-time fallback）；c64 主循环增加 `4*FLT_EPSILON` 容差下限；作业
   Job11981339/11981425/11981489/11981545/11980894/11980982/11981117 全部 PASS，
   回归 Job11980705/11981359 PASS。剩余 levels>2/mixed persistent V-cycle 边界已记录在 A2。
+
+- 2026-12-26 B5 部分完成：OperatorTorch parity_only/粗 Galerkin 分支上游直接差分
+  44/44 PASS（diff=0，覆盖 c64/c128、periodic/t-antiperiodic、Wilson/Clover、单/批）；
+  matvec_eo/oe 改直接 compact stencil；本地 72 tests 通过；HoppingTorch MPI halo 待
+  MPI 环境注入验证。

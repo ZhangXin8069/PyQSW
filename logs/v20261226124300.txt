@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-26 12:43 (v20261226124300)
+阶段: B5 torch-qsw OperatorTorch parity_only / 粗 Galerkin 分支对齐
+================================================================================
+- 实现（pyqsw/qsw/torch_backend.py）：
+  * OperatorTorch 将 parity_only 传入 HoppingTorch/SittingTorch（先构造 compact
+    parity sectors，再释放 full M_plus/M_minus 与 Sitting.M/clover_term）；
+  * OperatorTorch.matvec/matvec_batch parity_only 走 matvec_all（与上游一致）；
+  * OperatorTorch.matvec_eo/matvec_oe 改为直接使用 M_e/M_o compact stencil 的
+    give_wilson_plus/minus（含 t 方向 parity 掩码），不再依赖 full 展开；
+  * 新增 fine_hopping+fine_sitting+local_ortho_null_vecs 三件套的粗 Galerkin
+    P^H D_fine P 物化分支（factor-2 blocked stencil，Wilson/Clover，sitting 与
+    M_plus/M_minus 33 方向块，coarse batch matvec 支持）。
+- 直接上游差分（data/tmp/align_b5_op_torch.py，L4 2^3x4，c64/c128，periodic 与
+  (1,1,1,-1) 边界，Wilson/Clover）：44/44 PASS，全部 maxdiff=0（matvec、batch、
+  matvec_eo/oe/ee/oo/ee_inv/oo_inv/parity、coarse matvec/sitting/hopping/batch）。
+- 本地测试：更新 test_operator_torch_reference（原 NotImplementedError 断言替换为
+  parity_only 等价与释放检查）；新增 test_operator_torch_coarse_galerkin_reference；
+  本地全量 72 tests OK（1 skipped）。
+- 剩余：HoppingTorch 多 rank MPI halo/comm 注入路径仍待 MPI 环境验证；torch-qsw 其余
+  B1/B3/B4/B6 项继续。
+- 监控：会话 Monitor 重派 b6fje6a2w（100s）；独立守护 PID2070 存活；screens Attached；
+  队列空；远程库最终 A2 版本已重链。

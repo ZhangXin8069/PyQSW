@@ -9,8 +9,10 @@ single-rank torch references ported from upstream torch-qcu: MR, FGMRES,
 CACG, multi-shift CG, generic/block/batched mixed-precision BiCGStab,
 two-stage refinement, TR-Lanczos, CA-GCR, Laplacian eigenpairs, local linalg
 helpers, block_vdot/batch_vdot/batch_norm2, local_orthogonalize/restrict/
-prolong (single+batch), apply_stencil/build_stencil, give_null_vecs and the
-mixed MG V-cycle/cycle preconditioner classes.  Still missing: distributed
+prolong (single+batch), apply_stencil/build_stencil, give_null_vecs, the
+mixed MG V-cycle/cycle preconditioner classes, and OperatorTorch parity_only
+release plus coarse-Galerkin P^H D_fine P materialization (aligned with
+upstream, 44/44 direct differential).  Still missing: distributed
 multi-rank torch rollout/MPI context, Legacy MG hierarchy/drivers, and
 tilelang-dependent matul / tuning / session utilities.  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
@@ -4060,49 +4062,116 @@ class HoppingTorch:
         return oooxyzt2poooxyzt_torch(image)[1]
 
 
+def _slice_dim_torch(dims_num: int = 4, ward: int = 0,
+                     start=None, stop=None, step: int = 2,
+                     point=None) -> tuple:
+    """Upstream ``pyqcu.tools.slice_dim``: slice a lattice ward axis
+    (positive ward indices map to the trailing XYZT axes)."""
+    slices = [slice(None)] * dims_num
+    index = ward - 4 if ward >= 0 else ward
+    if point is None:
+        slices[index] = slice(start, stop, step)
+    else:
+        slices[index] = point
+    return tuple(slices)
+
+
 class OperatorTorch:
-    """Single-rank torch reference for upstream ``pyqcu.torch.dslash.operator``
-    (fine-lattice full operator only): ``D = hopping + sitting`` with canonical
-    ``[4,3,X,Y,Z,T]`` or flattened ``[12,X,Y,Z,T]`` fields, batched
-    ``matvec_batch``, compact parity blocks ``eo/oe/ee/oo`` and Schur helpers
-    ``matvec_parity``/``give_b_parity``/``give_x_e``/``matvec_all``.
-    Coarse-Galerkin construction arguments are not implemented here and raise
-    ``NotImplementedError`` if supplied."""
+    """Single-rank torch reference for upstream ``pyqcu.torch.dslash.operator``:
+    ``D = hopping + sitting`` with canonical ``[4,3,X,Y,Z,T]`` or flattened
+    ``[12,X,Y,Z,T]`` fields, batched ``matvec_batch``, compact parity blocks
+    ``eo/oe/ee/oo`` and Schur helpers ``matvec_parity``/``give_b_parity``/
+    ``give_x_e``/``matvec_all``.  ``parity_only=True`` releases full hopping
+    stencils after compact block construction.  When ``fine_hopping``,
+    ``fine_sitting`` and ``local_ortho_null_vecs`` are all supplied, construction
+    materializes the blocked Galerkin coarse operator ``P^H D_fine P`` on
+    ``[E,X,Y,Z,T]`` (coarsening factor 2)."""
 
     def __init__(self, U=None, clover_term=None, clover_ee_inv=None,
                  clover_oo_inv=None, fine_hopping=None, fine_sitting=None,
                  local_ortho_null_vecs=None, kappa=0.1, u_0=1.0,
                  support_parity: bool = False, parity_only: bool = False,
                  verbose: bool = True, boundary_phase=None, t_boundary=None):
-        if (fine_hopping is not None and fine_sitting is not None and
-                local_ortho_null_vecs is not None):
-            raise NotImplementedError(
-                "OperatorTorch implements the fine-lattice operator only; "
-                "coarse Galerkin construction requires the Legacy hierarchy")
-        if parity_only:
-            raise NotImplementedError(
-                "OperatorTorch parity_only release is not implemented")
         self.hopping = HoppingTorch(
             U=U, kappa=kappa, u_0=u_0, support_parity=support_parity,
-            parity_only=False, boundary_phase=boundary_phase,
+            parity_only=parity_only, boundary_phase=boundary_phase,
             t_boundary=t_boundary)
         self.sitting = SittingTorch(
             clover_term=clover_term, clover_ee_inv=clover_ee_inv,
             clover_oo_inv=clover_oo_inv, support_parity=support_parity,
-            parity_only=False)
+            parity_only=parity_only)
         self.boundary_phase = self.hopping.boundary_phase
-        self.parity_only = False
+        self.parity_only = self.hopping.parity_only
         self.verbose = bool(verbose)
+        if (fine_hopping is not None and fine_sitting is not None and
+                local_ortho_null_vecs is not None):
+            # Port of upstream torch coarse-Galerkin probe (coarsening factor
+            # 2 on every axis).  P^H D P is stored in the same sitting plus
+            # directional hopping representation as the fine operator.
+            shape = local_ortho_null_vecs.shape  # EeXxYyZzTt
+            coarse_shape = [int(shape[-8]), int(shape[-6]),
+                            int(shape[-4]), int(shape[-2])]
+            coarse_dof = int(shape[0])
+            zero = torch.zeros(
+                size=[coarse_dof, coarse_dof] + coarse_shape,
+                dtype=local_ortho_null_vecs.dtype,
+                device=local_ortho_null_vecs.device)
+            self.sitting.M = zero.clone()
+            for ward in range(4):
+                self.hopping.M_plus_list[ward] = torch.zeros_like(
+                    self.sitting.M)
+                self.hopping.M_minus_list[ward] = torch.zeros_like(
+                    self.sitting.M)
+            for e in range(coarse_dof):
+                for ward in range(4):
+                    for parity in (0, 1):
+                        _src_c = torch.zeros_like(self.sitting.M[0])
+                        _src_c[e][_slice_dim_torch(
+                            ward=ward, start=parity)] = 1.0
+                        _src_f = prolong_torch(local_ortho_null_vecs, _src_c)
+                        _dest_plus = restrict_torch(
+                            local_ortho_null_vecs,
+                            fine_hopping.matvec_plus(ward=ward, src=_src_f))
+                        _dest_minus = restrict_torch(
+                            local_ortho_null_vecs,
+                            fine_hopping.matvec_minus(ward=ward, src=_src_f))
+                        sel_same = _slice_dim_torch(
+                            dims_num=5, ward=ward, start=parity)
+                        sel_other = _slice_dim_torch(
+                            dims_num=5, ward=ward, start=1 - parity)
+                        self.sitting.M[:, e][sel_same] += (
+                            _dest_plus[sel_same].clone())
+                        self.sitting.M[:, e][sel_same] += (
+                            _dest_minus[sel_same].clone())
+                        self.hopping.M_plus_list[ward][:, e][sel_other] = (
+                            _dest_plus[sel_other].clone())
+                        self.hopping.M_minus_list[ward][:, e][sel_other] = (
+                            _dest_minus[sel_other].clone())
+                _src_c = torch.zeros_like(self.sitting.M[0])
+                _src_c[e] = 1.0
+                _src_f = prolong_torch(local_ortho_null_vecs, _src_c)
+                _dest = restrict_torch(
+                    local_ortho_null_vecs, fine_sitting.matvec(_src_f))
+                self.sitting.M[:, e] += _dest.clone()
+            # Materialized coarse sitting must not be skipped by SittingTorch's
+            # pure-Wilson identity short-circuit (same as upstream).
+            self.sitting.has_clover = True
 
     def matvec(self, src: torch.Tensor) -> torch.Tensor:
         canonical = (src.ndim == 6 and src.shape[0] == 4
                      and src.shape[1] == 3)
         flat = (src.reshape([12] + list(src.shape)[2:]) if canonical else src)
+        if self.parity_only:
+            dest = self.matvec_all(flat)
+            return (dest.reshape([4, 3] + list(src.shape)[2:])
+                    if canonical else dest)
         dest = self.hopping.matvec(flat) + self.sitting.matvec(flat)
         return (dest.reshape([4, 3] + list(src.shape)[2:])
                 if canonical else dest)
 
     def matvec_batch(self, src: torch.Tensor) -> torch.Tensor:
+        if self.parity_only:
+            return torch.stack([self.matvec(item) for item in src], dim=0)
         if src.ndim == 7 and src.shape[1] == 4 and src.shape[2] == 3:
             flat = src.reshape([src.shape[0], 12] + list(src.shape)[3:])
             dest = (self.hopping.matvec_batch(flat) +
@@ -4117,10 +4186,38 @@ class OperatorTorch:
     batch_apply = matvec_batch
 
     def matvec_eo(self, src_o: torch.Tensor) -> torch.Tensor:
-        return self.hopping.matvec_eo(src_o)
+        dtype = src_o.dtype
+        device = src_o.device
+        dest = torch.zeros_like(src_o)
+        for ward in range(4):
+            hop_p = self.hopping.M_e_plus_list[ward]
+            hop_m = self.hopping.M_e_minus_list[ward]
+            work = src_o
+            if (work.dtype != hop_p.dtype or
+                    work.device != hop_p.device):
+                work = work.to(dtype=hop_p.dtype, device=hop_p.device)
+            dest = dest + give_wilson_plus_torch(
+                ward, work, hop_p, parity=1 if ward == 3 else None)
+            dest = dest + give_wilson_minus_torch(
+                ward, work, hop_m, parity=1 if ward == 3 else None)
+        return dest.to(dtype=dtype, device=device)
 
     def matvec_oe(self, src_e: torch.Tensor) -> torch.Tensor:
-        return self.hopping.matvec_oe(src_e)
+        dtype = src_e.dtype
+        device = src_e.device
+        dest = torch.zeros_like(src_e)
+        for ward in range(4):
+            hop_p = self.hopping.M_o_plus_list[ward]
+            hop_m = self.hopping.M_o_minus_list[ward]
+            work = src_e
+            if (work.dtype != hop_p.dtype or
+                    work.device != hop_p.device):
+                work = work.to(dtype=hop_p.dtype, device=hop_p.device)
+            dest = dest + give_wilson_plus_torch(
+                ward, work, hop_p, parity=0 if ward == 3 else None)
+            dest = dest + give_wilson_minus_torch(
+                ward, work, hop_m, parity=0 if ward == 3 else None)
+        return dest.to(dtype=dtype, device=device)
 
     def _sitting_apply(self, matrix, src):
         if not self.sitting.has_clover:

@@ -1173,3 +1173,4 @@
 - `v20261226183500.txt` — A2旧Clover MG lifecycle代码核查：旧applyCloverMultigrid*/Preconditioner/Group/MultiRhs显式转fine BiCGStab/MultiRhs；真MG为WideMgFgmres；任务书标待确认上游弃用/N-A或改真MG。
 - `v20261226184000.txt` — A2上游确认：applyCloverMultigridQcu为CUDA Legacy-MG活跃入口（非弃用）；修正任务书A2为必须补真MG路由（复用WideMg内核），不再标N/A；71 tests。
 - `v20261226123200.txt` — A2旧Clover MG入口真Legacy-MG路由：applyCloverMultigrid*/Preconditioner/Group/MultiRhs走wide MG+真V-cycle/planar MultiRhs打包；verify支持compact+full-time双布局；L8/L16单/2 rank c128/c64 Job11981339/11981425/11981489/11981545/11980894/11980982/11981117 PASS（Galerkin9.2e-13–5.6e-7、direct diff0、Dirac true_rel3.3e-16–1.6e-7、独立BiCG 3.3e-11–5.1e-7、V-cycle ref1.7e-16–1.4e-7、compact verify0）；回归Job11980705/11981359 PASS；71 tests。
+- `v20261226124300.txt` — B5 torch OperatorTorch parity_only释放与粗Galerkin分支对齐：直接上游差分44/44 PASS diff=0（c64/c128 periodic/antiperiodic Wilson/Clover）；本地72 tests；HoppingTorch MPI halo待补；A2提交a260127/stab3已推送。
