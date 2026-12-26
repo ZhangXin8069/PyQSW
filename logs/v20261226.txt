@@ -158,7 +158,9 @@
   L8 96/96 + L16 9/9 PASS；并已将该差分 harness 入库为
   `pyqsw/testing/torch_upstream_diff.py` + `test_torch_upstream_direct_diff_harness`
   （本地 83 tests）。剩余 B1/B3/B5/B6 项：L16-size 真实多进程规模对比、
-  ranked/slab HDF5 coarse-asset manifest、build_stencil 等接口接入及新函数差分追加。
+  ranked/slab HDF5 coarse-asset manifest、已移植 build_stencil/build_stencil_mt
+  的真实多进程对比及新函数差分追加（BatchedLocalSchur/build_stencil_local 属 B2
+  弃用，不移植）。
 - 最新里程碑标签 `stab9`（见 §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
@@ -950,8 +952,10 @@
   CPU/单 rank 数值面 4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及
   3-level 已直接对齐。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
-- **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
-  strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
+- **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur /
+  BatchedLocalWilsonClover / build_stencil_local**：属于已弃用 strict-Galerkin
+  参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留（2026-12-26
+  审计确认：B3/B5“build_stencil rollout”不得包含上述弃用类/函数）。
 - **B3 分布式 MPI rollout/多 rank 上下文（部分完成）**：`torch_backend` 已移植上游
   `_mpi_roll` 核心（RollContext/activate/deactivate/set_local_extents/distributed_roll/
   global_shape/local_coordinate/is_distributed/face_tag/roll）；本地 2-rank 假
@@ -1004,7 +1008,9 @@
   phase(1,1,1,-1)，OperatorTorch full/eo/oe/ee/oo/matvec_parity/
   give_b_parity/give_x_e 8 方法局部输出拼接后 vs 全局单 rank 参考
   maxdiff=0/rel=0 finite，两 case PASS；torch 导入14.79s、分布式调用约
-  1.51–1.56s。剩余：build_stencil 等接口接入与更大规模真实进程对比。
+  1.51–1.56s。剩余：已移植 build_stencil/build_stencil_mt 等函数的真实多进程
+  对比与更大规模真实进程对比（BatchedLocalSchur/build_stencil_local 属 B2
+  弃用，不纳入）。
 - **B6 torch-qsw 直接上游差分测试套件（已入库）**：`pyqsw/testing/torch_upstream_diff.py`
   从 `data/tmp/align_l8_torch_diff.py` 规范化入库（动态 `REPO_ROOT` 定位
   `refer/git-rep/PyQCU`，提供 `run_all(include_extra=True, include_l16=False)`），并在

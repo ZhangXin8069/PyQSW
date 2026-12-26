@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-26 23:18 (v20261226231856)
+阶段: B2 弃用范围审计（BatchedLocalSchur/build_stencil_local 未移植，实验已回退）
+================================================================================
+- 触发：B3/B5 剩余表述中曾出现“build_stencil rollout/接口接入”，尝试从上游
+  `pyqcu.torch.tools._multigrid` 移植 `BatchedLocalSchur`/
+  `BatchedLocalWilsonClover`/`build_stencil_local` 作为本地 windowed builder，
+  本地临时验证 W=6/W=10 与上游直接差分 maxdiff=0，batch_size=1/2 差 0。
+- 范围审计：任务书 §4 B2 已明确“local windowed strict builder /
+  BatchedLocalSchur 属于已弃用 strict-Galerkin 参考路径，不再移植/对齐，标 N/A；
+  历史严格构建器参考冻结保留”，且用户指令明确弃用部分不再移植到 pyqsw。
+  因此该实验违反范围约定，**未提交、未上传任何代码**；已执行
+  `git restore pyqsw/qsw/torch_backend.py pyqsw/testing/torch_upstream_diff.py
+  pyqsw/testing/test_qsw.py`，工作树恢复（仅既有 `m refer/git-rep/PyQCD`）。
+- 校验：本地 83 tests 仍为 OK (skipped=1)；B6 harness 保持 L8 76+20、L16 9；
+  生产库/远端产物未改。任务书/同步矩阵/skills 补充说明：B2 范围包含
+  `BatchedLocalSchur`/`BatchedLocalWilsonClover`/`build_stencil_local`（全部
+  N/A deprecated，不移植）；B3/B5 剩余仅指已移植函数（build_stencil/
+  build_stencil_mt 等）的真实多进程对比与更大规模验证，不再包含本地
+  windowed strict builder。

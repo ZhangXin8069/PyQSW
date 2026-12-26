@@ -933,6 +933,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > phase(1,1,1,-1)/time-split runs; remaining A6 nonuniform fused allgatherv.
 
 
+> 2026-12-26 B2 scope clarification: `BatchedLocalSchur`,
+> `BatchedLocalWilsonClover` and `build_stencil_local` from upstream
+> `pyqcu.torch.tools._multigrid` belong to the deprecated local-windowed
+> strict builder (B2 N/A deprecated) and are not ported/aligned.  The B3/B5
+> "build_stencil rollout" remaining item refers only to real multi-process
+> comparison of the already-ported `build_stencil`/`build_stencil_mt`
+> tools, not to the deprecated local strict builder.  An experimental local
+> port was reverted uncommitted (working tree clean; 83 local tests).
+
+
 > 2026-12-26 B1 LegacyMultigrid helpers (first step): ported
 > `_CachedLegacyCoarseOperator` (33-tensor coarse apply_stencil wrapper using
 > the distributed roll context) and `_LazyGalerkinOperator`

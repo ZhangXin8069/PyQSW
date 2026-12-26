@@ -2724,6 +2724,13 @@
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
 
+### 2026-12-26 — B2 弃用范围确认（BatchedLocalSchur/build_stencil_local）
+- 上游 `pyqcu.torch.tools._multigrid` 的 `BatchedLocalSchur`、
+  `BatchedLocalWilsonClover`、`build_stencil_local` 属已弃用 local windowed
+  strict builder（任务书 B2，N/A deprecated），禁止移植/对齐；B3/B5 remaining
+  “build_stencil rollout”仅指已移植 build_stencil/build_stencil_mt 等函数的
+  真实多进程对比，不包含该本地 strict builder。实验性移植已回退、未提交。
+
 ### 2026-12-26 — A6 多 rank Legacy-MG 相位扩展（Jobs12010478/12010554）
 - 带 `--phase` 的 `probe_a6_mg_phase_mpi.py`（L16 E4/block4，c128 API+c64 coarse，
   `PYQSW_MG_FINE64=1`）：2-rank x-split grid(2,1,1,1) local(8,16,16,32)

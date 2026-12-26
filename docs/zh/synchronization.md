@@ -823,6 +823,14 @@
 > allgatherv。
 
 
+> 2026-12-26 B2 范围澄清：上游 `pyqcu.torch.tools._multigrid` 的
+> `BatchedLocalSchur`、`BatchedLocalWilsonClover`、`build_stencil_local` 属
+> 已弃用 local windowed strict builder（B2 N/A deprecated），不移植/不对齐；
+> B3/B5 剩余“build_stencil rollout”仅指已移植 `build_stencil`/
+> `build_stencil_mt` 工具的实机多进程对比，不包含该弃用本地严格构建器。
+> 实验性本地移植已回退未提交（工作树干净；本地 83 tests）。
+
+
 > 2026-12-26 B1 LegacyMultigrid 首批辅助类：移植 `_CachedLegacyCoarseOperator`
 > （33-tensor coarse `apply_stencil` 包装，接入 distributed roll 上下文）与
 > `_LazyGalerkinOperator`（prolong→fine matvec→restrict，支持批处理）。对上游

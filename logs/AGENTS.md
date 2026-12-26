@@ -1286,3 +1286,4 @@
 - `v20261226225014.txt` — A5 L16 mixed 阈值扫描 Jobs12009282/12009393/12009443/12009507：默认/3e-4/1e-3/+corr2e-5/1e-2 数值与性能对比，全部 finite；默认保持 first1e-4/corr1e-5。
 - `v20261226230422.txt` — B6 上游差分套件入库 `pyqsw/testing/torch_upstream_diff.py` + unittest（83 tests，L8 76+20、L16 9 全 PASS）；无 C++/生产库改动。
 - `v20261226231132.txt` — A6 多 rank Legacy-MG 反周期相位扩展 Jobs12010478/12010554：L16 2-rank x-split phase(-1,1,1,-1) 与 4-rank xz-split phase(-1,1,-1,-1) Galerkin/solve/V-cycle 全 PASS。
+- `v20261226231856.txt` — B2 弃用范围审计：BatchedLocalSchur/build_stencil_local（N/A deprecated）实验性移植已回退未提交；工作树恢复，本地 83 tests；澄清 B3/B5 remaining 仅指已移植工具多进程对比。
