@@ -1,0 +1,46 @@
+================================================================================
+时间: 2026-12-27 03:27 (v20261227032700)
+阶段: A1 M1 xz-split（Gz>1）多 rank plain 批路径与 phase1 z halo
+================================================================================
+- 实现：
+  * `qsw_dslash_halo_phase1.h` 新增 Gz>1 分支：低 z 面 raw source pack
+    `send_fwd[2]`、高 z 面 backward-hop 预计算 `send_bwd[2]`（按 xy 行分发到
+    64 从核，LDM 流式，gauge 重建 6→9 行）；新增 `hop_compact_c64/c128`
+    （`DEFINE_HOP_COMPACT_FUNC`，与旧 scalar hop 相同的 col 顺序，供 z 高面
+    使用）。
+  * c64/c128 batch dslash 头（`qsw_dslash_batch_ldm.h` /
+    `qsw_dslash_batch_ldm_c128.h`）新增 Gz>1 支持：z forward 末片从
+    `recv_fwd[2]` 取邻 rank 低 z raw source 并用本地 gauge hop；z backward
+    首片从 `recv_bwd[2]` 直接累加预计算贡献（与单源 multi-rank 协议一致）；
+    仅限制 Gy=1。
+  * `qsw_host.c`/`qsw_slave.c`：batch 路径 geometry gate 由
+    `grid[1]=grid[2]=1` 放宽为 `grid[1]=1`（Gz 任意，含 xz-split）；batch
+    dispatch/phase1 条件与 batch spawn 守卫同步；单 RHS Gz>1 也走 tiled
+    phase1+p2 路径（与 batch 同 kernel，避免 scalar fallback 的 7e-7 差异，
+    且更快）。
+- 调试过程与结论：
+  * 初始放宽后 4-rank xz-split（grid(2,1,2,1)，L16）c64/c128 maxdiff0、加速；
+    为保留单源旧 scalar fallback 后用 compact hop 仍与 scalar 单源存在
+    c64 maxdiff7.177e-7（c128 3.553e-15），且性能下降（c64 199/179ms vs
+    157/139ms）；改为单 RHS Gz>1 同走 tiled 路径后 maxdiff 恢复 0 且性能最佳。
+  * 最终生产库 **1579249 B** sha256
+    `22174f6b94da63d78f7a14390381c61a09d864e5539bcc5eac594d05e3238f35`
+    （host `a706611a…929d2`、slave `0f910e6c…49eab`、c64 头
+    `dd0131e6…ad95e`、c128 头 `ebaa2dd0…3e64d`、phase1 头
+    `0bd31283…e011f`；远端源与本地逐字节一致）。
+- 实测（L16 4-rank xz-split grid(2,1,2,1) local(8,16,8,32)，B=2）：
+  * Job12022558 最终库默认：c128 tile1/2 **344.575/283.955ms**，
+    its[10,10]，rel[2.078e-9,2.406e-9]，max_true2.406e-9，**maxdiff0**；
+    c64 **159.609/138.957ms**，its[7,7]，max_true2.802e-7，**maxdiff0**；
+  * Job12022045 当前 generic（env=0）：c128 367.450/333.885ms、
+    c64 164.871/163.432ms，maxdiff0；batch 相对当前 generic c128
+    -6.2%/-15.0%、c64 -3.2%/-15.0%；
+  * Job12022003 中间验证：c128 336.590/281.624ms、c64 156.550/138.581ms，
+    maxdiff0；Job12021482 同值 maxdiff0；
+  * Job12022150 L8 默认单 rank 回归：c128 134.587/115.133ms、
+    c64 79.657/71.348ms，maxdiff0。
+- 结论：A1 M1 plain c64/c128 batch lockstep 现覆盖单 rank 与 Gy=1 多 rank
+  （x/t/xz-split），maxdiff0/真残差 fail-closed/显著快于当前 generic；剩余
+  Gy>1 多 rank batch 与 mixed multi-RHS 复用，以及 A5/A6 fused allgatherv。
+- 监控：会话 Monitor 重派为 `b50bd8xce`（100s）；独立守护 PID18585 存活；
+  队列仅历史 DONE。

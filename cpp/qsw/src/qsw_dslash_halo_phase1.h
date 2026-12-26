@@ -32,8 +32,9 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
     const int64_t HS = a->half_sites;
     const int elem = (int)sizeof(T);
     const int max_span = QSW_LDM_BUF_BYTES / (12 * elem);
-    const int Gx = a->grid[0], Gt = a->grid[3];
+    const int Gx = a->grid[0], Gz = a->grid[2], Gt = a->grid[3];
     const int64_t Fx = (int64_t)Y * Z * Ht;
+    const int64_t Fz = (int64_t)X * Y * Ht;
     const int64_t Ft = (int64_t)X * Y * Z;
     const int B = (a->n_rhs > 1) ? a->n_rhs : 1;
     const int64_t rstride = (a->rhs_stride > 0) ? a->rhs_stride : HS * 12;
@@ -104,6 +105,57 @@ static void DSLASH_TILED_NAME(QswDslashArgs *a, int tid)
                 if (qsw_dma_rows_put(sb_r + pos * elem,
                                      ldm_out, Fx, 12, len, elem) != 0) {
                     a->error = 1; return;
+                }
+            }
+        }
+    }
+
+    if (Gz > 1) {
+        int sign_z = (a->coord[2] == Gz - 1) ? a->phase[2] : 1;
+        int64_t xy, nxy = (int64_t)X * Y;
+        for (xy = tid; xy < nxy; xy += 64) {
+            int64_t idx = xy * Ht;
+            int64_t low_base = (xy * Z) * Ht;
+            int64_t high_base = (xy * Z + Z - 1) * Ht;
+            /* raw low z slice pack: send_fwd[2] <- in(x,y,z=0) */
+            for (r = 0; r < B; ++r) {
+                const char *in_r = in_b + (int64_t)r * rstride * elem;
+                char *sf_r = (char *)a->send_fwd[2] +
+                             (int64_t)r * 12 * Fz * elem;
+                if (qsw_dma_rows_get(ldm_src, in_r + low_base * elem,
+                                     HS, 12, Ht, elem) != 0 ||
+                    qsw_dma_rows_put(sf_r + idx * elem, ldm_src,
+                                     Fz, 12, Ht, elem) != 0) {
+                    a->error = 1; return;
+                }
+            }
+            /* high z backward-hop contribution: send_bwd[2] */
+            {
+                int64_t go = ((int64_t)(source * 36 + 2) * HS + high_base);
+                if (qsw_dma_rows_get(ldm_g, g_b + go * elem,
+                                     4 * HS, 6, Ht, elem) != 0) {
+                    a->error = 1; return;
+                }
+                DSLASH_P1_RECON_OR_GENERAL(g_b + go * elem, Ht);
+                for (r = 0; r < B; ++r) {
+                    const char *in_r = in_b + (int64_t)r * rstride * elem;
+                    char *sb_r = (char *)a->send_bwd[2] +
+                                 (int64_t)r * 12 * Fz * elem;
+                    int q;
+                    if (qsw_dma_rows_get(ldm_src, in_r + high_base * elem,
+                                         HS, 12, Ht, elem) != 0) {
+                        a->error = 1; return;
+                    }
+                    for (q = 0; q < 12 * Ht; ++q) {
+                        ldm_out[q].re = 0;
+                        ldm_out[q].im = 0;
+                    }
+                    DSLASH_TILE_HOP_COMPACT(ldm_src, ldm_g, Ht, 2, 1,
+                                            gs_b, sign_z, ldm_out, Ht);
+                    if (qsw_dma_rows_put(sb_r + idx * elem, ldm_out,
+                                         Fz, 12, Ht, elem) != 0) {
+                        a->error = 1; return;
+                    }
                 }
             }
         }

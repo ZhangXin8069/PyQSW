@@ -918,3 +918,15 @@ metadata:
 - 运维：远端源码必须与本地逐字节一致（本轮用 compressed slow upload 直接
   覆盖 host 后重编，避免 patch offset 留下 2 行差异）；Monitor 重派
   `bs43nu2vo`；独立守护 PID18585 存活。
+
+### 2026-12-27 — A1 M1 xz-split batch 与单 RHS z 路径统一
+
+- phase1 halo 头新增 Gz>1 支持（低/高面 pack、高面 backward-hop compact
+  scalar hop），c64/c128 batch dslash 头支持 Gz>1；geometry gate 放宽为
+  `grid[1]=1`（单 rank 与 x/t/xz-split 多 rank），env=0 回退 generic。
+  单 RHS Gz>1 也切到 tiled phase1/p2，否则 batch vs scalar fallback 有 c64
+  maxdiff7.177e-7 且更慢；统一后 maxdiff0。
+- 最终生产库 1579249B sha256 `22174f6b…8f35`；L16 4-rank xz-split 默认
+  c128 344.58/283.96ms vs generic367.45/333.89ms、c64 159.61/138.96ms vs
+  generic164.87/163.43ms，maxdiff0；L8 默认回归 maxdiff0（Jobs12022558/
+  12022045/12022150）；日志 v20261227032700.txt。Monitor 重派 `b50bd8xce`。

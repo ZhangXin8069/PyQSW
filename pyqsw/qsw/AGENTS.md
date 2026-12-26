@@ -559,3 +559,11 @@
   2064.87/2058.11ms）、2-rank x 560.21/499.69ms、4-rank x 316.59/263.90ms，
   maxdiff0/真残差 pass；最终生产库 1562805B sha256 `75ec81e9…c69a`。
   详见日志 v20261227023842.txt。
+
+## 2026-12-27 更新（xz-split plain batch）
+
+- eligible c64/c128 plain batch lockstep 现支持 Gy=1 多 rank 的 x/t/xz-split
+  （单 rank 不变）；单 RHS Gz>1 同走 tiled phase1/p2。L16 4-rank xz-split
+  grid(2,1,2,1) B=2 默认 c128 344.58/283.96ms（generic 367.45/333.89ms）、
+  c64 159.61/138.96ms（generic 164.87/163.43ms），maxdiff0；生产库 1579249B
+  sha256 `22174f6b…8f35`。详见日志 v20261227032700.txt。

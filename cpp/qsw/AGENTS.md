@@ -1033,3 +1033,17 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   2-rank x 560.21/499.69ms、4-rank x 316.59/263.90ms，均 maxdiff0/真残差
   pass（Jobs12019541/12019650/12019903/12019977/12020012/12020091/12020291/
   12020579）。详见日志 v20261227023842.txt。
+
+## 2026-12-27 — A1 M1 xz-split（Gz>1）多 rank plain batch
+
+- `qsw_dslash_halo_phase1.h` 新增 Gz>1 低/高 z 面 pack 与高面 backward-hop
+  预计算（`hop_compact_c64/c128`，与 scalar hop 同 col 顺序）；c64/c128
+  batch dslash 头支持 Gz>1：forward 末片用 recv_fwd[2]+本地 gauge，backward
+  首片累加 recv_bwd[2]；host/slave 条件放宽为 `grid[1]=1`（含 x/t/xz-split），
+  单 RHS Gz>1 也走 tiled phase1/p2（与 batch 同 kernel，maxdiff0）。
+- 最终生产库 **1579249 B** sha256 `22174f6b…8f35`（host `a706611a…929d2`、
+  slave `0f910e6c…49eab`、batch 头 `dd0131e6…ad95e`/`ebaa2dd0…3e64d`、
+  phase1 头 `0bd31283…e011f`）。L16 4-rank xz-split grid(2,1,2,1) B=2：
+  c128 **344.58/283.96ms** vs generic 367.45/333.89ms、c64 **159.61/138.96ms**
+  vs generic164.87/163.43ms，maxdiff0/真残差 pass；L8 默认回归 maxdiff0
+  （Jobs12022558/12022045/12022150）。详见日志 v20261227032700.txt。

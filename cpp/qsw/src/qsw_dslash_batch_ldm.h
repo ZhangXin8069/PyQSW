@@ -1,6 +1,6 @@
 /*
  * qsw_dslash_batch_ldm.h — c64 multi-RHS phase-2 dslash (production grids
- * Gy=Gz=1, Gx>1 and/or Gt>1).  Gauge chunks are loaded/reconstructed once
+ * Gy=1, Gx/Gz/Gt arbitrary splits).  Gauge chunks are loaded/reconstructed once
  * per spatial/temporal direction and reused across all RHS in the tile;
  * output vectors for B RHS stay in LDM: (12*B + 12 + 9)*span elements.
  * Halo buffers hold consecutive RHS slices [n_rhs][12][face_sites].
@@ -37,7 +37,7 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
     int tz = 0, span = 0, nzt, cand;
     int hyb = 0, r_rem = 0, nseg = 0;
     int64_t nblk, blk;
-    if (Ht <= 0 || B <= 1 || B > 16 || Gy != 1 || Gz != 1) {
+    if (Ht <= 0 || B <= 1 || B > 16 || Gy != 1) {
         a->error = 2; return;
     }
     /* Prefer a full-z tile with balanced hybrid row split when X*Y in (64,128)
@@ -260,7 +260,21 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                                   0, 0, 0, s1);
                     }
                 }
-                {
+                if (Gz > 1) {
+                    int64_t face_xy = ((int64_t)x * Y + y) * Ht;
+                    for (r = 0; r < B; ++r) {
+                        const char *fr = (const char *)a->recv_fwd[2] +
+                            ((int64_t)r * 12 * face_sites[2] + face_xy) * 8;
+                        if (qsw_dma_rows_get(ldm_src, fr, face_sites[2],
+                                             12, Ht, 8) != 0) {
+                            a->error = 1; return;
+                        }
+                        qsw_hsp64(ldm_src, Ht, ldm_g, span, 2, 0, gs_f,
+                                  hp_fwd[2],
+                                  ldm_out + (int64_t)r * 12 * span,
+                                  span, 0, off, off, Ht);
+                    }
+                } else {
                     int64_t nb_base = own_xy * Ht;
                     sign = a->phase[2];
                     for (r = 0; r < B; ++r) {
@@ -298,7 +312,27 @@ static void dslash_batch_p2_c64(QswDslashArgs *a, int tid)
                                   0, 0, Ht, s1);
                     }
                 }
-                {
+                if (Gz > 1) {
+                    int64_t face_xy = ((int64_t)x * Y + y) * Ht;
+                    for (r = 0; r < B; ++r) {
+                        int c2, k2;
+                        const char *rb = (const char *)a->recv_bwd[2] +
+                            ((int64_t)r * 12 * face_sites[2] + face_xy) * 8;
+                        if (qsw_dma_rows_get(ldm_src, rb, face_sites[2],
+                                             12, Ht, 8) != 0) {
+                            a->error = 1; return;
+                        }
+                        for (c2 = 0; c2 < 12; ++c2)
+                            for (k2 = 0; k2 < Ht; ++k2) {
+                                ldm_out[(int64_t)r * 12 * span +
+                                        c2 * span + k2].re +=
+                                    ldm_src[c2 * Ht + k2].re;
+                                ldm_out[(int64_t)r * 12 * span +
+                                        c2 * span + k2].im +=
+                                    ldm_src[c2 * Ht + k2].im;
+                            }
+                    }
+                } else {
                     int64_t nb_base = (own_xy + Z - 1) * Ht;
                     int64_t go = ((int64_t)(source * 36 + 2) * HS + nb_base);
                     BD_GL(g_b + go * 8, Ht);

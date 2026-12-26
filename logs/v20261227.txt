@@ -97,22 +97,19 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1562805 B**，sha256
-  `75ec81e995cb53f949c05276e2bd95dd17ef7ccb8285ecb6a5320544d76ec69a`
-  （含非均匀 MG/Gauss/Stout、batch 顺序回退、plain/mixed 残差复用、plain
-  multi-RHS compact Clover 逆打包缓存 + 单源 9-vec 工作区复用，以及 2026-12-27
-  c64/c128 row-major batch compact Clover 内核 `compact=3` + alpha 半步提前
-  收敛匹配；c128 新增 `qsw_dslash_batch_ldm_c128.h` full-z-tile RHS 分块、
-  c128 batch Clover 与 8-vec 工作区（≤512MB）；eligible c64/c128 plain
-  multi-RHS（单 rank 或 x/t-split 多 rank，grid[1]=grid[2]=1、偶 T）默认走
-  lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic，
-  xz-split 仍 generic）；对应源码 `qsw_host.c` sha256
-  `41b5f5465d724235730cc7f471a64fc52974db894462770c5915ebb74f9ace60`、
-  `qsw_slave.c` sha256 `0ef60461d79e851f955255ade1e790c6f6054a6c347efc0ff089f88dff5ef109`、
-  `qsw_dslash_batch_ldm_c128.h` sha256
-  `330b4cd8e5a2a5208129c4fe2b64672bc29aed3acf265ebcb47210c71a814d0d`。
-- 远程队列：最近 Job12019541/12019650/12019903/12019977/12020012/12020091/
-  12020291/12020579 全 DONE；dense-prepare 负结果已回退；无活跃大作业；
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579249 B**，sha256
+  `22174f6b94da63d78f7a14390381c61a09d864e5539bcc5eac594d05e3238f35`
+  （含前述全部功能 + c64/c128 row-major batch compact Clover `compact=3` +
+  alpha 半步匹配 + c128 full-z-tile RHS 分块/8-vec 工作区；eligible c64/c128
+  plain multi-RHS（单 rank 或 Gy=1 多 rank，含 x/t/xz-split、偶 T）默认走
+  lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic；
+  phase1 halo 支持 Gz>1，单 RHS Gz>1 同走 tiled phase1/p2）；对应源码
+  `qsw_host.c` `a706611a5959f687e97a35959be10ff9a2a03211751e17175d648d0565c929d2`、
+  `qsw_slave.c` `0f910e6c83f3b5ca0708d11ea96309ed093fb1e5f3bb9dc15acf23cb1e049eab`、
+  `qsw_dslash_batch_ldm.h` `dd0131e6c5f2957b9c76b62a9ea0b78d20914a1c35e39432f38fe0f1900ad95e`、
+  `qsw_dslash_batch_ldm_c128.h` `ebaa2dd0f433655787c2e903a16567a87155cae4af877166e6ccd4124c53e64d`、
+  `qsw_dslash_halo_phase1.h` `0bd31283e00564123eb50b2f76924e09601dbfaad443328f9cbdd5f8d566011f`。
+- 远程队列：最近 Job12022150/12022374/12022558 等全 DONE；无活跃大作业；
   本轮临时备份/patch/日志清理。
 - 验证状态：本地 84 tests（1 skipped）OK；双语 Sphinx `-W`、form/data/diff 检查
   通过；最新 L24 真实 gauge 回归 Job12012476（见 §3.2）。
@@ -193,6 +190,14 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
       4-rank x-split 316.589/263.895ms vs generic337.253/307.512ms；
       Jobs12019541/12019650/12019977/12020012/12020091/12020291/12020579。
       详见 v20261227023842.txt。
+    - **A1 M1 xz-split 批路径**：phase1 halo 支持 Gz>1（低/高 z 面 pack +
+      高面 backward-hop compact scalar hop）、c64/c128 batch 头支持 z halo、
+      geometry gate 放宽为 `grid[1]=1`；单 RHS Gz>1 同走 tiled phase1/p2。
+      最终生产库 1579249B sha256 `22174f6b…8f35`；L16 4-rank xz-split
+      grid(2,1,2,1) B=2 默认 c128 **344.575/283.955ms**（vs 当前 generic
+      367.450/333.885ms）、c64 **159.609/138.957ms**（vs generic164.871/
+      163.432ms），its/rel max_true 正常、**maxdiff0**；L8 默认回归
+      Job12022150 maxdiff0。详见 v20261227032700.txt。
   * **L24 门禁**：Job11955629（48CG grid(6,1,1,8)，12 源 fresh，MG_CACHE_SAVE=0，
     batch 8+4，E4/block4/nv3/nv_tol=0.1，nu_pre=1/nu_post=28）prod_total
     46.433s ≤47.492s，per_source2.889s ≤3.231s；门禁后 restart20 估算45.46s。
@@ -248,7 +253,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   2-rank/4-rank maxdiff0/真残差/性能门禁通过（Jobs12018052/12018105/
   12018166/12018258/12018405/12018867/12018944/12019045/12019154/
   12019541/12019650/12019903/12019977/12020012/12020091/12020291/12020579）；
-  下一步重点转向 xz-split（Gz>1）多 rank plain 批路径与 mixed multi-RHS 复用。
+  下一步重点转向 Gy>1 多 rank plain 批路径与 mixed multi-RHS 复用（xz-split 已完成）。
 - 现状：plain multi-RHS 通过残差复用、compact 逆打包缓存（Jobs12011625/12011728）
   与单源 9-vec 工作区复用（Jobs12012163/12012209）达到 solve-only 1.12–1.35×串行
   （L16 c128 1.349/1.352×、L8 c128 1.117/1.131×、c64 1.154×），但仍逐 RHS 串行
@@ -394,18 +399,17 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 7. 监控器与保活（新任务书日志）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261227.txt]`；
-  30 分钟到期后立即重派；当前 Task ID：**`bprk9mwhn`**（100 s；旧 `bs43nu2vo`
-  到期重派；更早 `b3li7pv7d`/`bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
+  30 分钟到期后立即重派；当前 Task ID：**`b50bd8xce`**（100 s；旧 `bprk9mwhn`
+  到期重派；更早 `bs43nu2vo`/`b3li7pv7d`/`bhls45ru6`/`bocg9x1v6`/`bnjguuse5` 已停止）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261227.sh`，PID 文件
   `data/tmp/self_monitor_20261227.pid`，日志 `data/tmp/self_monitor_20261227.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
   `继续推进.任务书为[logs/20261227.txt]`；当前 PID：**18585**（PPID 1，已确认；
   旧任务书守护 PID 2070 已退出，旧日志保留在 `data/tmp/self_monitor_20261226.log`）。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前远程库：`1562805 B`，sha256 `75ec81e9…c69a`；最近作业
-  Job12019541/12019650/12019903/12019977/12020012/12020091/12020291/
-  12020579 全 DONE（c128 batch L8/L16/2-rank/4-rank 与最终库默认校验）；
-  队列无活跃大作业。
+- 当前远程库：`1579249 B`，sha256 `22174f6b…8f35`；最近作业
+  Job12022558 及 Job12022045/12022003/12022150 等全 DONE（xz-split 4-rank
+  与 L8 回归校验）；队列无活跃大作业。
 - 当前标签/里程碑：最新里程碑标签 `stab13`（target `3132235`，tag 对象
   `b18ed18a…cc6a`，已推送 origin/gitlab）；`stab12`（target `7ff81f9`）
   保留；测试 84 tests；生产库源码/备份均按 §3 记录清理。
@@ -429,15 +433,14 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 ## 9. 当前执行队列（下一轮监控起按序推进）
 
-1. **A1 M1–M3 共享批内核**（最高优先）：c64 与 c128 row-major batch Clover
-   lockstep 均已默认启用（`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0`
-   回退 generic），c128 新增 full-z-tile RHS 分块 dslash 头、batch Clover、
-   8-vec 工作区（≤512MB）；L8/L16/2-rank/4-rank maxdiff0/真残差通过
+1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
+   lockstep 已默认启用（env=0 回退），支持单 rank 与 Gy=1 多 rank
+   （x/t/xz-split），L8/L16/2/4-rank 与 xz-split 均 maxdiff0/真残差通过
    （Jobs12018052/12018105/12018166/12018258/12018405/12018867/12018944/
    12019045/12019154/12019541/12019650/12019903/12019977/12020012/12020091/
-   12020291/12020579）；下一步只剩 xz-split（Gz>1）多 rank plain 批路径与
-   mixed multi-RHS 复用；保持 LDM z-tile、maxdiff0/真残差、每步 A/B 记录，
-   负结果回退并记日志。
+   12020291/12020579/12021482/12022003/12022045/12022150/12022558）；下一步
+   剩 Gy>1 多 rank plain 批路径与 mixed multi-RHS 复用；保持 LDM z-tile、
+   maxdiff0/真残差、每步 A/B 记录，负结果回退并记日志。
 2. **A5/A6 非均匀 batch fused allgatherv**：将 nonuniform wide-MG/coarse 的
    sequential fallback 扩展为 fused 变步长 halo/allgatherv（或先做好正确性/性能
    profiling 与不破坏 fallback 的增量），以 L16 6-rank grid(2,1,1,3) 验证。
@@ -543,3 +546,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 正确回退 generic
   （c128 165.22/159.15ms、c64 98.46/99.29ms，maxdiff0）。日志
   v20261227024900.txt。
+
+- 2026-12-27 A1 M1 xz-split 批路径（Jobs12021482/12021661/12021826/12022003/
+  12022045/12022150/12022558）：phase1 halo 新增 Gz>1 低/高 z 面 pack 与
+  backward-hop（compact scalar hop），c64/c128 batch 头支持 z halo，gate
+  放宽为 grid[1]=1；单 RHS Gz>1 同走 tiled phase1/p2 使 maxdiff0 且更快。
+  最终生产库 1579249B sha256 22174f6b…8f35（host a706611a…929d2、slave
+  0f910e6c…49eab、c64 头 dd0131e6…ad95e、c128 头 ebaa2dd0…3e64d、phase1 头
+  0bd31283…e011f）；L16 4-rank xz 默认 c128 344.58/283.96ms vs generic
+  367.45/333.89ms、c64 159.61/138.96ms vs generic164.87/163.43ms，maxdiff0；
+  文档/AGENTS/skills/注释/任务书同步；日志 v20261227032700.txt。

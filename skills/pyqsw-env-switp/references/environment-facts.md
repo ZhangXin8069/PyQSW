@@ -2971,3 +2971,22 @@
   （Jobs12019541/12019650/12019977/12020012/12020091/12020291/12020579）。
 - 运维：远端源与本地逐字节同步后必须核对 sha256（本轮通过 slow_upload 直接
   覆盖 host 文件实现精确同步）；会话 Monitor 重派 `bs43nu2vo`（100s）。
+
+### 2026-12-27 — A1 M1 xz-split（Gz>1）batch
+
+- `qsw_dslash_halo_phase1.h` 新增 Gz>1 分支（低/高 z 面 pack + 高面
+  backward-hop，compact scalar hop）；c64/c128 batch 头支持 z halo
+  （forward 末片 recv_fwd[2]+本地 gauge、backward 首片累加 recv_bwd[2]）；
+  geometry gate 放宽为 `grid[1]=1`（含 x/t/xz-split）。单 RHS Gz>1 也改走
+  tiled phase1/p2：若保留 scalar fallback，batch 与单源有 c64 maxdiff
+  7.177e-7（c128 3.553e-15）且更慢；同走 tiled 后 maxdiff0 且最快。
+- 最终生产库 1579249 B sha256
+  `22174f6b94da63d78f7a14390381c61a09d864e5539bcc5eac594d05e3238f35`
+  （host `a706611a…929d2`、slave `0f910e6c…49eab`、c64 头 `dd0131e6…ad95e`、
+  c128 头 `ebaa2dd0…3e64d`、phase1 头 `0bd31283…e011f`）。
+- L16 4-rank xz-split grid(2,1,2,1) B=2：默认 c128 344.575/283.955ms
+  （its[10,10]、rel max2.406e-9、max_true2.406e-9、maxdiff0）、c64
+  159.609/138.957ms（its[7,7]、max_true2.802e-7、maxdiff0）；当前 generic
+  c128 367.450/333.885ms、c64 164.871/163.432ms；L8 默认回归 Job12022150
+  c128 134.587/115.133ms、c64 79.657/71.348ms、maxdiff0。Monitor 重派
+  `b50bd8xce`。

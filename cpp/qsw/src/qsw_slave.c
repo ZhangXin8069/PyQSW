@@ -561,6 +561,54 @@ DEFINE_GAMMA_FUNC(gamma_c64, qsw_c64)
 DEFINE_HOP_FUNC(hop_c128, qsw_c128, gamma_c128)
 DEFINE_HOP_FUNC(hop_c64, qsw_c64, gamma_c64)
 
+/* Compact-row hop for LDM-staged halo phase-1 boundary lines: g9 is
+ * [9][rowstride] row-major entries, src/out are [12][rowstride], and each
+ * t2 position is accumulated in the same col order as hop_c64/hop_c128. */
+#define DEFINE_HOP_COMPACT_FUNC(NAME, T, GAMMA)                                 \
+static void NAME(const T *src, const T *g9, int64_t rowstride,                  \
+                 int dir, int dagger, int gamma_sign, int hop_sign,             \
+                 T *out, int count)                                             \
+{                                                                               \
+    int s;                                                                      \
+    for (s = 0; s < count; ++s) {                                               \
+        T transported[12];                                                      \
+        T h[4];                                                                 \
+        int spin, row, col, color;                                              \
+        for (spin = 0; spin < 4; ++spin) {                                      \
+            for (row = 0; row < 3; ++row) {                                     \
+                T sum;                                                          \
+                sum.re = 0;                                                     \
+                sum.im = 0;                                                     \
+                for (col = 0; col < 3; ++col) {                                 \
+                    int idx = dagger ? (col * 3 + row) : (row * 3 + col);       \
+                    T e = g9[(int64_t)idx * rowstride + s];                     \
+                    T v = src[(int64_t)(spin * 3 + col) * rowstride + s];       \
+                    T p;                                                        \
+                    if (dagger) e.im = -e.im;                                   \
+                    p.re = e.re * v.re - e.im * v.im;                           \
+                    p.im = e.re * v.im + e.im * v.re;                           \
+                    sum.re += p.re;                                             \
+                    sum.im += p.im;                                             \
+                }                                                               \
+                transported[spin * 3 + row] = sum;                              \
+            }                                                                   \
+        }                                                                       \
+        for (color = 0; color < 3; ++color) {                                   \
+            T v[4];                                                             \
+            for (spin = 0; spin < 4; ++spin)                                    \
+                v[spin] = transported[spin * 3 + color];                        \
+            GAMMA(dir, gamma_sign, v, h);                                       \
+            for (spin = 0; spin < 4; ++spin) {                                  \
+                T *o = &out[(int64_t)(spin * 3 + color) * rowstride + s];       \
+                o->re += hop_sign * h[spin].re;                                 \
+                o->im += hop_sign * h[spin].im;                                 \
+            }                                                                   \
+        }                                                                       \
+    }                                                                           \
+}
+DEFINE_HOP_COMPACT_FUNC(hop_compact_c128, qsw_c128, gamma_c128)
+DEFINE_HOP_COMPACT_FUNC(hop_compact_c64, qsw_c64, gamma_c64)
+
 /* LDM-resident hop: src is [12][src_stride], gauge is [9][g_stride] with
  * matrix entry (row*3+col); out is [12][out_stride].  src_t/g_t/out_t select
  * the t2 site within the staged blocks. */
@@ -1698,24 +1746,28 @@ DEFINE_LAP_LDM_RUN(laplacian_ldm_c64, qsw_c64)
 #define DSLASH_TILE_T qsw_c128
 #define DSLASH_TILE_HOP hop_ldm_c128
 #define DSLASH_TILE_HOP_SPAN qsw_hsp128
+#define DSLASH_TILE_HOP_COMPACT hop_compact_c128
 #define DSLASH_TILE_RECON gauge_recon_ldm_c128
 #include "qsw_dslash_halo_phase1.h"
 #undef DSLASH_TILED_NAME
 #undef DSLASH_TILE_T
 #undef DSLASH_TILE_HOP
 #undef DSLASH_TILE_HOP_SPAN
+#undef DSLASH_TILE_HOP_COMPACT
 #undef DSLASH_TILE_RECON
 
 #define DSLASH_TILED_NAME dslash_halo_phase1_c64
 #define DSLASH_TILE_T qsw_c64
 #define DSLASH_TILE_HOP hop_ldm_c64
 #define DSLASH_TILE_HOP_SPAN qsw_hsp64
+#define DSLASH_TILE_HOP_COMPACT hop_compact_c64
 #define DSLASH_TILE_RECON gauge_recon_ldm_c64
 #include "qsw_dslash_halo_phase1.h"
 #undef DSLASH_TILED_NAME
 #undef DSLASH_TILE_T
 #undef DSLASH_TILE_HOP
 #undef DSLASH_TILE_HOP_SPAN
+#undef DSLASH_TILE_HOP_COMPACT
 #undef DSLASH_TILE_RECON
 
 void qsw_dslash_slave(void *argp)
@@ -1750,8 +1802,7 @@ void qsw_dslash_slave(void *argp)
         }
         return;
     }
-    if (a->n_rhs > 1 &&
-        a->grid[1] == 1 && a->grid[2] == 1) {
+    if (a->n_rhs > 1 && a->grid[1] == 1) {
         if (a->dtype == 2) {
             if (a->halo_phase == 1) {
                 dslash_halo_phase1_c64(a, tid);
@@ -1785,7 +1836,7 @@ void qsw_dslash_slave(void *argp)
         return;
     }
     if (a->halo_phase == 1 && any_grid && a->grid[1] == 1 &&
-        a->grid[2] == 1 && (a->grid[0] > 1 || a->grid[3] > 1) &&
+        (a->grid[0] > 1 || a->grid[2] > 1 || a->grid[3] > 1) &&
         ht > 0 && ht <= cap) {
         if (a->dtype == 3) dslash_halo_phase1_c128(a, tid);
         else dslash_halo_phase1_c64(a, tid);
