@@ -10,5 +10,6 @@
   上游 diff=0；face_tag(0,low)=8448、face_tag(3,high)=8707、global_shape/
   local_coordinate 一致；新增 test_distributed_roll_context_torch_reference，本地全量
   74 tests OK（1 skipped）；既有上游直接差分 L8 96/96+L16 9/9 保持。
-- 剩余：HoppingTorch/MG 工具全面通过 roll 上下文接入；L8/L16 多 rank 与 SW-MPI 对比。
+- 后续：`apply_stencil_torch` 已接入 roll 上下文（无上下文回落 torch.roll，单 rank 差分不变）；
+  剩余 HoppingTorch/build_stencil 等工具接入与 L8/L16 多 rank/SW-MPI 对比。
 - 监控 b6fje6a2w(100s)+独立守护 PID2070；screens Attached；队列空。
