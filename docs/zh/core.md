@@ -97,7 +97,9 @@ LegacyMultigrid 核心层级（init/cycle：BiCGStab+周期粗网格校正、CA-
 MR V-cycle 预条件、warm start、parity 回填、coarse_assets 缓存与 solve_batch 批
 驱动）。标准 L8（c64 8^3×16 dof[12,24]）与 3-level 小格点上与上游 torch-qcu 直接
 差分均为 0.0；Strict-MG 仍为 N/A（已弃用）。逐 API 同步矩阵维护在
-`synchronization.md`。
+`synchronization.md`。SWPyTorch 单 rank LegacyMultigrid full/parity 已在计算节点
+验证（c64 4^4，Jobs11993737/11993890）；SWPyTorch 下 Python 线程 fake-MPI
+不可靠，真实多 rank torch 需多进程/MPI 方案。
 
 其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、double 计算 116.85 GFLOPS，

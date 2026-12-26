@@ -1232,3 +1232,4 @@
 - `v20261226165432.txt` — SWPyTorch兼容修复：torch_backend 6处PEP646 starred subscript改Py3.9/3.10兼容（py_compile通过，81 tests/差分保持）；Job11993030语法错误暴露，Job11993343 import通过但fake-MPI线程测试>3min无进展已bkill，需多进程真实MPI torch。
 - `v20261226165929.txt` — B1 SWPyTorch单rank LegacyMultigrid SW Job11993737：c64 4^4 dof[12,4] init1.34s/solve0.20s/it3/rel1.9414e-7 finite PASS；线程fake-MPI仍不可靠。
 - `v20261226170243.txt` — B1 SWPyTorch单rank parity LegacyMultigrid SW Job11993890：c64 4^4 init1.81s/solve0.63s/it4/rel3.8596e-5 finite PASS；full+parity均通过，线程fake-MPI仍不可靠。
+- `v20261226170333.txt` — core.md补充SWPyTorch单rank LegacyMultigrid full/parity验证（Jobs11993737/11993890）与线程fake-MPI限制说明；Sphinx通过。
