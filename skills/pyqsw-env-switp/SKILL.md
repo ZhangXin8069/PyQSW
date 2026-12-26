@@ -787,3 +787,10 @@ metadata:
   3.728e-9；`PYQSW_CLOVER_MIXED=1` its=11/119.2ms/true_rel 1.228e-10，与 plain c128
   解 maxdiff 5.385e-8 / reldiff 4.857e-9，finite=True。小体积下 mixed cast/cache 固定
   开销使其慢于 plain，属预期；L16 多 rank/多配置对齐待续。
+
+
+### 2026-12-26 — SW L16 A1 单 rank 多 RHS 对齐
+- Job11976258（单 rank L16 16^3×32，B=2，rhs_tile=1/2）：c128 与逐源单解
+  maxdiff=0.0，its [10,10]，max_true_rel 4.041e-9，1.53s，finite；c64 maxdiff=0.0，
+  its [7,7]，max_true_rel 2.809e-7，0.806s，finite。Clover make c128 0.47/0.28s，
+  c64 0.24/0.24s。剩余 L16 多 rank/mixed。

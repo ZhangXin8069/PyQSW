@@ -1166,3 +1166,4 @@
 - `v20261226171500.txt` — SW L8 A1 Job11975654（普通Clover BiCGStab multi-RHS c128/c64 vs单解 maxdiff0，true_rel 3.085e-9/2.116e-7，finite）；torch-qsw OperatorTorch parity/LinearOperator字段全一致；总计L8 96/96+L16 9/9；71 tests通过。
 - `v20261226173000.txt` — SW L8 A1 mixed Job11976037：plain its9/58.9ms/rel3.728e-9；mixed its11/119.2ms/rel1.228e-10，vs plain maxdiff5.385e-8/reldiff4.857e-9，finite；小体积cast开销慢于plain；71 tests。
 - `v20261226174500.txt` — 监控器bu865h3tn到期重派bukowgh0v(100s，任务书logs/v20261226.txt)；PID2070存活/队列空/71 tests。
+- `v20261226180000.txt` — SW L16 A1 single-rank Job11976258：B2 rhs_tile1/2 vs单解 maxdiff0；c128 its10 rel4.041e-9/1.53s；c64 its7 rel2.809e-7/0.806s；finite；71 tests。

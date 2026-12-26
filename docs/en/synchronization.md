@@ -666,3 +666,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > PYQSW_CLOVER_MIXED=1 its=11, 119.2 ms (small-volume cast/cache overhead),
 > true_rel 1.228e-10, solution maxdiff vs plain 5.385e-8 / rel 4.857e-9,
 > finite=True.  L16 multi-rank/mixed grid of configurations remains.
+
+
+> 2026-12-26 SW L16 A1 single-rank (Job 11976258): L16 16^3x32 ordinary
+> Clover BiCGStab multi-RHS B=2, rhs_tile=1/2 matches per-source single solves
+> exactly (maxdiff 0.0): c128 its [10,10], max true rel 4.041e-9, 1.53 s;
+> c64 its [7,7], max true rel 2.809e-7, 0.806 s; finite.  L16 multi-rank and
+> mixed configurations remain.

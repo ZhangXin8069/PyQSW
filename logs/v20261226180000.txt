@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 18:00 (v20261226180000)
+阶段: SW L16 A1 普通 Clover BiCGStab multi-RHS 单 rank 对齐 PASS（Job11976258）
+================================================================================
+- Job11976258（single rank 1CG，L16 16^3×32，B=2，解析SU3 gauge）：
+  * c128 rhs_tile=1/2：vs per-source single maxdiff 0.0；its [10,10]；
+    max_true_rel 4.041e-9；finite=True；1539.4ms/1534.2ms；
+  * c64 rhs_tile=1/2：maxdiff 0.0；its [7,7]；max_true_rel 2.809e-7；
+    finite=True；805.6ms/807.7ms；
+  * Clover make c128 0.466/0.276s，c64 0.243/0.243s。
+- A1 单 rank L8/L16 c64/c128 multi-RHS 与 mixed L8 均已通过；剩余 L16 多 rank
+  2/4、共享 LDS/Clover、mixed 多配置。
+- 任务书/双语文档/skills/日志同步；本地71 tests通过（1 skipped）。
+监控 bukowgh0v(100s)+独立守护PID2070；screens Attached；队列空。

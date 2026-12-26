@@ -581,3 +581,9 @@
 > Clover BiCGStab its=9/58.9ms/true_rel 3.728e-9；`PYQSW_CLOVER_MIXED=1` its=11/
 > 119.2ms（小体积cast/cache开销），true_rel 1.228e-10，与plain解maxdiff 5.385e-8/
 > reldiff 4.857e-9，finite=True。L16 多rank/混合多配置待续。
+
+
+> 2026-12-26 SW L16 A1 单 rank（Job11976258）：L16 16^3×32 普通 Clover BiCGStab
+> multi-RHS B=2，rhs_tile=1/2 与逐源单解 maxdiff=0：c128 its [10,10]、
+> max true_rel 4.041e-9、1.53s；c64 its [7,7]、2.809e-7、0.806s；finite。
+> L16 多 rank 与 mixed 多配置待续。
