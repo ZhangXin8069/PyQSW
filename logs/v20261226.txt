@@ -1051,7 +1051,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bo9ylztdd`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch`/`bto0me324` 已到期后重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`b5ictvb16`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch`/`bto0me324`/`bo9ylztdd` 已到期后重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -1059,7 +1059,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12006156 DONE；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12008078 DONE（L24 真实 gauge 6CG grid(2,1,1,3) 回归 rel=5.589e-7/its10 通过）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1186,3 +1186,9 @@
   fused mode1/3/mode4 负结果与回退；生产库 ba500013…af43（1520215B）；
   82 tests/Sphinx/form通过；tag `stab9` 已推送 origin/gitlab
   （main=d0bbc18，tag对象=a687c00）。
+
+- 2026-12-26 最新生产库 L24 真实 gauge 回归（stab9 后）：Job12008078
+  （q_sw_expr 6 rank，`probe_qsw_l24_grid_2113.py`）DONE，LOAD 8.525–8.865s、
+  Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
+  rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
+  ba500013…af43 确认；monitor 重派 `b5ictvb16`。

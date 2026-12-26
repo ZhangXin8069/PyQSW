@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 22:25 (v20261226222500)
+阶段: 最新生产库 L24 真实 gauge 6CG grid(2,1,1,3) 回归通过（Job12008078）
+================================================================================
+- 目标：在 stab9 后最新生产库 `libpyqsw_qsw.so`（1520215 B，sha256
+  ba5000136aa052a0efeb73b11c372feb2ebf459f1bb9673f1b5ef5ef4c7daf43，
+  含非均匀 MG tagged origins/Gauss/Stout、非均匀 batch 顺序回退、plain/mixed
+  multi-RHS 残差复用）上复核 L24 真实物理 gauge 的 all-even 6CG
+  grid `(2,1,1,3)`（T 切分 22/22/20，c128 Clover BiCGStab）。
+- 作业：Job12008078（q_sw_expr，-n 6 -cgsp 64 -share_size 8192，
+  `probe_qsw_l24_grid_2113.py`，`PYQSW_L24_LIME=.../beta6.20_mu-0.2770_
+  ms-0.2310_L24x64_cfg_9950.lime`）DONE。
+- 结果：
+  * LOAD：6/6 rank s=8.525–8.865，unitarity_err=6.662e-16；
+  * Clover make+inverse：p0 ms=2020.4–2527.1，p1 ms=1278.2–1387.5，
+    inv=4.441e-16–7.772e-16，finite=True；
+  * solve：its=10（全部 rank），ms=951.9–990.0，finite=True；
+  * RESULT rel=5.589e-07 max_its=10 finite=True，`L24_GRID_2113_DONE`。
+- 对比：与 stab5 验收 Job11998298（rel 5.589e-7、its10、p0约2.0–2.5s、
+  p1约1.28–1.39s、solve约0.95–0.99s）一致，最新生产库无回归。
+- 仓库/队列状态：远程生产库 hash 一致；队列仅 Job12008078 DONE；
+  本地 82 tests 已在 stab9 通过，本次仅验证无源码改动。
+- 监控：会话 Monitor 到期重派为 `b5ictvb16`（100 s）；独立守护 PID 2070
+  存活；screen `1997.sw`/`75946.sw` 保活正常。

@@ -1280,3 +1280,4 @@
 - `v20261226221456.txt` — A5/A2 L16 4-rank mixed MG回归 Job12007767：Galerkin6.168090e-7、its2 rel3.531188e-14、Vcycle norm3.913e2，与Job11991253一致；82 tests。
 - `v20261226221719.txt` — docs/core.md双语晚间接管状态汇总：B7 L8/L16/L24/L32、非均匀MG/Gauss/Stout、multi-RHS残差复用、生产库ba500013；纯文档/Sphinx通过。
 - `v20261226221901.txt` — 里程碑标签stab9创建并推送origin/gitlab（targetd0bbc18，tag对象a687c00）：mixed残差复用优化+L16 mixed 2/4rank对齐+fgmres核对+MG回归+负实验记录；82 tests/Sphinx/form通过。
+- `v20261226222500.txt` — 最新生产库 L24 真实 gauge 6CG grid(2,1,1,3) 回归 Job12008078：its10、rel5.589e-7 finite，与 Job11998298 一致；生产库 ba500013；无源码改动。
