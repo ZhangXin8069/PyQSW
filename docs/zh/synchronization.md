@@ -1036,3 +1036,9 @@
 > 本地 Python3.9 py_compile、81 tests 与上游差分通过。Job11993343 在 SWPyTorch
 > 1.13 成功 import torch_backend，但 2-rank fake-MPI Python 线程 LegacyMultigrid
 > 测试运行 >3min 无进展，已 kill；真实多 rank torch 对比需多进程/MPI 方案（待续）。
+
+
+> 2026-12-26 B1 SWPyTorch 单 rank LegacyMultigrid（SW Job11993737）：c64 4^4
+> full-field dof[12,4] min_size=2 levels=2，SWPyTorch 1.13（SWDNN=OFF+黑名单）：
+> init1.34s，solve0.20s，it3，独立 Dirac 真残差1.9414e-7，finite=True PASS。
+> 先前 fake-MPI Python 线程挂起属线程场景问题；真实多 rank torch 需多进程/MPI。

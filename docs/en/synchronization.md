@@ -1188,3 +1188,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > but the 2-rank fake-MPI Python-thread LegacyMultigrid probe made no
 > progress for >3 min and was killed; real multi-rank torch comparison needs
 > a multi-process/MPI design (still pending).
+
+
+> 2026-12-26 B1 SWPyTorch single-rank LegacyMultigrid (SW Job 11993737):
+> c64 4^4 full-field dof[12,4] min_size=2 levels=2 under SWPyTorch 1.13
+> (SWDNN=OFF+blacklist): init1.34s, solve0.20s, iterations3, independent
+> Dirac true residual 1.9414e-7, finite=True PASS.  Earlier fake-MPI Python
+> thread probe stall is thread-specific; real multi-rank torch needs a
+> multi-process/MPI design.

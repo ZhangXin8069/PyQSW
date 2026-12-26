@@ -2465,3 +2465,7 @@
   已改 tuple 拼接（Py3.9/3.10 兼容），81 tests/上游差分通过。
 - SWPyTorch 1.13 import 通过（Job11993343），但 Python 线程 fake-MPI
   LegacyMultigrid 测试 >3min 无进展已 bkill；真实多 rank 需多进程/MPI torch。
+
+### 2026-12-26 — B1 SWPyTorch 单 rank LegacyMultigrid
+- SW Job11993737：c64 4^4 full-field dof[12,4] init1.34s/solve0.20s/it3/
+  Dirac真残差1.9414e-7 finite PASS；线程 fake-MPI 挂起属线程场景问题。

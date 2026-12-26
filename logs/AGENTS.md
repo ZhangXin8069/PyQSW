@@ -1230,3 +1230,4 @@
 - `v20261226162526.txt` — A5缺PYQSW_MG_FINE64 env SW Job11992213：mixed coarse c64 requires...，QswNativeError status4 fail-closed；setup/Galerkin4.343e-7。
 - `v20261226163531.txt` — A1 c64 plain multi-RHS复用现有batch solver负结果 Job11992648：solve-only 0.548-0.557×、maxdiff1.39e-6、更慢；已回退并清理临时库，生产库未改。
 - `v20261226165432.txt` — SWPyTorch兼容修复：torch_backend 6处PEP646 starred subscript改Py3.9/3.10兼容（py_compile通过，81 tests/差分保持）；Job11993030语法错误暴露，Job11993343 import通过但fake-MPI线程测试>3min无进展已bkill，需多进程真实MPI torch。
+- `v20261226165929.txt` — B1 SWPyTorch单rank LegacyMultigrid SW Job11993737：c64 4^4 dof[12,4] init1.34s/solve0.20s/it3/rel1.9414e-7 finite PASS；线程fake-MPI仍不可靠。

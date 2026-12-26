@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-26 16:59 (v20261226165929)
+阶段: B1 SWPyTorch 单 rank LegacyMultigrid 验证（Job11993737）
+================================================================================
+- 探针 probe_b1_torch_mg_sw_single.py + wrapper run_b1_torch_mg_sw_single.sh
+  （source setenv-swpython/setenv-swpytorch，SWDNN=OFF+完整黑名单，n=1）：
+  SWPyTorch 1.13.0a0 import torch_backend_latest.py 通过；
+  c64 4^4 单 rank full-field LegacyMultigrid（dof[12,4]，min_size=2，levels=2，
+  tol1e-6，max_iter=4，seed=123）：
+  * init_s=1.34s，solve_s=0.20s，iterations=3；
+  * 独立 OperatorTorch 计算 Dirac 真残差 rel=1.941414e-7，finite=True，PASS。
+- 结论：torch_backend LegacyMultigrid 在 SWPyTorch 单进程实际运行正确且速度可接受；
+  之前 Job11993343 挂起仅出现在 Python 线程 fake-MPI 场景（可能 SWPyTorch 线程/
+  运行时约束）；真实多 rank 需要多进程/真实 MPI torch 方案。
