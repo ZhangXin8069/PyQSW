@@ -486,6 +486,10 @@
     变尺寸 z 分片（各 rank local Z 不同、z face 尺寸一致）可在不改 C 的情况下
     正确处理 Clover halo 与求解，前提是 local extents 偶数且 rank origin 奇偶
     对齐（全局二分保持）。
+  - **非均匀偶数 x 切分 3-rank 实测（Job11995535，通过）**：L16 16^3×32，
+    grid(3,1,1,1)，local X 切分 (6,6,4)，origins x=0,6,12（均偶），c128：
+    Clover make/inverse + Clover BiCGStab its=9/ms319.544/
+    true_rel5.127554e-9 finite=True PASS。
   - **奇数局部切分初步尝试（Job11995383，提前失败）**：z 切分 (6,5,5) 在 Python
     `define.make_params` 即因 local extent 5 奇数抛 ValueError（尚未进入 native）；
     多 rank 中仅部分 rank 抛错导致其余 rank 等待 MPI，已 bkill 并记录：A9 奇数

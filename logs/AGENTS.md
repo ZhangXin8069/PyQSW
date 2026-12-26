@@ -1241,3 +1241,4 @@
 - `v20261226173035.txt` — A1 PYQSW_MRHS_V8=1 mixed multi-RHS SW Job11994997 L8 B4：tile1/2 497.9/268.7ms 比非v8 263.6/208.6ms更慢，speedup_solve0.399/0.739；数值正确（rel1.021e-10/maxdiff5.621e-9）；维持opt-in。
 - `v20261226173230.txt` — 任务书§3.2/§3.3基线同步（torch_backend 8821行/81 tests、新功能与差分清单、SWPyTorch单rank、生产库1513485B/临时库清理）。
 - `v20261226173948.txt` — A9非均匀偶数z切分3-rank SW Job11995320(6,6,4)通过：Clover make+BiCGStab its9/524.5ms/true_rel5.7065e-9 finite；奇数6,5,5 Job11995383在define.make_params Valueerror提前失败并bkill。
+- `v20261226174141.txt` — A9非均匀偶数x切分3-rank SW Job11995535(6,6,4)通过：Clover make+BiCGStab its9/319.544ms/true_rel5.1276e-9 finite；x/z偶数非均匀均可。

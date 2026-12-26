@@ -1264,3 +1264,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > PASS.  Odd split (6,5,5) Job11995383 fails early in make_params (local extent
 > 5 odd) before native; odd local extents still need relaxed entry validation +
 > global parity-origin/variable-halo/compact-layout support.
+
+
+> 2026-12-26 A9 non-uniform even x-split 3-rank (SW Job 11995535): L16
+> 16^3x32 grid(3,1,1,1), local X=(6,6,4), origins even: Clover make/inverse +
+> Clover BiCGStab its9/319.544ms/true_rel5.1276e-9 finite PASS; together with
+> z-split Job11995320, even non-uniform x/z splits work without C changes when
+> origins are even; odd local extents still require validation/parity-origin/
+> variable-halo support.

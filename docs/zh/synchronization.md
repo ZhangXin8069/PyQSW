@@ -1102,3 +1102,10 @@
 > (6,5,5) Job11995383 在 make_params 提前因 local extent=5 奇数失败（未进
 > native）；奇数 local extent 仍需放开校验 + 全局奇偶原点/变尺寸 halo/compact
 > 布局支持。
+
+
+> 2026-12-26 A9 非均匀偶数 x 切分 3-rank（SW Job11995535）：L16 16^3×32
+> grid(3,1,1,1)，local X=(6,6,4)，origin 偶：Clover make/inverse + Clover
+> BiCGStab its9/319.544ms/true_rel5.1276e-9 finite PASS；结合 Job11995320，
+> 偶数 origin 的非均匀 x/z 切分当前实现已可直接支持；奇数 local extent 仍需
+> 校验/奇偶原点/变尺寸 halo 支持。

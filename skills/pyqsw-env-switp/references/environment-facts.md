@@ -2503,3 +2503,7 @@
 - SW Job11995320：grid(1,1,3,1) local Z(6,6,4) origin 偶：Clover make+
   BiCGStab its9/524.5ms/true_rel5.7065e-9 finite PASS；奇数(6,5,5) Job11995383
   在 make_params 提前失败。
+
+### 2026-12-26 — A9 非均匀偶数 x 切分
+- SW Job11995535：grid(3,1,1,1) local X(6,6,4) origin 偶：Clover make+
+  BiCGStab its9/319.5ms/true_rel5.1276e-9 finite PASS；x/z偶数非均匀均可。
