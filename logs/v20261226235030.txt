@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-26 23:50 (v20261226235030)
+阶段: 里程碑标签 stab11 创建并推送 origin/gitlab
+================================================================================
+- 标签：annotated tag `stab11`，目标提交
+  `5700bb6ea8fc8b3b82b9912a3061f7c0bba375c4`（docs: record L24 regression
+  on workspace-cache library；父提交 `a9d3486` perf workspace reuse），
+  tag 对象 `46556466bad329c4ae5a4acc3c95f2d54e269dcf`；message 格式
+  `follow stab10, 1. ...; 2. ...; 3. ...; [claude code].`。
+- 推送：`git push origin stab11`、`git push gitlab stab11` 均成功
+  （`* [new tag] stab11`）；未改写任何已推送标签。
+- 里程碑内容（stab10 之后）：
+  1. A1 plain multi-RHS 复用单源 9-vec 工作区优化（Jobs12012163/12012209）：
+     L16 c128 multi 2064.867/2058.112ms vs 单源 solve_total
+     2784.619/2781.626ms，solve-only 1.349/1.352；L8 c128 1.117/1.131、
+     c64 1.154/1.152，all-in 2.29–2.80，maxdiff0/its/rel 不变、finite；
+  2. 新生产库 1520252 B sha256 b16ccc4f…b813ff；优化后 L24 真实 gauge
+     6CG 回归 Job12012476（LOAD7.806–7.839s、Clover p0 2128.7–2284.6ms/p1
+     1386.8–1484.3ms、solve its10 952.8–1015.4ms、rel5.589e-7 finite）与
+     Job12008078 一致无回归；
+  3. 任务书/双语 synchronization/core/logs/skills 同步，本地 83 tests、
+     Sphinx -W、form/data/diff 检查通过。
+- 当前状态：工作树干净（仅既有 `m refer/git-rep/PyQCD`）；队列历史 DONE；
+  monitor `b9vijk09x`、独立守护 PID 2070、screen 保活正常。

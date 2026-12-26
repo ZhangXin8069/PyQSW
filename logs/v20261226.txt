@@ -1307,3 +1307,9 @@
   parity（Job12008580）；A6 多 rank Legacy-MG 反周期相位（Jobs12010478/
   12010554）；A5 非均匀 profiling/阈值扫描；B2 弃用范围澄清；tag `stab10`
   已推送 origin/gitlab（main=b41c67b，tag对象=ba0a7a1）。
+
+- **里程碑标签 stab11（2026-12-26）**：plain multi-RHS 复用单源 9-vec
+  工作区（L16 c128 solve-only1.349/1.352、L8 c64 1.154；新生产库 1520252 B
+  sha b16ccc4f…b813ff，Jobs12012163/12012209）；优化后 L24 真实 gauge
+  6CG 回归 Job12012476 rel5.589e-7/its10 一致无回归；tag `stab11` 已推送
+  origin/gitlab（target 5700bb6，tag对象4655646）。
