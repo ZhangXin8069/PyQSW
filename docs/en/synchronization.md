@@ -1027,3 +1027,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 3.724e-7).  81 local tests; upstream differentials L8 96/96 + L16 9/9.
 > Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch multi-rank and
 > L16-scale comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid warm start/deflate/adaptive behavior:
+> c64 4^4 dof[12,4] direct upstream diff: full/parity warm start solution and
+> iterations 0.0/identical (1 vs 2); deflate=True solution diff=0.0 with
+> identical deflation records (full pre78.507/post77.807, parity
+> pre55.500/post54.892, accepted True) and vcycles 1; adaptive_correction=True
+> full bicgstab/fgmres solution diff=0.0 with identical iterations/stop/
+> calibration state.  81 local tests; upstream differentials L8 96/96 +
+> L16 9/9.  Remaining B1: ranked/slab HDF5 manifests, real SW-MPI torch and
+> L16-scale comparisons.

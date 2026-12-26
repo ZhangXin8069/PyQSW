@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-26 14:53 (v20261226145347)
+阶段: B1 LegacyMultigrid warm start / deflate / adaptive 行为直接差分
+================================================================================
+- 本地直接差分（c64 4^4，dof[12,4]，min_size=2，levels=2，U/cl 固定随机，
+  seed=123，verbose=False）：
+  * warm start（full/parity，adaptive_correction=False）：base diff=0.0；
+    以 x 为 x0 再次 solve：warm diff=0.0，warm iterations 1/1（full
+    native_tolerance）与 2/2（parity iteration_limit）一致。
+  * deflate=True（full/parity，adaptive_correction=False）：解 diff=0.0，it4/4，
+    vcycles1/1；deflation record 一致：full pre78.507/post77.807 accepted=True，
+    parity pre55.500/post54.892 accepted=True。
+  * adaptive_correction=True（full）：bicgstab tol1e-12/max_iter40/num_restart1
+    解 diff=0.0，it5/iteration_limit，vcycles0，calibration_done=False；fgmres
+    解 diff=0.0，it40/iteration_limit。
+- 本地 81 tests（1 skipped）OK；上游差分 L8 76/76+extra 20/20、--l16 L16 9/9 保持。
+- 结论：B1 LegacyMultigrid 的 warm start、去膨胀校正、自适应校正门控行为与上游
+  逐项一致；剩余 ranked/slab 多 rank HDF5 manifest、SW 真实 MPI 与 L16 标准格点。

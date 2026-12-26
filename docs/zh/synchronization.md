@@ -898,3 +898,12 @@
 > 2.056e-8，parity fgmres 3.724e-7）。本地 81 tests；上游差分 L8 96/96 + L16 9/9。
 > 剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI torch 多 rank 与 L16 标准格点
 > 差分。
+
+
+> 2026-12-26 B1 LegacyMultigrid warm start/deflate/adaptive 行为：c64 4^4
+> dof[12,4] 上游直接差分：full/parity warm start 解/迭代 0.0/一致（1 vs 2）；
+> deflate=True 解 diff=0.0，deflation record 完全一致（full pre78.507/post77.807，
+> parity pre55.500/post54.892，accepted True），vcycles 1；adaptive_correction=True
+> full bicgstab/fgmres 解 diff=0.0，it/stop/校准状态一致。本地 81 tests；上游差分
+> L8 96/96 + L16 9/9。剩余 B1：ranked/slab HDF5 manifest、SW 真实 MPI 与 L16
+> 标准格点差分。

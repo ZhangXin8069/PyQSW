@@ -2383,3 +2383,7 @@
 ### 2026-12-26 — B1 LegacyMultigrid 3-level 直接差分
 - c64 8^3×8 min_size=2 max_level=3 dof[12,4,4]：full/parity × bicgstab/fgmres
   四组上游直接差分 diff=0.0；81 tests。
+
+### 2026-12-26 — B1 LegacyMultigrid warm start/deflate/adaptive 行为
+- c64 4^4 dof[12,4] 上游直接差分：warm start、deflate、adaptive_correction
+  行为（解/迭代/deflation record/vcycles/calibration）全部一致 diff=0.0；81 tests。
