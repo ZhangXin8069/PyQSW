@@ -1,0 +1,8 @@
+================================================================================
+时间: 2026-12-26 15:35 (v20261226153551)
+阶段: B1 LegacyMultigrid antiperiodic phase 单测断言补充
+================================================================================
+- test_legacy_multigrid_torch_reference 新增 parity boundary_phase=(1,1,1,-1)
+  求解断言：finite=True 且 full_relative_residual<1e-5。
+- 本地 qsw tests 73（总 81，1 skipped）OK（后台 L16 dof[12,24] 差分运行中，
+  CPU 竞争使测试耗时约 23s）。

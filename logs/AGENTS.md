@@ -1215,3 +1215,4 @@
 - `v20261226152740.txt` — A9前置审计SW Job11989681：手动params odd local (8,8,7,16) applyInitQsw被validate_geometry拒绝status1 invalid，even control ACCEPT；A9需C几何/奇偶/变尺寸halo重构。
 - `v20261226153153.txt` — A4性能/内存基线量化：L8/L16 block4 null_s/stencil_s（0.26-6.8s）与tiny tagged31.3ms vs local8.1ms；工作区内存模型与mult[33]去重审计；退化局部块联动A9偶数约束fail-closed。
 - `v20261226153338.txt` — 任务书A9补充四步实现拆解（几何/奇偶偏移/变尺寸halo/LDM内核偶数假设清理/L8L16→L32验收顺序）；未改代码。
+- `v20261226153551.txt` — B1 LegacyMultigrid antiperiodic phase单测断言补充（parity finite+full_rel<1e-5）；81 tests OK。

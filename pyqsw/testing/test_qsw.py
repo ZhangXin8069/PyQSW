@@ -3912,6 +3912,16 @@ class TestQswTorchBackend(unittest.TestCase):
         pmg.end()
         self.assertFalse(pmg._setup_done)
 
+        phase_mg = build(
+            support_parity=True, boundary_phase=(1, 1, 1, -1),
+            max_iter=4, outer_solver="bicgstab")
+        phase_mg.init()
+        xphase = phase_mg.solve(b)
+        self.assertTrue(bool(torch.isfinite(xphase).all()))
+        self.assertLess(
+            phase_mg.last_solve_report["full_relative_residual"], 1e-5)
+        phase_mg.end()
+
     def test_legacy_multigrid_cached_assets_torch_reference(self):
         tb = self.tb
         torch = self.torch

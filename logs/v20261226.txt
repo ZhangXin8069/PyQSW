@@ -473,7 +473,9 @@
   * parity batch（B=2）：解 diff=0.0，it[8,8]/stop/rel 1.435798e-7 一致。
   另 8^3×8 c64 dof[12,8] full/parity × bicgstab/fgmres 及 parity batch 全
   diff=0.0；8^3×8 dof[12,24] full/parity bicgstab diff=0.0。标准 L8 已直接对齐；
-  本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
+  本地 `test_legacy_multigrid_torch_reference` 增加 parity antiperiodic phase
+  断言（finite + full_relative_residual<1e-5）；本地 81 tests（1 skipped）；
+  上游差分保持 L8 96/96+L16 9/9。
   **多级（levels=3）直接差分**：c64 8^3×8，min_size=2，max_level=3，
   dof[12,4,4]，levels=[[8,8,8,8],[4,4,4,4],[2,2,2,2]]，tol1e-8，max_iter=6，
   num_restart=1，adaptive_correction=False：full/parity × bicgstab/fgmres 四组
