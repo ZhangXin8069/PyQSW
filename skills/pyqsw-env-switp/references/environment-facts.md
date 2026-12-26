@@ -2486,3 +2486,7 @@
 ### 2026-12-26 — A1/A6 L16 4-rank time mixed
 - SW Job11994515：grid(1,1,1,4) phase(1,1,1,-1)：plain its9/265.362ms/4.354e-9；
   mixed its11/485.850ms/3.972e-10/reldiff6.626e-9 finite。
+
+### 2026-12-26 — A1 L8 mixed multi-RHS
+- SW Job11994659：PYQSW_CLOVER_MIXED=1 B=4 c128 its11/rel1.021e-10/
+  maxdiff5.634e-9 finite，solve-only0.77-0.95×；c64 同 plain。

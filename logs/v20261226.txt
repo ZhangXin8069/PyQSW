@@ -248,6 +248,13 @@
       (16,16,16,8)，phase(1,1,1,-1)，c128 API + PYQSW_CLOVER_MIXED=1：
       plain its9/265.362ms/true_rel4.354e-9；mixed its11/485.850ms/
       true_rel3.972e-10/reldiff6.626e-9，finite=True。
+    * **L8 B=4 mixed multi-RHS（Job11994659，PYQSW_CLOVER_MIXED=1）**：
+      c128 tile1 multi263.580ms/single-solve202.491ms（speedup_solve0.768），
+      tile2 multi208.636ms/single198.065ms（0.949），all-in1.551/1.913；
+      its[11,11,11,11]，max_true_rel1.021e-10，maxdiff vs single mixed5.634e-9，
+      finite；c64 路径 mixed env 不生效，结果与 plain 相同（maxdiff0，
+      speedup_solve0.960，all-in2.220）。mixed multi-RHS 功能正确但共享批 solve
+      仍无加速。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.88–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

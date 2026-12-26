@@ -1234,3 +1234,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 11994515): grid(1,1,1,4), local(16,16,16,8), phase(1,1,1,-1), B=2:
 > plain its9/265.362ms/true_rel4.354e-9; mixed its11/485.850ms/
 > 3.972e-10/reldiff6.626e-9, finite=True.
+
+
+> 2026-12-26 A1 L8 B=4 mixed multi-RHS (SW Job 11994659,
+> PYQSW_CLOVER_MIXED=1): c128 its[11,11,11,11], max_true_rel1.021e-10,
+> maxdiff vs single mixed5.634e-9, finite; solve-only speedup0.768/0.949,
+> all-in1.55/1.91.  c64 path unchanged (mixed env applies to c128 API):
+> maxdiff0, solve-only0.960, all-in2.22.  Mixed multi-RHS correct but shared-
+> batch solve still not accelerated.

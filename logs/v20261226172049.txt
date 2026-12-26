@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-26 17:20 (v20261226172049)
+阶段: A1 L8 B=4 mixed multi-RHS 性能/数值补充（Job11994659）
+================================================================================
+- SW Job11994659（probe_a1_mrhs_perf_iso.py l8 4，PYQSW_CLOVER_MIXED=1，单 rank）：
+  * c128 mixed：tile1 multi263.580ms vs single-solve202.491ms
+    （speedup_solve0.768），all-in1.551；tile2 multi208.636ms vs198.065ms
+    （0.949），all-in1.913；its[11,11,11,11]，max_true_rel1.021e-10，
+    maxdiff vs single mixed5.634e-9，finite=True。
+  * c64（mixed env 仅作用于 c128 API）：结果与 plain 一致（maxdiff0，
+    solve-only0.960/0.961×，all-in2.220/2.221×）。
+- 结论：mixed multi-RHS 数值正确（reldiff ~5.6e-9），但当前共享批 solve 仍无
+  加速（与 plain 结论一致，M1-M3 待实现）。
