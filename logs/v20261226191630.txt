@@ -1,0 +1,12 @@
+================================================================================
+时间: 2026-12-26 19:16 (v20261226191630)
+阶段: 任务书 A6 6-rank 非均匀切分证据归档与队列/监控巡检
+================================================================================
+- 将 A6 6-rank 非均匀偶数 x/T 切分证据归档到任务书：L8/L16 独立参考/
+  6-rank grid (2,1,1,3) Clover make+BiCGStab（Jobs11997653/11997441/11997974）
+  与 L24/L32 真实 gauge 6CG（Jobs11998298/11999757，L32 rel3.879e-7 finite）
+  已覆盖 host extended ghost halo 与变尺寸 T/x face 交换；剩余 MG transfer/
+  coarse neighbor exchange 6-rank 非均匀、Stout/Clover halo 细项与更多 phase。
+- 巡检：SW 队列空（最近 Job11999757 DONE）；screens 保活 PID5892/5893 存活；
+  独立监控守护 PID2070 存活；会话 monitor `bsfo0t7bh` 活跃；git 工作树仅
+  保留既有只读子库 `m refer/git-rep/PyQCD`；生产库未改。

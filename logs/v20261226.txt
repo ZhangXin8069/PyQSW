@@ -426,8 +426,15 @@
       old MG its1 true_rel1.617e-7，direct diff0，warm0，V-cycle ref1.171e-7，
       Group1.617e-7，old_vs_BiCG4.206e-7；
     验证 4-rank time-split halo/coarse neighbor exchange 全路径。
-  - 剩余：L8/L16 6 rank/非均匀、Stout/Clover halo/Stout/MPI 细项、MG transfer/coarse
-    neighbor exchange 全 rank 组合与更多 phase 组合；记录通信耗时但不以性能替代正确性。
+  - **6-rank 非均匀偶数 x/T 切分补充（Jobs11997653/11997441/11997974/
+    11998298/11999757）**：Clover make+inverse/BiCGStab 与全局参考在 L8/L16
+    6-rank grid `(2,1,1,3)`（local X4/8，T 6/6/4、12/12/8）全部 PASS；
+    L24/L32 真实 gauge 6-rank `(2,1,1,3)`（local T 22/22/20）生产库通过
+    （L32 rel3.879e-7 finite）；覆盖 host extended ghost halo 与变尺寸 T/x
+    face 交换。
+  - 剩余：Stout/Clover halo 细项、MG transfer/coarse neighbor exchange 在
+    6-rank 非均匀 grid 的组合、更多 phase 组合；记录通信耗时但不以性能替代
+    正确性。
 - **A7 Laplacian time-split grid[3]!=1 — N/A（与上游 3D plan -2 语义一致）**
   - 依据：上游 CUDA/DCU `LatticeLaplacian`（plan -2）物理 dims 为 `T=1` 的 3D 色空间
     Laplacian（`laplacian_inside`/`laplacian_{x,y,z}_{send,recv}`），MPI 只使用
