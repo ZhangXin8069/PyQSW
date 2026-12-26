@@ -2308,3 +2308,11 @@
 ### 2026-12-26 — SW L8 2-rank time-split mixed Clover BiCGStab
 - Job11985700（grid(1,1,1,2)，local(8,8,8,8)，phase(1,1,1,-1)）：plain its9/
   39.377ms/2.688e-9；mixed its11/68.765ms/3.416e-10/reldiff3.556e-9，finite。
+
+### 2026-12-26 — A4 local/windowed builder 2-rank 对比 tagged（最终库）
+- Job11985812（grid(2,1,1,1)，fine compact 4×4×4×2→coarse (2,2,2,1)，每 rank
+  local compact (2,4,4,2)/local coarse (1,2,2,1)）：local/windowed vs tagged
+  c64 sit_rel1.129e-8/hnn1.319e-8/hdg9.345e-7（max1.788e-6/1.788e-6/8.172e-7），
+  c128 sit8.796e-16/hnn8.917e-16/hdg2.221e-14（max1.990e-13/1.990e-13/3.147e-14）；
+  两 rank status0 finite，old tagged status0（7.7–8.2ms）。剩余退化局部块与
+  去重/内存/性能回归量化。

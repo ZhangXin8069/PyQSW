@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-26 14:10 (v20261226141000)
+阶段: A4 local/windowed builder 2-rank 对比 tagged builder（最终库）
+================================================================================
+- 远程 Job11985812（SW 计算节点，MG_GRID=2,1,1,1，fine compact 4,4,4,2 ->
+  coarse (2,2,2,1)，每 rank local compact (2,4,4,2)、local coarse (1,2,2,1)）。
+- local/windowed builder 结果经 MPI 聚合后与 tagged builder 对照（2 rank 均
+  status0、finite）：
+  * c64：sit_rel=1.129e-8 / hnn_rel=1.319e-8 / hdg_rel=9.345e-7；
+    max=1.788e-6 / 1.788e-6 / 8.172e-7。
+  * c128：sit_rel=8.796e-16 / hnn_rel=8.917e-16 / hdg_rel=2.221e-14；
+    max=1.990e-13 / 1.990e-13 / 3.147e-14。
+- 同配置 old tagged 参照 status0（c64 7.7ms；c128 8.2ms）。
+- 结论：local/windowed builder 与 tagged builder 在 2-rank x-split 下数值一致，
+  A4 多 rank 数值对齐关闭；剩余 degenerate 局部块与去重/内存/性能回归量化。
+- 本地 75 tests（1 skipped）；文档/任务书/技能/索引同步。

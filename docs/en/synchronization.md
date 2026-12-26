@@ -876,3 +876,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > grid(1,1,1,2), local(8,8,8,8), phase(1,1,1,-1): plain its9, 39.377 ms,
 > true_rel2.688e-9; mixed its11, 68.765 ms, true_rel3.416e-10, reldiff
 > 3.556e-9, finite=True.
+
+> 2026-12-26 A4 local/windowed builder vs tagged builder 2-rank x-split (final
+> lib, Job 11985812): grid(2,1,1,1), fine compact 4x4x4x2 -> coarse (2,2,2,1),
+> per-rank local compact (2,4,4,2)/local coarse (1,2,2,1): local/windowed
+> builder matches tagged builder with c64 rel sit1.129e-8/hnn1.319e-8/
+> hdg9.345e-7 (max 1.788e-6/1.788e-6/8.172e-7) and c128 rel sit8.796e-16/
+> hnn8.917e-16/hdg2.221e-14 (max 1.990e-13/1.990e-13/3.147e-14); both ranks
+> status0 and finite.  Remaining: degenerate local block (local extent 1/odd)
+> and dedup/memory/perf regression quantification.

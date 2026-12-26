@@ -282,8 +282,15 @@
       c128 sit6.220e-16/hnn6.305e-16/hdg1.570e-14；status0，finite。
     * Job11984512：随机 parent 33-point 算子 4^4→2^4（e=2,E=2）transition builder
       对精确 `R A_parent P` Galerkin err4.210e-16；status0，finite。
-  - 剩余：local/windowed builder 多 rank 局部窗口/degenerate 局部块、去重/内存/性能
-    回归量化（数值与 tagged/exact 一致性已有证据）。
+  - **local vs tagged 2-rank 复验（最终库）**：
+    * Job11985812：grid(2,1,1,1) 2-rank x-split（full compact 4,4,4,2 → coarse
+      (2,2,2,1)，每 rank local compact (2,4,4,2)/local coarse (1,2,2,1)），
+      local/windowed builder 输出经 MPI 与 tagged builder 对比：
+      c64 sit_rel1.129e-8/hnn1.319e-8/hdg9.345e-7（strict_dec max 1.788e-6/
+      8.172e-7）；c128 sit_rel8.796e-16/hnn8.917e-16/hdg2.221e-14；两 rank
+      status0、finite。old tagged 参照 status0（7.7–8.2ms）。
+  - 剩余：local/windowed builder degenerate 局部块（多 rank 局部 extent=1/奇数）与
+    去重/内存/性能回归量化（数值与 tagged/exact 多 rank 一致性已有证据）。
 - **A5 混合精度/coarse_c64/fine64 完整组合与资产（旧 MG mixed 完成 L8/L16 单 rank）**
   - 实现 `legacy_mg_vcycle_odd` 的 fine64/coarse_c64 分支：复用
     `legacy_mg_mix64_assets`（g_wide_mg_cache 的 c64 site-major Clover/逆与 gauge 镜像、

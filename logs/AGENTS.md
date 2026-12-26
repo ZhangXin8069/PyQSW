@@ -1192,3 +1192,4 @@
 - `v20261226135700.txt` — A1 L8 2-rank mixed Clover BiCGStab Job11985409：plain its9/39.535ms/2.968e-9；mixed its11/68.519ms/3.151e-10/reldiff4.244e-9，finite。
 - `v20261226140100.txt` — A1 L8 4-rank xz-split mixed Clover BiCGStab Job11985526：plain its9/48.667ms/4.127e-9；mixed its11/71.539ms/2.237e-10/reldiff5.950e-9，finite。
 - `v20261226140400.txt` — A1 L8 2-rank time-split mixed Clover BiCGStab Job11985700：plain its9/39.377ms/2.688e-9；mixed its11/68.765ms/3.416e-10/reldiff3.556e-9，finite。
+- `v20261226141000.txt` — A4 local/windowed builder 2-rank vs tagged Job11985812：c64 sit_rel1.129e-8/hnn1.319e-8/hdg9.345e-7、c128 sit8.796e-16/hnn8.917e-16/hdg2.221e-14；双rank status0 finite；old tagged status0。

@@ -771,3 +771,11 @@
 > grid(1,1,1,2)，local(8,8,8,8)，phase(1,1,1,-1)：plain its9/39.377ms/
 > true_rel2.688e-9；mixed its11/68.765ms/true_rel3.416e-10，reldiff3.556e-9，
 > finite=True。
+
+> 2026-12-26 A4 local/windowed builder 与 tagged builder 2-rank x-split（最终库，
+> Job11985812）：grid(2,1,1,1)，fine compact 4×4×4×2→coarse (2,2,2,1)，每 rank
+> local compact (2,4,4,2)/local coarse (1,2,2,1)：local/windowed builder 与
+> tagged builder 一致，c64 rel sit1.129e-8/hnn1.319e-8/hdg9.345e-7
+> （max 1.788e-6/1.788e-6/8.172e-7），c128 rel sit8.796e-16/hnn8.917e-16/
+> hdg2.221e-14（max 1.990e-13/1.990e-13/3.147e-14）；两 rank status0、finite。
+> 剩余：退化局部块（局部 extent=1/奇数）与去重/内存/性能回归量化。
