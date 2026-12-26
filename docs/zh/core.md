@@ -128,7 +128,7 @@ Clover 内核（`compact=3`）与默认启用的 eligible plain lockstep 路径
 与单源一致的 alpha 半步提前收敛判定，消除 L8 maxdiff（1.192e-6→0）。c128
 新增 `qsw_dslash_batch_ldm_c128.h`（保持 full z-tile 的 RHS 分块）、c128
 batch Clover 内核与 8-vec 持久工作区（≤512MB）。生产库 **1579869B** sha256
-`f81f83f0…fce0`：L8 默认 c128 multi134.87/114.90ms（solve-only1.421/1.578，
+`cc44aa57…d74d`：L8 默认 c128 multi134.87/114.90ms（solve-only1.421/1.578，
 all-in2.830/3.234，its[10,9,10,9]，max_true3.085e-9，maxdiff0）、c64
 80.14/71.63ms（maxdiff0）；L16 c128 2019.84/1763.52ms（vs generic2064.87/
 2058.11ms，cold -2.2%/warm -14.3%，solve-only1.393/1.594、all-in2.737/3.084，
@@ -149,7 +149,8 @@ B=1 走 site-major compact2；L16 mixed 3529.50/2803.27→**3283.44/2473.15ms**
 （-7.0%/-11.8%，solve-only0.771/1.005，its[11,11,11,11]，maxdiff0），
 L8 mixed 256.65/198.31→**252.34/186.71ms**（maxdiff0）；后续 mixed 残差
 matvec 复用 rfull scratch 去每 RHS 分配（中性，L16 3281.73/2477.40ms、
-L8 252.70/186.04ms，maxdiff0）。真实 SWPyTorch 2-MPE compact parity maxdiff0（Job12008580）、
+L8 252.70/186.04ms，maxdiff0）；外层 mws_* workspace 复用后 L16 tile1
+进一步降至 3214.97ms（tile2 2462.29ms）、L8 253.47/185.99ms，仍 maxdiff0。真实 SWPyTorch 2-MPE compact parity maxdiff0（Job12008580）、
 多 rank Legacy-MG 反周期相位 L16 2/4-rank PASS（Jobs12010478/12010554）。
 剩余主要缺口：c128 batch dslash/Clover/vecdot 共享内核与多 rank plain 批路径、
 真实进程 L16 规模 torch 对比、配额受限的 L32/L48 生产调优。

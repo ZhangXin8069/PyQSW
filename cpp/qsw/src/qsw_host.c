@@ -4602,6 +4602,9 @@ typedef struct {
     int64_t half_sites;
     void *g64, *ce64, *co64, *cei_sm, *coi_sm;
     void *cei_rm, *coi_rm;
+    void *mws_rhs64, *mws_out64, *mws_x128;
+    void *mws_bfull, *mws_chk, *mws_rfull;
+    int mws_Bcap;
     void *g64_soa, *cei_soa, *coi_soa;
     void *time_gauge;
     size_t time_gauge_bytes;
@@ -4630,6 +4633,12 @@ static void mixed_cache_clear(void)
     free(g_mixed_cache.coi_sm);
     free(g_mixed_cache.cei_rm);
     free(g_mixed_cache.coi_rm);
+    free(g_mixed_cache.mws_rhs64);
+    free(g_mixed_cache.mws_out64);
+    free(g_mixed_cache.mws_x128);
+    free(g_mixed_cache.mws_bfull);
+    free(g_mixed_cache.mws_chk);
+    free(g_mixed_cache.mws_rfull);
     free(g_mixed_cache.g64_soa);
     free(g_mixed_cache.cei_soa);
     free(g_mixed_cache.coi_soa);
@@ -6684,28 +6693,50 @@ static int clover_mrhs_mixed_impl(
         g_mixed_cache.coi_rm = co_rm;
     }
     {
+        int cap = (tile < n_rhs) ? tile : n_rhs;
+        if (cap < 1) cap = 1;
+        if (g_mixed_cache.mws_Bcap < cap) {
+            void *n_rhs64 = malloc((size_t)cap * 2u * vec64);
+            void *n_out64 = malloc((size_t)cap * 2u * vec64);
+            void *n_x128 = malloc((size_t)cap * 2u * vec128);
+            void *n_bfull = malloc(full128);
+            void *n_chk = malloc(full128);
+            void *n_rfull = malloc(full128);
+            if (n_rhs64 == 0 || n_out64 == 0 || n_x128 == 0 ||
+                n_bfull == 0 || n_chk == 0 || n_rfull == 0) {
+                free(n_rhs64); free(n_out64); free(n_x128);
+                free(n_bfull); free(n_chk); free(n_rfull);
+                return QSW_STATUS_MEMORY;
+            }
+            free(g_mixed_cache.mws_rhs64);
+            free(g_mixed_cache.mws_out64);
+            free(g_mixed_cache.mws_x128);
+            free(g_mixed_cache.mws_bfull);
+            free(g_mixed_cache.mws_chk);
+            free(g_mixed_cache.mws_rfull);
+            g_mixed_cache.mws_rhs64 = n_rhs64;
+            g_mixed_cache.mws_out64 = n_out64;
+            g_mixed_cache.mws_x128 = n_x128;
+            g_mixed_cache.mws_bfull = n_bfull;
+            g_mixed_cache.mws_chk = n_chk;
+            g_mixed_cache.mws_rfull = n_rfull;
+            g_mixed_cache.mws_Bcap = cap;
+        }
         int r0;
         for (r0 = 0; r0 < n_rhs; r0 += tile) {
             int B = n_rhs - r0;
-            char *rhs64 = 0, *out64 = 0, *x128 = 0, *bfull = 0, *chk = 0,
-                 *rfull = 0;
+            char *rhs64 = (char *)g_mixed_cache.mws_rhs64;
+            char *out64 = (char *)g_mixed_cache.mws_out64;
+            char *x128 = (char *)g_mixed_cache.mws_x128;
+            char *bfull = (char *)g_mixed_cache.mws_bfull;
+            char *chk = (char *)g_mixed_cache.mws_chk;
+            char *rfull = (char *)g_mixed_cache.mws_rfull;
             int total_it[8], iters_b[16];
             unsigned char active[16], rel_valid[16];
             double bnorm[8], accept_rel[8], last_rel[8];
             int r, round;
             if (B > tile) B = tile;
-            rhs64 = (char *)malloc((size_t)B * 2u * vec64);
-            out64 = (char *)malloc((size_t)B * 2u * vec64);
-            x128 = (char *)calloc((size_t)B, 2u * vec128);
-            bfull = (char *)malloc(full128);
-            chk = (char *)malloc(full128);
-            rfull = (char *)malloc(full128);
-            if (rhs64 == 0 || out64 == 0 || x128 == 0 || bfull == 0 ||
-                chk == 0 || rfull == 0) {
-                free(rhs64); free(out64); free(x128);
-                free(bfull); free(chk); free(rfull);
-                return QSW_STATUS_MEMORY;
-            }
+            memset(x128, 0, (size_t)B * 2u * vec128);
             for (r = 0; r < B; ++r) {
                 int rg = r0 + r;
                 const char *src_pub = (const char *)(intptr_t)fermion_in_batch;
@@ -6868,8 +6899,6 @@ static int clover_mrhs_mixed_impl(
                 }
             }
 tile_done:
-            free(rhs64); free(out64); free(x128);
-            free(bfull); free(chk); free(rfull);
             if (status != QSW_STATUS_OK) return status;
         }
     }

@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-27 04:47 (v20261227044700)
+阶段: mixed multi-RHS 外层工作区缓存（mws_*）
+================================================================================
+- 实现：在 `QswMixedCache` 中增加可复用的 mixed multi-RHS 外层缓冲
+  `mws_rhs64/mws_out64/mws_x128/mws_bfull/mws_chk/mws_rfull`（按当前最大
+  chunk 容量 mws_Bcap 惰性分配/扩容，cache_clear 释放）。原实现每个
+  rhs_tile 分块都 malloc/calloc/free 约 88MB(B=1)..237MB(B=4)；现在跨
+  chunk/跨调用复用，每次 chunk 仅 `memset(x128,0,B*2*vec128)`。
+- 构建：最终生产库 `libpyqsw_qsw.so` **1579869 B**，sha256
+  `cc44aa57a6c67dcb6c852189f9a12288c6ef2899a2ad15025ed4b4ffbf8bd74d`；
+  `qsw_host.c` `7bf0905ec67cd692dce86e5ab619d6aeb9f95dd0907137be909fbfbdddf1782c`
+  （其余源/头与上一行一致，远端与本地逐字节匹配）。
+- 实测（PYQSW_CLOVER_MIXED=1）：
+  * L16 Job12025864：tile1/2 **3214.973/2462.288ms**（前 3281.725/
+    2477.398ms；tile1 再快 2.0%），solve-only0.793/1.023，max_true3.301e-10，
+    maxdiff0；相对原始 mixed 基准 3529.495/2803.266ms 已 -8.9%/-12.2%；
+  * L8 Job12025902：c128 253.472/185.990ms（前 252.702/186.043ms，持平），
+    max_true4.376e-10，maxdiff0；c64 81.175/72.368ms，maxdiff0。
+- 结论：外层 workspace 复用消除分块重复分配，L16 tile1 进一步收益，数值
+  保持 maxdiff0；保留。
