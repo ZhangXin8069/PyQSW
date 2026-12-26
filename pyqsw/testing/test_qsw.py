@@ -4083,6 +4083,136 @@ class TestQswTorchBackend(unittest.TestCase):
                 float((outputs[r]["block_vdot"] -
                        ref["block_vdot"]).abs().max()), 1e-12)
 
+    def test_legacy_multigrid_fake_mpi(self):
+        tb = self.tb
+        torch = self.torch
+        import threading
+        import numpy as np
+
+        class FakeWorld:
+            def __init__(self, size):
+                self.size = size
+                self.cond = threading.Condition()
+                self.boxes = [{} for _ in range(size)]
+                self.calls = [0] * size
+                self.groups = {}
+
+            def sendrecv(self, rank, sendbuf, dest, tag, recvbuf, source):
+                with self.cond:
+                    self.boxes[dest].setdefault(tag, []).append(
+                        np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while not self.boxes[rank].get(tag):
+                        self.cond.wait()
+                    arr = self.boxes[rank][tag].pop(0)
+                recvbuf[...] = arr
+
+            def allreduce(self, rank, sendbuf, recvbuf):
+                with self.cond:
+                    seq = self.calls[rank]
+                    self.calls[rank] += 1
+                    slot = self.groups.setdefault(seq, {"bufs": []})
+                    slot["bufs"].append(np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while len(slot["bufs"]) < self.size:
+                        self.cond.wait()
+                    result = np.sum(np.stack(slot["bufs"]), axis=0)
+                recvbuf[...] = result
+
+        class FakeComm:
+            def __init__(self, world, rank):
+                self.world = world
+                self.rank = rank
+
+            def Get_size(self):
+                return self.world.size
+
+            def Get_rank(self):
+                return self.rank
+
+            def Sendrecv(self, sendbuf, dest, sendtag, recvbuf, source,
+                         recvtag):
+                return self.world.sendrecv(
+                    self.rank, sendbuf, dest, sendtag, recvbuf, source)
+
+            def Allreduce(self, sendbuf, recvbuf, op=None):
+                return self.world.allreduce(self.rank, sendbuf, recvbuf)
+
+        torch.manual_seed(49)
+        dt = torch.complex64
+        X, Y, Z, T = 8, 4, 4, 4
+        lx = X // 2
+        U = (torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(3, 3, 4, X, Y, Z, T, dtype=dt)) * 0.1
+        cl = (torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt) +
+              1j * torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dt)) * 0.01
+        cl = cl + torch.eye(12, dtype=dt).reshape(
+            4, 3, 4, 3, 1, 1, 1, 1)
+        b = (torch.randn(4, 3, X, Y, Z, T, dtype=dt) +
+             1j * torch.randn(4, 3, X, Y, Z, T, dtype=dt))
+
+        def run_cases(support_parity, batched):
+            world = FakeWorld(2)
+            outs = [None, None]
+            failures = []
+
+            def worker(r):
+                try:
+                    sl = slice(r * lx, (r + 1) * lx)
+                    lU = U[..., sl, :, :, :].contiguous()
+                    lcl = cl[..., sl, :, :, :].contiguous()
+                    lb = b[..., sl, :, :, :].contiguous()
+                    with tb.distributed_roll(
+                            FakeComm(world, r), process_grid=(2, 1, 1, 1),
+                            local_extents=(lx, Y, Z, T)):
+                        torch.manual_seed(123)
+                        mg = tb.LegacyMultigrid(
+                            [dt, dt],
+                            [torch.device("cpu"), torch.device("cpu")],
+                            lU, lcl, kappa=0.125, u_0=1.0, min_size=2,
+                            max_level=2, dof_list=[12, 2], tol=1e-4,
+                            max_iter=6, num_restart=2, verbose=False,
+                            seed=123, adaptive_correction=False,
+                            support_parity=support_parity)
+                        mg.init()
+                        if batched:
+                            o0 = torch.zeros_like(lb)
+                            o1 = torch.zeros_like(lb)
+                            rows = mg.solve_batch(
+                                [lb, 0.5 * lb], [o0, o1],
+                                source_indices=[0, 1], batch_index=0,
+                                tolerance=1e-4)
+                            outs[r] = o0
+                            if rows[0]["relative_residual"] >= 1e-3:
+                                failures.append(r)
+                        else:
+                            outs[r] = mg.solve(lb)
+                except Exception as exc:  # pragma: no cover
+                    failures.append((r, repr(exc)))
+
+            threads = [threading.Thread(target=worker, args=(r,))
+                       for r in (0, 1)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join(timeout=20)
+            self.assertFalse(any(th.is_alive() for th in threads))
+            self.assertEqual(failures, [])
+            xg = torch.cat([outs[0], outs[1]], dim=2)
+            self.assertTrue(bool(torch.isfinite(xg).all()))
+            op = tb.OperatorTorch(
+                U=U, clover_term=cl, kappa=0.125, u_0=1.0,
+                support_parity=support_parity)
+            res = b.reshape(12, X, Y, Z, T) - op.matvec(
+                xg.reshape(12, X, Y, Z, T))
+            self.assertLess(
+                float(res.norm() / b.reshape(12, X, Y, Z, T).norm()),
+                1e-3)
+
+        run_cases(False, False)
+        run_cases(True, False)
+        run_cases(False, True)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

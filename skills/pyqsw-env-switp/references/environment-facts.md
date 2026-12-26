@@ -2369,3 +2369,8 @@
   Allreduce 求全局和；打包一次 collective；无 mpi4py 时 fail-closed。
 - 伪 2-rank 测试 vs 全局参考 <1e-12；上游 tools 直接差分 6 函数 diff=0.0；
   80 tests；L8 96/96 + L16 9/9。
+
+### 2026-12-26 — B1 LegacyMultigrid 伪 2-rank 验证
+- 伪 2-rank x-split 线程 communicator（Sendrecv+Allreduce）下 full/parity 单源与
+  full batch LegacyMultigrid solve 全局真残差 2.2e-5/3.6e-7/2.2e-5；81 tests。
+  剩余 ranked HDF5 manifest、SW 真实 MPI 与 L8/L16 大格点。

@@ -993,3 +993,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 80 local tests; upstream differentials L8 96/96 + L16 9/9.  Remaining B3:
 > build_stencil rollout and real MPI/SW-MPI comparison; remaining B1:
 > ranked/slab HDF5 manifests and real multi-rank/larger L8/L16 comparisons.
+
+
+> 2026-12-26 B1 LegacyMultigrid fake 2-rank MPI: new
+> `test_legacy_multigrid_fake_mpi` runs a 2-rank x-split thread communicator
+> with Sendrecv + Allreduce (local X=4,Y=4,Z=4,T=4; global X=8; min_size=2;
+> levels=2; dof[12,2]; c64; tol1e-4; max_iter=6).  Full-field single-source,
+> parity single-source (compact odd Schur + lazy Galerkin) and full-field
+> batch solve all finish finite; reassembled global true residuals computed
+> with the global single-rank OperatorTorch are ~2.2e-5 / 3.6e-7 / 2.2e-5
+> (below the 1e-3 gate).  This exercises roll-context halos, distributed
+> Allreduce reductions and parity batch hops together.  81 local tests;
+> upstream differentials L8 96/96 + L16 9/9.  Remaining B1: ranked/slab
+> multi-rank HDF5 manifests, real SW-MPI torch runs and larger L8/L16
+> comparisons.

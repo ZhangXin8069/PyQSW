@@ -29,9 +29,11 @@ legacy absolute-tolerance regression oracle (`_cycle_absolute_tolerance_referenc
 full-field aligned with upstream; upstream parity path raises the same shape
 RuntimeError), and distributed global reductions for vdot/vdot_many/norm/
 norm_many/block_vdot/batch_vdot/batch_norm2 using the active roll context
-communicator Allreduce.  Still missing for B1: ranked/slab multi-rank HDF5
-cache manifests and larger L8/L16 comparisons; CUDA host tuning/session
-utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
+communicator Allreduce (fake 2-rank LegacyMultigrid full/parity/batch solves
+match global true residuals).  Still missing for B1: ranked/slab multi-rank
+HDF5 cache manifests, real SW-MPI torch runs and larger L8/L16 comparisons;
+CUDA host tuning/session utilities remain N/A for the SW runtime (see A8
+audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.

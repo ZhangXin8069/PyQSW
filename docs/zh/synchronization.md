@@ -869,3 +869,14 @@
 > 本地 80 tests；上游差分 L8 96/96 + L16 9/9 保持。剩余 B3：build_stencil 接入与
 > 真实 MPI/SW-MPI 对比；剩余 B1：ranked/slab HDF5 manifest 与真实多 rank/L8/L16
 > 大格点对比。
+
+
+> 2026-12-26 B1 LegacyMultigrid 伪 2-rank MPI：新增
+> `test_legacy_multigrid_fake_mpi`（伪 2-rank x-split 线程 communicator 同时支持
+> Sendrecv + Allreduce；local X=4,Y=4,Z=4,T=4，global X=8，min_size=2，levels=2，
+> dof[12,2]，c64，tol1e-4，max_iter=6）。full-field 单源、parity 单源（compact odd
+> Schur + 懒惰 Galerkin）与 full-field batch solve 全部收敛/finite；拼回全局场后
+> 用全局单 rank OperatorTorch 计算全局真残差约 2.2e-5 / 3.6e-7 / 2.2e-5（<1e-3
+> 门限）。覆盖 roll 上下文 halo、分布式 Allreduce 与 parity 批量 hop 协同。
+> 本地 81 tests；上游差分 L8 96/96 + L16 9/9 保持。剩余 B1：ranked/slab 多 rank
+> HDF5 manifest、SW 真实 MPI torch 对比与 L8/L16 较大格点对比。

@@ -408,8 +408,16 @@
   同伪上下文直接差分 vdot/vdot_many/norm/norm_many/batch_vdot/batch_norm2 均
   diff=0.0（block_vdot 上游未从 tools 导出，按全局 Gram 参考验证）。本地 80 tests
   （1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
+  **伪 2-rank LegacyMultigrid 多 rank 验证**：新增
+  `test_legacy_multigrid_fake_mpi`（伪 2-rank x-split 线程 communicator 同时支持
+  Sendrecv/Allreduce；local X=4/Y=4/Z=4/T=4，global X=8，min_size=2，levels=2，
+  dof[12,2]，c64，tol1e-4，max_iter=6）：full-field 单源、parity 单源（奇数 Schur
+  懒惰层级）与 full-field batch solve 均收敛且 finite，拼回全局场后用全局单 rank
+  OperatorTorch 计算全局真残差分别约 2.2e-5/3.6e-7/2.2e-5（<1e-3 门限）；
+  验证了 roll halo、分布式 Allreduce、parity 批量 hop 在 LegacyMultigrid 多 rank
+  路径协同工作。本地 81 tests（1 skipped）；上游直接差分保持 L8 96/96+L16 9/9。
   剩余：ranked/slab 多 rank HDF5 manifest 缓存（当前未支持，形状校验 fail-closed）、
-  真实多 rank（SW-MPI/假 MPI）LegacyMultigrid/L8/L16 较大格点差分（当前 4^4/4^3×8
+  SW 计算节点真实 MPI torch 多 rank 对比与 L8/L16 较大格点差分（当前 4^4/4^3×8
   小格点已对齐，尚未宣称 L8/L16 数值等价）。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用

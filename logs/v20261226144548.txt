@@ -1,0 +1,22 @@
+================================================================================
+时间: 2026-12-26 14:45 (v20261226144548)
+阶段: B1 LegacyMultigrid 伪 2-rank 多 rank 路径验证（full/parity/batch）
+================================================================================
+- 新增本地单测 test_legacy_multigrid_fake_mpi：伪 2-rank x-split 线程 communicator
+  同时提供 Sendrecv（roll halo）与 Allreduce（全局 reduction），local X=4/Y=4/Z=4/T=4
+  （global X=8），min_size=2，levels=2，dof[12,2]，c64，tol=1e-4，max_iter=6，
+  seed=123，adaptive_correction=False。
+- 结果（两 rank 均 status0/finite，拼回全局场后用全局单 rank OperatorTorch 计算
+  全局真残差）：
+  * full-field 单源 solve：全局真残差约 2.2e-5（<1e-3 门限）。
+  * parity 单源 solve（compact odd Schur + _LazyGalerkinOperator）：全局真残差
+    约 3.6e-7（<1e-3 门限）。
+  * full-field batch solve（solve_batch 两 RHS）：行报告 relative_residual 约
+    2.2e-5（<1e-3 门限）。
+- 该测试同时覆盖 roll 上下文 halo 交换、分布式 vdot/norm/batch_vdot Allreduce、
+  parity batch hop 与 LegacyMultigrid 层级初始化的协同工作；所有线程 join 20s
+  超时内完成。
+- 回归：本地 81 tests（1 skipped）OK；上游直接差分 L8 76/76+extra 20/20、--l16
+  L16 9/9 全部 PASS。
+- 结论：B1 伪 MPI 多 rank 路径验证完成；剩余 ranked/slab 多 rank HDF5 manifest、
+  SW 计算节点真实 MPI torch 多 rank 对比与 L8/L16 较大格点差分。
