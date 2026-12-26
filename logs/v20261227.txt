@@ -644,3 +644,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   （8192 sites）PASS（Job12027130）：x_p1 12.78–12.79s、t_p0 12.63–12.63s、
   16/16 maxdiff0/rel0 finite；剩余 L16 标准规模待配额；日志
   v20261227052400.txt。
+
+- 2026-12-27 B1 真实 SWPyTorch 2-MPE LegacyMultigrid 标准 L8 8x8x8x16
+  （8192 sites）PASS（Job12027333）：init71.64s、solve10.98s、its2、
+  rel1.927607e-5 finite；L16 标准规模待配额；日志 v20261227053000.txt。

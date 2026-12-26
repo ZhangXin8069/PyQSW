@@ -1,0 +1,16 @@
+================================================================================
+时间: 2026-12-27 05:30 (v20261227053000)
+阶段: B1 真实 SWPyTorch 2-MPE LegacyMultigrid 标准 L8 8^3×16 PASS
+================================================================================
+- 探针：`probe_b1_torch_mg_sw_mpi2_l8scale.py` 将全局格点由 8^3×8 扩大到
+  标准 L8 **8x8x8x16（8192 sites，较此前 L8-scale 2×）**，2-rank x-split
+  grid(2,1,1,1) local(4,8,8,16)，c64 dof[12,4] min_size2 max_level2
+  tol1e-4 max_iter6 seed123 full-field；SWPyTorch 1.13（SWDNN=OFF+
+  SWT_BLACKLIST）+ FileComm。
+- 结果（Job12027333 DONE，2 rank，torch 导入 14.88/14.89s）：
+  * init_s **71.639/71.641s**，solve_s **10.979/10.983s**，its=2；
+  * 全局 OperatorTorch 真残差 **rel=1.927607e-05**，finite=True；
+  * `B1_SW_TORCH_MPI2_L8STD_PASS`。
+- 对比此前 8^3×8 Job12000507（init37.69s/solve8.42s/it3 rel2.01e-7）：规模
+  2× 后 init 约 1.9×、solve 1.3×，数值 finite/PASS；L16 标准 16^3×32 规模
+  按配额待后续。远端临时探针/日志/exc 已清理，生产库未改。
