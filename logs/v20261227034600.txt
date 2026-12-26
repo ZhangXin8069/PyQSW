@@ -38,3 +38,6 @@
   下一步 mixed multi-RHS 复用，以及 A5/A6 fused allgatherv 等。
 - 监控：会话 Monitor 当前 `b50bd8xce`（100s，若到期按约定重派）；独立守护
   PID18585 存活；队列仅历史 DONE。
+
+- 里程碑：`stab15` 已创建并推送 origin/gitlab（target `8625ce6`，tag 对象
+  `b51ba28ad8fc6c62b13e612bef85c7157392a686`）；Monitor 到期重派 `bq3seyebk`。
