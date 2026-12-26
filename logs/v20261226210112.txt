@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 21:01 (v20261226210112)
+阶段: 队列残留清理 + L16 6-rank 非均匀 Stout 逐位参考验证（Job12004909）
+================================================================================
+- 队列清理：检查 `bjobs -a` 发现此前 MPI abort 的 Job12003289/12003604 仍
+  残留 RUN（已不再推进），已 `bkill` 清理；当前队列仅历史 DONE/EXIT，无活跃作业。
+- Stout 全局参考（Job12004789，单 rank L16 16^3×32，c128，解析 SU(3) gauge，
+  nstep1 rho0.12 dir_ignore4 quda，phase(1,1,1,-1)）：输出 compact
+  (2,3,3,4,16,16,16,16)，norm=1.254139e+03 finite=True，保存
+  `a6_stout_l16_ref.npy`（75MB，验证后删除）。
+- 探针 bug（Job12004862，EXIT1）：非均匀探针对全局 compact 时间轴未按
+  origin_t//2 切片，广播形状 (…,4)/(…,6) vs (…,16) 不匹配；已修正为
+  时间轴 slice(origin_t//2, origin_t//2+Ht)。
+- 非均匀 Stout 验证（Job12004909，生产库未改，6-rank L16 grid(2,1,1,3)，
+  local (8,16,16,12)/(8,16,16,12)/(8,16,16,8)，origins x=0/8,t=0/12/24）：
+  各 rank 局部 compact 输出与全局参考 compact 切片比较：
+  maxdiff=0.000000e+00、rel=0.000000e+00、finite=True（6/6 rank PASS），
+  `STOUT_NONUNIFORM_DONE`。证明非均匀 T 切分的 extended ghost halo Stout
+  与全局单 rank 输出逐位一致（与 Clover make/solve/MG/Gauss 非均匀验证互补）。
+- 生产库 1520180B sha256 8c8a5f9c…0386 未改；本地 82 tests（1 skipped）通过；
+  会话 monitor `btmgkr0ch`；发送前队列无活跃作业。

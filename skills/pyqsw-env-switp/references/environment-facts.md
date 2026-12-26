@@ -2670,3 +2670,9 @@
 - Job12004371（6-rank 非均匀 L16 grid(2,1,1,3)）：batch st0 its[2,2]
   conv[1,1] fres[3.625e-11,1.813e-11] true_rel[3.541e-14,3.541e-14]
   s0.743 finite；单源 its2 rel3.541e-14；V-cycle norm3.388e2 DONE。
+
+### 2026-12-26 — 非均匀 6-rank Stout 逐位通过（Job12004909）
+- L16 6-rank grid(2,1,1,3) local(8,16,16,12/12/8) Stout（nstep1 rho0.12
+  dir_ignore4 quda）vs 单rank全局compact切片：maxdiff=0/rel=0 finite 6/6
+  rank PASS。Job12004862 探针时间轴切片 bug（应 origin_t//2 偏移）已修。
+- 清理：Job12003289/12003604 残留 RUN 已 bkill；a6_stout_l16_ref.npy 已删。
