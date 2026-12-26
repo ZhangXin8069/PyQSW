@@ -309,12 +309,19 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 已对齐 23 参 KUPL ABI、local vs tagged 2-rank（Job11985812）、block4/degenerate
   extent/local/transition（Job11984435/11984512/11984182/11984307）、非均匀
   tagged builder；odd local extent 与上游一致 fail-closed（A9 重定位全偶 6CG）。
-- 2026-12-27 试验：tagged builder c64 multi-rank x/t split 融合
-  `spawn_dslash_clover` mode1/mode3 + site-major pack 数值通过但性能负结果
+- 2026-12-27 负结果：tagged builder c64 multi-rank x/t split 融合
+  `spawn_dslash_clover` mode1/mode3 + site-major pack 数值通过但性能退化
   （L8 2-rank stencil0.247 vs0.212；L16 6-rank非均匀1.216-1.224 vs0.932-0.939），
   已回退；记录见 v20261227062800.txt。
-- 待做：去重/内存量化、tagged builder/demux 性能优化（转向 contract/标签数据
-  布局或 probe 并行；L8/L16 计时/内存、内存公式与峰值记录）；不放松 fail-closed。
+- 2026-12-27 正结果（已完成默认）：tagged builder **批量 S 应用**（compact
+  block-diagonal Clover 可用时，按 `apply_chunk=4` 批量调用 c64/c128 batch
+  dslash + compact3 batch Clover；env `PYQSW_MG_TAGGED_APPLY_BATCH=1..16`
+  覆盖，1 禁用；dense/smoothing 自动回退；额外缓冲 3*chunk*vbytes）。L16
+  6-rank非均匀 stencil 0.932-0.939→**0.800-0.807（-14.5%）**、L8 2-rank
+  0.212→**0.151（-28.8%）**、L8 c128 0.323→**0.271（-16.1%）**；Galerkin/
+  true_rel 与基线逐位相同；chunk8 中性；最终生产库1579946B sha541070f9。
+- 待做：进度/内存量化已补充公式与 L8/L16 实测（见 v20261227064200.txt）；
+  后续可继续 contract/tag 数据布局或 probe 并行优化；不放松 fail-closed。
 
 #### A5 混合精度/coarse_c64/fine64（部分完成）
 - 已有 mixed 单源/multi-RHS、Legacy-MG fine64/coarse_c64 L8/L16 1/2/4-rank
@@ -678,3 +685,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   0.932-0.939（apply 0.485-0.708），净退化；已回退，生产库恢复 1579946B
   sha a83f4577（source 3ab4439c）；远端临时文件清理。详见
   logs/v20261227062800.txt。
+
+- 2026-12-27 A4 tagged builder 批量 S 应用（最终库 1579946B sha 541070f9…c50e，
+  host b3544e40…79b1）：compact Clover 可用时按 apply_chunk=4 批量走 batch
+  dslash/compact3 Clover（env PYQSW_MG_TAGGED_APPLY_BATCH），额外缓冲
+  3*chunk*vbytes；L16 6-rank非均匀 stencil0.932-0.939→0.800-0.807（-14.5%）、
+  L8 2-rank 0.212→0.151（-28.8%）、L8 c128 0.323→0.271（-16.1%），数值与
+  基线逐位相同；chunk8 中性；Jobs12030160/12030225/12030291/12030337/
+  12030395/12030493；详见 logs/v20261227064200.txt。

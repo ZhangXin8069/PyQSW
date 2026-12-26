@@ -597,3 +597,15 @@
   B8 **1.898s vs 顺序3.086s**（1.626×），true_rel3.541e-14/3.552e-14 finite；
   uniform L8 单 rank/2-rank MRHS 回归 PASS（Jobs12028670/12028790）；最终生产库
   1579946B sha256 `a83f4577…94a0`。详见日志 v20261227060900.txt。
+
+## 2026-12-27 更新（A4 tagged builder 批量 S 应用）
+
+- `applyMultigridBuildStencilTaggedQsw`：compact block-diagonal Clover 可用时
+  按 `apply_chunk`（默认4，`PYQSW_MG_TAGGED_APPLY_BATCH=1..16`，1禁用）批量
+  走 c64/c128 batch dslash + compact3 batch Clover，输出写 `schur_batch`；
+  dense/smoothing 回落原四步；额外缓冲 3*chunk*vbytes；`qsw.py` docstring 已同步。
+- 实测：L16 6-rank非均匀 stencil 0.932-0.939→0.800-0.807s（-14.5%）、
+  uniform L8 2-rank 0.212→0.151s（-28.8%）、L8 c128 0.323→0.271s（-16.1%），
+  Galerkin/true_rel 与基线逐位相同；chunk8 中性；最终生产库1579946B sha
+  `541070f9…c50e`；负面融合试验记录见 v20261227062800.txt。详见
+  v20261227064200.txt。

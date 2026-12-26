@@ -1115,3 +1115,31 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   `a83f457772a65e4ade0d63781239276f24d7d603c8fc3db8f99a183a8e0d94a0`
   （host `3ab4439cb75633d33bebccf14ca459a4d3118f9659c9ecd1117683a758263e30`，
   slave/头文件不变）；详见日志 `logs/v20261227060900.txt`。
+
+## 2026-12-27 — A4 tagged builder 批量 S 应用（batch dslash/compact3 Clover）
+
+- 负结果先记：c64 multi-rank x/t split 用 `spawn_dslash_clover` mode1/3 +
+  site-major pack 融合 builder 四步数值通过但退化（L16 1.216-1.224 vs
+  0.932-0.939），已回退（日志 v20261227062800.txt）。
+- 正结果（已提交）：`applyMultigridBuildStencilTaggedQsw` 在
+  `use_compact_ee && use_compact_odd`（`pack_clover_blockdiag` row-major
+  `[72][HS]` 可用）且 `smooth_steps==0`、`batch>1` 时，将 runner 的 S 应用
+  改为按 `apply_chunk`（默认4，`PYQSW_MG_TAGGED_APPLY_BATCH=1..16` 覆盖，
+  1禁用）批量：`spawn_dslash_batch_c64/c128`(parity0) →
+  `spawn_clover_apply_batch(compact_mode=3, mode0)` →
+  batch dslash(parity1) → `spawn_clover_apply_batch(compact_mode=3, mode1,
+  scale=kappa²)`；输出直接写入 `schur_batch` 对应 slot；dense Clover、
+  null smoothing、chunk<=1 回落原逐 run 四步。
+- 额外缓冲 `src_w/tmp_a_w/tmp_b_w` 共 `3*apply_chunk*vbytes`；每 rank 峰值
+  近似 `(3+batch+3*apply_chunk)*vbytes + 33*lvol*csize +
+  33*E*E*lvol*csize + 33*gvol*csize + 2*72*half_sites*csize`（packed
+  compact；dense 不额外分配）。profile 行末 `abatch=%d`（0=未启用）。
+- 实测：L16 6-rank 非均匀 E4 stencil 0.932-0.939→**0.800-0.807s（-14.5%）**；
+  uniform L8 2-rank 0.212→**0.151s（-28.8%）**；L8 c128 单 rank 0.323→
+  **0.271s（-16.1%，apply0.182→0.124）**；Galerkin/true_rel 与同 probe 旧库
+  基线逐位相同；chunk8 基本中性（0.802-0.808，apply0.375/0.493）默认保持4。
+- 最终生产库 **1579946 B** sha256
+  `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
+  （host `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`，
+  slave/头文件不变）；Jobs12030160/12030225/12030291/12030337/12030395/
+  12030493；详见日志 `logs/v20261227064200.txt`。

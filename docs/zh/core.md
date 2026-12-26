@@ -664,3 +664,16 @@ opt-in。非均匀 B<=2 禁用 v8（lane padding 负收益）。L16 6-rank grid(
 B2 fused **0.698s vs 顺序0.771s（1.10×）**、B8 fused **1.898s vs 顺序3.086s
 （1.626×）**，true_rel 3.541e-14/3.552e-14 finite；uniform L8 单 rank/2-rank
 MRHS 回归 PASS（Jobs12028670/12028790）。详见 `logs/v20261227060900.txt`。
+
+**Tagged builder 批量 S 应用（2026-12-27，A4）：** `applyMultigridBuildStencilTaggedQsw`
+在 compact block-diagonal Clover 逆（row-major [72][HS]）可用时，将 33×E 个
+run/probe 的 S 应用按 `apply_chunk`（默认4，`PYQSW_MG_TAGGED_APPLY_BATCH=1..16`
+覆盖，1 禁用）批量调用 c64/c128 batch dslash 与 compact3 batch Clover，共享
+gauge/Clover 的 LDM/DMA 装载并直接写入 `schur_batch`；dense Clover、null
+smoothing 或 chunk<=1 自动回落原四步路径。额外缓冲 `3*chunk*vbytes`；内存峰值
+约 `(3+batch+3*chunk)*vbytes + 33*lvol*csize + 33*E*E*lvol*csize +
+33*gvol*csize + 2*72*half_sites*csize`（packed compact，dense 不额外分配）。
+实测 L16 6-rank 非均匀 E4 stencil **0.932-0.939→0.800-0.807s（-14.5%）**、
+uniform L8 2-rank **0.212→0.151s（-28.8%）**、L8 c128 单 rank **0.323→0.271s
+（-16.1%）**，Galerkin/true_rel 与基线逐位相同；chunk8 基本中性（额外缓冲翻倍）
+故默认4。详见 `logs/v20261227064200.txt`。

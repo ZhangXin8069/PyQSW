@@ -11060,7 +11060,9 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     void *tags_local = 0, *q = 0, *schur_batch = 0, *gtags = 0;
     int batch = 12;
     void *packed_ee = 0, *packed_odd = 0;
+    void *src_w = 0, *tmp_a_w = 0, *tmp_b_w = 0;
     int use_compact_ee = 0, use_compact_odd = 0;
+    int use_apply_batch = 0, apply_chunk = 4;
     int prof = 0;
     double t_prof0 = 0.0, t_fill = 0.0, t_apply = 0.0, t_contract = 0.0;
     double t_tag = 0.0, t_demux = 0.0, t_smooth = 0.0;
@@ -11148,6 +11150,36 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
         if (envs != 0 && envs[0] != '\0') smooth_steps = atoi(envs);
         if (smooth_steps < 0) smooth_steps = 0;
         if (smooth_steps > 50) smooth_steps = 50;
+    }
+    /* Batched S application (c64/c128): when both compact block-diagonal
+     * Clover operators are packed row-major [72][half_sites], process
+     * apply_chunk run vectors together through the batch dslash + compact3
+     * Clover kernels, sharing gauge/Clover DMA across the chunk.  Default
+     * chunk 4 caps the extra work buffers at 3*4*vbytes; env
+     * PYQSW_MG_TAGGED_APPLY_BATCH overrides (1 disables; chunk 8 measured
+     * neutral on L16 6-rank while doubling memory).  Dense Clover or null
+     * smoothing falls back to the per-run four-kernel path. */
+    {
+        const char *eb = getenv("PYQSW_MG_TAGGED_APPLY_BATCH");
+        if (eb != 0 && eb[0] != '\0') apply_chunk = atoi(eb);
+        if (apply_chunk < 1) apply_chunk = 1;
+        if (apply_chunk > 16) apply_chunk = 16;
+        if (apply_chunk > batch) apply_chunk = batch;
+        if (use_compact_ee && use_compact_odd && smooth_steps == 0 &&
+            batch > 1 && apply_chunk > 1 &&
+            (dtype == QSW_LAT_C64 || dtype == QSW_LAT_C128)) {
+            size_t wbytes = (size_t)apply_chunk * (size_t)vbytes;
+            src_w = malloc(wbytes);
+            tmp_a_w = malloc(wbytes);
+            tmp_b_w = malloc(wbytes);
+            if (src_w == 0 || tmp_a_w == 0 || tmp_b_w == 0) {
+                free(src_w); free(tmp_a_w); free(tmp_b_w);
+                src_w = tmp_a_w = tmp_b_w = 0;
+                status = QSW_STATUS_MEMORY;
+                goto done;
+            }
+            use_apply_batch = 1;
+        }
     }
     /* Opt-in MR smoothing of block null vectors (x ~= S^{-1} b) for tests;
      * L24 E=8 10-step run took 1.86s but did not improve 20-iteration MG
@@ -11249,44 +11281,93 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
             int gr;
             double ta;
             if (ng > batch) ng = batch;
-            for (gr = 0; gr < ng; ++gr) {
-                void *schur_gr = (char *)schur_batch + (size_t)gr * vbytes;
-                ta = mgt_now();
-                status = spawn_mg_tagged_fill(
-                    &b, (const void *)(intptr_t)null_ptr, tags_local,
-                    run + gr, probe, E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
-                    src);
-                if (status != QSW_STATUS_OK) {
-                    fprintf(stderr, "MGT_ERR stage=fill probe=%d run=%d st=%d\n", probe, run + gr, status);
-                    goto done;
+            if (use_apply_batch) {
+                int cs;
+                int64_t len = (int64_t)e * sites;
+                for (cs = 0; cs < ng; cs += apply_chunk) {
+                    int cng = ng - cs;
+                    int g2;
+                    if (cng > apply_chunk) cng = apply_chunk;
+                    for (g2 = 0; g2 < cng; ++g2) {
+                        void *src_slot = (char *)src_w + (size_t)g2 * vbytes;
+                        ta = mgt_now();
+                        status = spawn_mg_tagged_fill(
+                            &b, (const void *)(intptr_t)null_ptr, tags_local,
+                            run + cs + g2, probe, E, e, Xf, Yf, Zf, Tf,
+                            Xc, Yc, Zc, Tc, src_slot);
+                        if (status != QSW_STATUS_OK) {
+                            fprintf(stderr, "MGT_ERR stage=fill probe=%d run=%d st=%d\n", probe, run + cs + g2, status);
+                            goto done;
+                        }
+                        t_fill += mgt_now() - ta;
+                    }
+                    ta = mgt_now();
+                    status = (dtype == QSW_LAT_C64)
+                        ? spawn_dslash_batch_c64(&b, 0, 0, tmp_a_w, src_w,
+                                                  cng, len)
+                        : spawn_dslash_batch_c128(&b, 0, 0, tmp_a_w, src_w,
+                                                  cng, len);
+                    if (status == QSW_STATUS_OK)
+                        status = spawn_clover_apply_batch(
+                            &b, 0, ee_ptr, tmp_a_w, 0, tmp_b_w, 0.0,
+                            cng, len, 3);
+                    if (status == QSW_STATUS_OK)
+                        status = (dtype == QSW_LAT_C64)
+                            ? spawn_dslash_batch_c64(&b, 1, 0, tmp_a_w,
+                                                      tmp_b_w, cng, len)
+                            : spawn_dslash_batch_c128(&b, 1, 0, tmp_a_w,
+                                                      tmp_b_w, cng, len);
+                    if (status == QSW_STATUS_OK)
+                        status = spawn_clover_apply_batch(
+                            &b, 1, odd_ptr, src_w, tmp_a_w,
+                            (char *)schur_batch + (size_t)cs * vbytes,
+                            b.kappa * b.kappa, cng, len, 3);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=batch_apply probe=%d run=%d cng=%d st=%d\n", probe, run + cs, cng, status);
+                        goto done;
+                    }
+                    t_apply += mgt_now() - ta;
                 }
-                t_fill += mgt_now() - ta;
-                ta = mgt_now();
-                status = spawn_dslash(&b, 0, 0, tmp_a, src);
-                if (status != QSW_STATUS_OK) {
-                    fprintf(stderr, "MGT_ERR stage=dslash0 probe=%d run=%d st=%d\n", probe, run + gr, status);
-                    goto done;
+            } else {
+                for (gr = 0; gr < ng; ++gr) {
+                    void *schur_gr = (char *)schur_batch + (size_t)gr * vbytes;
+                    ta = mgt_now();
+                    status = spawn_mg_tagged_fill(
+                        &b, (const void *)(intptr_t)null_ptr, tags_local,
+                        run + gr, probe, E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+                        src);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=fill probe=%d run=%d st=%d\n", probe, run + gr, status);
+                        goto done;
+                    }
+                    t_fill += mgt_now() - ta;
+                    ta = mgt_now();
+                    status = spawn_dslash(&b, 0, 0, tmp_a, src);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=dslash0 probe=%d run=%d st=%d\n", probe, run + gr, status);
+                        goto done;
+                    }
+                    status = spawn_clover_apply_ex(
+                        &b, 0, ee_ptr, tmp_a, 0, tmp_b, 0.0,
+                        use_compact_ee ? 1 : 0);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=capply0 probe=%d run=%d st=%d\n", probe, run + gr, status);
+                        goto done;
+                    }
+                    status = spawn_dslash(&b, 1, 0, tmp_a, tmp_b);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=dslash1 probe=%d run=%d st=%d\n", probe, run + gr, status);
+                        goto done;
+                    }
+                    status = spawn_clover_apply_ex(
+                        &b, 1, odd_ptr, src, tmp_a, schur_gr,
+                        b.kappa * b.kappa, use_compact_odd ? 1 : 0);
+                    if (status != QSW_STATUS_OK) {
+                        fprintf(stderr, "MGT_ERR stage=capply1 probe=%d run=%d st=%d\n", probe, run + gr, status);
+                        goto done;
+                    }
+                    t_apply += mgt_now() - ta;
                 }
-                status = spawn_clover_apply_ex(
-                    &b, 0, ee_ptr, tmp_a, 0, tmp_b, 0.0,
-                    use_compact_ee ? 1 : 0);
-                if (status != QSW_STATUS_OK) {
-                    fprintf(stderr, "MGT_ERR stage=capply0 probe=%d run=%d st=%d\n", probe, run + gr, status);
-                    goto done;
-                }
-                status = spawn_dslash(&b, 1, 0, tmp_a, tmp_b);
-                if (status != QSW_STATUS_OK) {
-                    fprintf(stderr, "MGT_ERR stage=dslash1 probe=%d run=%d st=%d\n", probe, run + gr, status);
-                    goto done;
-                }
-                status = spawn_clover_apply_ex(
-                    &b, 1, odd_ptr, src, tmp_a, schur_gr,
-                    b.kappa * b.kappa, use_compact_odd ? 1 : 0);
-                if (status != QSW_STATUS_OK) {
-                    fprintf(stderr, "MGT_ERR stage=capply1 probe=%d run=%d st=%d\n", probe, run + gr, status);
-                    goto done;
-                }
-                t_apply += mgt_now() - ta;
             }
             ta = mgt_now();
             status = spawn_mg_tagged_contract(
@@ -11312,17 +11393,20 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
         fprintf(stderr,
                 "PYQSW::MG_TAGGED_PROF rank=%d E=%d e=%d fgrid=%dx%dx%dx%d "
                 "cgrid=%dx%dx%dx%d tag=%.3f fill=%.3f apply=%.3f "
-                "contract=%.3f demux=%.3f smooth=%.3f compact=%d/%d\n",
+                "contract=%.3f demux=%.3f smooth=%.3f compact=%d/%d "
+                "abatch=%d\n",
                 b.coord[0] + b.grid[0] * (b.coord[1] + b.grid[1] *
                 (b.coord[2] + b.grid[2] * b.coord[3])),
                 E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
                 t_tag, t_fill, t_apply, t_contract, t_demux, t_smooth,
-                use_compact_ee, use_compact_odd);
+                use_compact_ee, use_compact_odd,
+                use_apply_batch ? apply_chunk : 0);
     }
 done:
     free(src); free(tmp_a); free(tmp_b);
     free(tags_local); free(q); free(schur_batch); free(gtags);
     free(packed_ee); free(packed_odd);
+    free(src_w); free(tmp_a_w); free(tmp_b_w);
     free(null_work); free(null_norm);
     free(smooth_x); free(smooth_r);
     return status;

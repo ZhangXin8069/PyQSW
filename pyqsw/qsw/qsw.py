@@ -757,7 +757,14 @@ def applyMultigridBuildStencilTaggedQsw(
         sitting, hop_nn, hop_diag, null_vectors, gauge, clover_even,
         clover_odd, clover_even_inv, clover_odd_inv, set_ptrs, params,
         E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc) -> int:
-    """Build 33-point Galerkin coarse stencil via tagged distributed sweep."""
+    """Build 33-point Galerkin coarse stencil via tagged distributed sweep.
+
+    When compact block-diagonal Clover inverses are available the S
+    application batches ``apply_chunk`` run vectors (default 4, env
+    ``PYQSW_MG_TAGGED_APPLY_BATCH=1..16``; 1 disables) through the c64/c128
+    batch dslash and row-major compact Clover kernels; dense Clover or null
+    smoothing falls back to the per-run kernels.
+    """
     lib = _load_library()
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
     return int(lib.applyMultigridBuildStencilTaggedQsw(

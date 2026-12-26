@@ -3081,3 +3081,34 @@
   单次 kernel 成本高于独立 compact Clover+dslash，spawn 减半不足以抵消。
 - 已恢复生产源码/lib（3ab4439c / a83f4577）；后续 A4 优化应看 contract/tag
   数据布局或 probe 并行，不要在 builder 内融合 dslash+Clover。
+
+### 2026-12-27 — A4 tagged builder 批量 S 应用（正结果，最终生产库 541070f9）
+
+- 实现：`applyMultigridBuildStencilTaggedQsw` 在 compact block-diagonal Clover
+  可用（`pack_clover_blockdiag` row-major `[72][HS]`）且 smooth=0/batch>1 时，
+  按 `apply_chunk` 默认4（env `PYQSW_MG_TAGGED_APPLY_BATCH=1..16`，1禁用）
+  批量调用 `spawn_dslash_batch_c64/c128`(parity0) + `spawn_clover_apply_batch`
+  compact3 mode0 + batch dslash(parity1) + batch Clover compact3 mode1
+  (C_odd*src - kappa²*subtract)，输出写 `schur_batch`；dense/smoothing 回落
+  四步逐 run。额外缓冲 `src_w/tmp_a_w/tmp_b_w`=3*chunk*vbytes；profile 增加
+  `abatch=%d`。
+- 内存公式（每 rank 近似峰值，vbytes=12*half_sites*csize，batch 默认12）：
+  `(3+batch+3*apply_chunk)*vbytes + 33*lvol*csize + 33*E*E*lvol*csize +
+  33*gvol*csize + 2*72*half_sites*csize`（packed compact；dense 不额外分配）。
+  chunk8 在 L16 6-rank 中性（apply0.375/0.493 vs0.386/0.500）且内存翻倍，
+  保持默认4。
+- 实测：
+  * L16 6-rank grid(2,1,1,3) 非均匀 E4 mixed c64 builder：stencil_s
+    0.932-0.939→0.800-0.807（-14.5%）；Ht6 apply0.384-0.386、fill0.111、
+    contract0.208；Galerkin4.870039e-7、batch true_rel3.541e-14（逐位同基线），
+    Job12030160/12030493；chunk8 Job12030395 stencil0.802-0.808。
+  * uniform 2-rank L8 mixed MRHS Job12030225：stencil_s0.212→0.151
+    （-28.8%），apply0.081-0.082，Galerkin3.721373e-7、solve2.153065e-14、
+    MRHS2.108e-14/2.119e-14 全与基线 Job12028790 逐位相同。
+  * L8 c128 单 rank builder chain：Job12030291 new vs Job12030337 旧库同 probe
+    基线：apply0.182→0.124（-31.9%），stencil128 0.323→0.271（-16.1%），
+    Galerkin maxrel9.878414e-13、FGMRES its8 fres3.431115e-7
+    true_rel1.340003e-9 两库逐位相同。
+- 最终生产库 1579946B sha256
+  `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
+  （host `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`）。

@@ -876,3 +876,20 @@ grid(2,1,1,3): B2 fused **0.698 s vs sequential 0.771 s (1.10x)**, B8 fused
 **1.898 s vs sequential 3.086 s (1.626x)**, true_rel 3.541e-14/3.552e-14
 finite; uniform L8 single-rank/2-rank MRHS regressions PASS
 (Jobs12028670/12028790).  Details in `logs/v20261227060900.txt`.
+
+**Batched S application in tagged builder (2026-12-27, A4):**
+`applyMultigridBuildStencilTaggedQsw` now, when both compact block-diagonal
+Clover inverses are packed row-major [72][half_sites], applies the 33xE S
+applications in chunks of `apply_chunk` run vectors (default 4; override with
+`PYQSW_MG_TAGGED_APPLY_BATCH=1..16`, 1 disables) through batch c64/c128
+dslash and compact3 batch Clover kernels, sharing gauge/Clover LDM/DMA loads
+and writing directly into `schur_batch`; dense Clover, null smoothing, or
+chunk<=1 falls back to the four per-run kernels.  Extra buffers cost
+`3*chunk*vbytes`; approximate per-rank peak is
+`(3+batch+3*chunk)*vbytes + 33*lvol*csize + 33*E*E*lvol*csize +
+33*gvol*csize + 2*72*half_sites*csize` (packed compact; no extra dense
+allocation).  Measured L16 6-rank nonuniform E4 stencil **0.932-0.939 ->
+0.800-0.807 s (-14.5%)**, uniform L8 2-rank **0.212 -> 0.151 s (-28.8%)**,
+L8 c128 single-rank **0.323 -> 0.271 s (-16.1%)**, with bit-identical
+Galerkin/true_rel vs baseline; chunk8 is neutral (double buffers), so default
+stays 4.  See `logs/v20261227064200.txt`.

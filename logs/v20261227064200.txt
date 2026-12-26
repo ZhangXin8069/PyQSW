@@ -1,0 +1,54 @@
+================================================================================
+时间: 2026-12-27 06:42 (v20261227064200)
+阶段: A4 tagged builder 批量 S 应用（batched dslash+Clover，性能正结果）
+================================================================================
+- 实现（`cpp/qsw/src/qsw_host.c` only）：
+  * tagged builder 在 compact block-diagonal Clover 逆可用（`use_compact_ee &&
+    use_compact_odd`，即 `pack_clover_blockdiag` 产出 row-major [72][HS]）时，
+    将 33×E run/probe 的 S 应用从逐 run 的四次 kernel spawn 改为按
+    `apply_chunk` 个 run 向量批量：`spawn_dslash_batch_c64/c128`（parity0）→
+    `spawn_clover_apply_batch` compact3（even_inv, mode0）→ batch dslash(parity1)
+    → `spawn_clover_apply_batch` compact3（odd, mode1: C_odd*src - kappa²*subtract）。
+    batch 共享 gauge/Clover 的 LDM/DMA 装载；输出直接写入 `schur_batch` 对应
+    slot，contract/demux 保持不变。
+  * 默认 `apply_chunk=4`；环境变量 `PYQSW_MG_TAGGED_APPLY_BATCH` 可覆盖 1..16
+    （1 禁用）。`PYQSW_MG_TAGGED_PROF` 行末追加 `abatch=%d`（0=未启用）。
+    dense Clover、null smoothing（`PYQSW_MG_NULL_SMOOTH>0`）、`batch<=1` 或
+    `apply_chunk<=1` 自动回落原逐 run 四步路径。
+  * 额外工作缓冲 `src_w/tmp_a_w/tmp_b_w` 共 `3*apply_chunk*vbytes`；默认 chunk4。
+    内存公式（每 rank 近似峰值）：
+    `(3 + batch + 3*apply_chunk)*vbytes + 33*lvol*csize +
+     33*E*E*lvol*csize + 33*gvol*csize + 2*72*half_sites*csize`
+    （packed compact 两个 72 行；dense 时替换为原始指针不额外分配）。
+    chunk8 在 L16 6-rank 测得基本中性（apply0.375/0.493 vs 0.386/0.500）且额外
+    缓冲翻倍，因此默认保持4。
+  * 数值：batch dslash/compact3 Clover kernel 与单 run 路径逐位一致（下述
+    Galerkin/true_rel 与基线完全相同）。
+- SW 计算节点实测：
+  * L16 6-rank 非均匀 grid(2,1,1,3)（E4，mixed c64 builder）：
+    - 融合前基线（Job12028892/12028950 同源生产库 a83f4577）：stencil_s
+      0.932-0.939。
+    - job12030160（abatch=4）：TAGGED_PROF Ht6 ranks fill0.111/apply0.384-0.386/
+      contract0.208/demux0.030，Ht4 ranks fill0.077/apply0.500/contract0.133；
+      stencil_s **0.800-0.807**（-14.5%）；Galerkin c64 rel=4.870039e-7（与基线
+      完全相同）、batch st=0 its[2,2] true_rel[3.541e-14,3.541e-14] s=0.702。
+    - job12030395（abatch=8）：stencil_s0.802-0.808，apply0.375-0.376/0.493-0.494，
+      与 chunk4 基本中性。
+    - job12030493（最终库 smoke）：stencil_s0.800-0.806，Galerkin4.870039e-7，
+      batch true_rel3.541e-14、s0.700，PASS。
+  * uniform 2-rank x-split L8 mixed MRHS（Job12030225，abatch=4）：
+    TAGGED_PROF apply0.081-0.082、fill0.025/contract0.033；
+    stencil_s **0.151** vs 基线 Job12028790 **0.212**（-28.8%）；
+    Galerkin3.721373e-7、solve true_rel2.153065e-14、
+    MRHS rel2.108e-14/2.119e-14 与基线逐位相同（MRHS s0.186 相同）。
+  * L8 c128 single-rank builder chain（Job12030291，abatch=4 vs 同 probe 旧库
+    基线 Job12030337）：TAGGED_PROF apply0.124 vs0.182（-31.9%），
+    fill0.045/contract0.068/demux0.010 相同；stencil128 **0.271 vs 0.323**
+    （-16.1%）；Galerkin128 maxrel9.878414e-13（两库相同）、FGMRES128 its8
+    fres3.431115e-7 true_rel1.340003e-9（两库逐位相同）。
+  * 最终生产库 **1579946 B** sha256
+    `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
+    （host source `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`，
+    slave/头文件不变）。
+- 本地：84 tests OK（1 skipped）、C4 einsum 278/278、Sphinx/form/data/diff/
+  submodule checks 待本轮收尾复跑；远端临时 patch/备份/probe/日志清理，队列空。

@@ -988,3 +988,14 @@ metadata:
   0.212、L16 6-rank 1.216-1.224 vs 0.932-0.939 明显变慢（fused kernel
   固定成本在33×E小粒度下不划算）。已回退；详见
   `references/environment-facts.md` 与 `logs/v20261227062800.txt`。
+
+- **2026-12-27 A4 tagged builder 批量 S 应用（正结果）**：
+  compact Clover 可用时把 builder 的 33×E 个 run/probe S 应用按
+  `apply_chunk`（默认4，`PYQSW_MG_TAGGED_APPLY_BATCH` 1..16，1禁用）合并为
+  batch dslash+compact3 Clover，共享 gauge/Clover LDM/DMA；额外工作缓冲
+  `3*chunk*vbytes`（chunk8 性能中性、内存翻倍，保持默认4）。L16 6-rank
+  非均匀 stencil 0.932-0.939→0.800-0.807s（-14.5%）、L8 2-rank 0.212→
+  0.151s（-28.8%）、L8 c128 0.323→0.271s（-16.1%，apply0.182→0.124），
+  Galerkin/true_rel 与旧库逐位相同；生产库1579946B sha `541070f9…c50e`。
+  与前一负结果（`spawn_dslash_clover` mode1/3 融合 builder）区别：批量共享
+  多个 run 的 gauge/Clover 流量而非单 run 内融合，后者在小粒度下更慢。
