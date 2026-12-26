@@ -2430,3 +2430,8 @@
 ### 2026-12-26 — A2/A6 L16 4-rank time-split Legacy-MG
 - Jobs11990917(c128)/11990983(c64) grid(1,1,1,4)：Galerkin1.595e-11/4.829e-7、
   old true_rel2.53e-14/1.617e-7、direct diff0、warm0、V-cycle 2.343e-16/1.171e-7。
+
+### 2026-12-26 — A5 mixed Legacy-MG 多 rank
+- Jobs11991131(2-rank x)/11991253(4-rank xz) L16 c128 API+c64 coarse assets：
+  c64 Galerkin5.442e-7/6.168e-7、old its2 true_rel3.447e-14/3.531e-14、V-cycle
+  st0 deterministic finite；反向组合按 host 约束 fail-closed。

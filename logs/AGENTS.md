@@ -1221,3 +1221,4 @@
 - `v20261226154447.txt` — 里程碑标签stab4创建并推送origin/gitlab（59文件+6202/-164，81 tests/Sphinx通过）；tag-chain origin PASS，gitlab既有stab2注释对象差异备注。
 - `v20261226155002.txt` — A1 multi-RHS性能量化SW Jobs11990717(L8)/11990771(L16) B=4：c128 speedup1.84-2.04、c64 2.285-2.289，maxdiff0/true_rel3.1e-9..2.1e-7 finite。
 - `v20261226155543.txt` — A2/A6 L16 4-rank time-split Legacy-MG Jobs11990917(c128)/11990983(c64)：Galerkin1.595e-11/4.829e-7、old true_rel2.53e-14/1.617e-7、direct diff0、warm0、V-cycle2.343e-16/1.171e-7、Group/MRHS一致。
+- `v20261226160249.txt` — A5 mixed Legacy-MG多rank SW Jobs11991131(2-rank x)/11991253(4-rank xz)：c64 Galerkin5.44e-7/6.17e-7、old its2 true_rel3.45e-14/3.53e-14、V-cycle st0 deterministic finite。

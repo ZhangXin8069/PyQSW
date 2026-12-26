@@ -325,8 +325,21 @@
     1.680e-14/1.682e-14；old_vs_ref5.675e-11。最终 mixed 库同质回归 L8 c128
     Job11982563 与最终 A2 数值逐项一致（diff=0）。
   - 既有 A1 已覆盖 Clover BiCGStab c64/c128 mixed direct（L8/L16 Job11976037/
-    11978566）；剩余：mixed 多 rank/MG 多 rank 组合及 c64-fine/c128-coarse 反向组合
-    （如上游不支持则 fail-closed 记录）。
+    11978566）。
+  - **mixed Legacy-MG 多 rank 组合验证（新增 SW Job）**：探针
+    `probe_a5_mixed_mg_mpi.py`（c128 API + c64 coarse assets，L16，E4）：
+    * Job11991131 2-rank x-split grid(2,1,1,1)，local (8,16,16,32)，coarse
+      (4,8,8,8)：c64 Galerkin rel5.442331e-7；old mixed MG its2
+      true_rel3.447385e-14 s=1.194 finite=True；mixed V-cycle st=0
+      s=0.240 norm5.529e+02 deterministic finite；
+    * Job11991253 4-rank xz-split grid(2,1,2,1)，local (8,16,8,32)，coarse
+      (4,8,4,8)：c64 Galerkin rel6.168090e-7；old mixed MG its2
+      true_rel3.531188e-14 s=1.173 finite=True；mixed V-cycle st=0
+      s=0.385 norm3.913e+02 deterministic finite；
+    两者 setup null_s1.88-3.01s/stencil_s1.83-2.32s rc=0。
+  - 剩余：c64-fine/c128-coarse 反向组合（代码审计 `qsw_host.c` 要求
+    `PYQSW_MG_FINE64=1` 时 coarse dtype 必须 c64，不支持的组合需 fail-closed
+    记录），以及更多 mixed 配置/阈值。
 - **A6 多 rank halo/通信/local-global rank 全路径**
   - **L16 首轮已验证（普通 Clover multi-RHS + Dirac 全局真残差，c128/c64）**：
     * x-split 2-rank grid(2,1,1,1) Job11976544（local (8,16,16,32)）：maxdiff 0.0，

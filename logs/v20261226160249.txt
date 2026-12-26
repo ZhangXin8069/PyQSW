@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 16:02 (v20261226160249)
+阶段: A5 mixed Legacy-MG 多 rank（2/4-rank L16 c128 API + c64 coarse assets）
+================================================================================
+- 探针 data/tmp/probe_a5_mixed_mg_mpi.py（上传 pyqsw_sw/probe/），L16 16^3×32，
+  E4，本地共享探针 helper（local gauge 全局坐标），PYQSW_MG_FINE64=1，
+  c128 API + c64 coarse assets：
+  * Job11991131 2-rank x-split grid(2,1,1,1) local(8,16,16,32) coarse(4,8,8,8)：
+    setup null_s≈3.001-3.006s/stencil_s≈1.832-1.833s rc=0；c64 Galerkin rel
+    5.442331e-7；old mixed MG its2 true_rel3.447385e-14 s=1.194 finite=True；
+    mixed V-cycle st=0 s=0.240 norm5.529e+02 deterministic finite。
+  * Job11991253 4-rank xz-split grid(2,1,2,1) local(8,16,8,32) coarse(4,8,4,8)：
+    setup null_s≈1.878-1.883s/stencil_s≈2.320s rc=0；c64 Galerkin rel
+    6.168090e-7；old mixed MG its2 true_rel3.531188e-14 s=1.173 finite=True；
+    mixed V-cycle st=0 s=0.385 norm3.913e+02 deterministic finite。
+- 结论：A5 mixed Legacy-MG（fine c128 + coarse c64）2/4-rank 多 rank 组合通过；
+  剩余反向 c64-fine/c128-coarse 代码审计要求 fail-closed。

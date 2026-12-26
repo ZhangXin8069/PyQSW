@@ -989,3 +989,12 @@
 > Group/MultiRhs2.530e-14，old-vs-BiCG8.217e-11；c64 Galerkin4.829e-7，old MG
 > its1 true_rel1.617e-7，direct diff=0，warm0，V-cycle ref1.171e-7，Group1.617e-7，
 > old-vs-BiCG4.206e-7。
+
+
+> 2026-12-26 A5 mixed Legacy-MG 多 rank（SW Jobs11991131/11991253，c128 API +
+> c64 coarse assets，L16 E4）：2-rank x-split grid(2,1,1,1) c64 Galerkin5.442e-7，
+> old mixed MG its2 true_rel3.447e-14，V-cycle st0 deterministic finite
+> （norm5.529e+02）；4-rank xz-split grid(2,1,2,1) c64 Galerkin6.168e-7，
+> old mixed MG its2 true_rel3.531e-14，V-cycle st0 finite（norm3.913e+02）。
+> 反向 c64-fine/c128-coarse 被 host 代码拒绝（PYQSW_MG_FINE64 要求 coarse c64）
+> fail-closed。
