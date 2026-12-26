@@ -779,3 +779,15 @@
 > （max 1.788e-6/1.788e-6/8.172e-7），c128 rel sit8.796e-16/hnn8.917e-16/
 > hdg2.221e-14（max 1.990e-13/1.990e-13/3.147e-14）；两 rank status0、finite。
 > 剩余：退化局部块（局部 extent=1/奇数）与去重/内存/性能回归量化。
+
+
+> 2026-12-26 B3/B5 torch compact parity 多 rank（伪 2-rank MPI）：
+> 新增 `wrap_slice_is_global_torch` 对齐上游 `wrap_slice_is_global` 语义；
+> `give_hopping_plus/minus_torch` 与 `wilson_hopping_full` 仅在拥有全局边界的
+> rank 施加 boundary phase 符号（修复 x/t-split antiperiodic 在内部 rank 边界
+> 误翻符号；修复前 t-split 差最高 0.44，修复后 0.0）。新增
+> `test_distributed_compact_parity_operator_fake_mpi` 覆盖 x-split grid(2,1,1,1)
+> phase(-1,1,1,-1)+parity_only=True 与 t-split grid(1,1,1,2) phase(1,1,1,-1)：
+> OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e 与全局
+> 单 rank maxdiff=0（c128）；本地 76 tests；上游直接差分 L8 96/96 + L16 9/9
+> 全部 PASS。剩余：真实 MPI/SW-MPI 实机对比与 build_stencil 等接入。

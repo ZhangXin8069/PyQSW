@@ -885,3 +885,17 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > hnn8.917e-16/hdg2.221e-14 (max 1.990e-13/1.990e-13/3.147e-14); both ranks
 > status0 and finite.  Remaining: degenerate local block (local extent 1/odd)
 > and dedup/memory/perf regression quantification.
+
+
+> 2026-12-26 B3/B5 torch compact parity multi-rank (fake 2-rank MPI):
+> added `wrap_slice_is_global_torch` mirroring upstream
+> `wrap_slice_is_global` semantics; `give_hopping_plus/minus_torch` and
+> `wilson_hopping_full` now apply boundary-phase signs only on the rank that
+> owns the global boundary slice (fixes x/t-split antiperiodic sign flip on
+> interior rank boundaries; pre-fix t-split diffs up to 0.44, post-fix 0.0).
+> New `test_distributed_compact_parity_operator_fake_mpi` covers x-split
+> grid(2,1,1,1) phase(-1,1,1,-1) with parity_only=True and t-split
+> grid(1,1,1,2) phase(1,1,1,-1): OperatorTorch full/eo/oe/ee/oo/
+> matvec_parity/give_b_parity/give_x_e match global single-rank maxdiff=0
+> (c128); 76 local tests; upstream direct differentials L8 96/96 + L16 9/9
+> PASS. Remaining: real MPI/SW-MPI comparison and build_stencil rollout.

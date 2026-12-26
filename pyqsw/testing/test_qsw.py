@@ -3588,6 +3588,165 @@ class TestQswTorchBackend(unittest.TestCase):
         got = torch.cat(outputs, dim=1)
         self.assertLess(float((got - ref).abs().max()), 1e-12)
 
+    def test_distributed_compact_parity_operator_fake_mpi(self):
+        tb = self.tb
+        torch = self.torch
+        import threading
+        import numpy as np
+
+        class FakeWorld:
+            def __init__(self, size):
+                self.size = size
+                self.boxes = [{} for _ in range(size)]
+                self.cond = threading.Condition()
+
+            def sendrecv(self, rank, sendbuf, dest, tag, recvbuf, source):
+                with self.cond:
+                    self.boxes[dest].setdefault(tag, []).append(
+                        np.array(sendbuf, copy=True))
+                    self.cond.notify_all()
+                    while not self.boxes[rank].get(tag):
+                        self.cond.wait()
+                    arr = self.boxes[rank][tag].pop(0)
+                recvbuf[...] = arr
+
+        class FakeComm:
+            def __init__(self, world, rank):
+                self.world = world
+                self.rank = rank
+
+            def Get_size(self):
+                return self.world.size
+
+            def Get_rank(self):
+                return self.rank
+
+            def Sendrecv(self, sendbuf, dest, sendtag, recvbuf, source,
+                         recvtag):
+                return self.world.sendrecv(
+                    self.rank, sendbuf, dest, sendtag, recvbuf, source)
+
+        def check(grid, X, Y, Z, T, phase, parity_only, seed):
+            torch.manual_seed(seed)
+            dtype = torch.complex128
+            U = (torch.randn(3, 3, 4, X, Y, Z, T, dtype=dtype) +
+                 1j * torch.randn(3, 3, 4, X, Y, Z, T, dtype=dtype)) * 0.1
+            cl = (torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dtype) +
+                  1j * torch.randn(4, 3, 4, 3, X, Y, Z, T, dtype=dtype)) * 0.01
+            cl = cl + torch.eye(12, dtype=dtype).reshape(
+                4, 3, 4, 3, 1, 1, 1, 1)
+            ht = T // 2
+            src = (torch.randn(12, X, Y, Z, T, dtype=dtype) +
+                   1j * torch.randn(12, X, Y, Z, T, dtype=dtype))
+            eo = (torch.randn(12, X, Y, Z, ht, dtype=dtype) +
+                  1j * torch.randn(12, X, Y, Z, ht, dtype=dtype))
+            oo = (torch.randn(12, X, Y, Z, ht, dtype=dtype) +
+                  1j * torch.randn(12, X, Y, Z, ht, dtype=dtype))
+            refop = tb.OperatorTorch(
+                U=U, clover_term=cl, kappa=0.125, u_0=1.0,
+                support_parity=True, parity_only=parity_only,
+                boundary_phase=phase)
+            refs = {
+                "full": refop.matvec(src),
+                "eo": refop.matvec_eo(oo),
+                "oe": refop.matvec_oe(eo),
+                "ee": refop.matvec_ee(eo),
+                "oo": refop.matvec_oo(oo),
+                "par": refop.matvec_parity(oo),
+                "give_b": refop.give_b_parity(eo, oo),
+                "give_x": refop.give_x_e(eo, oo),
+            }
+            outs = [None, None]
+            world = FakeWorld(2)
+
+            if grid[0] == 2:
+                pgrid = (2, 1, 1, 1)
+                lex = (X // 2, Y, Z, T)
+
+                def worker(r):
+                    sl = slice(r * (X // 2), (r + 1) * (X // 2))
+                    lU = U[..., sl, :, :, :].contiguous()
+                    lcl = cl[..., sl, :, :, :].contiguous()
+                    lsrc = src[..., sl, :, :, :].contiguous()
+                    leo = eo[..., sl, :, :, :].contiguous()
+                    loo = oo[..., sl, :, :, :].contiguous()
+                    with tb.distributed_roll(
+                            FakeComm(world, r), process_grid=pgrid,
+                            local_extents=lex):
+                        self.assertIs(
+                            tb.wrap_slice_is_global_torch(0, at_start=True),
+                            r == 0)
+                        self.assertIs(
+                            tb.wrap_slice_is_global_torch(0, at_start=False),
+                            r == 1)
+                        lop = tb.OperatorTorch(
+                            U=lU, clover_term=lcl, kappa=0.125, u_0=1.0,
+                            support_parity=True, parity_only=parity_only,
+                            boundary_phase=phase)
+                        outs[r] = {
+                            "full": lop.matvec(lsrc),
+                            "eo": lop.matvec_eo(loo),
+                            "oe": lop.matvec_oe(leo),
+                            "ee": lop.matvec_ee(leo),
+                            "oo": lop.matvec_oo(loo),
+                            "par": lop.matvec_parity(loo),
+                            "give_b": lop.give_b_parity(leo, loo),
+                            "give_x": lop.give_x_e(leo, loo),
+                        }
+                cat_dim = {key: 1 for key in refs}
+            else:
+                pgrid = (1, 1, 1, 2)
+                lex = (X, Y, Z, T // 2)
+                hloc = ht // 2
+
+                def worker(r):
+                    sl = slice(r * (T // 2), (r + 1) * (T // 2))
+                    csl = slice(r * hloc, (r + 1) * hloc)
+                    lU = U[..., sl].contiguous()
+                    lcl = cl[..., sl].contiguous()
+                    lsrc = src[..., sl].contiguous()
+                    leo = eo[..., csl].contiguous()
+                    loo = oo[..., csl].contiguous()
+                    with tb.distributed_roll(
+                            FakeComm(world, r), process_grid=pgrid,
+                            local_extents=lex):
+                        self.assertIs(
+                            tb.wrap_slice_is_global_torch(3, at_start=True),
+                            r == 0)
+                        self.assertIs(
+                            tb.wrap_slice_is_global_torch(3, at_start=False),
+                            r == 1)
+                        lop = tb.OperatorTorch(
+                            U=lU, clover_term=lcl, kappa=0.125, u_0=1.0,
+                            support_parity=True, parity_only=parity_only,
+                            boundary_phase=phase)
+                        outs[r] = {
+                            "full": lop.matvec(lsrc),
+                            "eo": lop.matvec_eo(loo),
+                            "oe": lop.matvec_oe(leo),
+                            "ee": lop.matvec_ee(leo),
+                            "oo": lop.matvec_oo(loo),
+                            "par": lop.matvec_parity(loo),
+                            "give_b": lop.give_b_parity(leo, loo),
+                            "give_x": lop.give_x_e(leo, loo),
+                        }
+                cat_dim = {key: 4 for key in refs}
+
+            threads = [threading.Thread(target=worker, args=(r,))
+                       for r in (0, 1)]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            for key, ref in refs.items():
+                got = torch.cat([outs[0][key], outs[1][key]],
+                                dim=cat_dim[key])
+                self.assertLess(float((got - ref).abs().max()), 1e-12,
+                                (grid, key))
+
+        check((2, 1, 1, 1), 4, 2, 2, 4, (-1, 1, 1, -1), True, 11)
+        check((1, 1, 1, 2), 2, 2, 2, 4, (1, 1, 1, -1), False, 12)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

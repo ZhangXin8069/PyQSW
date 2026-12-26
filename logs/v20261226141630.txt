@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 14:16 (v20261226141630)
+阶段: B3/B5 compact parity 多 rank（伪 MPI）+ 分布式 boundary phase 修正
+================================================================================
+- 按上游 pyqcu.torch.dslash._wilson.wrap_slice_is_global 语义新增
+  wrap_slice_is_global_torch(ward, at_start)：无分布式上下文或该轴 grid extent=1
+  时返回 True；多 rank 时仅轴起点 rank0 拥有 global first slice、轴终点
+  rank(grid-1) 拥有 global last slice。
+- give_hopping_plus_torch（at_start=False）与 give_hopping_minus_torch
+  （at_start=True）以及 wilson_hopping_full 的 boundary phase 取负改为仅在全局
+  边界 rank 生效；修复 t-split/x-split antiperiodic 时非边界 rank 误翻符号
+  （修复前 t-split eo dif0.346/oe0.444 等，修复后全部 0.0）。
+- 新增 test_distributed_compact_parity_operator_fake_mpi：2-rank 伪 communicator
+  线程分别覆盖 x-split grid(2,1,1,1)（local X=2, phase(-1,1,1,-1), parity_only=True）
+  与 t-split grid(1,1,1,2)（local T=2, phase(1,1,1,-1), parity_only=False），
+  OperatorTorch full/eo/oe/ee/oo/matvec_parity/give_b_parity/give_x_e 与全局
+  单 rank 对比 maxdiff=0（c128）。
+- 回归：本地 76 tests（1 skipped）OK；上游直接差分 align_l8_torch_diff.py L8
+  76/76 + extra 20/20、--l16 L16 9/9 全部 PASS。
+- 结论：B3/B5 torch compact parity 多 rank（伪 MPI、含 antiperiodic phase）对齐
+  完成；剩余真实 MPI/SW-MPI 实机对比与 build_stencil 等工具接入。

@@ -154,7 +154,7 @@ def wilson_hopping_full(src: torch.Tensor, gauge_full: torch.Tensor,
         else:
             i_minus = eye - gamma[d]
             i_plus = eye + gamma[d]
-        if phase[d] < 0:
+        if phase[d] < 0 and wrap_slice_is_global_torch(d, at_start=False):
             u_mu = u_mu.clone()
             sel = [slice(None)] * u_mu.ndim
             sel[ward] = -1
@@ -164,7 +164,7 @@ def wilson_hopping_full(src: torch.Tensor, gauge_full: torch.Tensor,
         term1 = torch.einsum("Ss,sr...->Sr...", i_minus, trans)
 
         u_dag_minus = torch.roll(u_dag_mu, shifts=1, dims=ward)
-        if phase[d] < 0:
+        if phase[d] < 0 and wrap_slice_is_global_torch(d, at_start=True):
             u_dag_minus = u_dag_minus.clone()
             sel = [slice(None)] * u_dag_minus.ndim
             sel[ward] = 0
@@ -3665,6 +3665,27 @@ def normalize_boundary_phase_torch(boundary_phase, t_boundary=None):
     return tuple(phase)
 
 
+def wrap_slice_is_global_torch(ward: int, *, at_start: bool) -> bool:
+    """Whether this rank's local boundary slice is the global boundary.
+
+    Mirrors upstream ``pyqcu.torch.dslash._wilson.wrap_slice_is_global`` for
+    the distributed roll context: in a multi-rank process grid only the rank
+    at the bottom owns the global first slice and only the rank at the top
+    owns the global last slice.  Without an active distributed context (or on
+    a grid with extent 1 on ``ward``) both slices are global.
+    """
+    context = current_context()
+    if context is None:
+        return True
+    axis = int(ward)
+    if int(context.process_grid[axis]) == 1:
+        return True
+    if at_start:
+        return int(context.rank_coordinate[axis]) == 0
+    return (int(context.rank_coordinate[axis]) ==
+            int(context.process_grid[axis]) - 1)
+
+
 def give_wilson_torch(src: torch.Tensor, U: torch.Tensor, kappa=0.1,
                       u_0=1.0, with_I: bool = True,
                       verbose: bool = False, boundary_phase=None,
@@ -3719,7 +3740,7 @@ def give_hopping_plus_torch(ward: int, U: torch.Tensor, kappa=0.1,
     eye = torch.eye(4, dtype=U.dtype, device=U.device)
     i_minus = eye - g[d]
     u_mu = U[:, :, d, ...]
-    if phase[d] < 0:
+    if phase[d] < 0 and wrap_slice_is_global_torch(d, at_start=False):
         u_mu = u_mu.clone()
         sel = [slice(None)] * u_mu.ndim
         sel[2 + d] = -1
@@ -3750,7 +3771,7 @@ def give_hopping_minus_torch(ward: int, U: torch.Tensor, U_head=None,
         sel = [slice(None)] * u_dag_minus.ndim
         sel[2 + d] = 0
         u_dag_minus[tuple(sel)] = u_head_dag_mu.clone()
-    if phase[d] < 0:
+    if phase[d] < 0 and wrap_slice_is_global_torch(d, at_start=True):
         u_dag_minus = u_dag_minus.clone()
         sel = [slice(None)] * u_dag_minus.ndim
         sel[2 + d] = 0

@@ -362,9 +362,12 @@
   `give_hopping_minus_torch`/`give_wilson_plus/minus_torch`/`HoppingTorch.matvec_batch`
   已接入分布式 roll 上下文；伪 2-rank 假 communicator 线程测试中 full-field
   `HoppingTorch`/`OperatorTorch` matvec 与全局单 rank 算子 diff=0（c128，新增
-  `test_distributed_hopping_operator_fake_mpi`，本地 75 tests）；上游直接差分保持
-  L8 96/96+L16 9/9。剩余：build_stencil 等其余工具接入、compact parity 多 rank 与
-  真实 MPI/SW-MPI 结果对比（需 mpi4py/fake MPI 或 SW 计算节点 torch 多 rank）。
+  `test_distributed_hopping_operator_fake_mpi`）；新增 `wrap_slice_is_global_torch`
+  并按上游 `wrap_slice_is_global` 修正 `give_hopping_plus/minus_torch` 与
+  `wilson_hopping_full`：多 rank 下仅拥有全局边界的 rank 施加 boundary phase 符号，
+  修复 t/x-split antiperiodic 下局部边界误翻符号。上游直接差分保持 L8 96/96+L16 9/9；
+  本地 76 tests（1 skipped）。剩余：build_stencil 等其余工具接入、真实 MPI/SW-MPI
+  结果对比（需 mpi4py/fake MPI 或 SW 计算节点 torch 多 rank）。
 - **B4 tilelang matul / tuning / session 工具（部分完成）**：`torch_backend` 新增
   `TileLangUnavailable`、`_require_tilelang`、MMA legalize hotfix、`matmul_gpu`/
   `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测
@@ -380,8 +383,13 @@
   直接 compact stencil 路径；本地新增 `test_operator_torch_parity_only`/
   `test_operator_torch_coarse_galerkin` 测试。**HoppingTorch 多 rank halo**：通过分布
   式 roll 上下文注入 communicator 后 full-field Hopping/Operator 2-rank 伪 MPI 与
-  全局单 rank diff=0（新增 `test_distributed_hopping_operator_fake_mpi`，本地 75
-  tests）；剩余 compact parity 多 rank/SW-MPI 实机对比。
+  全局单 rank diff=0（新增 `test_distributed_hopping_operator_fake_mpi`）。
+  **compact parity 多 rank（伪 2-rank x-split/t-split）**：新增
+  `test_distributed_compact_parity_operator_fake_mpi`，覆盖 full/eo/oe/ee/oo/
+  matvec_parity/give_b_parity/give_x_e 与 parity_only 释放，x-split phase
+  (-1,1,1,-1) 与 t-split phase (1,1,1,-1) 均与全局单 rank diff=0（c128）；
+  同时验证 `wrap_slice_is_global_torch` 在 rank 边界的全局/内部判定。本地 76 tests；
+  剩余 SW-MPI 实机对比。
 - **B6 torch-qsw 直接上游差分测试套件**：现有 71 tests 以本地构造/自洽为主；需在 L8/L16
   对 `pyqcu.torch` 的 solver/tools/dslash 每个已移植函数做同输入差分（dtype/layout/边界/
   多 RHS/MG）；新增函数必带对应测试；同步矩阵逐项标证据。

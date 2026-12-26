@@ -2316,3 +2316,12 @@
   c128 sit8.796e-16/hnn8.917e-16/hdg2.221e-14（max1.990e-13/1.990e-13/3.147e-14）；
   两 rank status0 finite，old tagged status0（7.7–8.2ms）。剩余退化局部块与
   去重/内存/性能回归量化。
+
+### 2026-12-26 — B3/B5 torch compact parity 多 rank 与分布式 boundary phase
+- `wrap_slice_is_global_torch` 对齐上游 `wrap_slice_is_global`；`give_hopping_plus/
+  minus_torch`、`wilson_hopping_full` 仅在全局边界 rank 施加 antiperiodic phase
+  符号（多 rank 内部边界不得翻符号）。
+- 伪 2-rank 线程测试：x-split grid(2,1,1,1) phase(-1,1,1,-1)+parity_only 与
+  t-split grid(1,1,1,2) phase(1,1,1,-1)，OperatorTorch full/eo/oe/ee/oo/
+  matvec_parity/give_b_parity/give_x_e vs 全局单 rank maxdiff=0；76 tests；
+  上游差分 L8 96/96 + L16 9/9 PASS。
