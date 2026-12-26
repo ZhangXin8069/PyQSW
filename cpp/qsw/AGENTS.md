@@ -973,3 +973,29 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
 - 当前活动任务书为 `logs/v20261227.txt`（历史 `logs/v20261226.txt` 归档；未对齐项与性能深化按 L8/L16 快速迭代对齐）。
 - 上游已弃用部分（例如 strict-MG）不再移植到 pyqsw；相关历史源码保留冻结，同步矩阵
   中 strict-MG 项标 N/A（deprecated）。
+
+## 2026-12-27 — A1 M1 单 rank c64 plain 共享批 lockstep 默认启用
+
+- `qsw_slave.c` 提供 row-major batch compact Clover 内核
+  `clover_apply_compact_ldm_batch_c64`（`compact=3`）：每 site tile 只装载一次
+  72 行 row-major 逆矩阵，B 个 RHS 逐个流式复用固定 lV/lS/lOut 缓冲，行求和顺序
+  与单源 row-major kernel 一致；LDM 预算 `QSW_LDM_POOL_SAFE_BYTES`（默认
+  `QSW_LDM_POOL_BYTES=225024`）保持，单源 c64/c128 内核不变。
+- `qsw_host.c`：eligible 单 rank c64 plain multi-RHS（单 rank、c64、n_rhs 2..16、
+  无 warm start、block-diag 可打包）默认走 lockstep 路径；`PYQSW_MRHS_C64_BATCH=0`
+  回退 generic（其他 dtype/多 rank/超限/非 block-diag 自动回退）。`clover_mrhs_c64_solve`
+  在第一次 `vec2_dot_batch_op` 后镜像单源的 alpha 半步提前收敛判定（`||r-alpha v||<=tol`
+  时 `x_o += alpha*pvec`、迭代计数+1、冻结该 RHS，不执行 omega 步），消除 L8
+  maxdiff 1.192e-6；`clover_mrhs_c64_plain_batch_impl` 保持直接 planar I/O、
+  persistent 9-vec 工作区（≤300MB，仅 compact_mode3）、复用残差缓冲与
+  fail-closed 真残差检查。
+- 实测（单 rank，生产库 1528881 B sha256
+  `9d4c5ed7cdbb6e29bf9c91ad71643cf72c1f530503810e501c7e7db2c2d94de0`，
+  qsw_host.c sha256 `070f6dbb…00c3d`）：L8 B=4 c64 multi81.20/72.79ms（generic
+  97.33/97.40ms，solve-only1.361/1.521、all-in3.326/3.706，maxdiff0）、L16 B=4
+  968.51/835.43ms（generic1047.18/1028.81ms，solve-only1.535/1.777、
+  all-in3.758/4.214，maxdiff0）；L8 B=2/B=8 maxdiff0；c128 未受影响
+  （Jobs12018052/12018105/12018166/12018258/12018405）。
+- 待续：c128 batch dslash/Clover/vecdot 共享内核与多 rank plain 批路径；mixed
+  multi-RHS 复用；保持 maxdiff0/真残差与 LDM z-tile。详见
+  `logs/v20261227014809.txt` 与 `logs/v20261227.txt` A1。

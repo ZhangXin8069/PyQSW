@@ -4213,8 +4213,11 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     if (status != QSW_STATUS_OK) return status;
     b.gauge = (const void *)(intptr_t)gauge;
     {
+        /* Default-on for eligible single-rank c64 plain multi-RHS;
+         * PYQSW_MRHS_C64_BATCH=0 forces the generic serial path. */
         const char *e64b = getenv("PYQSW_MRHS_C64_BATCH");
-        if (e64b != 0 && e64b[0] == '1' && b.dtype == QSW_LAT_C64 &&
+        int batch_on = !(e64b != 0 && e64b[0] == '0');
+        if (batch_on && b.dtype == QSW_LAT_C64 &&
             !b.mpi_mode && n_rhs > 1 && n_rhs <= 16 &&
             p[QSW_USE_INITIAL_GUESS] == 0) {
             int bst = clover_mrhs_c64_plain_batch_impl(
@@ -5482,6 +5485,36 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
         status = vec2_dot_batch_op(QSW_LAT_C64, n_rhs, len, len, len,
                                    rv, v, neg_alpha, sv, len, norm2_now);
         if (status != QSW_STATUS_OK) goto done;
+        /* Match the single-source solver's early alpha half-step check:
+         * when ||r - alpha v|| <= tol, update x_o += alpha pvec and stop
+         * this RHS before the omega step. */
+        {
+            unsigned char half_done[16];
+            qsw_acc alpha_half[16];
+            int half_any = 0;
+            for (r = 0; r < n_rhs; ++r) {
+                half_done[r] = 0;
+                alpha_half[r] = qc_make(0.0, 0.0);
+                if (!done[r] && isfinite(norm2_now[r]) &&
+                    norm2_now[r] <= tol2[r]) {
+                    half_done[r] = 1;
+                    alpha_half[r] = alpha_s[r];
+                    half_any = 1;
+                }
+            }
+            if (half_any) {
+                status = vec_batch_op(QSW_LAT_C64, n_rhs, len, len, 2,
+                                      x_o, pvec, 0, x_o, alpha_half, 0, 0);
+                if (status != QSW_STATUS_OK) goto done;
+                for (r = 0; r < n_rhs; ++r) {
+                    if (!half_done[r]) continue;
+                    ++iter_count[r];
+                    done[r] = 1;
+                    alpha_s[r] = qc_make(0.0, 0.0);
+                    omega_s[r] = qc_make(0.0, 0.0);
+                }
+            }
+        }
         status = clover_mrhs_msym_apply_c64(
             b64, ee_sm, oo_sm, sv, tv, b__o, n_rhs, len,
             compact_mode);
@@ -5551,7 +5584,8 @@ done:
 /* Plain c64 multi-RHS lockstep path: row-major compact Clover inverses packed
  * once per call (compact=3 batch kernel shares each inverse tile across the
  * RHS batch), followed by the same fail-closed true-residual check contract as
- * the single-source solver.  Opt-in via PYQSW_MRHS_C64_BATCH=1. */
+ * the single-source solver.  Enabled by default for eligible single-rank c64
+ * plain multi-RHS calls; PYQSW_MRHS_C64_BATCH=0 forces the generic path. */
 static int clover_mrhs_c64_plain_batch_impl(
     const QswBase *b, long long fermion_out_batch,
     long long fermion_in_batch, long long iterations_out,

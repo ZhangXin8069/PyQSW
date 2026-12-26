@@ -26,7 +26,8 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划
 - 基于 SWPyTorch 的 `torch_qsw` 同环境参考基线与性能对照。
 
 `0.1.0` 预览版本之后的 `main` 分支开发已补充 Laplacian、Stout、Gauss、Clover、
-MG 基础入口、LDM/DMA 高带宽内核与多 rank Stout/Clover 支持。其余 PyQCU/PyQCD 入口
+MG 基础入口、LDM/DMA 高带宽内核、多 rank Stout/Clover 支持，以及单 rank plain
+c64 Clover 多 RHS 的默认共享批 lockstep 路径（与单源逐位 maxdiff0）。其余 PyQCU/PyQCD 入口
 （完整多重网格及其他 qcu 操作）、更完整的 qsw 覆盖与本地参考工作流仍在开发中。
 
 ## 包接口

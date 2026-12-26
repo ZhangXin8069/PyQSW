@@ -2909,3 +2909,25 @@
   残差2.887e1），修正 clover_ee_inv 后 Job12017485 性能/数值不变（L8
   maxdiff 仍1.192e-6、multi81.56/73.13ms），已回退并恢复生产库
   1528881B sha9709b465…81de；L8 差异非 prepare 来源。
+
+### 2026-12-27 — A1 M1 收束：alpha 半步提前收敛与默认启用
+
+- 根因：单源 `applyCloverBistabCgQsw` 在 `vec2_dot` 后检查
+  `||r - alpha v|| <= tol`，满足即 `x_o += alpha pvec` 并结束（跳过 omega 步）；
+  batch lockstep 仅检查完整步后的第二段残差，导致 L8 RHS0 与单源差
+  1.192e-6（L16 因无提前收敛而 maxdiff0）。dense prepare/initial rhs_sym
+  匹配实验（Job12017485）无影响，已回退。
+- 修复：`clover_mrhs_c64_solve` 在第一次 `vec2_dot_batch_op` 后加入 per-RHS
+  half-step 判定；满足阈值者用 mode2 `x_o += alpha_s*pvec`、计数+1、置 done
+  并清零 alpha/omega；L8 maxdiff 降为 0（RHS0 rel 1.576e-7 与单源一致）。
+- 默认启用：eligible 单 rank c64 plain multi-RHS 默认走 lockstep；
+  `PYQSW_MRHS_C64_BATCH=0` 回退 generic。新生产库 1528881 B sha256
+  `9d4c5ed7cdbb6e29bf9c91ad71643cf72c1f530503810e501c7e7db2c2d94de0`
+  （qsw_host.c `070f6dbb…00c3d`，slave 保持 `3e3fa035…3aa`）。
+- 实测：Job12018405 默认 L8 B=4 c64 81.20/72.79ms（generic97.33/97.40ms，
+  solve-only1.361/1.521、all-in3.326/3.706，maxdiff0）；Job12018105 L16 B=4
+  968.51/835.43ms（solve-only1.535/1.777、all-in3.758/4.214，maxdiff0）；
+  Job12018166/12018258 L8 B=2/B=8 maxdiff0；c128 未受影响；Jobs12018052
+  env=1 复测一致。
+- 运维：本轮临时备份/patch/日志已清理；会话 Monitor `bhls45ru6` 30min 到期后
+  重派 `b3li7pv7d`（100 s，任务书 logs/v20261227.txt）；独立守护 PID18585 存活。

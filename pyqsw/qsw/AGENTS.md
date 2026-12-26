@@ -525,3 +525,16 @@
   伪 2-rank communicator 线程测试 `HoppingTorch`/`OperatorTorch` matvec 对全局单 rank
   diff=0（新增 `test_distributed_hopping_operator_fake_mpi`，本地 75 tests）；上游
   直接差分保持 L8 96/96 + L16 9/9。
+
+## 2026-12-27 更新（c64 plain multi-RHS 默认批 lockstep）
+
+- `applyCloverBistabCgMultiRhsQsw` native 路径：eligible 单 rank c64 plain
+  multi-RHS（n_rhs 2..16、无 warm start、block-diag 逆可打包）默认启用共享
+  row-major batch compact Clover lockstep；`PYQSW_MRHS_C64_BATCH=0` 回退 generic，
+  c128/多 rank/非 block-diag 自动回退 generic。`qsw.py` docstring 已同步。
+- 数值：补齐与单源一致的 alpha 半步提前收敛（`||r-alpha v||<=tol` 时
+  `x_o += alpha*pvec` 并提前结束），L8 maxdiff 1.192e-6→0；L8/L16 B=4 与
+  L8 B=2/B=8 均 maxdiff0、真残差 fail-closed、finite；L8 B=4 c64
+  81.20/72.79ms（generic 97.33/97.40ms）、L16 968.51/835.43ms（generic
+  1047.18/1028.81ms），c128 未受影响（Jobs12018052/12018105/12018166/
+  12018258/12018405）。生产库 1528881 B sha256 `9d4c5ed7…94de0`。

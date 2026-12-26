@@ -869,3 +869,21 @@ metadata:
 - 代码注释/AGENTS（`pyqsw/qsw/torch_backend.py`、`cpp/qsw/src/qsw_host.c`、
   strict 头注释、`cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`）与双语 docs/core/
   synchronization 已同步指向新任务书。
+
+### 2026-12-27 — A1 M1 单 rank c64 plain 共享批默认启用与 alpha 半步修正
+
+- c64 row-major batch compact Clover kernel（`compact=3`）与 lockstep 路径已
+  默认启用（eligible 单 rank c64 plain multi-RHS：n_rhs 2..16、无 warm start、
+  block-diag 可打包）；`PYQSW_MRHS_C64_BATCH=0` 回退 generic，c128/多 rank 自动
+  回退。单源 `clover_prepare`/初始 `A_oo^{-1}` 的 dense 匹配实验无效，保持
+  compact prepare 与 planar 直接 I/O。
+- L8 maxdiff 1.192e-6 的根因是单源 BiCGStab 在 `||r-alpha v||<=tol` 时立即
+  `x_o += alpha*pvec` 并跳过 omega 步；batch loop 补齐 per-RHS half-step 后
+  L8 maxdiff0（RHS0 rel/its 与单源一致），L16 维持 maxdiff0。修改 `qsw_host.c`
+  后仅需 host-only 重链（复用 slave.o）。
+- 实测（生产库 1528881B sha256 `9d4c5ed7…94de0`、qsw_host.c `070f6dbb…00c3d`）：
+  L8 B=4 c64 81.20/72.79ms（generic97.33/97.40ms，solve-only1.361/1.521）、
+  L16 B=4 968.51/835.43ms（solve-only1.535/1.777）、L8 B=2/B=8 maxdiff0
+  （Jobs12018405/12018105/12018166/12018258）；c128 未受影响。
+- 任务书/双语文档/AGENTS/注释已同步；会话 Monitor `bhls45ru6` 到期重派
+  `b3li7pv7d`，独立守护 PID18585 存活。

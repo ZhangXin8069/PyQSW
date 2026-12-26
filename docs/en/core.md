@@ -143,18 +143,22 @@ multi-RHS driver (Jobs12011625/12011728/12012163/12012209) removes per-RHS
 repacking and workspace allocation, raising plain solve-only to 1.12-1.35x
 serial (L16 c128 1.349/1.352x, L8 c64 1.154x, all-in 2.36-2.80x, maxdiff0),
 with production SW library 1520252 B sha b16ccc4f…b813ff (pack/workspace cache).
-An opt-in c64 row-major batch compact Clover kernel (`compact=3`) plus lockstep
-plain path (`PYQSW_MRHS_C64_BATCH=1`) is now in production SW library 1528881 B
-sha256 9709b465…81de (direct planar I/O, workspace cache): L8 c64
-multi81.56/73.18ms vs generic97.33/97.40ms (cold -16%/warm -24.8%,
-solve-only1.372/1.516, maxdiff1.192e-6), L16 c64 967.08/830.90ms vs generic
-1047.18/1028.81ms (cold -5.6-7.7%/warm -15-19%, solve-only1.536/1.788,
-maxdiff0.0); default stays generic (A1 maxdiff0 gate), L16 mixed unchanged.  Real
-SWPyTorch 2-MPE compact parity matches the global reference maxdiff=0
-(Job12008580), and antiperiodic multi-rank Legacy-MG phases pass L16 2/4-rank
-(Jobs12010478/12010554).  Remaining major gaps: shared fused M1-M3
-multi-RHS kernels without shrinking LDM z-tiles, real-process L16-scale
-torch comparison, and quota-gated L32/L48 production tuning.
+A c64 row-major batch compact Clover kernel (`compact=3`) and a default-on
+single-rank plain c64 lockstep path (`PYQSW_MRHS_C64_BATCH=0` falls back to
+generic) are now in production SW library 1528881 B sha256 9d4c5ed7…94de0
+(direct planar I/O, workspace cache); the single-source alpha half-step early
+convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 -> 0).
+L8 B=4 c64 multi81.20/72.79ms vs generic97.33/97.40ms (solve-only1.361/1.521,
+all-in3.326/3.706, its[8,7,7,7], max_true2.116e-7, maxdiff0), L16 B=4 c64
+968.51/835.43ms vs generic1047.18/1028.81ms (solve-only1.535/1.777,
+all-in3.758/4.214, its[7,7,7,7], max_true2.768e-7, maxdiff0); L8 B=2/B=8
+also maxdiff0 (Jobs12018052/12018105/12018166/12018258/12018405); c128
+unaffected (L8 maxdiff0).  Real SWPyTorch 2-MPE compact parity matches the
+global reference maxdiff=0 (Job12008580), and antiperiodic multi-rank
+Legacy-MG phases pass L16 2/4-rank (Jobs12010478/12010554).  Remaining major
+gaps: shared c128 batch dslash/Clover/vecdot kernels and multi-rank plain batch
+paths, real-process L16-scale torch comparison, and quota-gated L32/L48
+production tuning.
 
 Second, SW compute-potential utilization and absorption of the local confidential SW
 documentation skill are still low: single-core-group microbenchmarks reach 23.89 GB/s

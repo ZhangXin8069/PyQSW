@@ -1,0 +1,50 @@
+================================================================================
+时间: 2026-12-27 01:48 (v20261227014809)
+阶段: A1 M1 收束——L8 maxdiff 根因（alpha 半步提前收敛）修复、默认启用 c64 batch lockstep
+================================================================================
+- 根因定位：单源 `applyCloverBistabCgQsw` 在首次 `vec2_dot` 后检查
+  `||r - alpha v|| <= tol`，满足即 `x_o += alpha pvec` 并结束（不执行 omega
+  步）；batch lockstep 只检查完整步后的第二次 `vec2_dot`，导致 L8 RHS0
+  （唯一在最后触发提前收敛的 RHS）与单源相差 1.192e-6。dense prepare /
+  initial rhs_sym 匹配实验（Job12017485）无效，已回退。
+- 修复（`cpp/qsw/src/qsw_host.c` `clover_mrhs_c64_solve`）：在第一次
+  `vec2_dot_batch_op` 后增加 per-RHS `half_done` 判定；对满足
+  `isfinite(norm2) && norm2<=tol2` 的 RHS 以 mode2 `x_o += alpha_s*pvec`
+  更新、`iter_count++`、置 `done` 并清零 alpha/omega，随后沿用原有
+  lockstep 路径（done RHS 不再改变输出）。修改后 L8 maxdiff 1.192e-6 →
+  0.000e+00，RHS0 rel 1.170e-7→1.576e-7 与单源一致，max_true2.116e-7。
+- 默认启用：eligible 单 rank c64 plain multi-RHS（block-diag 可打包、n_rhs
+  2..16、无 warm start）默认走 row-major batch compact Clover lockstep；
+  `PYQSW_MRHS_C64_BATCH=0` 回退 generic（非 block-diag/mpi/n_rhs>16/
+  warm-start/c128 仍原回退）。更新 `qsw_host.c` 注释与 `pyqsw/qsw/qsw.py`
+  docstring。
+- 构建：host-only 重链 rc=0；新生产库 `libpyqsw_qsw.so` **1528881 B**，
+  sha256 `9d4c5ed7cdbb6e29bf9c91ad71643cf72c1f530503810e501c7e7db2c2d94de0`；
+  `qsw_host.c` sha256 `070f6dbbe7cc51000bf9c684d63625f46b104f016631ff2bf6a0e33017400c3d`
+  （`qsw_slave.c` 保持 `3e3fa035…3aa`）；远端备份/patch/日志清理。
+- 实测（单 rank）：
+  * Job12018052（L8 B=4, env=1）：c64 multi 82.052/73.684ms，
+    its[8,7,7,7]，rel 1.576/2.116/1.817/1.845e-7，max_true2.116e-7，
+    **maxdiff0.000e+00**，solve-only1.364/1.503，all-in3.315/3.668；
+    c128 未受影响 161.710/155.825ms、maxdiff0；
+  * Job12018105（L16 B=4, env=1）：multi 968.510/835.428ms，
+    its[7,7,7,7]，rel 2.769/2.735/2.664/2.713e-7，max_true2.768e-7，
+    **maxdiff0.000e+00**，solve-only1.535/1.777，all-in3.758/4.214；
+  * Job12018166（L8 B=2, env=1）：c64 40.320/40.495ms，its[7,7]，
+    max_true2.756e-7，maxdiff0，solve-only1.411/1.358，all-in3.358/3.289；
+  * Job12018258（L8 B=8, env=1）：c64 138.116/121.696ms，its全7，
+    max_true2.800e-7，maxdiff0，solve-only1.601/1.827，all-in3.748/4.258；
+  * Job12018405（L8 B=4, 默认无 env）：c64 81.197/72.788ms，
+    its[8,7,7,7]，rel 1.576/2.116/1.817/1.845e-7，max_true2.116e-7，
+    maxdiff0，solve-only1.361/1.521，all-in3.326/3.706；c128 maxdiff0。
+- 结论：A1 M1 单 rank c64 plain 共享批内核对 L8/L16/B=2/4/8 均达到
+  maxdiff0/真残差 fail-closed 且显著快于 generic（默认 L8 B=4 multi
+  81.20/72.79 vs 97.33/97.40ms，L16 968.51/835.43 vs 1047.18/1028.81ms）；
+  已切换默认启用，opt-out `PYQSW_MRHS_C64_BATCH=0`。下一步：c128 batch
+  dslash/Clover/vecdot 共享内核与多 rank plain 批路径。
+- 文档同步：taskbook `logs/v20261227.txt`、`logs/AGENTS.md`、
+  `docs/{en,zh}/{core,overview,synchronization}.md`、
+  `cpp/qsw/AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`pyqsw/qsw/qsw.py`、
+  `cpp/qsw/src/qsw_host.c`、`skills/pyqsw-env-switp/{SKILL.md,references/environment-facts.md}`。
+- 监控：旧会话 Monitor `bhls45ru6` 30min 到期后重派为 **`b3li7pv7d`**
+  （100s，指向 `logs/v20261227.txt`）；独立守护 PID18585 存活；队列仅 DONE。

@@ -121,17 +121,20 @@ plain multi-RHS 增加 per-call compact Clover 逆打包缓存 + 9-vec 工作区
 复用（Jobs12011625/12011728/12012163/12012209）去除逐 RHS 重复打包与
 工作区分配，solve-only 提升至 1.12–1.35× 串行（L16 c128 1.349/1.352×、
 L8 c64 1.154×、all-in 2.36–2.80×，maxdiff0），生产库 1520252B
-sha256 b16ccc4f…b813ff；2026-12-27 起新增 c64 row-major batch compact
-Clover 内核 `compact=3` 与 `PYQSW_MRHS_C64_BATCH=1` opt-in lockstep 路径，
-生产库 1528881B sha256 9709b465…81de（直接 planar I/O+工作区缓存）：L8 c64
-multi81.56/73.18ms（generic97.33/97.40ms，cold -16%/warm -24.8%，
-solve-only1.372/1.516，maxdiff1.192e-6）、L16 c64 967.08/830.90ms（generic
-1047.18/1028.81ms，cold -5.6–7.7%/warm -15–19%，solve-only1.536/1.788，
-maxdiff0），默认仍 generic（A1 maxdiff0 门禁），mixed 回归未变。真实 SWPyTorch
-2-MPE compact parity maxdiff0（Job12008580）、多 rank Legacy-MG 反周期相位
-L16 2/4-rank PASS（Jobs12010478/12010554）。剩余主要缺口：不缩小 LDM
-z-tile 的共享 fused M1–M3 multi-RHS 内核、真实进程 L16 规模 torch 对比、
-配额受限的 L32/L48 生产调优。
+sha256 b16ccc4f…b813ff；2026-12-27 新增 c64 row-major batch compact
+Clover 内核 `compact=3` 与默认启用的单 rank plain c64 lockstep 路径
+（`PYQSW_MRHS_C64_BATCH=0` 可回退 generic），并补齐与单源一致的 alpha 半步
+提前收敛判定，消除 L8 maxdiff（1.192e-6→0）。生产库 1528881B sha256
+9d4c5ed7…94de0（直接 planar I/O+工作区缓存）：L8 B=4 c64 multi81.20/72.79ms
+（vs generic97.33/97.40ms，solve-only1.361/1.521、all-in3.326/3.706，
+its[8,7,7,7]，max_true2.116e-7，maxdiff0）、L16 B=4 c64 968.51/835.43ms
+（vs generic1047.18/1028.81ms，solve-only1.535/1.777、all-in3.758/4.214，
+its[7,7,7,7]，max_true2.768e-7，maxdiff0）；L8 B=2/B=8 亦 maxdiff0
+（Jobs12018052/12018105/12018166/12018258/12018405）；c128 未受影响
+（L8 maxdiff0）。真实 SWPyTorch 2-MPE compact parity maxdiff0（Job12008580）、
+多 rank Legacy-MG 反周期相位 L16 2/4-rank PASS（Jobs12010478/12010554）。
+剩余主要缺口：c128 batch dslash/Clover/vecdot 共享内核与多 rank plain 批路径、
+真实进程 L16 规模 torch 对比、配额受限的 L32/L48 生产调优。
 
 其二，SW 计算潜力利用率与本地保密文档技能吸收率低：单核组实测 strided DMA
 23.89 GB/s、contiguous 读写 28.54 GB/s、只读 43.61 GB/s、double 计算 116.85 GFLOPS，
