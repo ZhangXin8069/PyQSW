@@ -1299,3 +1299,22 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > precompute and save the serial global reference in a separate single-rank
 > bsub job, then compare multi-rank results pointwise.  Temp odd source/library
 > cleaned; production library unchanged; local 82 tests pass (1 skipped).
+
+> 2026-12-26 A9 independent global-reference verdict (SW Jobs 11996929/
+> 11997277/11997124): a single-rank production-library reference on L8
+> 8^3x16 with boundary phase (1,1,1,-1), c128 gives global Clover BiCGStab
+> its11/65.263ms/true_rel4.5216e-11 and is saved to disk.  The even control
+> split (4,2,2) (3 ranks, origins 0/4/6, production library) matches this
+> reference at vs_global_rel2.1268e-16, validating the comparison probe.  The
+> odd split (3,3,2) (3 ranks, origins 0/3/6, temp odd library with
+> validate_geometry relaxed only for X/Y/Z odd and T even) is internally
+> self-consistent (its11/internal true_rel3.6245e-11) but fails against the
+> global reference at vs_global_rel2.0979e-1 (per-rank 0.174..0.240).  Thus
+> relaxing validate_geometry alone is NOT globally correct; the earlier
+> Job11995959 (6,5,5) internal true_rel cannot be taken as correctness
+> evidence.  A9 still requires global parity-origin/compact-layout/variable-
+> halo support before validation can be relaxed; current Python/C odd-local
+> rejection is the correct fail-closed behavior.  Computing the global
+> reference in a separate single-rank job (instead of a rank0 serial solve
+> inside an MPI job) avoids the earlier hang.  Temp odd source/library cleaned;
+> production library unchanged; local 82 tests pass (1 skipped).

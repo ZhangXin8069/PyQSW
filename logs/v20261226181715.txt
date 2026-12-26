@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-26 18:17 (v20261226181715)
+阶段: A9 奇数局部切分独立全局参考判定 FAIL（控偶切分 PASS）
+================================================================================
+- 参考解预计算（SW Job11996929，单 rank 生产库，未改 C）：
+  L8 8^3×16，boundary_phase=(1,1,1,-1)，c128，`probe_a9_odd_ref_global.py`：
+  gauge/Clover make+inverse + Clover BiCGStab its=11/ms65.263/
+  true_rel=4.521638e-11 finite=True，norm=5.217510e+02；保存全局 full 解
+  `pyqsw_sw/probe/a9_odd_ref_out.npy`（1572992 B）。
+- 偶数切分对照（SW Job11997277，3-rank z 切分 (4,2,2)，origin 0/4/6 均偶，
+  生产库）：各 rank local solve its=11/ms65.8-89.4/internal_tr=4.521638e-11
+  finite=True；与全局参考逐点比较：rank0 loc_rel=2.021097e-16、rank1
+  2.171249e-16、rank2 2.280538e-16，全局 vs_global_rel=2.126839e-16 PASS。
+  证明探针/切片/源/gauge 一致性正确，偶数 non-uniform 切分与全局算子逐位一致。
+- 奇数切分独立验证（SW Job11997124，3-rank z 切分 (3,3,2)，origin 0/3/6，
+  临时 odd 库，仅放开 validate_geometry 奇数 X/Y/Z 且 T 偶）：
+  各 rank local solve its=11/ms60.4-69.3/internal_tr=3.624513e-11 finite=True；
+  与同一全局参考比较：rank0 loc_rel=1.740534e-01、rank1 2.402092e-01、
+  rank2 2.097110e-01，全局 vs_global_rel=2.097861e-01 FAIL。
+  结论：当前仅放开 validate_geometry 的奇数 local extent 实现内部自洽（同一
+  多 rank 算子），但与全局单 rank 算子不等价（误差 ~0.21），此前 Job11995959
+  的 6,5,5 内部 true_rel=5.8e-9 不能代表全局正确性；A9 必须实现全局奇偶原点/
+  棋盘紧凑布局/变尺寸 halo 等支持后再放开校验，当前 Python/C 入口继续拒绝奇数
+  local extent 是正确 fail-closed。
+- 方法学：上次 Job11996414 挂起由在同一 MPI 作业内 rank0 串行做全局参考 solve
+  引起；拆成独立单 rank 参考作业 + 多 rank 对比作业后 3-rank 作业 ~10s 内正常
+  完成。临时 odd 源/对象/库已全部删除（ODD4_CLEANUP_OK），本地 qsw_host.c 已
+  git restore，生产库 1513485 B 未改；本地 82 tests（1 skipped）通过。

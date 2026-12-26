@@ -1131,3 +1131,17 @@
 > 参考解，不能作为 Job11995959 内部自洽结果的正确性证据。后续改为独立单 rank
 > bsub 作业预计算并落盘全局参考，再由多 rank 逐点对比。临时源/库已清理，生产库
 > 未改；本地 82 tests（1 skipped）通过。
+
+> 2026-12-26 A9 独立全局参考判定（SW Jobs11996929/11997277/11997124）：
+> 独立单 rank 生产库参考（L8 8^3×16，phase(1,1,1,-1)，c128）全局 Clover
+> BiCGStab its11/65.263ms/true_rel4.5216e-11 并落盘；偶数对照 3-rank z 切分
+> (4,2,2)（origin 0/4/6，生产库）与全局参考 vs_global_rel=2.1268e-16 PASS，
+> 验证对比探针正确；奇数切分 (3,3,2)（origin 0/3/6，临时 odd 库仅放开
+> validate_geometry 奇数 X/Y/Z、T 偶）内部自洽 its11/内部真残差3.6245e-11，
+> 但与全局参考 vs_global_rel=2.0979e-1（各 rank 0.174..0.240）FAIL。
+> 结论：仅放开 validate_geometry 的奇数 local extent 实现不具全局正确性，
+> Job11995959 的 6,5,5 内部真残差不能代表正确；A9 仍需全局奇偶原点/紧凑
+> 布局/变尺寸 halo 支持后再放开校验，当前 Python/C 拒绝奇数 local extent 是
+> 正确 fail-closed。把全局参考拆到独立单 rank 作业可避免上次 MPI 内串行参考
+> solve 挂起。临时 odd 源/库已清理，生产库未改；本地 82 tests（1 skipped）
+> 通过。

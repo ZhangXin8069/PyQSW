@@ -517,6 +517,25 @@
     改为独立单 rank bsub 作业预计算并落盘全局参考（gauge/operator/solution），
     再由多 rank 作业逐点比对。临时源/库已清理，生产库未改；本地 82 tests
     （1 skipped）通过。
+  - **独立全局参考判定（SW Jobs11996929/11997277/11997124，已证当前奇数 local
+    实现错误）**：
+    * 独立单 rank 参考 Job11996929（生产库，L8 8^3×16，phase(1,1,1,-1)，
+      c128）：全局 Clover BiCGStab its11/ms65.263/true_rel4.521638e-11
+      finite=True，保存 full 全局解；
+    * 偶数对照 Job11997277（3-rank z 切分 (4,2,2)，origin 0/4/6 均偶，
+      生产库）：local its11/内部真残差4.521638e-11，与全局参考逐点
+      vs_global_rel=2.126839e-16（各 rank 2.0e-16..2.3e-16）PASS，
+      证明探针/切片/源/gauge 对比方法正确；
+    * 奇数切分 Job11997124（3-rank z 切分 (3,3,2)，origin 0/3/6，临时 odd 库
+      仅放开 validate_geometry 奇数 X/Y/Z 且 T 偶）：local its11/内部真残差
+      3.624513e-11，但与同一全局参考 vs_global_rel=2.097861e-01（rank0
+      1.7405e-1、rank1 2.4021e-1、rank2 2.0971e-1）FAIL。
+    结论：仅放开 validate_geometry 的奇数 local extent 实现虽内部自洽，但与
+    全局算子不等价（~0.21 误差），Job11995959 的 6,5,5 内部真残差不能代表
+    全局正确性；A9 必须完成全局奇偶原点/紧凑布局/变尺寸 halo 实现后再放开
+    校验，当前 Python/C 入口继续拒绝奇数 local extent 是正确的 fail-closed。
+    方法学：把全局参考拆到独立单 rank 作业预计算并落盘，避免上次 MPI 作业内
+    rank0 串行全局 solve 的挂起；临时源/库已清理，生产库未改；82 tests通过。
   - **实现拆解（待启动）**：
     1) 几何/参数：允许局部体积为偶数的奇数 local extent；明确非均匀切分的 rank
        origin 与全局奇偶偏移元数据（需扩展 params/ABI 或推导分区坐标，且保持旧

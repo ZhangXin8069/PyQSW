@@ -2527,3 +2527,16 @@
   (6,5,5) 内部 true_rel 仍仅内部自洽。后续独立单 rank bsub 预计算参考并落盘，
   再让多 rank 作业逐点比对；临时 odd 源/库已清理，生产库 1513485 B 未改；本地
   82 tests（1 skipped）通过。
+
+### 2026-12-26 — A9 奇数切分独立全局参考判定 FAIL（偶数对照 PASS）
+- SW Job11996929（单 rank 生产库参考 L8 8^3×16 phase(1,1,1,-1) c128）：全局
+  Clover BiCGStab its11/ms65.263/true_rel4.5216e-11，保存 full 全局解。
+- SW Job11997277 偶数对照 3-rank z(4,2,2) 生产库：internal_tr4.5216e-11，
+  vs_global_rel2.1268e-16 PASS（探针/切片/源一致）。
+- SW Job11997124 奇数切分 3-rank z(3,3,2) 临时 odd 库（仅放开 validate_geometry
+  奇数 X/Y/Z、T 偶）：internal_tr3.6245e-11 但 vs_global_rel2.0979e-1 FAIL
+  （rank 0.174..0.240）→ 单放开校验不全局正确；A9 仍需全局奇偶原点/紧凑布局/
+  变尺寸 halo；当前校验拒绝奇数 local extent 是正确的 fail-closed。
+- 方法学：全局参考拆独立单 rank bsub 作业落盘，多 rank 作业只读参考比对，
+  避免 MPI 作业内 rank0 串行全局 solve 挂起；临时 odd 库已清理，生产库
+  1513485 B 未改；82 tests（1 skipped）通过。
