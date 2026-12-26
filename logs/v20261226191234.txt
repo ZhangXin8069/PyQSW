@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 19:12 (v20261226191234)
+阶段: 里程碑标签 stab6 创建并推送 origin/gitlab（B7 L32 6CG 完成）
+================================================================================
+- 标签：`stab6`（annotated，target `5831f18`，tag 对象
+  `719fc78b932279f5169b1baf56842eb7cf63c1c6`）；follow stab5：
+  1) B7 L32 真实 gauge 6CG grid(2,1,1,3) Job11999757 PASS：load20.5-21.4s、
+  Clover p0 5.08-6.20s/p1 4.32-4.54s、solve its10 2.236-2.472s、
+  rel3.879e-7 finite、peak RSS2.74-3.00GB/rank；B7 L8/L16 独立参考 +
+  L24/L32 真实 gauge 验收全齐；2) B1 SWPyTorch 真实 2-rank 独立 MPE 进程
+  Jobs11998906/11999292 full/parity/full-batch/parity-batch 全 PASS，
+  修复 parity batch complex `+=` 派发失败，本地 82 tests；3) 任务书/双语
+  文档/日志/技能同步（L24/L32 真实 gauge、A9/B7 完成、L32 内存实测修正）；
+  [claude code].
+- 验证：`git ls-remote origin/gitlab` main=5831f18、stab6 tag 对象=719fc78b；
+  82 tests（1 skipped）OK；Sphinx -W 双语通过；form/data/diff-check 通过；
+  生产库 1513485 B 未改；队列空；screen 保活 PID5892/5893；独立守护 PID2070。
