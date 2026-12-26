@@ -315,6 +315,11 @@
       1117.970/931.446ms，its[11,11]，max_true_rel3.999e-10 maxdiff0
       finite；c64 plain 508.892/509.360ms，its[7,7]，
       max_true_rel2.801e-7 maxdiff0 finite。
+  - **fused c64 batch msym 负结果（Job12007116，已回退）**：尝试在
+    `clover_mrhs_msym_apply_c64` 用 `spawn_dslash_clover_batch_c64` mode1/3
+    融合 dslash+Clover，L16 single-rank mixed B4 报 true residual5.048e-1
+    exceeds tolerance（status3）；判定 site-major/布局/模式契约不匹配，
+    已恢复生产库 ba500013…af43 与源码，本地82 tests通过。
   - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
     实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
     M1–M3 待做）、更多边界 phase 组合。

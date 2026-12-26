@@ -1,0 +1,21 @@
+================================================================================
+时间: 2026-12-26 21:58 (v20261226215830)
+阶段: A1 mixed multi-RHS fused batch msym 尝试负结果（Job12007116）与回退
+================================================================================
+- 尝试：在 `clover_mrhs_msym_apply_c64` 中当 n_rhs>1、c64、Gy=Gz=1 且
+  X*Y 可被64整除时，用 `spawn_dslash_clover_batch_c64` mode1/mode3 融合
+  dslash+Clover（复刻单源 dslash_fuse 路径），期望减少 c64 batch msym
+  中 Clover 矩阵重复加载。
+- 结果（Job12007116，L16 单 rank mixed B=4）：失败
+  `PYQSW::CLOVER_BISTABCG: true residual 5.047997e-01 exceeds tolerance
+  1.773471e-05 (relative 2.846393e-04)`，status 3 内部错误；说明该融合调用
+  与 `clover_mrhs_c64_solve` 的 c64 site-major msym 语义/布局不匹配（或
+  mode1/mode3 在单 rank 下条件不满足；宽 MG batch 使用相同 fuse 模式但
+  输入布局不同）。
+- 已回退：本地 `git restore cpp/qsw/src/qsw_host.c`；远端恢复
+  `libpyqsw_qsw_before_fusebatch.so` 到 `libpyqsw_qsw.so` 并恢复 host 源，
+  删除临时备份/build log；生产库回到 sha
+  ba5000136aa052a0efeb73b11c372feb2ebf459f1bb9673f1b5ef5ef4c7daf43
+  (1520215 B，单源 mixed + multi-RHS 残差复用版)；本地 82 tests 通过。
+- 结论：融合 c64 batch msym 暂不可直接用（需先核对 fuse 模式/布局契约），
+  保留原 mixed 路径；A1 真正共享批内核 M1–M3 仍待做。
