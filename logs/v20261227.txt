@@ -605,3 +605,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 - 里程碑标签：`stab16` 已创建并推送 origin/gitlab（target `b5754c4`，tag 对象
   `938ebb73de91d2ef7750075d799ef3c738393924`；tag message follow stab15 三点格式）。
+
+- 2026-12-27 当前生产库 L24 真实 gauge 6CG 回归（Job12025214）：rel5.589e-7、
+  its10、finite，solve958.5–1013.2ms、Clover p0 1935–2285/p1 1192–1290ms，
+  与 Job12012476 一致无回归；日志 v20261227043200.txt。
