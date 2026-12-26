@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-26 21:15 (v20261226211554)
+阶段: 里程碑标签 stab8 创建并推送 origin/gitlab
+================================================================================
+- 标签：`stab8`（annotated，target `75881ca`，tag 对象
+  `8badd7d457f5f179b483aeccb9106905412062e4`）；follow stab7：
+  1) 完成 axis-separable 非均匀 local dims 全栈支持：Legacy-MG tagged
+  builder/demux 全局 coarse origins + batch wide-MG 顺序单源回退
+  （Jobs12002157/12004371），native Gauss（Job12002840）与 Stout
+  （Job12004909）非均匀 6-rank 与单 rank 全局参考逐位 maxdiff0；
+  2) A1 plain multi-RHS 复用单源求解器真残差，去除每 RHS 重复 Dirac+dot，
+  生产库 L16 c128 solve-only0.939→0.988、L8 c64 0.966→1.018、L8 c128
+  0.881→0.968（Jobs12005300/12005351）；3) 生产库重建 1520215 B
+  sha256 192e8f2a…7f93，任务书/双语文档/日志/技能同步，本地 82 tests/
+  Sphinx -W/form/data/diff-check 通过；[claude code].
+- 验证：`git ls-remote origin` main=75881ca，stab8 tag 对象=8badd7d；
+  队列无活跃作业；screens 保活 PID5892/5893；独立守护 PID2070。
