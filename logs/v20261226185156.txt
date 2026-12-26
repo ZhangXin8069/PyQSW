@@ -1,0 +1,35 @@
+================================================================================
+时间: 2026-12-26 18:51 (v20261226185156)
+阶段: B1 SWPyTorch 真实 2-rank 独立 MPE 进程 LegacyMultigrid PASS
+================================================================================
+- 首次独立进程尝试（Job11998627，失败/负结果）：在 SWPyTorch 环境里调用
+  `from pyqsw import qsw` 后 `qsw.mpi_rank()`（native libpyqsw_qsw.so 的
+  SW-MPI MPI_Init）两个 rank 均立即 Segmentation fault（exit139，torch 尚未
+  导入）；结论：SWPyTorch 进程内不要用 native qsw MPI 初始化，需用 MPE 任务
+  环境变量/独立文件通信。
+- MPE 任务环境探测（Job11998800，`-n 2` 简单 bash）：两任务同节点
+  `vn021505`，分别 `RMS_RANK=0/1`、`SJOB_STASK_NUM=2`，`STASK_CORE_MASK`
+  为独立核组掩码，`RMS_OUTPUTFILE` 相同；无 OMPI/PMI 变量。因此独立 torch
+  进程可直接用 `RMS_RANK`/`SJOB_STASK_NUM` 获取 rank/size。
+- 真实 2-rank 独立进程验证（Job11998906，探针
+  `probe_b1_torch_mg_sw_mpi2.py` + wrapper，`bsub -n 2 -cgsp 64
+  -share_size 4096`，SWPyTorch 1.13 `source setenv-swpython/setenv-swpytorch`
+  + SWDNN=OFF + 完整黑名单）：
+  * 每个 MPE rank 是独立 Python 进程；用 `RMS_RANK`/`SJOB_STASK_NUM` 取
+    rank/size；文件系统通信器实现 Sendrecv/Allreduce/Barrier（marker 文件
+    屏障 + 原子 `os.replace` .npy 文件），并在 sys.modules 安装
+    `mpi4py.MPI.SUM` 哨兵以兼容 `_allreduce_tensor_torch` 的
+    `comm.Allreduce(..., op=MPI.SUM)` 调用；不使用 native qsw 库/mpi4py。
+  * 几何与本地 fake-MPI 单测一致：全局 (8,4,4,4)，c64，grid `(2,1,1,1)`，
+    local (4,4,4,4)，dof[12,2]，min_size=2，max_level=2，tol=1e-4，
+    max_iter=6，num_restart=2，seed=123，full-field support_parity=False。
+  * 两 rank 独立导入 torch 均 44.82 s；LegacyMultigrid init 2.726/2.722 s，
+    solve 1.099/1.102 s，iterations=2；拼回全局场后用单 rank 全局
+    OperatorTorch 计算 Dirac 真残差 rel=1.869867e-05 finite=True（两 rank
+    相同），PASS（与本地 CPU 线程 fake-MPI rel≈2.2e-5 一致）。
+  * 注：`bsub -o` 日志为追加写，log 中同时保留了前次 Job11998627 的 segfault
+    行；本次成功行均带 `B1_SW_TORCH_MPI2_*` 与 pid 19885/19886。
+- 结论：SWPyTorch 真实多进程（独立 MPE rank + 文件通信器）2-rank
+  LegacyMultigrid 已在计算节点实机跑通；之前线程/fork 伪 MPI 的挂起问题由
+  独立进程方案绕过。剩余 B1：parity/batch/L16 规模真实多进程对比与其性能。
+- 未改生产库/代码；本地 82 tests（1 skipped）通过。

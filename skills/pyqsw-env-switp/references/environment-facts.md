@@ -2573,3 +2573,17 @@
 - L32 6CG local compact 180,224 sites，4 c128 Clover 数组约1.66GB/rank；
   6 ranks约9.3GiB，峰值约12.3GiB > share_size8192；需 share_size≈15000
   与样本拷贝 inverse 检查；因阶段门禁/配额暂缓单个短作业。
+
+### 2026-12-26 — SWPyTorch 真实 2-rank 独立 MPE 进程 LegacyMultigrid PASS
+- 负结果 Job11998627：SWPyTorch 进程内 `from pyqsw import qsw;
+  qsw.mpi_rank()`（native MPI_Init）两 rank 均 segfault exit139；原因判断为
+  SWPyTorch 环境与 native qsw SW-MPI 初始化冲突，避免混用。
+- Job11998800 环境探测（bsub -n2 bash）：两任务同节点，`RMS_RANK=0/1`、
+  `SJOB_STASK_NUM=2`、独立 STASK_CORE_MASK，无 OMPI/PMI 变量。
+- Job11998906：独立两 MPE 进程 + 文件通信器（marker 文件 Barrier、
+  os.replace .npy Sendrecv/Allreduce、sys.modules 假 mpi4py.MPI.SUM 哨兵），
+  grid(2,1,1,1) local(4,4,4,4) c64 full-field LegacyMultigrid dof[12,2]
+  min_size2 max_level2 tol1e-4 max_iter6 seed123；torch 导入44.82s；init
+  2.726/2.722s、solve1.099/1.102s、it2；全局 OperatorTorch 残差
+  rel1.869867e-5 finite PASS。线程/fork 伪MPI 挂起可由独立 MPE 进程绕过；
+  真实 parity/batch/L16 待续。

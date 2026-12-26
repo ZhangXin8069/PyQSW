@@ -762,9 +762,20 @@
     证明 torch_backend LegacyMultigrid 在 SWPyTorch 单进程 full/parity 均可运行，
     问题仅在 Python 线程伪 MPI 场景。
   本地 81 tests（1 skipped）；上游差分保持 L8 96/96+L16 9/9。
-  剩余：SW 计算节点真实 MPI torch 多 rank 对比（CPU/单 rank 数值面
-  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐；
-  SWPyTorch fake-MPI 线程探测不可靠，需多进程 MPI/torch 方案）。
+  **SWPyTorch 真实 2-rank 独立 MPE 进程验证（Job11998906，PASS）**：
+  负结果：SWPyTorch 进程内 `from pyqsw import qsw; qsw.mpi_rank()` native
+  SW-MPI MPI_Init 会 segfault（Job11998627 exit139）。改用 MPE 任务环境
+  `RMS_RANK`/`SJOB_STASK_NUM` 获取 rank/size（Job11998800 探测确认两任务
+  RMS_RANK=0/1、SJOB_STASK_NUM=2、无 OMPI/PMI 变量），并用文件通信器实现
+  Sendrecv/Allreduce/Barrier（marker 文件屏障 + 原子 .npy 文件交换）及
+  `mpi4py.MPI.SUM` 哨兵。Job11998906（-n2，SWPyTorch 1.13，SWDNN=OFF+
+  blacklist）：全局 (8,4,4,4) c64 grid(2,1,1,1) local(4,4,4,4) dof[12,2]
+  min_size2 max_level2 tol1e-4 max_iter6 seed123 full-field，两 rank torch
+  导入均44.82s；init2.726/2.722s、solve1.099/1.102s、it=2；拼回全局后用全局
+  OperatorTorch 真残差 rel1.869867e-5 finite=True PASS（与本地 CPU 线程伪MPI
+  ~2.2e-5 一致）。此前线程/fork 伪MPI 挂起问题由独立 MPE 进程方案绕过。
+  剩余：真实多进程 parity/batch/L16 规模对比与性能；CPU/单 rank 数值面
+  4^4/4^3×8/8^3×8/8^3×16/16^3×32-E4/16^3×32-E24 及 3-level 已直接对齐。
   **StrictMultigrid 为用户明确弃用项，不再移植，标 N/A（deprecated）。**
 - **B2（已弃用，不移植）local windowed strict builder / BatchedLocalSchur**：属于已弃用
   strict-Galerkin 参考路径，不再移植/对齐，标 N/A；历史严格构建器参考冻结保留。
@@ -904,7 +915,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bawdp0vsu`**（前序 `b5lina4dz` 已到期后重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`bsfo0t7bh`**（前序 `b5lina4dz`/`bawdp0vsu` 已到期后重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
