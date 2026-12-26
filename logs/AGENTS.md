@@ -1165,3 +1165,4 @@
 - `v20261226170000.txt` — L8/L16扩展直接差分 L8 96/96（原76+extra20）+L16 9/9 PASS；新增_vdot_compat对齐上游复数显式求和；null_mt用良态算子；71 tests通过；docs/skills/任务书同步。
 - `v20261226171500.txt` — SW L8 A1 Job11975654（普通Clover BiCGStab multi-RHS c128/c64 vs单解 maxdiff0，true_rel 3.085e-9/2.116e-7，finite）；torch-qsw OperatorTorch parity/LinearOperator字段全一致；总计L8 96/96+L16 9/9；71 tests通过。
 - `v20261226173000.txt` — SW L8 A1 mixed Job11976037：plain its9/58.9ms/rel3.728e-9；mixed its11/119.2ms/rel1.228e-10，vs plain maxdiff5.385e-8/reldiff4.857e-9，finite；小体积cast开销慢于plain；71 tests。
+- `v20261226174500.txt` — 监控器bu865h3tn到期重派bukowgh0v(100s，任务书logs/v20261226.txt)；PID2070存活/队列空/71 tests。
