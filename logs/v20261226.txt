@@ -312,8 +312,9 @@
   `matmul_cpu` 与 `Eexyzt_exyzt2Exyzt` alias；有 TileLang 时返回 PrimFunc（本地实测
   `tvm.tir.function.PrimFunc`），缺失时首用抛 `TileLangUnavailable`；`Eexyzt` 对上游
   c64/c128 diff=0；本地测试 `test_tilelang_matul_surface_torch_reference`。剩余：
-  `pyqcu.tools.tune`/CUDA `QcuSession` 在 torch-qsw 的显式参考/差异记录（tuning cache
-  非 SW 运行必需，后续补或标 N/A）。
+  `pyqcu.tools.tune`/CUDA `QcuSession` 属 CUDA 宿主机 tuning/runtime 框架（见 A8 审计），
+  对 SW 运行非必需，按 N/A（理由见 A8）记录；B4 可运行面（matul/Eexyzt/fail-closed）
+  已关闭，剩余 HoppingTorch 多 rank MPI halo 归入 B5 边界。
 - **B5 OperatorTorch 粗 Galerkin / parity_only 分支；HoppingTorch MPI halo（部分完成）**：
   OperatorTorch `parity_only` 释放与粗 Galerkin `P^H D_fine P`（factor2 blocked stencil）
   分支已按上游实现，直接差分（c64/c128 × periodic/t-antiperiodic × Wilson/Clover）

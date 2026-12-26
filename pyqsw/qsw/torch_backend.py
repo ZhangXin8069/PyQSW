@@ -10,11 +10,13 @@ CACG, multi-shift CG, generic/block/batched mixed-precision BiCGStab,
 two-stage refinement, TR-Lanczos, CA-GCR, Laplacian eigenpairs, local linalg
 helpers, block_vdot/batch_vdot/batch_norm2, local_orthogonalize/restrict/
 prolong (single+batch), apply_stencil/build_stencil, give_null_vecs, the
-mixed MG V-cycle/cycle preconditioner classes, and OperatorTorch parity_only
+mixed MG V-cycle/cycle preconditioner classes, OperatorTorch parity_only
 release plus coarse-Galerkin P^H D_fine P materialization (aligned with
-upstream, 44/44 direct differential).  Still missing: distributed
-multi-rank torch rollout/MPI context, Legacy MG hierarchy/drivers, and
-tilelang-dependent matul / tuning / session utilities.  Upstream deprecated
+upstream, 44/44 direct differential), and the optional TileLang matmul
+surface (TileLangUnavailable/matmul_gpu/matmul_cpu; Eexyzt alias).  Still
+missing: distributed multi-rank torch rollout/MPI context and Legacy MG
+hierarchy/drivers; CUDA host tuning/session utilities remain N/A for the SW
+runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
 N/A (deprecated) in the synchronization matrix.
