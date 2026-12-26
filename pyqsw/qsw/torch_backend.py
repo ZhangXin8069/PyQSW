@@ -3165,13 +3165,15 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
         fwd = roll(v_c, shifts=-1, dims=space_offset + d)
         bwd = roll(v_c, shifts=1, dims=space_offset + d)
         if batched:
-            out += torch.einsum("EeXYZT,beXYZT->bEXYZT",
-                                hop_nn[0, d], fwd)
-            out += torch.einsum("EeXYZT,beXYZT->bEXYZT",
-                                hop_nn[1, d], bwd)
+            out = out + torch.einsum("EeXYZT,beXYZT->bEXYZT",
+                                     hop_nn[0, d], fwd)
+            out = out + torch.einsum("EeXYZT,beXYZT->bEXYZT",
+                                     hop_nn[1, d], bwd)
         else:
-            out += torch.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[0, d], fwd)
-            out += torch.einsum("EeXYZT,eXYZT->EXYZT", hop_nn[1, d], bwd)
+            out = out + torch.einsum("EeXYZT,eXYZT->EXYZT",
+                                     hop_nn[0, d], fwd)
+            out = out + torch.einsum("EeXYZT,eXYZT->EXYZT",
+                                     hop_nn[1, d], bwd)
     for pi, (d1, d2) in enumerate(PAIRS):
         for s1i, s1 in enumerate(SIGN):
             for s2i, s2 in enumerate(SIGN):
@@ -3180,11 +3182,11 @@ def apply_stencil_torch(hop_nn, hop_diag, sit, v_c):
                 shift[d2] = -s2
                 v_shift = roll(v_c, shifts=tuple(shift), dims=dims)
                 if batched:
-                    out += torch.einsum(
+                    out = out + torch.einsum(
                         "EeXYZT,beXYZT->bEXYZT", hop_diag[s1i, s2i, pi],
                         v_shift)
                 else:
-                    out += torch.einsum(
+                    out = out + torch.einsum(
                         "EeXYZT,eXYZT->EXYZT", hop_diag[s1i, s2i, pi],
                         v_shift)
     return out
@@ -3545,8 +3547,8 @@ def _stencil_matvec_batch_torch(stencil, x_b):
     for d in range(4):
         fwd = roll(x_b, shifts=-1, dims=d + 2)
         bwd = roll(x_b, shifts=1, dims=d + 2)
-        out += torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[0, d], fwd)
-        out += torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[1, d], bwd)
+        out = out + torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[0, d], fwd)
+        out = out + torch.einsum("EeXYZT,BeXYZT->BEXYZT", hop_nn[1, d], bwd)
     for pi, (d1, d2) in enumerate(PAIRS):
         for s1i, s1 in enumerate(SIGN):
             for s2i, s2 in enumerate(SIGN):
@@ -3555,8 +3557,8 @@ def _stencil_matvec_batch_torch(stencil, x_b):
                 shift[d2] = -s2
                 v_shift = roll(x_b, shifts=tuple(shift),
                                dims=(2, 3, 4, 5))
-                out += torch.einsum("EeXYZT,BeXYZT->BEXYZT",
-                                    hop_diag[s1i, s2i, pi], v_shift)
+                out = out + torch.einsum("EeXYZT,BeXYZT->BEXYZT",
+                                         hop_diag[s1i, s2i, pi], v_shift)
     return out
 
 

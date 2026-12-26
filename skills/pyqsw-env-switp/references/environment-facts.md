@@ -3124,14 +3124,26 @@
   （临时副本把默认值改 None 后可继续导入）。2026-12-27 已在源码修复：
   `LegacyMultigrid.__init__` 默认参数改为 `kappa=None, u_0=None`，在函数体内
   按需构造，避免导入期 SW 张量构造（见 logs/v20261227073100.txt）。
-- 绕过模块导入后，用 numpy 生成 raw/lonv/m 参数并以 numpy 实现 matvec，
-  raw/lonv/m 阶段正常，但 `build_stencil_torch` 进入
-  `_probe_point_fast_torch` 后两 rank 仍报同一 8GB cross malloc error；
-  screen shell 追加扩展 `SWT_BLACKLIST`（empty/empty_like/zeros_like/clone/
-  contiguous/view/reshape/transpose/permute/squeeze/unsqueeze/stack/conj/
-  complex/real/imag/matmul/bmm/mv/dot/where/arange/eye/flatten/repeat/roll/
-  select/slice/to/div_/mul_/add_/sub_/copy_/einsum/tensordot/index_put/
-  index_select/nonzero/all/any/abs/isnan/isfinite）仍无效（Job12032052）。
-  B3 build_stencil 实机多进程证据保持未完成；不要误判为 pyqsw 逻辑错误
-  （本地 CPU/上游差分通过）。临时 backend 副本已恢复原 sha
-  `057e1269…c10`，SWT_BLACKLIST 恢复原值。
+- **后续已解决（Job12032626，v20261227074200）**：上述 8GB cross malloc error
+  的根因是**直接通过交互 screen shell 继承环境提交 SWPyTorch 作业**；改用
+  wrapper 脚本在 bsub 作业内重新 `source setenv-swpython; source
+  setenv-swpytorch` 并按 B1/B5 方式 export PYTHONPATH/SWDNN/SWT_BLACKLIST 后，
+  torch.zeros/slice/stack/conj/einsum 均正常。另 `apply_stencil_torch` 的
+  `out += torch.einsum(...)` 在 SWPyTorch complex Tensor 上触发
+  `__iadd__` 派发错误（与 OperatorTorch 类同），已改为函数式
+  `out = out + ...`；修复后 2-MPE `build_stencil_torch`/`build_stencil_mt_torch`
+  MT_FAST/MT_SLOW/MT_BATCH 全部 maxdiff0、Galerkin rel2.436953e-7、两 rank
+  SHA 相同，PASS。临时 backend 副本已恢复原 sha `057e1269…c10`。
+  结论：SWPyTorch 作业应统一走作业内 source 的 wrapper；不要依赖交互 shell
+  继承环境。
+
+### 2026-12-27 — B3 真实 SWPyTorch 2-MPE build_stencil PASS（wrapper 环境经验）
+
+- SWPyTorch wrapper 内 source 环境可稳定执行 torch.zeros/slice/stack/conj/
+  einsum；直接由交互 screen shell 继承环境会触发 8GB cross malloc error（即使
+  env 文本看似一致）。B1/B5/B3 成功作业均采用 wrapper 脚本内 source
+  setenv-swpython/setenv-swpytorch + export PYTHONPATH/SWDNN/SWT_BLACKLIST。
+- `apply_stencil_torch`/`_stencil_matvec_batch_torch` 已把 `out += torch.einsum`
+  改为函数式 `out = out + torch.einsum`（SWPyTorch complex Tensor `__iadd__`
+  派发错误）；Job12032626：2 rank MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin
+  rel2.436953e-7、两 rank SHA `dfd1b254…` 相同 PASS。

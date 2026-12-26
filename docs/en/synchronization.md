@@ -1627,4 +1627,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > inputs/matvec in numpy, `build_stencil_torch` still hit the same malloc error
 > inside `_probe_point_fast_torch`, and extending SWT_BLACKLIST did not help
 > (Jobs12031813/12031921/12032052).  Local/CPU upstream diffs remain PASS;
-> real multi-process evidence remains pending; see logs/v20261227072600.txt.
+> later resolved: direct shell-inherited env caused the malloc error; wrapper
+> sourcing env inside the job plus functional apply_stencil additions passed
+> Job12032626 (see next block).
+
+> 2026-12-27 B3 real SWPyTorch 2-MPE `build_stencil`/`build_stencil_mt` PASS
+> (Job12032626, wrapper sourcing environment inside the job): replaced
+> `out += torch.einsum` in `apply_stencil_torch`/`_stencil_matvec_batch_torch`
+> with functional additions (avoiding SWPyTorch complex `__iadd__` dispatch
+> failure), and deferred LegacyMultigrid default tensor construction to init;
+> MT_FAST/MT_SLOW/MT_BATCH maxdiff0 (both ranks), Galerkin rel2.436953e-7,
+> identical rank stencil SHA `dfd1b254…`, PASS=True; 84 local tests OK; see
+> logs/v20261227074200.txt.

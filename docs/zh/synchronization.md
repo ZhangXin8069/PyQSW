@@ -1422,5 +1422,14 @@
 > 模块默认参数 `torch.Tensor(...)` 导入期触发 8GB cross malloc error（临时改
 > None 绕过）；numpy 生成输入/matvec 后 `build_stencil_torch` 在
 > `_probe_point_fast_torch` 仍触发同一 malloc error，扩展 SWT_BLACKLIST 无效
-> （Jobs12031813/12031921/12032052）。本地/CPU 上游差分已通过；实机多进程
-> 证据保持未完成；详见 logs/v20261227072600.txt。
+> （Jobs12031813/12031921/12032052）。本地/CPU 上游差分已通过；后续查明直接继承
+> 交互 shell 环境导致 8GB malloc error，改用作业内 source 的 wrapper 并修复
+> apply_stencil `+=` 为函数式加法后 Job12032626 通过（见下条）。
+
+> 2026-12-27 B3 真实 SWPyTorch 2-MPE `build_stencil`/`build_stencil_mt` PASS
+> （Job12032626，wrapper 作业内 source 环境）：`apply_stencil_torch`/
+> `_stencil_matvec_batch_torch` 的 `out += torch.einsum` 改为函数式加法
+> （规避 SWPyTorch complex `__iadd__` 派发错误），并修复 LegacyMultigrid
+> 默认张量导入期构造；MT_FAST/MT_SLOW/MT_BATCH maxdiff0（两 rank）、
+> Galerkin rel2.436953e-7、两 rank stencil SHA 相同
+> `dfd1b254…`、PASS=True；本地 84 tests OK；详见 logs/v20261227074200.txt。

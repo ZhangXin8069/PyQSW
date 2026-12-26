@@ -1,0 +1,37 @@
+================================================================================
+时间: 2026-12-27 07:42 (v20261227074200)
+阶段: B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt PASS + apply_stencil += 修复
+================================================================================
+- 进展与根因：
+  1. 此前直接通过 screen shell 继承环境 `bsub ... python3` 运行 SWPyTorch 探针时，
+     即使 screen 环境变量看似与 wrapper 相同，也在 torch.zeros/einsum 等操作处
+     触发 `malloc error ... 8589934592`；改用与 B1/B5 成功路径一致的 wrapper 脚本
+     （在 bsub 作业内重新 `source setenv-swpython; source setenv-swpytorch` 并
+     export PYTHONPATH/SWDNN/SWT_BLACKLIST）后，torch.zeros/slice/stack/conj/
+     einsum 等均正常（诊断 Job12032478 确认）。经验：SWPyTorch 作业须使用作业内
+     source 环境的 wrapper/submit 方式，不要依赖交互 shell 继承环境。
+  2. 修复 `pyqsw/qsw/torch_backend.py` `LegacyMultigrid.__init__` 默认张量参数
+     （前日志 v20261227073100）后模块可导入。
+  3. 首次完整 B3 探针（Job12032545，wrapper）通过 MT_FAST/MT_SLOW/MT_BATCH 全部
+     maxdiff0，但在 `apply_stencil_torch` 的 `out += torch.einsum(...)` 处触发
+     SWPyTorch complex Tensor `__iadd__` 派发错误
+     `RuntimeError: Expected a proper Tensor but got None ... argument #0 'self'`
+     （与 2026-12-26 OperatorTorch `+=` 问题同类）。
+  4. 修复 `apply_stencil_torch` 与 `_stencil_matvec_batch_torch`：将全部
+     `out += torch.einsum(...)` 改为函数式 `out = out + torch.einsum(...)`
+     （保持加法顺序/数值等价；本地 84 tests OK，含上游直接差分）。
+- PASS 实测（Job12032626，真实 SWPyTorch 2-MPE，wrapper，临时远端 backend 副本
+  经同等 sed 补丁默认值+函数式加法；E=2,e=2,coarse 2^4,fine 4^4,complex64）：
+  * 两 rank torch 导入 14.57/14.58s；
+  * `MT_FAST`/`MT_SLOW`/`MT_BATCH` 对 `build_stencil_torch` 参考全部
+    maxdiff=0.000000e+00 ok=True（两 rank）；
+  * `apply_stencil_torch` vs `restrict(matvec(prolong))` Galerkin
+    rel=**2.436953e-07**（两 rank，c64 精度量级，远低于 1e-4 门禁）；
+  * 33-tensor stencil 输出 SHA256 两 rank 相同
+    `dfd1b254575fbabdb69ae330099ccc4b0b5d053cd216220f64d561be051af84b`；
+  * `B3_SW_TORCH_STENCIL_RESULT rank=0/1 PASS=True`。
+- 结论：B3 真实多进程（2-MPE SWPyTorch）build_stencil/build_stencil_mt 实机
+  单 rank 口径对比 PASS；剩余大格点/L16 规模对比仍可按配额推进。代码改动仅
+  `pyqsw/qsw/torch_backend.py`（默认张量延后构造 + apply_stencil 函数式加法），
+  C 生产库不变（541070f9 stab18）。远端临时探针/日志已清理，`torch_backend_latest.py`
+  已恢复原 sha `057e1269…c10`，SWT_BLACKLIST 为原值，队列空。

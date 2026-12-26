@@ -609,3 +609,14 @@
   Galerkin/true_rel 与基线逐位相同；chunk8 中性；最终生产库1579946B sha
   `541070f9…c50e`；负面融合试验记录见 v20261227062800.txt。详见
   v20261227064200.txt。
+
+## 2026-12-27 更新（SWPyTorch 兼容修复 + B3 实机 build_stencil PASS）
+
+- `LegacyMultigrid.__init__` 默认 `kappa/u_0` 张量从签名默认参数移入函数体
+  （避免模块导入期在 SWPyTorch 构造张量触发 8GB cross malloc error）。
+- `apply_stencil_torch` 与 `_stencil_matvec_batch_torch` 的
+  `out += torch.einsum(...)` 改为函数式 `out = out + torch.einsum(...)`
+  （SWPyTorch complex `__iadd__` 派发错误）；本地 84 tests OK。
+- B3 真实 SWPyTorch 2-MPE（Job12032626，wrapper 内 source 环境）：
+  MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin rel2.436953e-7、两 rank SHA
+  相同 `dfd1b254…`，PASS；详见 logs/v20261227074200.txt。

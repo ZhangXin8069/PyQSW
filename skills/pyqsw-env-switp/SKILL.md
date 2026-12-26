@@ -1000,13 +1000,17 @@ metadata:
   与前一负结果（`spawn_dslash_clover` mode1/3 融合 builder）区别：批量共享
   多个 run 的 gauge/Clover 流量而非单 run 内融合，后者在小粒度下更慢。
 
-- **2026-12-27 SWPyTorch 8GB cross malloc 经验（B3 build_stencil 尝试阻塞）**：
+- **2026-12-27 SWPyTorch 8GB cross malloc 与 B3 build_stencil 实机 PASS 经验**：
   ① `torch_backend.py` 中 `LegacyMultigrid.__init__(..., kappa=torch.Tensor([0.1]),
   u_0=torch.Tensor([1.0]))` 的默认张量在模块导入期即构造，SWPyTorch 2-MPE
-  下会直接报 `malloc error ... 8589934592`（临时副本改 None 可绕过）；已修复源码
-  `LegacyMultigrid.__init__` 默认参数为 None + 函数内构造。
-  ② `build_stencil_torch` 在真实 SWPyTorch 2-MPE（即使 raw/lonv/matvec 全用
-  numpy 生成、并扩展 SWT_BLACKLIST 包含 einsum/stack/matmul 等）仍于
-  `_probe_point_fast_torch` 内报同一 8GB malloc error；B3 实机 build_stencil
-  证据未完成，详见 `references/environment-facts.md` 与
-  `logs/v20261227072600.txt`。
+  下会直接报 `malloc error ... 8589934592`；已修复源码默认参数为 None +
+  函数内构造。
+  ② 直接继承交互 screen shell 环境提交 SWPyTorch 作业会在 torch.zeros/einsum
+  等 ops 报同一 8GB malloc error；改用 wrapper 在作业内 `source
+  setenv-swpython; source setenv-swpytorch` 并 export PYTHONPATH/SWDNN/
+  SWT_BLACKLIST 后 ops 正常（B1/B5/B3 成功作业一致）。
+  ③ `apply_stencil_torch`/`_stencil_matvec_batch_torch` 的 `out += torch.einsum`
+  在 SWPyTorch complex Tensor 上触发 `__iadd__` 派发错误，已改函数式
+  `out = out + ...`；修复后 B3 真实 2-MPE build_stencil_mt MT_FAST/SLOW/BATCH
+  maxdiff0、Galerkin rel2.436953e-7、两 rank SHA 相同，PASS（Job12032626）。
+  详见 `references/environment-facts.md` 与 `logs/v20261227074200.txt`。
