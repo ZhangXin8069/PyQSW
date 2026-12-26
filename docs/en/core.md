@@ -147,7 +147,7 @@ A c64/c128 row-major batch compact Clover kernel (`compact=3`) and default-on
 eligible plain lockstep paths (single-rank or x/t-split multi-rank with
 `grid[1]=grid[2]=1` and even T; `PYQSW_MRHS_C64_BATCH=0` /
 `PYQSW_MRHS_C128_BATCH=0` fall back to generic) are now in production SW
-library **1579869 B** sha256 `cc44aa57…d74d`; the single-source alpha half-step
+library **1579869 B** sha256 `ccef3c1b…64d5`; the single-source alpha half-step
 early convergence check was mirrored, eliminating the L8 maxdiff (1.192e-6 ->
 0). c128 adds `qsw_dslash_batch_ldm_c128.h` (RHS chunking preserving full
 z-tile), a c128 batch Clover kernel and an 8-vector persistent workspace

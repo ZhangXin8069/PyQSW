@@ -100,7 +100,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
 - 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579869 B**，sha256
-  `cc44aa57a6c67dcb6c852189f9a12288c6ef2899a2ad15025ed4b4ffbf8bd74d`
+  `ccef3c1b6eb0c53949b4ea68ca80f7f93cf9b9ff5d70616ed6277fbbb44764d5`
   （含前述全部功能 + c64/c128 row-major batch compact Clover + c128 full-z-tile
   RHS 分块/8-vec 工作区 + phase1 任意 4D halo + mixed multi-RHS persistent
   workspace/row-major compact4 复用；eligible c64/c128 plain multi-RHS 默认
@@ -428,8 +428,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `继续推进.任务书为[logs/20261227.txt]`；当前 PID：**18585**（PPID 1，已确认；
   旧任务书守护 PID 2070 已退出，旧日志保留在 `data/tmp/self_monitor_20261226.log`）。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前远程库：`1579869 B`，sha256 `cc44aa57…d74d`；最近作业 Job12025214
-  （L24 回归）/12025864/12025902 全 DONE；队列无活跃大作业。
+- 当前远程库：`1579869 B`，sha256 `ccef3c1b…64d5`；最近作业 Job12026914
+  （L8 smoke）等全 DONE；队列无活跃大作业。
 - 当前标签/里程碑：最新里程碑标签 `stab16`（target `b5754c4`，tag 对象
   `938ebb73…3924`，已推送 origin/gitlab）；`stab15`（target `8625ce6`）
   保留；测试 84 tests；生产库源码/备份均按 §3 记录清理。
@@ -633,3 +633,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   全局8x4x4x8（1024 sites，16×）x-split/t-split 8 方法 16/16 maxdiff0/rel0
   finite、SUMMARY PASS（x_p1~2.00s、t_p0~2.01s，torch导入13.68s）；L16标准
   规模仍待配额；日志 v20261227050500.txt。
+
+- 2026-12-27 A5/A6 非均匀 fused batch 试验（Jobs12026607/12026647/12026751/
+  12026914）：临时绕过 fallback 且 coarse 逐 RHS 单源 fallback 后功能通过
+  （st=0 its[2,2] true_rel3.552e-14 s0.824），但慢于现有顺序 fallback
+  0.771s；已撤回实验，默认保留顺序 fallback；生产库同源重链 sha
+  ccef3c1b…64d5，L8 smoke maxdiff0；日志 v20261227051800.txt。

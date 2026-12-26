@@ -1,0 +1,24 @@
+================================================================================
+时间: 2026-12-27 05:18 (v20261227051800)
+阶段: A5/A6 非均匀 fused batch 试验（临时绕过 fallback，功能通过但无性能收益，已回退）
+================================================================================
+- 试验：临时增加 `PYQSW_MG_BATCH_NONUNIFORM_TEST=1` 绕过
+  `applyCloverWideMgFgmresBatchQsw` 的非均匀顺序单源回退，并在
+  `applyMultigridACoarseSolveBatchQsw` 对非均匀 coarse 网格改用逐 RHS
+  调用单源 `applyMultigridACoarseSolveQsw` 的 fallback：
+  * 首次（仅绕过入口，coarse batch 仍拒绝）Job12026607/12026647 返回
+    status4（非崩溃，fail-closed），v8/no-v8 均相同；
+  * 加入 coarse 逐 RHS fallback 后 Job12026751 通过：非均匀 fused batch
+    st=0、its[2,2]、conv[1,1]、fres=[3.637e-11,1.819e-11]、
+    true_rel=[3.552e-14,3.552e-14]、s=0.824s、finite=True；V-cycle
+    st=0 s=0.144 deterministic。
+- 对比现有顺序单源回退 Job12026075：batch s=0.771s（true_rel3.541e-14），
+  临时 fused 路径 **0.824s 反而慢约 6.9%**（非均匀 fine 路径未实现真正
+  fused halo/allgatherv，锁步收益不足以抵消额外转换/coarse 逐 RHS 调用）。
+- 结论：按任务书保留现有顺序单源 fallback 为默认，撤回实验补丁（含
+  opt-in 绕过）；生产库由同一提交源码（qsw_host.c 7bf0905e…782c）重链，
+  实际 `libpyqsw_qsw.so` 1579869 B sha256
+  `ccef3c1b6eb0c53949b4ea68ca80f7f93cf9b9ff5d70616ed6277fbbb44764d5`
+  （与先前重建哈希差异来自工具链重建非确定性；L8 默认 smoke Job12026914
+  通过：c128 140.97/121.48ms、c64 80.998/72.320ms、maxdiff0）。
+  后续真正 fused 需要变步长 halo/allgatherv 内核。
