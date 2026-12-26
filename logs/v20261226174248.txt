@@ -1,0 +1,8 @@
+================================================================================
+时间: 2026-12-26 17:42 (v20261226174248)
+阶段: 新增 torch_backend Python 3.10 语法回归测试
+================================================================================
+- test_qsw.py 新增 test_torch_backend_python310_syntax：
+  `ast.parse(source, feature_version=(3,10))` 校验 torch_backend.py 不引入
+  Python 3.11+ 语法（此前 PEP 646 starred subscript 在 SWPython 3.10 报
+  SyntaxError）；本地 qsw tests 74（总 82，1 skipped）OK。

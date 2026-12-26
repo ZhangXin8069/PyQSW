@@ -4247,6 +4247,12 @@ class TestQswTorchBackend(unittest.TestCase):
         run_cases(False, True)
         run_cases(True, True)
 
+    def test_torch_backend_python310_syntax(self):
+        import ast
+        import pathlib
+        source = pathlib.Path(self.tb.__file__).read_text(encoding="utf-8")
+        ast.parse(source, filename="torch_backend.py", feature_version=(3, 10))
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

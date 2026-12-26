@@ -2507,3 +2507,7 @@
 ### 2026-12-26 — A9 非均匀偶数 x 切分
 - SW Job11995535：grid(3,1,1,1) local X(6,6,4) origin 偶：Clover make+
   BiCGStab its9/319.5ms/true_rel5.1276e-9 finite PASS；x/z偶数非均匀均可。
+
+### 2026-12-26 — Python 3.10 语法回归测试
+- test_qsw.py 新增 test_torch_backend_python310_syntax（ast feature_version=(3,10)）；
+  本地总 82 tests（1 skipped）OK。

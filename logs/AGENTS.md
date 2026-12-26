@@ -1242,3 +1242,4 @@
 - `v20261226173230.txt` — 任务书§3.2/§3.3基线同步（torch_backend 8821行/81 tests、新功能与差分清单、SWPyTorch单rank、生产库1513485B/临时库清理）。
 - `v20261226173948.txt` — A9非均匀偶数z切分3-rank SW Job11995320(6,6,4)通过：Clover make+BiCGStab its9/524.5ms/true_rel5.7065e-9 finite；奇数6,5,5 Job11995383在define.make_params Valueerror提前失败并bkill。
 - `v20261226174141.txt` — A9非均匀偶数x切分3-rank SW Job11995535(6,6,4)通过：Clover make+BiCGStab its9/319.544ms/true_rel5.1276e-9 finite；x/z偶数非均匀均可。
+- `v20261226174248.txt` — 新增test_torch_backend_python310_syntax（ast feature_version3.10）；本地总82 tests（1 skipped）OK；任务书基线计数更新。

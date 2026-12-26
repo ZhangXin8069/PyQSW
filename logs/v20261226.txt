@@ -131,7 +131,7 @@
   give_b_parity/give_x_e/matvec_all）与上游差 0；TorchLinearOperator geometry/
   capability_report 字段与上游一致；strict-MG 已弃用不纳入。当前 torch-qsw
   单 rank 已移植公开 API 首轮直接差分关闭。
-- `pyqsw/qsw/torch_backend.py` 约 **8821 行**，本地 **81 tests 通过（1 skipped）**；
+- `pyqsw/qsw/torch_backend.py` 约 **8821 行**，本地 **82 tests 通过（1 skipped）**；
   覆盖：MR/FGMRES/CACG/multishift/通用/块/批量混合 BiCGStab/two-stage/TR-Lanczos/
   CA-GCR/Laplacian 本征对、混合 MG V-cycle/preconditioner、Krylov 控制面驱动与 API 镜像；
   归约/传递/stencil单源+mt/近零空间单源+mt+批量/宇称 t/2 布局/HDF5+分层缓存/SU(3) 规范场/
