@@ -912,6 +912,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > build_stencil rollout and larger-scale real-process comparison.
 
 
+> 2026-12-26 B6 torch-qsw upstream differential suite integrated:
+> `pyqsw/testing/torch_upstream_diff.py` (dynamic repo-root upstream path)
+> plus `test_torch_upstream_direct_diff_harness` in `pyqsw/testing/test_qsw.py`
+> runs the L8 base 76 + extra 20 and L16 9 same-input diffs against
+> `refer/git-rep/PyQCU/pyqcu.torch` under unittest (skips if submodule absent).
+> Latest run: 83 local tests PASS (1 skipped); L8 76/76 + extra 20/20 + L16
+> 9/9 PASS. Remaining B6: keep adding same-input diffs for every new ported
+> function and record per-item evidence in the synchronization matrix.
+
+
 > 2026-12-26 B1 LegacyMultigrid helpers (first step): ported
 > `_CachedLegacyCoarseOperator` (33-tensor coarse apply_stencil wrapper using
 > the distributed roll context) and `_LazyGalerkinOperator`

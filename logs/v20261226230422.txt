@@ -1,0 +1,29 @@
+================================================================================
+时间: 2026-12-26 23:04 (v20261226230422)
+阶段: B6 torch-qsw 上游直接差分测试套件入库与本地 83 tests 验证
+================================================================================
+- 变更：将本地 `data/tmp/align_l8_torch_diff.py` 规范化入库为
+  `pyqsw/testing/torch_upstream_diff.py`：
+  * 去除硬编码 `/Users/zhangxin/PyQSW` 路径，改用 `Path(__file__).parents[2]`
+    动态定位仓库根与 `refer/git-rep/PyQCU`；
+  * 新增 `run_all(include_extra=True, include_l16=False)`，返回
+    `(counts, failures)`，供 unittest 调用；保留命令行 `__main__` 入口。
+  * `pyqsw/testing/test_qsw.py` 的 `TestQswTorchBackend` 新增
+    `test_torch_upstream_direct_diff_harness`：上游子库不可用时 skip；断言
+    L8 基础≥76、extra≥20、L16≥9 且 failures 为空。
+- 验证：
+  * `python3 -m unittest pyqsw.testing.test_placeholder
+    pyqsw.testing.test_einsum pyqsw.testing.test_qsw`：Ran 83 tests in 8.242s，
+    OK (skipped=1)；内部打印 `SUMMARY 76/76 PASS`、`EXTRA_SUMMARY 20/20 PASS`，
+    L16 9/9 由断言计数通过。
+  * L8 76（solver MR/FGMRES/CACG/multishift/通用BiCGStab/two-stage/TR-Lanczos/
+    CA-GCR/block/mixed BiCGStab + linalg + tools + lattice/dslash/smear）+
+    extra 20（mixed batch、block_norm_many、build_stencil_mt、give_null_vecs_mt、
+    drivers、TorchLinearOperator、laplacian_eigenpairs）+ L16 9（Laplacian 周期/
+    反周期、sources、ortho/restrict/prolong、identity Wilson）全部与上游同输入
+    差分 PASS；缺上游子库时自动 skip。
+- 文档/任务书同步：`docs/en/synchronization.md`、`docs/zh/synchronization.md`
+  追加 B6 入库 note；任务书 B6 与 §3.2 状态更新；skills 环境事实追加测试入口
+  说明；本地 tests/Sphinx/form 校验通过后提交推送。
+- 本次无 C++ 源码/生产库改动；生产库仍 1520215 B sha ba500013…af43；队列空；
+  monitor `bgruddiik`、独立守护 PID 2070、screen 保活正常。

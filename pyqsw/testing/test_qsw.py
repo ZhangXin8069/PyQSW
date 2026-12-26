@@ -4253,6 +4253,20 @@ class TestQswTorchBackend(unittest.TestCase):
         source = pathlib.Path(self.tb.__file__).read_text(encoding="utf-8")
         ast.parse(source, filename="torch_backend.py", feature_version=(3, 10))
 
+    def test_torch_upstream_direct_diff_harness(self):
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[2]
+        upstream = root / "refer" / "git-rep" / "PyQCU" / "pyqcu" / "torch"
+        if not upstream.is_dir():
+            self.skipTest("upstream PyQCU torch reference unavailable")
+        from pyqsw.testing import torch_upstream_diff as harness
+        counts, failures = harness.run_all(include_extra=True,
+                                           include_l16=True)
+        self.assertEqual(failures, [])
+        self.assertGreaterEqual(counts.get("L8", 0), 76)
+        self.assertGreaterEqual(counts.get("extra", 0), 20)
+        self.assertGreaterEqual(counts.get("L16", 0), 9)
+
     def test_api_config_mirrors_torch_reference(self):
         tb = self.tb
         coarsen = tb.CoarsenConfig(6, (2, 2, 2, 2), 3)

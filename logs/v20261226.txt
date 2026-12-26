@@ -155,8 +155,10 @@
   full-field（Job12000507）、fgmres 行为核对（Job12006326）、compact parity
   x/t-split 8 方法 maxdiff=0（Job12008580）全部 PASS；SWPyTorch 线程/fork fake-MPI
   均不可靠（Jobs11993343/11994818）。2026-12-26 22:50 本地重跑上游差分 harness：
-  L8 96/96 + L16 9/9 PASS。剩余 B1/B3/B5/B6 项：L16-size 真实多进程规模对比、
-  ranked/slab HDF5 coarse-asset manifest、build_stencil 等接口接入。
+  L8 96/96 + L16 9/9 PASS；并已将该差分 harness 入库为
+  `pyqsw/testing/torch_upstream_diff.py` + `test_torch_upstream_direct_diff_harness`
+  （本地 83 tests）。剩余 B1/B3/B5/B6 项：L16-size 真实多进程规模对比、
+  ranked/slab HDF5 coarse-asset manifest、build_stencil 等接口接入及新函数差分追加。
 - 最新里程碑标签 `stab9`（见 §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
@@ -996,9 +998,13 @@
   give_b_parity/give_x_e 8 方法局部输出拼接后 vs 全局单 rank 参考
   maxdiff=0/rel=0 finite，两 case PASS；torch 导入14.79s、分布式调用约
   1.51–1.56s。剩余：build_stencil 等接口接入与更大规模真实进程对比。
-- **B6 torch-qsw 直接上游差分测试套件**：现有 71 tests 以本地构造/自洽为主；需在 L8/L16
-  对 `pyqcu.torch` 的 solver/tools/dslash 每个已移植函数做同输入差分（dtype/layout/边界/
-  多 RHS/MG）；新增函数必带对应测试；同步矩阵逐项标证据。
+- **B6 torch-qsw 直接上游差分测试套件（已入库）**：`pyqsw/testing/torch_upstream_diff.py`
+  从 `data/tmp/align_l8_torch_diff.py` 规范化入库（动态 `REPO_ROOT` 定位
+  `refer/git-rep/PyQCU`，提供 `run_all(include_extra=True, include_l16=False)`），并在
+  `pyqsw/testing/test_qsw.py` 新增 `test_torch_upstream_direct_diff_harness`（上游子库
+  缺失自动 skip）。本地 83 tests（1 skipped）通过：L8 基础 76/76 + 扩展 20/20 +
+  L16 9/9 全部 PASS（L8/L16 对 `pyqcu.torch` solver/tools/dslash/MG/cached/batch
+  同输入差分，运行约 4s）。剩余：新移植函数继续追加同输入差分与同步矩阵逐项证据。
 
 ### 4.C kupl-qcu / torch-qcu 逐项数值对比补齐
 - **C1** 建立 L8/L16 差分 harness，覆盖 cuda/kupl 分歧已知处（Clover mixed、MG coarse/

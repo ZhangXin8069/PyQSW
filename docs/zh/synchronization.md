@@ -803,6 +803,15 @@
 > 导入14.79s。剩余：build_stencil 等接入与更大规模真实进程对比。
 
 
+> 2026-12-26 B6 torch-qsw 上游直接差分测试套件入库：
+> `pyqsw/testing/torch_upstream_diff.py`（动态仓库根路径定位上游）与
+> `pyqsw/testing/test_qsw.py` 新增 `test_torch_upstream_direct_diff_harness`，
+> 在 unittest 中运行对 `refer/git-rep/PyQCU/pyqcu.torch` 的 L8 基础76+
+> 扩展20 与 L16 9 项同输入差分（子库缺失时跳过）。最新：本地 83 tests
+> PASS（1 skipped）；L8 76/76 + 扩展20/20 + L16 9/9 PASS。剩余 B6：每个
+> 新移植函数继续追加同输入差分并在同步矩阵记录逐项证据。
+
+
 > 2026-12-26 B1 LegacyMultigrid 首批辅助类：移植 `_CachedLegacyCoarseOperator`
 > （33-tensor coarse `apply_stencil` 包装，接入 distributed roll 上下文）与
 > `_LazyGalerkinOperator`（prolong→fine matvec→restrict，支持批处理）。对上游

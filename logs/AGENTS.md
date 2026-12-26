@@ -1284,3 +1284,4 @@
 - `v20261226223150.txt` — B5 真实 SWPyTorch 2-MPE compact parity 实机 Job12008580：x/t-split 8 方法 vs 全局单 rank maxdiff=0/rel=0 finite，两 case PASS；torch 导入14.79s；无源码改动。
 - `v20261226224340.txt` — A5 6-rank 非均匀 L16 MG profiling Job12009112：solve its2 rel3.540994e-14 s0.542，post0.165–0.167/p2 0.130–0.132/coarse0.066–0.067，rank4/5 mpi 偏高；env/wrapper 提交负结果。
 - `v20261226225014.txt` — A5 L16 mixed 阈值扫描 Jobs12009282/12009393/12009443/12009507：默认/3e-4/1e-3/+corr2e-5/1e-2 数值与性能对比，全部 finite；默认保持 first1e-4/corr1e-5。
+- `v20261226230422.txt` — B6 上游差分套件入库 `pyqsw/testing/torch_upstream_diff.py` + unittest（83 tests，L8 76+20、L16 9 全 PASS）；无 C++/生产库改动。

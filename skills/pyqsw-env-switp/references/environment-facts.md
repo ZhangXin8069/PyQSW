@@ -2724,6 +2724,13 @@
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
 
+### 2026-12-26 — B6 上游直接差分测试套件入库
+- `pyqsw/testing/torch_upstream_diff.py`（动态仓库根定位 `refer/git-rep/PyQCU`，
+  提供 `run_all`）+ `pyqsw/testing/test_qsw.py::test_torch_upstream_direct_diff_harness`；
+  上游子库缺失自动 skip。本地 `unittest` 入口保持原三模块命令，83 tests
+  （1 skipped）通过：L8 基础 76/76 + extra 20/20 + L16 9/9 同输入差分为 0；
+  整套约 4s。新移植 torch-qsw 函数需继续追加同输入差分。
+
 ### 2026-12-26 — A5 L16 mixed 阈值扫描（Jobs12009282/12009393/12009443/12009507）
 - 探针 `probe_l16_mixed_align.py`（单 rank 16^3×32，atol=1e-8，plain 参考
   its10 845.9–850.5ms/rel2.514e-9）：混合默认(first1e-4/corr1e-5) mixed
