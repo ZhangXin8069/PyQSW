@@ -4113,11 +4113,30 @@ QSW_API int applyCloverBistabCgDslashQsw(long long fermion_out,
 }
 
 
+/* Per-call cache for compact block-diagonal Clover inverse packing in the
+ * plain multi-RHS driver: the Clover inverses are identical for every RHS,
+ * so pack them once (450 MB host traffic at L16 c128 per RHS otherwise) and
+ * reuse them across the RHS loop.  Only active while the synchronous
+ * multi-RHS entry below runs; direct single-source calls do not cache. */
+typedef struct {
+    int active;
+    int attempted;
+    int valid;
+    int32_t dtype;
+    int64_t half_sites;
+    const void *ee_src;
+    const void *oo_src;
+    void *ee_pack;
+    void *oo_pack;
+} QswPlainPackCache;
+static QswPlainPackCache g_plain_pack;
+
 /* Multi-RHS Clover BiCGStab entry point.
  * Current implementation is a correctness-first serial fallback: each RHS is
  * unpacked from the planar compact batch [2][n_rhs][12][half_sites], solved
  * with the single-RHS solver, then repacked and verified; rhs_tile is not yet
- * used and the gauge/Clover matrices are re-read per RHS.
+ * used and the gauge/Clover matrices are re-read per RHS.  Compact
+ * block-diagonal inverse packing is cached once per call (g_plain_pack).
  * Priority acceleration (task book 4.E M1-M3): fused batch LDM dslash/Clover
  * apply kernels (load gauge / compact site-major inverse once for the whole
  * RHS tile, native c64 float/SIMD), a lockstep multi-RHS BiCGStab driver with
@@ -4184,6 +4203,12 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
     base = (char *)mem;
     tmp_in = base + 0 * vec_bytes;
     tmp_out = base + 2 * vec_bytes;
+    memset(&g_plain_pack, 0, sizeof(g_plain_pack));
+    g_plain_pack.active = 1;
+    g_plain_pack.dtype = b.dtype;
+    g_plain_pack.half_sites = b.half_sites;
+    g_plain_pack.ee_src = (const void *)(intptr_t)clover_ee_inv;
+    g_plain_pack.oo_src = (const void *)(intptr_t)clover_oo_inv;
     for (rhs = 0; rhs < n_rhs; ++rhs) {
         const char *in_ptr = (const char *)(intptr_t)fermion_in_batch;
         char *out_ptr = (char *)(intptr_t)fermion_out_batch;
@@ -4213,6 +4238,12 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
         rel_out[rhs] = g_true_rel[slot];
     }
 done:
+    if (g_plain_pack.active) {
+        g_plain_pack.active = 0;
+        free(g_plain_pack.ee_pack);
+        free(g_plain_pack.oo_pack);
+        memset(&g_plain_pack, 0, sizeof(g_plain_pack));
+    }
     free(mem);
     return status;
 }
@@ -5928,6 +5959,7 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
     void *x_o, *b__o, *rhs_sym, *r, *r_tilde, *pvec, *v, *sv, *tv;
     void *tmp_e, *tmp_o, *tmp_sum;
     void *compact_ee_inv = 0, *compact_oo_inv = 0;
+    const void *cache_pack_ee = 0, *cache_pack_oo = 0;
     const void *msym_ee, *msym_oo;
     int use_compact = 0, sm_ok = 0;
     qsw_acc zero = qc_make(0.0, 0.0);
@@ -5963,35 +5995,65 @@ QSW_API int applyCloverBistabCgQsw(long long fermion_out,
     if (sm_ok) {
         use_compact = 2;
     } else {
-        /* Keep the optional compact Clover copies bounded on huge lattices
-         * (for example single-node L48) where they can exhaust share memory. */
-        int pr_e = (b.half_sites <= 600000)
-            ? pack_clover_blockdiag(
-                  (const void *)(intptr_t)clover_ee_inv, dtype, b.half_sites,
-                  &compact_ee_inv)
-            : 0;
-        int pr_o = (b.half_sites <= 600000)
-            ? pack_clover_blockdiag(
-                  (const void *)(intptr_t)clover_oo_inv, dtype, b.half_sites,
-                  &compact_oo_inv)
-            : 0;
-        if (pr_e < 0 || pr_o < 0) {
-            free(compact_ee_inv);
-            free(compact_oo_inv);
-            return QSW_STATUS_MEMORY;
-        }
-        if (pr_e == 1 && pr_o == 1) {
-            use_compact = 1;
+        int pack_match = g_plain_pack.active &&
+            g_plain_pack.dtype == dtype &&
+            g_plain_pack.half_sites == b.half_sites &&
+            g_plain_pack.ee_src == (const void *)(intptr_t)clover_ee_inv &&
+            g_plain_pack.oo_src == (const void *)(intptr_t)clover_oo_inv;
+        if (pack_match && g_plain_pack.attempted) {
+            if (g_plain_pack.valid) {
+                cache_pack_ee = g_plain_pack.ee_pack;
+                cache_pack_oo = g_plain_pack.oo_pack;
+                use_compact = 1;
+            }
         } else {
-            free(compact_ee_inv);
-            free(compact_oo_inv);
-            compact_ee_inv = 0;
-            compact_oo_inv = 0;
+            /* Keep the optional compact Clover copies bounded on huge lattices
+             * (for example single-node L48) where they can exhaust share memory. */
+            int pr_e = (b.half_sites <= 600000)
+                ? pack_clover_blockdiag(
+                      (const void *)(intptr_t)clover_ee_inv, dtype,
+                      b.half_sites, &compact_ee_inv)
+                : 0;
+            int pr_o = (b.half_sites <= 600000)
+                ? pack_clover_blockdiag(
+                      (const void *)(intptr_t)clover_oo_inv, dtype,
+                      b.half_sites, &compact_oo_inv)
+                : 0;
+            if (pr_e < 0 || pr_o < 0) {
+                free(compact_ee_inv);
+                free(compact_oo_inv);
+                return QSW_STATUS_MEMORY;
+            }
+            if (pr_e == 1 && pr_o == 1) {
+                use_compact = 1;
+                if (pack_match) {
+                    g_plain_pack.attempted = 1;
+                    g_plain_pack.valid = 1;
+                    g_plain_pack.ee_pack = compact_ee_inv;
+                    g_plain_pack.oo_pack = compact_oo_inv;
+                    cache_pack_ee = compact_ee_inv;
+                    cache_pack_oo = compact_oo_inv;
+                    compact_ee_inv = 0;
+                    compact_oo_inv = 0;
+                }
+            } else {
+                free(compact_ee_inv);
+                free(compact_oo_inv);
+                compact_ee_inv = 0;
+                compact_oo_inv = 0;
+                if (pack_match) {
+                    g_plain_pack.attempted = 1;
+                    g_plain_pack.valid = 0;
+                }
+            }
         }
     }
     if (sm_ok) {
         msym_ee = g_sm_ee_inv;
         msym_oo = g_sm_oo_inv;
+    } else if (cache_pack_ee != 0) {
+        msym_ee = cache_pack_ee;
+        msym_oo = cache_pack_oo;
     } else {
         msym_ee = use_compact ? compact_ee_inv
                               : (const void *)(intptr_t)clover_ee_inv;

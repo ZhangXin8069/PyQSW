@@ -137,10 +137,16 @@ references bitwise on nonuniform 6-rank grids (Jobs12002840/12004909).
 Plain and mixed multi-RHS solvers reuse already computed true residuals to
 remove duplicate Dirac matvecs, improving L16 mixed single-source solve by
 ~4.4% and L16 plain c128 solve-only to 0.988x serial (L8 c64 1.018x);
-L16 mixed multi-RHS was aligned on 2/4-rank grids.  Current production SW
-library: 1520215 B, sha256 ba500013…af43.  Remaining major gaps: shared
-fused M1-M3 multi-RHS kernels without shrinking LDM z-tiles, real-process
-L16-scale torch comparison, and quota-gated L32/L48 production tuning.
+L16 mixed multi-RHS was aligned on 2/4-rank grids.  A per-call compact
+Clover-inverse packing cache in the plain multi-RHS driver (Jobs12011625/
+12011728) removes per-RHS repacking and raises plain solve-only to 1.08-1.22x
+serial (L16 c128 1.219/1.223x, L8 c64 1.153x, all-in 2.39-2.79x, maxdiff0),
+with new production SW library 1520252 B, sha256 9070ba2d…caaa.  Real
+SWPyTorch 2-MPE compact parity matches the global reference maxdiff=0
+(Job12008580), and antiperiodic multi-rank Legacy-MG phases pass L16 2/4-rank
+(Jobs12010478/12010554).  Remaining major gaps: shared fused M1-M3
+multi-RHS kernels without shrinking LDM z-tiles, real-process L16-scale
+torch comparison, and quota-gated L32/L48 production tuning.
 
 Second, SW compute-potential utilization and absorption of the local confidential SW
 documentation skill are still low: single-core-group microbenchmarks reach 23.89 GB/s

@@ -164,11 +164,13 @@
 - 最新里程碑标签 `stab9`（见 §7/日志）；当前仓库最新提交见 `logs/AGENTS.md` 最新记录。
 
 ### 3.3 当前运行环境与监控事实（更新监控时以实际为准）
-- SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1520215 B，sha256
-  `ba5000136aa052a0efeb73b11c372feb2ebf459f1bb9673f1b5ef5ef4c7daf43`
-  （含非均匀 MG/Gauss/Stout、batch 顺序回退、plain/mixed 残差复用；临时实验库均已
-  删除）；远程队列仅历史 DONE/EXIT；探针运行前清空 `PYQSW_*`/`KUPL_*`/`PROD_*`/`MG_*`
-  实验环境，profile/阈值变量须在 screen shell export 后直接 bsub python3（见 §7 经验）。
+- SW 远程库：生产 `pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1520252 B，sha256
+  `9070ba2d01ea3f3f29a1b1724af11802c5aedc5d80d28080f754f04e59adcaaa`
+  （含非均匀 MG/Gauss/Stout、batch 顺序回退、plain/mixed 残差复用、plain
+  multi-RHS compact Clover 逆打包缓存；临时实验库已清理，host-only 重链复用
+  slave.o）；远程队列仅历史 DONE/EXIT；探针运行前清空
+  `PYQSW_*`/`KUPL_*`/`PROD_*`/`MG_*` 实验环境，profile/阈值变量须在 screen shell
+  export 后直接 bsub python3（见 §7 经验）。
 - screen：`1997.sw`、`75946.sw` 均 Attached。
 - 监控：旧任务书 `logs/v20261225.txt` 的 monitor（会话级及 PID 35685 独立守护）已更新至
   本任务书；当前会话 Monitor ID 与独立守护 PID 记录在 §7。
@@ -308,6 +310,17 @@
     solve-only0.968/0.973（前0.881/0.948）、c64 1.018/1.014（前0.966/
     0.961，已略超串行），all-in c1281.963/2.023、c64 2.457/2.438；
     its/rel/max_true不变、maxdiff0、finite。仍未实现 M1–M3 共享批内核。
+  - **plain multi-RHS 复用 compact Clover 逆打包缓存（Jobs12011625/12011728）**：
+    generic multi-RHS 循环中同一对 Clover 逆的 `pack_clover_blockdiag` 原先
+    每 RHS 重做（L16 c128 每次数百 MB 扫描/拷贝）；新增 per-call
+    `QswPlainPackCache` 仅在 multi-RHS 同步循环激活，首个 RHS 打包后复用
+    compact 逆指针（block-diag 不满足仍 dense 回退），单源 API 不缓存，
+    循环结束释放。新生产库 1520252 B sha `9070ba2d…caaa`。
+    L8 Job12011625 c128 tile1/2 solve-only **1.082/1.123**（前0.968/0.973）
+    all-in2.207/2.332，c64 **1.153/1.153**（前1.018/1.014）all-in2.794/2.769；
+    L16 Job12011728 c128 tile1/2 multi2287.196/2276.561ms vs solve_total
+    2787.570/2783.191ms，solve-only **1.219/1.223**（前0.988/0.988）
+    all-in2.407/2.385；its/max_true/maxdiff0 全部不变、finite。
   - **mixed multi-RHS 复用有效残差优化（Job12005808）**：`clover_mrhs_mixed_impl`
     记录 round>0 残差检查的 last_rel/rel_valid，最终汇总对已收敛且 x 未变
     的 RHS 复用（跳过重复 c128 applyCloverDiracQsw+dot）；生产库新 sha
@@ -340,9 +353,10 @@
     正确（maxdiff0/max_true不变）但 tile2 慢4.5%/3.5%；根因为额外72行
     site-major Clover 逆使 rows 12B+21→12B+93，z-tile 减半，开销超过收益；
     已恢复生产库 ba500013…af43 与源码，82 tests通过。
-  - 剩余：L8/L16 mixed 更多配置（首轮/修正轮阈值）、plain multi-RHS 共享批处理内核
-    实现/优化（当前 solve-only 0.72–0.97×，现有 c64 batch solver 复用为负结果，
-    M1–M3 待做）、更多边界 phase 组合。
+  - 剩余：plain multi-RHS 共享批处理内核实现/优化（打包缓存后 solve-only
+    1.08–1.22×串行，M1–M3 共享批 dslash/Clover/vecdot 内核仍待做；L16 mixed
+    阈值扫描已见 A5：默认保持 first1e-4/corr1e-5）；更多边界 phase 组合
+    （MG antiperiodic x/xz 已验证见 A6）。
 - **A2 Clover MG lifecycle / preconditioner / multi-RHS 旧入口回退清理**
   - **状态（2026-12-26 完成 L8/L16 单 rank/2 rank 对齐）**：上游确认
     `applyCloverMultigridQcu` 为 Legacy-MG 全解/persistent preconditioner/group/multiRhs
@@ -756,6 +770,7 @@
        22/22/20）短作业正确性/性能 → 再考虑生产用量；奇数 local extent 与
        上游一致继续 fail-closed。
 - **A10 L32/L48 生产与跨节点（对齐完成后配额允许时）**
+
   - L32 outer/post 调优（当前 outer66 vs CUDA45–49；setup null7.8+s stencil1.2 是差距）；
   - L48 单节点 grid `(3,1,1,2)` 完整 MG/生产 solve（B6 setup 已关闭，可复用 direct_out）；
   - L48 跨节点 `(3,1,1,4)` 12 rank（B8）与 AC9R 对照；gf 通信/内存配额先评估。
@@ -1105,7 +1120,7 @@
 ## 7. 监控器与保活（已更新至本任务书）
 
 - **会话级 Monitor**：100 s，循环输出 `继续推进.任务书为[logs/20261226.txt]`；30 分钟
-  到期后立即重派；当前 Task ID：**`bgruddiik`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch`/`bto0me324`/`bo9ylztdd`/`b5ictvb16` 已到期后重派；到期后继续重派）。
+  到期后立即重派；当前 Task ID：**`b9vijk09x`**（前序 `b5lina4dz`/`bawdp0vsu`/`bsfo0t7bh`/`bi57c9vhi`/`bahigbc15`/`bijmhchrq`/`btmgkr0ch`/`bto0me324`/`bo9ylztdd`/`b5ictvb16`/`bgruddiik` 已到期后重派；到期后继续重派）。
 - **独立永久 OS 守护进程**：脚本 `data/tmp/self_monitor_20261226.sh`，PID 文件
   `data/tmp/self_monitor_20261226.pid`，日志 `data/tmp/self_monitor_20261226.log`，
   `nohup /bin/bash ... &`、`sleep 100`，每 100 s 追加时间戳心跳与
@@ -1113,7 +1128,7 @@
 - 旧守护 PID 35685（`self_monitor_20261225.sh`）已在新守护启动并确认后退出；监控不中断。
 - 2026-12-26 17:45：会话 Monitor 到期重派为 `bukowgh0v`（100 s，仍指向本任务书）；独立守护 PID 2070 持续存活。
 - **SW screen 保活**：`1997.sw`、`75946.sw` 均 Attached，20 s keepalive 注入（<30 s）。
-- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12009507 DONE（A5 L16 mixed 阈值扫描 first1e-2 负性能结果）；无活跃大作业。
+- 当前队列：空；远程库版本 `1520215B`（sha256 ba500013…af43，2026-12-26 21:30 重建，含非均匀 MG+Gauss+batch 回退+plain/mixed multi-RHS 及单源 mixed 残差复用）；最近作业 Job12011728 DONE（A1 plain multi-RHS 打包缓存优化 L16 c128 solve-only1.219/1.223，maxdiff0）；无活跃大作业。
 
 ## 8. 关键文件与索引
 
@@ -1246,6 +1261,12 @@
   Clover p0 2020–2527ms/p1 1278–1388ms、solve its10 952–990ms、
   rel=5.589e-07 finite=True，与 Job11998298 一致无回归；生产库 sha
   ba500013…af43 确认；monitor 重派 `b5ictvb16`。
+
+- 2026-12-26 A1 plain multi-RHS compact Clover 逆打包缓存优化
+  （Jobs12011625/12011728）：新生产库 1520252B sha9070ba2d；“单源 API 不缓存；
+  multi-RHS 循环复用打包结果”，L8 c128 solve-only1.082/1.123、c64 1.153/1.153，
+  L16 c128 1.219/1.223（前0.988/0.988），all-in 2.385–2.794，maxdiff0/
+  its/max_true 不变、finite。M1–M3 共享批内核仍待做。
 
 - 2026-12-26 A5 L16 mixed 阈值扫描（Jobs12009282/12009393/12009443/12009507）：
   first3e-4/1e-3 同值 its11 1664.5–1666.8ms/rel8.694e-10（默认1e-4为

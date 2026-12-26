@@ -2724,6 +2724,18 @@
   L16 single tile2 2923.6ms vs2797.5ms（+4.5%）、2-rank 745.3 vs720.2ms
   （+3.5%）；已回退，生产库 ba500013…af43。
 
+### 2026-12-26 — A1 plain multi-RHS compact Clover 逆打包缓存（Jobs12011625/12011728）
+- `qsw_host.c`：plain multi-RHS generic 循环逐 RHS 调单源 solver 会重复
+  `pack_clover_blockdiag`（L16 c128 每 RHS 数百 MB 主机扫描/拷贝）；新增
+  per-call `QswPlainPackCache` 仅 multi-RHS 循环期间激活复用 compact 逆指针，
+  block-diag 不满足保持 dense 回退，单源 API 不缓存，循环结束释放。
+- 新生产库 1520252 B sha256 `9070ba2d01ea3f3f29a1b1724af11802c5aedc5d80d28080f754f04e59adcaaa`
+  （host-only 重链复用 slave.o）；L8 Job12011625 c128 tile1/2 solve-only
+  1.082/1.123（前0.968/0.973）、c64 1.153/1.153（前1.018/1.014），all-in
+  2.207–2.794；L16 Job12011728 c128 multi2287.196/2276.561ms vs solve_total
+  2787.570/2783.191ms，solve-only1.219/1.223（前0.988/0.988），all-in2.407/2.385；
+  its/max_true/maxdiff0 不变、finite。M1–M3 共享批内核仍待做。
+
 ### 2026-12-26 — B2 弃用范围确认（BatchedLocalSchur/build_stencil_local）
 - 上游 `pyqcu.torch.tools._multigrid` 的 `BatchedLocalSchur`、
   `BatchedLocalWilsonClover`、`build_stencil_local` 属已弃用 local windowed

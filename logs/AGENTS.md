@@ -1287,3 +1287,4 @@
 - `v20261226230422.txt` — B6 上游差分套件入库 `pyqsw/testing/torch_upstream_diff.py` + unittest（83 tests，L8 76+20、L16 9 全 PASS）；无 C++/生产库改动。
 - `v20261226231132.txt` — A6 多 rank Legacy-MG 反周期相位扩展 Jobs12010478/12010554：L16 2-rank x-split phase(-1,1,1,-1) 与 4-rank xz-split phase(-1,1,-1,-1) Galerkin/solve/V-cycle 全 PASS。
 - `v20261226231856.txt` — B2 弃用范围审计：BatchedLocalSchur/build_stencil_local（N/A deprecated）实验性移植已回退未提交；工作树恢复，本地 83 tests；澄清 B3/B5 remaining 仅指已移植工具多进程对比。
+- `v20261226233224.txt` — A1 plain multi-RHS compact Clover 逆打包缓存 Jobs12011625/12011728：L16 c128 solve-only1.219/1.223（前0.988）、L8 c64 1.153、c128 1.082/1.123，maxdiff0；新生产库1520252B sha9070ba2d。

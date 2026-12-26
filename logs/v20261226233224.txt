@@ -1,0 +1,40 @@
+================================================================================
+时间: 2026-12-26 23:32 (v20261226233224)
+阶段: A1 plain multi-RHS 复用 compact Clover 逆打包缓存优化（Jobs12011625/12011728）
+================================================================================
+- 根因：`applyCloverBistabCgMultiRhsQsw` generic 路径逐 RHS 调用
+  `applyCloverBistabCgQsw`；单源 solver 每次对同一对 Clover 逆执行
+  `pack_clover_blockdiag`（检查 72 off-diag 行并拷贝 72 行；L16 c128
+  half_sites=65536 时每 RHS 约数百 MB 主机扫描/拷贝），4 RHS 重复 4 次。
+- 实现（`cpp/qsw/src/qsw_host.c`）：新增 `QswPlainPackCache g_plain_pack`：
+  * 仅 `applyCloverBistabCgMultiRhsQsw` generic 同步循环期间激活，绑定
+    dtype/half_sites/clover_ee_inv/clover_oo_inv 指针；单源 API 直接调用不缓存；
+  * 首个 RHS 打包后把 compact 指针移入 cache（`attempted/valid` 记录；
+    block-diag 不满足时 `valid=0` 保持 dense 回退），后续 RHS 命中直接复用
+    `msym_ee/msym_oo`，跳过重复扫描/拷贝；循环结束统一释放；
+  * mixed cache 路径/`sm_ok`/单源行为与 fail-closed 真残差不变。
+- 远端构建（host-only 重链复用 slave.o/qsw_hop_span.o）：
+  `swgcc -O3 -mhost -fPIC -DQSW_WITH_MPI -I.../mpi_current/include -Iinclude
+  -Isrc -c src/qsw_host.c -o build/qsw_host.o && swgcc -mdynamic -shared ...`；
+  生产库 `libpyqsw_qsw.so` 1520252 B，sha256
+  `9070ba2d01ea3f3f29a1b1724af11802c5aedc5d80d28080f754f04e59adcaaa`。
+- 验证（`probe_a1_mrhs_perf_iso.py`，B=4，单 rank，生产新库）：
+  * Job12011625（L8 8^3×16）：
+    - c128 tile1/2：multi 165.389/155.280ms vs 逐源 solve_total
+      178.980/174.355ms，solve-only speedup **1.082/1.123**（优化前
+      Job12005351 0.968/0.973），all-in **2.207/2.332**（前1.963/2.023）；
+      its[10,9,10,9]、max_true_rel3.085e-9、maxdiff0.0、finite；
+    - c64 tile1/2：multi 97.105/97.095ms vs solve_total111.957/111.942ms，
+      solve-only **1.153/1.153**（前1.018/1.014），all-in **2.794/2.769**
+      （前2.457/2.438）；its[8,7,7,7]、max_true_rel2.116e-7、maxdiff0.0、finite；
+  * Job12011728（L16 16^3×32 c128）：
+    - tile1/2：multi 2287.196/2276.561ms vs solve_total
+      2787.570/2783.191ms，solve-only **1.219/1.223**（优化前 Job12005300
+      0.988/0.988），all-in **2.407/2.385**（前1.953/1.928）；
+      its[9,9,10,9]、max_true_rel7.256e-9、maxdiff0.0、finite=True。
+- 结论：plain multi-RHS solve-only 从 0.97–0.99× 提升到 1.08–1.22×串行，
+  L16 c128 提速约 24%（相对优化前 multi 绝对值），数值与逐源单解仍逐位
+  maxdiff0、真残差/迭代不变；仍未实现 M1–M3 共享批内核（当前仍是串行
+  单源循环，下一步为共享 LDM/DMA 批内核）。
+- 远端备份源/库、patch/.b64、探针旧日志待清理；本地 tests/文档同步；
+  monitor b9vijk09x、独立守护 PID 2070、screen 保活正常。
