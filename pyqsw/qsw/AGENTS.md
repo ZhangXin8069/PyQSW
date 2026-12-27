@@ -727,3 +727,8 @@
   its/true_rel 与基线逐项一致，solve 217.645→180.158s、prod 249.540→
   211.077s（1.182×），48/48 st0/finite；最终库 sha `b60743fd…` smoke
   Job12054965 同残差；详见 `logs/v20261227155400.txt`。
+
+- 2026-12-27 16:00 多 rank 门禁：L8 4-rank grid(2,2,1,1) qsw Legacy-MG
+  facade（mixed c64 fine, mg_grid(2,2,2,2), 2 随机源）Job12055290 batch B=2
+  vs 单源 B=1 maxdiff=0、its[1,1]、rel1.02e-7/1.01e-7、finite/ok=True
+  （logs/v20261227160000.txt）。

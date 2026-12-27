@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-27 16:00 (v20261227160000)
+阶段: L32 batch fused Schur 优化多 rank 回归——L8 4-rank MG mrhs 差分
+================================================================================
+- 目的：为 L32 batch fused Schur 优化补 L8/L16 多 rank 门禁证据（区别于
+  L32 48 核组生产点测），覆盖 Gy=2 任意 4D 分块、c64 fine mirror、qsw native
+  Legacy-MG facade 批/单源路径数值一致性。
+- 方案/探针：`data/tmp/probe_mrhs_mg_mpi_l8.py`（远端
+  `pyqsw_sw/probe/probe_mrhs_mg_mpi_l8.py`）；L8 8^3×16，4-rank
+  grid(2,2,1,1)，local dims (4,4,8,16)，确定性可平移 gauge，2 个随机源；
+  `pyqsw.qsw.mrhs.MRHS` backend=qsw, solver=multigrid, levels=2,
+  dof=(12,4), mg_grid=(2,2,2,2), nv_iters=2, nv_tol=0.2, restart=10,
+  max_iter=60, coarse_max_iter=8, coarse_tol=1e-12, mass=0.1, csw=1.0,
+  atol=1e-5, acceptance_atol=1e-5, mixed_precision=True, seed=42,
+  boundary_phase=(1,1,1,-1)。
+- SW Job12055290（最终库 1588580B sha `b60743fd…`，4 MPE 单节点，
+  `-n 4 -cgsp 64 -share_size 2048`，直接 bsub python3）：
+  * `MRHS_MG_MPI grid=(2,2,1,1) ok=True batch_s=0.99 single_s=0.48
+    maxdiff=0.000e+00 norm=6.107e+00 finite=True its_b=[1,1] its_s=[1,1]
+    rel_b=['1.02e-07','1.01e-07']`；
+  * batch B=2（走新 batch fused Schur 路径）与单源 B=1（逐源路径）输出
+    逐位一致（maxdiff=0）；报告 fused_multi_rhs_kernel/mode 与收敛/有限性
+    全通过；作业 DONE。
+- 结论：优化路径在 Gy=2 多 rank 下数值/收敛通过；L32 生产及最终库 smoke
+  见 `logs/v20261227155400.txt`。
+- 文档/日志/任务书索引同步：新增本日志并更新 `logs/AGENTS.md`、
+  `logs/v20261227.txt`、qsw AGENTS、双语 docs/sync、skills 环境事实。

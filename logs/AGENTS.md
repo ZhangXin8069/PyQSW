@@ -1379,3 +1379,5 @@
 - `v20261227152500.txt` — qsw Legacy-MG facade `outer='fgmres'` 支持：新增 `_qsw_legacy_mg_outer_words` 编码（bicgstab 历史 raw0 默认保留；fgmres 写 FGMRES|MR|encode_mu_post；CA-GCR/Chebyshev/levels>2 fail-closed）；本地新增单测；SW L8 Job12053656 同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6 finite、fgmres 默认 its2 rel1.102e-5、CA-GCR NotImplementedError，total12.284s PASS。
 
 - `v20261227155400.txt` — L32 48CG 非均匀 MG 性能优化：根因 `dslash_fuse_ok` 限制 Gy/Gz=1 使 post-smoothing 退回逐 RHS 标量；新增 `dslash_batch_fuse_ok` 启用任意 4D 分块 batch fused Schur + `gauge_time_cache`；2-iter profile post3.171→2.491s/solve6.033→5.327s；全生产 point/MG 12 源 Job12054519 its/true_rel 不变、solve217.645→180.158s(-17.2%)、prod249.540→211.077s(-15.4%,1.182×)、48/48 st0 finite，反超 mixed point 1.204×；最终库 1588580B sha `b60743fd…` smoke Job12054965 同残差；备选 grid(16,1,1,3)/factors(2,4,4,4) Job12054767 2-iter solve4.462s 待全收敛。
+
+- `v20261227160000.txt` — L32 batch fused Schur 优化多 rank 门禁：L8 4-rank grid(2,2,1,1) mrhs qsw Legacy-MG（mixed c64 fine, mg_grid(2,2,2,2), 2 随机源）Job12055290 batch B=2 vs 单源 B=1 maxdiff=0.000e+00、its[1,1]、rel1.02e-7/1.01e-7、finite=True、ok=True；最终库 sha b60743fd…。

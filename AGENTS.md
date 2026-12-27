@@ -101,3 +101,7 @@ git ls-files -s -- refer/git-rep
   L32 point/MG 12 源 Job12054519 prod249.540→211.077s（1.182×，solve180.158s，
   its/true_rel 不变，48/48 st0 finite）；最终库 sha `b60743fd…`；详见
   `logs/v20261227155400.txt`。
+
+- 多 rank 门禁：L8 4-rank grid(2,2,1,1) qsw Legacy-MG `mrhs` batch B=2 vs
+  单源 B=1 maxdiff0/its[1,1]/rel1.0e-7/finite（Job12055290，最终库
+  `b60743fd…`）；详见 `logs/v20261227160000.txt`。

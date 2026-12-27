@@ -3360,3 +3360,8 @@
   1588580B sha `b60743fd6bcd82ec78e7d218aaa0e1c3eaf610c5258dac61bdf35c8b871491b9`
   2-iter smoke Job12054965 post2.474s/solve5.345s 同残差。备选 grid(16,1,1,3)/
   factors(2,4,4,4) Job12054767 2-iter solve4.462s 待全收敛验证。
+
+- L8 4-rank grid(2,2,1,1) qsw Legacy-MG mrhs facade 回归 Job12055290：
+  mixed c64 fine/mg_grid(2,2,2,2)/2 随机源，batch B=2 走新 batch fused
+  Schur 路径、单源 B=1 逐源路径，maxdiff=0.000e+00、its[1,1]、
+  rel1.02e-7/1.01e-7、finite=True、ok=True（最终库 sha b60743fd…）。

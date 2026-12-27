@@ -1573,3 +1573,10 @@
 > 1.204×；最终库 1588580B sha `b60743fd…` smoke Job12054965 post2.474s/
 > solve5.345s 同残差；备选 grid(16,1,1,3)/factors(2,4,4,4) Job12054767
 > 2-iter solve4.462s（-16.2%）待全收敛验证。
+
+> 2026-12-27 16:00 L32 batch fused Schur 优化 L8 多 rank 回归
+> （`logs/v20261227160000.txt`）：L8 4-rank grid(2,2,1,1) qsw Legacy-MG
+> mrhs facade（mixed c64 fine, mg_grid(2,2,2,2)，2 随机源）Job12055290：
+> batch B=2（新 fused batch 路径）vs 单源 B=1 maxdiff=0.000e+00、
+> its[1,1]、rel1.02e-7/1.01e-7、finite=True、ok=True，最终库 sha
+> `b60743fd…`。
