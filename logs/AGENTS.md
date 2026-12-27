@@ -1399,4 +1399,4 @@
 
 - `v20261227191500.txt` — 负结果：解除 v8 null-builder Gy/Gz 门禁对 L32 E4 无收益（null15.064 vs14.852s、prod181.671 vs179.981s +0.94%），已恢复生产库 a5a3c1a8 与原门禁；L8 Gy/Gz 4-rank 数值通过；源码未改。
 
-- `v20261227194000.txt` — §4.F 收尾后 SW 随机 L8 顶层门面回归 Job12063853（wrapper 内 source SWPyTorch；直接继承交互环境触发8GB malloc）：GAUSS finite、STOUT 8.892e-16、MATVEC 4.227e-14、LAP 3.972e-15、EIG eval3.886e-16/vec3.092e-15、PROD0，与 Job12052360 一致无回归；源码未改。
+- `v20261227194000.txt` — §4.F 收尾后 SW 随机 L8/L16 顶层门面回归：L8 Job12063853（GAUSS finite、STOUT8.892e-16、MATVEC4.227e-14、LAP3.972e-15、EIG eval3.886e-16/vec3.092e-15、PROD0）与 L16 Job12064007（GAUSS unitarity2.831e-13、STOUT4.750e-13、MATVEC finite、LAP7.161e-15、EIG qsw32.23s vs torch42.21s eval diff1.943e-16/vec2.075e-15）均与 §4.F 基线一致无回归；L16 mrhs mass=-0.277 近临界阶段按配额 bkill；源码/生产库未改。

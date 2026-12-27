@@ -1361,3 +1361,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   LAP_DIFF 3.972e-15/rel1.241e-16、EIG eval3.886e-16/vec3.092e-15
   （qsw1.511s vs torch2.332s）、PROD0、total41.928s；与 Job12052360 逐项一致
   无回归；生产库/本地源码未变，本地 103 tests OK。
+
+- 2026-12-27 19:45 §4.F 收尾后 SW 随机 L16 顶层门面复核（追加
+  logs/v20261227194000.txt）：Job12064007（wrapper 内 source SWPyTorch，
+  16^3×32，single rank）：GAUSS sec17.012/unitarity2.831e-13 finite；
+  STOUT unitarity4.750e-13/finite；MATVEC finite norm2.016261e3；
+  LAP_DIFF max7.161e-15/rel1.225e-16；EIG qsw32.230s vs torch42.206s，
+  eval1.443091773941e-1/res5.742e-7 一致，eval diff1.943e-16/vec2.075e-15；
+  与 §4.F 基线逐项一致。末尾 mrhs mass=-0.277 随机近临界阶段（已知慢/
+  病态）运行约1min 后 bkill 节约配额；mass0.1 已由 Job12051557 验证；
+  本地 103 tests OK，源码/生产库未变。

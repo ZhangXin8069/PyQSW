@@ -30,3 +30,17 @@
 
 - 清理与状态：删除远程 pyqcu_l8_scripts.tar 临时包；队列无活跃作业；生产库
   保持 sha `a5a3c1a8…`；本地 103 tests OK（1 skipped）；本地源码无改动。
+
+- 追加：SW 随机 L16 顶层门面复核（Job12064007，`probe_pyqcu_l16_sw.py`，
+  16^3×32，wrapper 内 source SWPyTorch，`-n 1 -cgsp 64 -share_size 2048`）：
+  * L16_GAUSS sec=17.012 finite=True unitarity=2.831e-13
+  * L16_STOUT sec=28.226 finite=True unitarity=4.750e-13 normmax=0.999991
+  * L16_MATVEC sec=35.887 finite=True norm=2.016261e+03
+  * L16_LAP_DIFF max=7.161e-15 rel=1.225e-16
+  * L16_EIG qsw sec=32.230 eval=1.443091773941e-01 res=5.742e-07；
+    torch sec=42.206 eval=1.443091773941e-01 res=5.742e-07；
+    EIG_DIFF eval=1.943e-16、vec=2.075e-15
+  * 与 §4.F 原始 L16 基线逐项一致，无回归。末尾 `mrhs` 混合精度阶段使用
+    mass=-0.277 随机近临界规范（已知慢/病态；mass=0.1 已于 Job12051557
+    验证 49it/rel2.364e-10），为节约配额在阶段运行 ~1min 后 bkill 终止
+    （Job12064007 KILLED），不等待 2000 iter；临时 tar 已清理。
