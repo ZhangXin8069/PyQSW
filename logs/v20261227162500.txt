@@ -63,3 +63,8 @@
   true_rel 8 源与默认逐项一致（1.011e-02..1.012e-02），st=0 finite，但
   post=1.439s（默认1.155s）、solve_total=4.292s（默认4.000s，慢7.3%）；
   fused clover 在 Gy/Gz v8 路径未获益，保持默认 `PYQSW_V8_FUSE=0`。
+
+- 补充 v8 Gt=2 回归（Job12056911，L8 4-rank grid(2,1,1,2) ldims(4,8,8,8)，
+  Gy=Gz=1，Gt=2，mixed c64 fine，mg_grid(2,2,2,2)，2 随机源）：
+  batch B=2 vs 单源 B=1 maxdiff=0.000e+00、its[1,1]、rel1.01e-7/1.01e-7、
+  finite=True、ok=True。

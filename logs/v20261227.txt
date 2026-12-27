@@ -1255,3 +1255,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   242.198s，-34.4%，1.525×）、raw169.722s，48/48 rank st0 finite；同场景
   mixed wall（prod246.625s/solve220.841s）MG v8 1.553×/1.748×；
   库 1588636B sha a5a3c1a8…；L32 laplace/MG v8 全 12 源复测尚未执行。
+
+- 2026-12-27 16:47 L8 4-rank grid(2,1,1,2)（Gy=Gz=1,Gt=2）v8 回归
+  Job12056911：batch B=2 vs 单源 B=1 maxdiff0、its[1,1]、rel1.01e-7/
+  1.01e-7、finite ok=True（见 logs/v20261227162500.txt）。
