@@ -1185,3 +1185,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   STOUT_DIFF=8.892e-16、both finite，matvec4.227e-14/lap3.972e-15/eigen
   eval3.886e-16 vec3.092e-15/prod0 全 PASS；更新日志
   logs/v20261227145700.txt。仅剩余 applyPlanQcd C ABI 与既有 C 性能边界。
+
+- 2026-12-27 15:10 §4.F 最后功能缺口 `pyqsw.einsum` C ABI `applyPlanQcd` 闭合
+  （详见 logs/v20261227151000.txt）：新增 `cpp/einsum/include/einsum_plan.h`、
+  `src/plan_core.cpp`、`src/sw_plan.cpp`（上游 greedy C++ 规划器移植），
+  `make.sh` 用 `swg++ -O3 -mhost -fPIC -std=c++17` 编译并用 `swg++ -mdynamic
+  -shared` 链接，移除 sw_host.c fail-closed 桩；本地临时 dylib 500 随机方程
+  path 与 Python greedy 100% 一致、cost/largest 与 contract_path(greedy) 一致；
+  SW Job12053064（swg++ 7.1.0）固定 12 方程 + `_native.plan` 3/3 + 随机
+  120/120 + 数值回归 44/44 全 PASS，limited/optimal 回落 None；本地 C4
+  278/278 保持；仅余既有 C 性能边界。

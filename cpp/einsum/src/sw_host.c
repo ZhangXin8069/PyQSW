@@ -10,9 +10,9 @@
  *   4. Expose the frozen C ABI from einsum_define.h via -mdynamic shared
  *      library exports.
  *
- * The Python planner stays in pure Python (applyPlanQcd fails closed with
- * status 1); the numerical work of every supported contraction runs on the
- * 64-core SW slave array.
+ * Greedy contraction planning is provided by sw_plan.cpp (ported from the
+ * upstream C++ planner); the numerical work of every supported contraction
+ * runs on the 64-core SW slave array.
  */
 #include <crts.h>
 
@@ -805,14 +805,6 @@ static int plan_total_bytes(long long plan_addr, size_t *total_bytes)
     if (header[2] <= 0 || (uint32_t)header[2] > SW_MAX_PLAN_BYTES) return 0;
     *total_bytes = (size_t)(uint32_t)header[2];
     return 1;
-}
-
-QCD_EINSUM_API int applyPlanQcd(long long set_ptrs, long long params)
-{
-    (void)set_ptrs;
-    (void)params;
-    /* Planning remains in pyqsw.einsum's pure-Python planner for this port. */
-    return QCD_STATUS_INVALID;
 }
 
 QCD_EINSUM_API int applyContractQcd(long long plan_addr, long long tensors,

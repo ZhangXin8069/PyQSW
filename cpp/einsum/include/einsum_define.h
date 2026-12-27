@@ -68,8 +68,9 @@ enum {
     QCD_SET_SIZE = 16
 };
 
-/* Planning is intentionally kept in the Python planner on the SW port for now:
- * applyPlanQcd fails closed (status 1), so the Python path planner is used.
+/* Contraction-path planning is implemented by the SW C++ greedy planner
+ * (src/plan_core.cpp + src/sw_plan.cpp, ported from PyQCD); unsupported
+ * planner/memory-limited requests return non-zero so Python can fall back.
  * The numerical execution entry points below run contraction steps on the SW
  * slave core array. */
 QCD_EINSUM_API int applyPlanQcd(long long set_ptrs, long long params);

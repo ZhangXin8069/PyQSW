@@ -1,0 +1,51 @@
+================================================================================
+时间: 2026-12-27 15:10 (v20261227151000)
+阶段: §4.F 收尾——pyqsw.einsum C ABI applyPlanQcd 移植与 SW 实测闭合
+================================================================================
+- 用户任务书 §4.F 最后功能缺口：`pyqsw.einsum` C ABI `applyPlanQcd`
+  （此前 fail-closed 桩，Python 默认规划/执行路径已 278/278 等价）。
+- 实现（不修改 refer/git-rep 子库，移植源码到本库）：
+  * `cpp/einsum/include/einsum_plan.h`：上游 `PlanSpec`/`PlanOutcome`/
+    `plan_contract` C++ 接口；
+  * `cpp/einsum/src/plan_core.cpp`：上游 greedy SSA 规划器核心（位集 key table、
+    duplicate/Hadamard 合并、greedy 候选、outer product、linearize、replay_cost）；
+  * `cpp/einsum/src/sw_plan.cpp`：由上游 `apply_plan.cpp` 适配的 `applyPlanQcd`
+    C ABI 编组与严格输入校验（保留冻结 ABI 地址/长度/输出缓冲校验，预算/alloc
+    失败映射 `QCD_STATUS_MEMORY`，非 greedy/内存受限返回非 0 供 Python 回落）；
+  * `cpp/einsum/src/sw_host.c`：移除 fail-closed 桩并更新文件头注释；
+  * `cpp/einsum/include/einsum_define.h`：更新规划器说明；
+  * `cpp/einsum/make.sh`：新增 `CXX=${SWCXX:-swg++}`，以
+    `swg++ -O3 -mhost -fPIC -std=c++17` 编译 `plan_core.cpp`/`sw_plan.cpp`，
+    链接使用 `swg++ -mdynamic -shared -fPIC`（带 C/SW slave 对象）。
+- 本地验证：
+  * 用本机 C++ 编译临时 `data/tmp/libsw_plan_test.dylib`（untracked）：
+    500 个随机方程 `applyPlanQcd` path 与 Python `_plan_py.greedy` 100% 匹配；
+    多个固定方程 path/opt_cost/largest_intermediate 与 `pyqsw.einsum.contract_path(
+    optimize='greedy')` 逐项相等；`_native.plan()` 走 native 返回一致，
+    memory_limit 请求回落 `None`。
+  * C4 `pyqcd.einsum` 278/278 回归保持（`PYQCD_EINSUM_PROFILE=0` 隔离本地
+    profile 缓存后复测 fail=0；见前序日志 `v20261227001125.txt`）。
+- SW 构建与计算节点验证：
+  * 工具链：`swg++ (GCC) 7.1.0 20170502 (swgcc-1307)`，
+    `source /usr/sw/SACA/setenv-All-SACA`，`bash cpp/einsum/make.sh` 成功，
+    产物 `cpp/einsum/libpyqswdeinsum_sw.so` 691402 B；
+  * Job12053064（bsub `-q q_sw_expr -shared -akernel -n 1 -cgsp 64 -share_size 2048`，
+    SWPyTorch Python 3.10）：
+    - `kupl.available()` True，`_native.backend_name() == 'kupl'`；
+    - 固定 12 方程 `PLAN_CASE ... ok=True` 全过（含 `ii->` unary/标量、
+      `ij,ij->ij` Hadamard、3/4-step 链、outer `i,j->ij`）；
+    - `_native.plan()` 3/3 匹配；`limited=None optimal=None` 回落；
+    - 随机整数标签差分 `PLAN_RANDOM passed=120/120`；
+    - 重新链接库后数值回归 `EINSUM_NUM passed=44/44`（float32/float64/
+      complex64/complex128，对照 `numpy.einsum`）；
+    - 最终 `EINSUM_PLAN_RESULT PASS`。
+- 文档/任务书同步：`cpp/einsum/AGENTS.md`、`pyqsw/einsum/AGENTS.md`、
+  `skills/pyqsw-env-switp/references/environment-facts.md`、
+  `docs/{en,zh}/{core,synchronization}.md`、`AGENTS.md`、`logs/v20261227.txt`、
+  `logs/AGENTS.md`。
+- 收尾验证：本地完整套件 95 tests OK（1 skipped）；项目包装
+  `skills/form/scripts/form-audit.sh` PASS（2 技能目录，豁免 9 项）；
+  data 边界 rc=0；`git diff --check` clean；Sphinx en/zh `-W` build rc=0。
+- 剩余边界：仅既有 C 性能/语义边界（非均匀 coarse 默认 per-RHS native、
+  L32 MG 与 mixed 总时长持平、Legacy-MG levels>2/outer 限制、CUDA/strict N/A），
+  以及 `pyqsw.einsum` 可选 CUDA GPU 后端不移植（SW N/A）。

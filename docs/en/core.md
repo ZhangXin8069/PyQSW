@@ -1137,4 +1137,4 @@ lap7.161e-15, eigen eval1.943e-16/vec2.075e-15, qsw eigen 32.25s vs torch
 (48 core groups, real LIME, top-level production+qsw stout+matvec+mrhs Legacy-MG
 12 sources): load11.114+stout3.606, matvec0.266, MG init4.880/solve51.743,
 total72.870s, fused=True, its 50/51, rel1.708e-9..5.163e-9, all finite.
-SWPyTorch torch Stout reference NaN fixed via a NumPy fallback (L8 qsw-vs-torch maxdiff8.892e-16); remaining `applyPlanQcd` C ABI and earlier C performance boundaries; see `logs/v20261227144300.txt`/`v20261227145700.txt`.
+SWPyTorch torch Stout reference NaN fixed via a NumPy fallback (L8 qsw-vs-torch maxdiff8.892e-16); `applyPlanQcd` C ABI now ported (C++ greedy planner `swg++ -std=c++17`, SW Job12053064 fixed/random/plan-dispatch/numeric PASS), with only earlier C performance boundaries remaining; see `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`.

@@ -1538,5 +1538,16 @@
 > report 一致；本地 95 tests OK（1 skip）、C4 278/278；SW 随机 L8/L16
 > matvec/lap/eigen diff ~1e-14/1e-15；L16 mrhs mixed mass0.1 PASS；物理 L24
 > Job12050807 顶层 production+stout+matvec+mrhs MG 12 源 total72.870s solve51.743s
-> rel≤5.163e-9 all finite；剩余 applyPlanQcd C ABI、SWPyTorch torch Stout NaN、
-> tune_solver 实机验证及既有 C 性能边界。
+> rel≤5.163e-9 all finite；SWPyTorch torch 参考 Stout 已由 NumPy fallback 修复，
+> `applyPlanQcd` C ABI 已补齐（`swg++ -std=c++17` 编译 C++ greedy 规划器，SW
+> Job12053064 固定 12 例/`_native.plan` 3/3/随机 120/120/数值 44/44 PASS），
+> 仅余既有 C 性能边界。
+
+> 2026-12-27 §4.F `applyPlanQcd` C ABI 闭合（`logs/v20261227151000.txt`）：
+> 将上游 `plan_core.cpp`/`apply_plan.cpp` 移植为
+> `cpp/einsum/src/{plan_core.cpp,sw_plan.cpp}` + `include/einsum_plan.h`；
+> `make.sh` 用 `swg++ -std=c++17` 编译主核 C++ 规划器；greedy path/cost/largest
+> 与 Python `contract_path(optimize='greedy')` 一致；非 greedy/内存受限请求
+> 返回非 0 回落 Python；本地临时 dylib 500 随机差分 PASS；SW 计算节点
+> Job12053064 固定 12 例 + `_native.plan` 3/3 + 随机 120 例 + 数值 44 例全 PASS；
+> 本地 C4 278/278 保持。

@@ -1373,3 +1373,5 @@
 - `v20261227145400.txt` — §4.F 收尾：qsw Legacy-MG `tune_solver` 实机 L8 11-arm 搜索 searched=True/samples=11/best=bicgstab 0.208s（Job12052071）；L16 mrhs mixed mass0.1 49it rel2.364e-10 PASS（Job12051557）；L16 mass=-0.277 随机近临界 fail-closed 说明。
 
 - `v20261227145700.txt` — SWPyTorch torch 参考 Stout 改用 NumPy fallback（sw_64 自动触发）；SW 随机 L8 Job12052360 qsw vs torch Stout maxdiff8.892e-16、all finite，matvec4.227e-14/lap3.972e-15/eigen3.886e-16/vec3.092e-15/prod0 全 PASS；仅剩余 applyPlanQcd C ABI 与既有 C 性能边界。
+
+- `v20261227151000.txt` — §4.F `applyPlanQcd` C ABI 闭合：移植上游 C++ greedy 规划器（`cpp/einsum/src/{plan_core.cpp,sw_plan.cpp}` + `include/einsum_plan.h`），`make.sh` 用 `swg++ -std=c++17 -mhost` 主核编译并链接；本地临时 dylib 500 随机差分匹配 Python greedy；SW 计算节点 Job12053064 固定 12 例/`_native.plan` 3/3/随机 120/120/数值回归 44/44 全 PASS；C4 278/278 保持；仅余既有 C 性能边界。

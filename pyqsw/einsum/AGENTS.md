@@ -39,5 +39,7 @@
   `bench_mixed.py`、`bench_specialized.py`（导入/模块名改为 pyqsw）；
   `python -m pyqsw.einsum.test --help` 与 `bench_generic --list` 可运行；
   C4 278/278 保持。
-- 仍未移植：`cuda/` 可选 GPU 后端（SW N/A）与 C ABI `applyPlanQcd`
-  （SW 构建仍 fail-closed；Python 默认规划器路径已与上游等价）。
+- 仍未移植：`cuda/` 可选 GPU 后端（SW N/A）。`applyPlanQcd` C ABI 已补齐：
+  `cpp/einsum/src/{plan_core.cpp,sw_plan.cpp}` 移植上游 greedy C++ 规划器（SW
+  `swg++ -std=c++17` 主核编译），固定/随机差分与 Python greedy 的
+  path/cost/largest 完全一致；SW 实测见 `logs/v20261227151000.txt`。

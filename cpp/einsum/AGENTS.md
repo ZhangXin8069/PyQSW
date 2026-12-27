@@ -1,17 +1,22 @@
 # AGENTS.md — cpp/einsum
 
-Sunway SW64 原生 `pyqsw.einsum` 后端。线程目标是把 Python 规划的 version-2 收缩计划
-交给计算节点的 64 个从核执行；规划仍由 `pyqsw/einsum/_plan_py.py` 完成。
+Sunway SW64 原生 `pyqsw.einsum` 后端。线程目标是把 version-2 收缩计划
+交给计算节点的 64 个从核执行；规划同时提供 Python `_plan_py.py` 与移植自
+PyQCD 的 C++ `applyPlanQcd` greedy 规划器（无内存限制；其它规划器/限制请求
+返回非 0，由 Python 回落）。
 
 ## 文件
 
 | 文件 | 说明 |
 |---|---|
 | `include/einsum_define.h` | 冻结 C ABI（与 Python ctypes 绑定共享，7 个入口与状态码） |
+| `include/einsum_plan.h` | C++ 规划器接口（`PlanSpec`/`PlanOutcome`/`plan_contract`） |
 | `src/sw_internal.h` | host→slave 参数结构（形状、标签、步长、GEMM 布局标志） |
 | `src/sw_host.c` | version-2 计划解析、执行状态机、从核 spawn/join、GEMM 布局分析 |
 | `src/sw_slave.c` | 从核入口与内核：通用 unary/pair + LDM/CRTS DMA 分块 GEMM |
-| `make.sh` | `swgcc` 构建脚本，产物 `libpyqswdeinsum_sw.so`（不入库） |
+| `src/plan_core.cpp` | 上游 greedy SSA 规划器核心（位集/key table/replay cost） |
+| `src/sw_plan.cpp` | `applyPlanQcd` C ABI 校验与 `PlanSpec` 编组 |
+| `make.sh` | `swgcc` + `swg++` 构建脚本，产物 `libpyqswdeinsum_sw.so`（不入库） |
 
 ## 构建与调用
 
@@ -21,14 +26,21 @@ bash cpp/einsum/make.sh               # 需要在 SW 工具链环境执行
 ```
 
 - host 与 slave 分别用 `swgcc -mhost -fPIC -c` / `swgcc -mslave -fPIC -c` 编译；
-- 链接使用 `swgcc -mdynamic -shared -fPIC`（`-mhybrid -shared` 在 swgcc 7.1.0 会报
+  C++ 规划器用 `swg++ -O3 -mhost -fPIC -std=c++17 -c` 编译（仅主核 C++）；
+- 链接使用 `swg++ -mdynamic -shared -fPIC`（`-mhybrid -shared` 在 swgcc 7.1.0 会报
   `gp-relative relocation against dynamic symbol __pagesize`，`-mhybrid_dynamic`
   不被识别）；
 - Python 侧由 `pyqsw/einsum/kupl/einsum.py`（ctypes 桥）加载 `libpyqswdeinsum_sw.so`，
   `PYQSW_EINSUM_SW_LIB` 可覆盖库路径。
-- `applyPlanQcd` 目前是 fail-closed 桩（返回状态 1）；Python 规划器产出计划后调用
-  `applyCompileQcd`/`applyCompiledQcd` 或 `applyContractQcd` 执行；不支持的输入返回
-  非 0 状态，上层回落到 Python 执行。
+- `applyPlanQcd` 已实现（`sw_plan.cpp` + `plan_core.cpp`，移植自上游
+  `apply_plan.cpp`/`plan_core.cpp`）：greedy、无内存限制时输出与 Python greedy
+  一致的 `(path, opt_cost, largest_intermediate)`；内存受限或非 greedy 请求返回非 0，
+  由 Python 回落；预算/分配失败返回 `QCD_STATUS_MEMORY`。规划调用后仍通过
+  `applyCompileQcd`/`applyCompiledQcd` 或 `applyContractQcd` 在从核执行。
+- SW 实测（2026-12-27 Job12053064，`swg++ 7.1.0 -std=c++17` 构建）：12 个固定
+  方程 path/cost/largest 全匹配 Python `contract_path(greedy)`，`_native.plan()`
+  3/3 匹配，120/120 随机整数标签差分匹配；memory-limited/optimal 回落 `None`；
+  重新链接后的数值回归 44/44 通过。
 
 ## 从核内核与性能
 

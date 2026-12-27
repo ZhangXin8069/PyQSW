@@ -276,9 +276,10 @@
 - 远端测试根：`$HOME/online/pyqsw_sw_test_20261223/pyqsw_sw/`（本地经 screen
   base64 上传的公开移植包 + `cpp/einsum` 源码）；原生库
   `cpp/einsum/libpyqswdeinsum_sw.so` 由仓库 `cpp/einsum/make.sh` 使用
-  `swgcc -mdynamic -shared` 构建，导出冻结 C ABI 7 个符号（`applyPlanQcd` 为
-  fail-closed 规划桩，规划仍由 Python `_plan_py.py` 完成；`applyContractQcd`/
-  `applyCompileQcd`/`applyCompiledQcd`/`applyDestroyQcd` 为数值入口）。
+  `swgcc`/`swg++ -mdynamic -shared` 构建，导出冻结 C ABI 7 个符号；2026-12-27 起
+  `applyPlanQcd` 由 `sw_plan.cpp`/`plan_core.cpp`（移植上游 greedy C++ 规划器，
+  `swg++ -std=c++17` 主核编译）实现，`applyContractQcd`/`applyCompileQcd`/
+  `applyCompiledQcd`/`applyDestroyQcd` 为数值入口。
 - 后端实现要点：从核二进制分块 GEMM 快速路径（LDM 三缓冲，TM=32/TN=32/TK=64；
   complex128 共约 80KB LDM），host/slave 分别编译并用 `-mdynamic -shared` 链接；
   slave 编译选项 `-O3 -mieee -msimd`。初版 slave 直接读写主存的通用内核在计算节点
@@ -3335,4 +3336,9 @@
 - 物理 L24 Job12050807（48 核组真实 LIME，顶层 API）：load11.114+stout3.606、
   matvec0.266、mrhs Legacy-MG init4.880+solve51.743、total72.870s，fused=True，
   12 源 its50/51 rel1.708e-9..5.163e-9 全 finite。
-- SWPyTorch torch 参考 Stout 已改纯 NumPy fallback（sw_64 自动）修复，L8 qsw vs torch maxdiff8.892e-16；qsw 原生 Stout L16 unitarity4.75e-13；`applyPlanQcd` C ABI 仍未实现；`tune_solver` SW 11-arm 已实机验证（Job12052071 随机 L8 init9.626s、searched=True/samples=11/total12.961s、best=bicgstab 0.208s）。
+- SWPyTorch torch 参考 Stout 已改纯 NumPy fallback（sw_64 自动）修复，L8 qsw vs torch maxdiff8.892e-16；qsw 原生 Stout L16 unitarity4.75e-13；`tune_solver` SW 11-arm 已实机验证（Job12052071 随机 L8 init9.626s、searched=True/samples=11/total12.961s、best=bicgstab 0.208s）。
+- `pyqsw.einsum` C ABI `applyPlanQcd` 已补齐：`swg++ 7.1.0 -std=c++17 -mhost` 编译
+  `plan_core.cpp`/`sw_plan.cpp` 并链接进 SW 原生库；SW 计算节点 Job12053064 验证
+  12 个固定方程 path/cost/largest 全匹配 Python `contract_path(greedy)`、
+  `_native.plan()` 3/3、120/120 随机整数标签差分、memory-limited/optimal 回落
+  `None`、重新链接后数值回归 44/44 PASS；生产库 C4 回归仍 278/278（本地）。

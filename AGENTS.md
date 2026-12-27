@@ -87,3 +87,7 @@ git ls-files -s -- refer/git-rep
   五大四阶段门面支持 `backend='qsw'` SW 原生后端与 `torch` 参考后端。
 - 测试入口补充 `pyqsw.testing.test_pyqcu_compat`（随机 torch 差分/公共导出/
   production/mrhs 兼容测试）；完整本地套件当前 95 tests OK（1 skipped）。
+- `pyqsw.einsum` C ABI `applyPlanQcd` 已补齐（`cpp/einsum/src/plan_core.cpp`、
+  `sw_plan.cpp`，`swg++ -std=c++17` 主核编译），SW 计算节点 Job12053064 验证
+  path/cost/largest 与 Python greedy 一致（固定 12/随机 120/`_native.plan` 3/
+  数值回归 44 全 PASS），仅余既有 C 性能边界；详见 `logs/v20261227151000.txt`。

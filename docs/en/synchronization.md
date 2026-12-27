@@ -1755,6 +1755,18 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > maxdiff0/report keys match; 95 local tests OK (1 skip), C4 278/278; SW random
 > L8/L16 matvec/lap/eigen diffs ~1e-14/1e-15; L16 mrhs mixed mass0.1 PASS;
 > physical L24 Job12050807 top-level production+stout+matvec+mrhs MG 12 sources
-> total72.870s solve51.743s rel<=5.163e-9 all finite; remaining applyPlanQcd C
-> ABI, SWPyTorch torch Stout NaN, tune_solver on-device validation, prior C
-> performance boundaries.
+> total72.870s solve51.743s rel<=5.163e-9 all finite; SWPyTorch torch Stout NaN
+> fixed via NumPy fallback, and `applyPlanQcd` C ABI ported (C++ greedy planner
+> compiled with `swg++ -std=c++17`; SW Job12053064 fixed 12 cases /
+> `_native.plan` 3/3 / random 120/120 / numeric 44/44 PASS); only prior C
+> performance boundaries remain.
+
+> 2026-12-27 §4.F `applyPlanQcd` C ABI closure (`logs/v20261227151000.txt`):
+> ported upstream `plan_core.cpp`/`apply_plan.cpp` into
+> `cpp/einsum/src/{plan_core.cpp,sw_plan.cpp}` + `include/einsum_plan.h`;
+> `make.sh` builds host C++ planner with `swg++ -std=c++17`; greedy path/cost/
+> largest match Python `contract_path(optimize='greedy')`; unsupported
+> planner/memory-limited requests fail closed for Python fallback; local
+> `libsw_plan_test.dylib` differential 500 random cases PASS; SW compute node
+> Job12053064 12 fixed + 3 `_native.plan` + 120 random + 44 numeric regression
+> PASS; C4 local 278/278 retained.
