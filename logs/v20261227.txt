@@ -405,6 +405,46 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   unittest（L8 96/96 + L16 9/9 diff0）；新增函数必须追加同输入差分/测试并记录
   同步矩阵证据；禁止以自洽代替参考差分。
 
+### 4.E 补齐与 cuda-qcu 的缺口（2026-12-27 用户新增，最高优先）
+
+- 目标：以 `refer/git-rep/PyQCU` 的 cuda-qcu C ABI 与 `pyqcu.mrhs` 高层门面为
+  基准，逐项补齐当前 pyqsw.qsw 未覆盖/仅部分覆盖的功能与接口；弃用项
+  （strict-MG/local-windowed strict builder/`BatchedLocalSchur`/
+  `build_stencil_local`）与 CUDA 专用调优/TileLang GPU 按用户约定 N/A，不算缺口。
+- 缺口清单（按优先级，逐项实现+差分+记录 Job/日志）：
+  1. **Python 高层 `mrhs`/`MRHS`/`dirac_mrhs` 门面缺失**：上游 `pyqcu.mrhs`
+     提供 give/init/run/end 四阶段共享 setup、`mrhs_batch` 源分组、分组内
+     persistent session/资产复用、`local_fermion_out_list_in_SCxyzt`/输入列表
+     原地写回、布局/连续性/dtype/grid 严格校验与 reports；pyqsw 尚无对应模块
+     （仅低层 `applyCloverBistabCgMultiRhsQsw` / `applyCloverMultigridMultiRhsQsw`）。
+     计划新增 `pyqsw/qsw/mrhs.py`（及导出），映射 SW native qsw 与 torch_backend，
+     支持 SolverControl/mixed_precision/levels/分批与 fail-closed 校验，补单元/上游差分。
+  2. **C ABI multi-RHS 参数与规模缺口**：plain `applyCloverBistabCgMultiRhsQsw`
+     `rhs_tile` 仍忽略、`n_rhs>16` 回退逐 RHS 串行、warm start 不走 batch；
+     wide-MG batch `n_rhs>16` 直接 invalid；非均匀 coarse 默认逐 RHS 原生 solver
+     而非常全 RHS fused coarse；per-RHS active mask/收敛冻结需完善与 cuda-qcu
+     一致。计划实现按 `rhs_tile`/上限自动分块 lockstep、warm start 分块、
+     arbitrary n_rhs 自动 tile、混合精度 batch 默认/可选策略对齐，并做 L8/L16
+     单/2/4-rank mrhs 差分。
+  3. **混合精度全功能对齐**：cuda-qcu c128+c64 fused multi-RHS（c64 mirror/
+     Krylov + c128 reliable-update true-residual batch、tile 分组、Legacy-MG
+     mixed coarse）目前 pyqsw 为 `PYQSW_CLOVER_MIXED=1`/`PYQSW_MG_FINE64=1`
+     opt-in 且 c128 API only；需补齐默认/统一配置、c64/c128 入口组合、
+     Legacy-MG mixed levels/outer modes与 mixed multi-RHS 性能/数值对齐，
+     阈值策略与 cuda-qcu/torch reference 逐项比较。
+  4. **共享 setup/session 生命周期与报告面**：cuda-qcu `QcuSession`/Krylov/
+     `native_multi_rhs_scope`/`native_rhs_tile`/`batch_kernel_granularity`/
+     `stop_reasons`/reports 等高层控制面未对齐；需在 pyqsw facade 中实现对应
+     会话状态、分组持久化与报告字段（不可实现项显式 fail-closed/N/A 并说明）。
+  5. **ABI 行为面审计**：51/51 符号虽已导出，但逐项核对 cuda-qcu 语义：
+     unsupported/非支持组合、outer modes、levels>2、warm start、残差口径、
+     fail-closed 消息/状态码；将确实属于 cuda-qcu 全功能的缺口补齐，不把
+     cuda 专用 tuning/TileLang GPU 或已弃用 strict 路径误计为缺口。
+  6. **验证门禁**：每项先 L8（8^3×16）再 L16（16^3×32）单/2/4-rank 数值差分
+     （与 torch/kupl 参考 maxdiff/rel/真残差/迭代一致）；本地 84 tests、C4
+     einsum 278/278、Sphinx -W、form/data/diff 检查；记录真实 SW Job/日志；
+     较大阶段 commit+tag+push~tag（origin gitlab），更新任务书/docs/AGENTS/skills。
+
 ### 4.C kupl-qcu / torch-qcu 逐项数值对比（C1–C4）
 - C1：L8/L16 harness 继续覆盖 cuda/kupl 分歧点（Clover mixed、MG coarse/fine
   精度、CA-GCR/CACG、Stout convention、parity layout、c64/c128 舍入），记录阈值/
@@ -498,6 +538,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 ## 9. 当前执行队列（下一轮监控起按序推进）
 
+0. **补齐与 cuda-qcu 缺口（2026-12-27 用户新增，最高优先，见 §4.E）**：
+   先做 Python 高层 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、
+   mrhs_batch 分组、SW native/torch backend 路由与严格校验），再补 C ABI
+   `rhs_tile`/任意 n_rhs 分块/warm-start batch、mixed precision 全路径对齐与
+   session/report 面；每项 L8/L16 差分 + 文档/日志/skills 同步。
 1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
    lockstep 已默认启用（env=0 回退），覆盖单 rank 与任意 4D 多 rank 分片；
    mixed multi-RHS 复用已优化（persistent workspace + row-major compact4/B=1
@@ -789,3 +834,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   fill0.618、apply1.643、contract1.008、demux0.011、abatch4）、solve2.815–2.819s、
   st=0、its[2,2]、true_rel8.506e-2/8.105e-2、finite=True、各 rank 一致（max_iter2
   smoke 未收敛预期）；无内存错误；详见 logs/v20261227091900.txt。
+
+- 2026-12-27 用户新增任务：**补齐与 cuda-qcu 的缺口**（§4.E + §9 第0项）：
+  Python 高层 mrhs 门面、C ABI rhs_tile/任意 n_rhs/warm batch、混合精度全功能、
+  session/report 面与 51 ABI 行为审计；弃用 strict-MG 与 CUDA 专用调优/TileLang
+  GPU 维持 N/A；每项 L8/L16 差分+文档/日志/skills 更新。

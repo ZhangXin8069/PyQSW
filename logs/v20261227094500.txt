@@ -1,0 +1,20 @@
+================================================================================
+时间: 2026-12-27 09:45 (v20261227094500)
+阶段: 用户新增任务——补齐与 cuda-qcu 缺口，纳入任务书 §4.E/§9 第0项
+================================================================================
+- 用户指令：“补齐与cuda-qcu的缺口,将此任务加入任务书”。
+- 已写入 logs/v20261227.txt：
+  * 新增 §4.E 补齐与 cuda-qcu 的缺口（最高优先）：清单覆盖（1）Python 高层
+    `pyqcu.mrhs`/`MRHS`/`dirac_mrhs` facade 缺失；（2）C ABI multi-RHS 的参数/
+    规模缺口（plain rhs_tile 忽略、n_rhs>16 串行、warm start batch、wideMG
+    n_rhs>16 invalid、非均匀 coarse 非全 RHS fused、active mask/freeze）；
+    （3）混合精度全功能对齐（cuda c128+c64 fused multi-RHS、c128 reliable
+    residual batch、Legacy-MG mixed、opt-in->全路径/c64-c128 组合）；（4）共享
+    setup/session 生命周期与 report/scope/tile 字段；（5）51 ABI 行为审计；
+    （6）L8/L16 单/2/4-rank 差分、84 tests、Sphinx/form/data、Job/日志门禁。
+  * §9 增加第0项优先队列，明确先做 `pyqsw.qsw.mrhs` 高层门面、再补 C ABI
+    chunking/rhs_tile/warm batch、mixed precision 全路径与 session/report 面。
+  * 弃用项 strict-MG/local-windowed strict builder 与 CUDA 专用调优/TileLang GPU
+    保持 N/A，不算入缺口。
+- 本记录仅更新任务书/日志索引/文档，无生产代码/库改动；后续按 §4.E 逐项实现
+  与验证。
