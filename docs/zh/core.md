@@ -925,3 +925,13 @@ st0 finite；对 mixed point（prod254.183s/solve226.216s）优势 1.529×/1.692
 factors(2,4,4,4) 全生产 Job12055593：solve156.634s、prod193.671s、
 its/conv/true_rel（≤5.745e-9）通过、48/48 st0 finite；v8 后
 grid(4,2,2,3) 更快，备选保留。详见 `logs/v20261227162500.txt`。
+
+**L32 wall/MG v8 生产验证（2026-12-27）：** Job12056638（48 核组，
+grid(4,2,2,3)，Tparts[24,24,16]，真实 L32 LIME，wall 12 源）：setup
+load7.730+compact0.746/stout3.562/clover1.253/null14.803/stencil1.346s；
+its=[63,63,60,60,60,63,63,63,62,60,62,62] 与基线 Job12045802 一致、conv全1、
+true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%，
+1.647×）、per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%，
+1.525×）、raw169.722s，48/48 st0 finite；对 mixed wall 基线
+（prod246.625s/solve220.841s）1.553×/1.748×。L32 laplace/MG v8 全 12 源
+尚未复测；详见 `logs/v20261227164100.txt`。

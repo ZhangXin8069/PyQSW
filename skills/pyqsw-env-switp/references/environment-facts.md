@@ -3382,3 +3382,9 @@
 - 负结果 Job12056469：L32 2-iter profile 下 `PYQSW_V8_FUSE=1`（v8 dslash
   内 fused Clover）true_rel 同默认但 post=1.439s/solve4.292s，较默认
   post=1.155s/solve4.000s 慢，保持默认关闭；见 logs/v20261227162500.txt。
+
+- L32 wall/MG v8 全 12 源生产 Job12056638（grid(4,2,2,3) Tparts[24,24,16]）：
+  setup load7.730+0.746/stout3.562/clover1.253/null14.803/stencil1.346s；
+  its/true_rel 与基线 Job12045802 逐项一致（max7.898e-9）；solve126.298s
+  （-39.3% vs 208.052s）、per10.525s、prod158.790s（-34.4% vs 242.198s）、
+  48/48 st0 finite，对 mixed wall 1.553×/1.748×；库 sha a5a3c1a8…。

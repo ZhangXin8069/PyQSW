@@ -1815,3 +1815,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) full production
 > Job12055593 solve156.634s/prod193.671s/48 ranks st0 finite/true_rel
 > <=5.745e-9, now slower after v8, kept as fallback.
+
+> 2026-12-27 16:41 L32 wall/MG v8 full 12-source production validation
+> Job12056638 (`logs/v20261227164100.txt`): iterations identical to baseline
+> [63,63,60,...], conv all1, true_rel identical item-by-item (max7.898e-9);
+> solve126.298s (-39.3% vs 208.052s), per10.525s, check10.932s, prod158.790s
+> (-34.4% vs 242.198s), raw169.722s, 48/48 st0 finite; vs mixed wall
+> 1.553x/1.748x; library sha `a5a3c1a8...`; L32 laplace/MG v8 full rerun
+> remains pending.

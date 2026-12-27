@@ -1245,3 +1245,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   profile true_rel 同默认、st0 finite，但 post1.439s/solve4.292s 慢于默认
   post1.155s/solve4.000s，保持默认 `PYQSW_V8_FUSE=0`；追加日志
   logs/v20261227162500.txt。
+
+- 2026-12-27 16:41 L32 wall/MG v8 全 12 源生产验证 Job12056638
+  （详见 logs/v20261227164100.txt）：48 核组 grid(4,2,2,3)/Tparts[24,24,16]，
+  setup load7.730+compact0.746/stout3.562/clover1.253/null14.803/stencil1.346s；
+  its=[63,63,60,60,60,63,63,63,62,60,62,62] 与基线完全一致，conv全1，
+  true_rel 与基线逐项一致（max7.898e-9）；solve126.298s（基线208.052s，
+  -39.3%，1.647×）、per_src10.525s、check10.932s、prod158.790s（基线
+  242.198s，-34.4%，1.525×）、raw169.722s，48/48 rank st0 finite；同场景
+  mixed wall（prod246.625s/solve220.841s）MG v8 1.553×/1.748×；
+  库 1588636B sha a5a3c1a8…；L32 laplace/MG v8 全 12 源复测尚未执行。

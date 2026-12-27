@@ -1593,3 +1593,10 @@
 > 备选 grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) 全生产
 > Job12055593 solve156.634s/prod193.671s/48 rank st0 finite/true_rel
 > ≤5.745e-9，v8 后 slower，保留备选。
+
+> 2026-12-27 16:41 L32 wall/MG v8 全 12 源生产验证 Job12056638
+> （`logs/v20261227164100.txt`）：its 与基线一致 [63,63,60,...]、conv全1、
+> true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%）、
+> per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%）、
+> raw169.722s，48/48 st0 finite；对 mixed wall 1.553×/1.748×；库 sha
+> `a5a3c1a8…`；L32 laplace/MG v8 未复测。

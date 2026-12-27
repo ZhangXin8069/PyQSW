@@ -1179,3 +1179,13 @@ library 1588636B sha `a5a3c1a8...`. Alternative grid(16,1,1,3)/
 Tparts[24,16,24]/factors(2,4,4,4) full production Job12055593: solve156.634s,
 prod193.671s, its/conv/true_rel (<=5.745e-9) pass, 48/48 st0 finite; now
 slower than v8 grid(4,2,2,3), kept as fallback. See `logs/v20261227162500.txt`.
+
+**L32 wall/MG v8 production validation (2026-12-27):** Job12056638 (48 core
+groups, grid(4,2,2,3), Tparts[24,24,16], real L32 LIME, wall 12 sources):
+setup load7.730+compact0.746/stout3.562/clover1.253/null14.803/stencil1.346s;
+its=[63,63,60,60,60,63,63,63,62,60,62,62] identical to baseline Job12045802,
+conv all 1, true_rel identical item-by-item (max7.898e-9); solve126.298s
+(baseline208.052s, -39.3%, 1.647x), per10.525s, check10.932s, prod158.790s
+(baseline242.198s, -34.4%, 1.525x), raw169.722s, 48/48 st0 finite; vs mixed
+wall baseline (prod246.625s/solve220.841s) 1.553x/1.748x. L32 laplace/MG v8
+full 12-source rerun remains pending; see `logs/v20261227164100.txt`.

@@ -112,3 +112,8 @@ git ls-files -s -- refer/git-rep
   prod166.186s（较无 v8 -25.8%/-21.3%，对 mixed 1.529×）、48/48 st0 finite；
   库 1588636B sha `a5a3c1a8…`；备选 grid(16,1,1,3) Job12055593
   solve156.634s/prod193.671s 全通过但较慢；详见 `logs/v20261227162500.txt`。
+
+- L32 wall/MG v8 全 12 源 Job12056638：its/true_rel 与基线一致
+  （max7.898e-9），solve126.298s/prod158.790s（较无 v8 +基线分别 -39.3%/
+  -34.4%，对 mixed wall 1.553×/1.748×），48/48 st0 finite；L32 laplace/MG
+  v8 复测待配额；详见 `logs/v20261227164100.txt`。

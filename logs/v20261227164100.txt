@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-27 16:41 (v20261227164100)
+阶段: L32 48 核组 wall/MG v8 路径全 12 源生产验证
+================================================================================
+- 目的：在 L32 point/MG v8 生产验证（Job12056115）后，补充 wall 源场景回归，
+  验证 v8 Gy/Gz 路径对不同源类型数值/收敛/性能一致。
+- SW Job12056638（48 核组，grid(4,2,2,3)，Tparts[24,24,16]，真实 L32 LIME，
+  wall 12 源，MG fresh E4/block4/nv3/nv_tol0.1/restart20/batch8+4/
+  max_iter80/tol1e-8/nu_pre1/nu_post28/coarse_max8/coarse_tol1e-16，
+  `PYQSW_MG_FINE64=1`，库 1588636B sha
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`）：
+  * setup：load7.730+compact0.746s、stout3.562+clover1.253s、null14.803s、
+    stencil1.346s；
+  * its=[63,63,60,60,60,63,63,63,62,60,62,62]，与基线 wall/MG Job12045802
+    完全一致；conv 全 1、true_rel=['6.886e-09','4.472e-09','6.201e-09',
+    '7.898e-09','6.312e-09','5.560e-09','4.435e-09','6.591e-09','6.519e-09',
+    '6.688e-09','5.512e-09','5.542e-09']（max 7.898e-9）与基线逐项一致；
+  * solve_total=126.298s（基线208.052s，-39.3%，1.647×）、per_src=10.525s
+    （基线17.338s）、check=10.932s（基线11.136s）、prod_total=158.790s
+    （基线242.198s，-34.4%，1.525×）、raw=169.722s（基线253.334s）；
+    48/48 rank st=0/finite=True；
+  * 同场景 mixed wall 基线 Job12046489 prod246.625s/solve220.841s，MG v8
+    prod 1.553× / solve 1.748× 优势。
+- 说明：L32 laplace/MG 用 v8 的完整 12 源复测尚未执行（配额限制）；point
+  与 wall 两场景已通过全 12 源与独立真残差验收。
+- 同步：新增本日志并更新 logs/AGENTS.md、任务书、AGENTS/docs/skills；
+  本地 96 tests OK（1 skipped）、Sphinx en/zh -W rc=0、form audit/data/
+  large-file/diff 检查通过；commit+tag stab36+push。

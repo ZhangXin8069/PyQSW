@@ -744,3 +744,9 @@
   48/48 st0 finite；库 sha `a5a3c1a8…`。备选 grid(16,1,1,3) 全验证
   Job12055593 prod193.671s/solve156.634s，保留备选。详见
   `logs/v20261227162500.txt`。
+
+- 2026-12-27 16:41 L32 wall/MG v8 全 12 源 Job12056638：setup load7.730+
+  0.746/stout3.562/clover1.253/null14.803/stencil1.346s；its 与基线一致
+  [63,63,60,...]、conv全1、true_rel 逐项一致（max7.898e-9）；solve126.298s
+  （-39.3%）、per10.525s、check10.932s、prod158.790s（-34.4%）、48/48 st0
+  finite，对 mixed wall 1.553×/1.748×；库 sha a5a3c1a8…（logs/v20261227164100.txt）。
