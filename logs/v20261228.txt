@@ -238,7 +238,7 @@
 - 关闭判据：新增/适配的上游公开与私有契约测试在本地（及必要的 MPI/worker 场景）
   PASS，N/A 项显式记录；文档/测试说明/技能同步。
 
-### G8. SW LDM/资源利用 KPI 审计与补齐【必须完成】
+### G8. SW LDM/资源利用 KPI 审计与补齐【已完成，2026-12-28，`logs/v20261228030800.txt`】
 - 逐内核审计默认 LDM 使用是否达到最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；
   用 `ldmreport` 验证静态/动态 ≤256 KiB，记录有效 payload、DMA calls/tile、
   spawn/join、带宽/GFLOPS/核组活跃率 KPI；对未充分利用的内核给出优化实现或明确
@@ -289,7 +289,7 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`bfgb6m9gj`（command: `while true; do sleep 100; echo
+   - 会话级 Monitor 任务：`bi8tz38rf`（command: `while true; do sleep 100; echo
      "继续推进.任务书为[logs/20261228.txt]"; done`；`bg9s1n9iz`/`b701xqg0z`/
      `bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5` 已按 30m 到期立即重派；
      30 分钟到期后必须立即重派并更新本项）；
@@ -348,7 +348,12 @@
    归约 2.30–178.25×（f64 256³ 178.25×、c128 128³ 14.42×、chain3 15.53×、
    bmm 16.14×）；trace/diag/transpose 小算子 1.15–1.27×（<1ms Python/调度开销
    边界已记录）；历史生产 GEMM 45–1141× 保持；C4 278/278 PASS；无 C 代码改动。
-4. **G8 SW LDM/资源利用 KPI 审计**：全内核 LDM/ldmreport/KPI 补齐与必要优化。
+4. ~~**G8 SW LDM/资源利用 KPI 审计**~~【已完成，2026-12-28，`logs/v20261228030800.txt`】：
+   远程 ldmreport 验证 qsw_ldm_pool225024B/private225088B≤256KiB（swld静态251656B）；
+   逐项审计 active LDM 内核（dslash tiled/batch/mr/halo、Clover make/apply、Stout、
+   Gauss、MG transfer/ortho/coarse/coarse-wide/tagged/v8/SoA）池占用/动态 tile/
+   回退/几何约束理由；汇总既有 DMA 28.54/43.61/23.89GB/s、116.85GFLOPS、L24/L32
+   KPI 与 spawn/join/p1/mpi/p2 实测；无 C 代码改动，生产库 sha8ab0377d…。
 5. **G5 真实 SWPyTorch L16 标准规模对比**：B5/B1/B3 优化参考/预算后实机 2-MPE。
 6. **G4 L48 全矩阵生产验证**：单节点/跨节点、多源、MG/mixed，按配额分批。
 7. **G1 本地参考 `refer/BlendingSystem` 工作流**：保密边界内入口/运行/数值对比/去敏测试。

@@ -1701,3 +1701,11 @@
 > transpose 512² 小算子 1.15–1.27×（<1ms Python/规划开销边界记录）；历史生产
 > GEMM 45–1141× 保持；C4 278/278 PASS；无 C 代码改动；生产库 sha `8ab0377d...`；
 > 详见 `logs/v20261228030200.txt`。
+
+> **2026-12-28 G8 LDM/资源利用 KPI 审计收口**：远程 ldmreport 验证
+> qsw_ldm_pool225024B/private225088B≤256KiB（swld251656B）；逐项审计 active LDM
+> 内核（tiled/mr/halo/batch dslash、Clover make/apply、Stout、Gauss、MG
+> transfer/ortho/coarse/coarse-wide/tagged/v8/SoA）池使用/动态 tile/回退/几何约束；
+> 汇总既有 KPI（DMA28.54/43.61/23.89GB/s、116.85GFLOPS、L24 Job11896528
+> spawns974/p1-p2/MPI、L24/L32 生产）；无 C 代码改动，生产库 sha `8ab0377d...`；
+> 详见 `logs/v20261228030800.txt`。

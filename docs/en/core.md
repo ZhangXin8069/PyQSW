@@ -1416,3 +1416,25 @@ recorded).  Historical production-size GEMM baselines (Job11783943: f64 45.57x/
 1140.61x, c128 208.78x, bmm 3.67x) unchanged.  C4 parity 278/278 PASS; no C
 code changes were needed; production library unchanged (sha `8ab0377d...`);
 details `logs/v20261228030200.txt`.
+
+## 2026-12-28 G8 SW LDM/resource KPI audit
+
+Remote `ldmreport build/qsw_slave.o` confirms the shared `qsw_ldm_pool` is
+225024 B (private total 225088 B ≤262144 B; shared 0 B; swld static 251656 B).
+All active LDM kernels were audited: tiled/multi-rank/halo dslash and batched
+c64/c128 dslash dynamically fill the 225024 B pool with maximum z-tiles/chunks
+(3x75008 B buffers for tiled; `(12B+12+9)*span*elem`, c128 `(12*b_chunk+21)`
+limit for batch); Clover make/Stout/Gauss use fixed per-site footprints
+(333*Ht, 144*Ht, 72*Ht complex) bounded by the pool with outHt tiling/fallback;
+MG transfer/ortho stream per-block/per-column (`K*elem<=POOL`), coarse dslash
+uses `(5E+1)*T`, coarse-wide line-stream `(10E+1)*Z*T*elem+2*Z*T*8` with
+`(29E+1)*T` fallback; v8/SoA experiment paths validate `POOL_SAFE` dynamically;
+Clover apply selects max fitting site chunks.  Existing measured KPIs: single
+CG DMA contiguous RW 28.54 GB/s, read 43.61 GB/s, strided 23.89 GB/s, 64-slave
+double 116.85 GFLOPS; L24 dslash effective 13.4 GB/s/rank (56% strided) with
+p1/mpi/p2 0.456/0.319/1.588 ms per spawn (Job11896528, spawns974/243it); dslash/
+Clover effective 15-19 GB/s (63-80% strided); L32 48CG production grid(4,2,2,3)
+prod_total158.790 s with 48/48 active core groups.  Fixed-footprint kernels are
+limited by array geometry and strided bandwidth rather than spare LDM capacity;
+no C code changes; production library sha `8ab0377d...`; details
+`logs/v20261228030800.txt`.

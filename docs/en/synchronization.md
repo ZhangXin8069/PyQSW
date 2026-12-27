@@ -1943,3 +1943,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 512^2 cases 1.15x-1.27x (<1ms Python/planning boundary recorded); historical
 > production GEMM 45x-1141x preserved; C4 parity 278/278 PASS; no C changes;
 > production library sha `8ab0377d...`; see `logs/v20261228030200.txt`.
+
+> **2026-12-28 G8 LDM/resource KPI audit closure**: remote ldmreport verifies
+> qsw_ldm_pool 225024 B / private 225088 B <= 256 KiB (swld static 251656 B);
+> audited all active LDM kernels (tiled/mr/halo/batch dslash, Clover
+> make/apply, Stout, Gauss, MG transfer/ortho/coarse/coarse-wide/tagged/v8/SoA)
+> for pool usage, dynamic tile/chunk sizing, fallbacks and geometry limits.
+> Recorded existing KPIs (DMA 28.54/43.61/23.89 GB/s, 116.85 GFLOPS, L24
+> Job11896528 spawns974/p1-p2/MPI, L24/L32 production).  No C changes;
+> production library sha `8ab0377d...`; see `logs/v20261228030800.txt`.

@@ -3536,3 +3536,15 @@
   8.82x; small trace/diag/transpose 512^2 1.15x/1.25x/1.27x (<1ms dispatch
   boundary); C4 parity 278/278 PASS; no C code changes; production library
   unchanged 1,614,911 B sha 8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0.
+
+- G8 LDM/KPI audit (2026-12-28): remote `ldmreport build/qsw_slave.o` gives
+  qsw_ldm_pool size 225024 B, private total 225088 B (<=262144 B), shared 0 B;
+  swld static 251656 B.  Active kernels audited: tiled/mr/halo dslash 3x75008 B
+  buffers, batch dslash (12B+12+9)*span*elem / c128 (12*b_chunk+21) dynamic max
+  z-tile, Clover make 333*Ht, Stout 144*Ht, Gauss 72*Ht, MG transfer/ortho
+  block/one-column streaming, coarse dslash (5E+1)*T, coarse-wide
+  (10E+1)*Z*T*elem+2*Z*T*8 fallback (29E+1)*T, v8/SoA POOL_SAFE checks,
+  Clover apply max-site chunk.  Existing KPI: DMA contiguous RW28.54/read43.61/
+  strided23.89 GB/s, 116.85 GFLOPS; L24 Job11896528 dslash spawns974/243it,
+  p1/p2/mpi 0.444/0.311/1.547 s (per spawn 0.456/0.319/1.588 ms), ~13.4 GB/s/rank
+  (56% strided); L24/L32 production KPI; no C changes; library sha 8ab0377d....

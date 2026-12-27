@@ -1119,3 +1119,20 @@ trace/diag/transpose 等 512² 小算子 1.15–1.27×（<1ms Python/调度开�
 历史生产尺寸 GEMM 基线（Job11783943 f64 45.57×/1140.61×、c128 208.78×、bmm
 3.67×）保持；C4 278/278 PASS；本轮无 C 代码改动，生产库不变
 （sha `8ab0377d...`）；详见 `logs/v20261228030200.txt`。
+
+## 2026-12-28 G8 SW LDM/资源利用 KPI 审计
+
+远程 `ldmreport build/qsw_slave.o` 验证：`qsw_ldm_pool` size225024B，private total
+225088B≤262144B，shared0B；`swld` 静态251656B。逐项审计 active LDM 内核：z-tiled/
+multi-rank/halo dslash 与 c64/c128 batch dslash 动态填满225024B 池（tiled 3×75008B；
+batch `(12B+12+9)*span*elem`/c128 `(12*b_chunk+21)` 选最大 z-tile/chunk）；Clover
+make/Stout/Gauss 按每 site 固定行数（333*Ht、144*Ht、72*Ht complex）受池上限并
+按 outHt 分块/回退；MG transfer/ortho 按 block/单列流式（`K*elem<=POOL`），coarse
+dslash `(5E+1)*T`，coarse-wide 线流式 `(10E+1)*Z*T*elem+2*Z*T*8`、回退 `(29E+1)*T`；
+v8/SoA 实验路径动态检查 `POOL_SAFE`；Clover apply 动态满池 site 分块。既有 KPI：
+单核组 DMA contiguous RW28.54GB/s、read43.61GB/s、strided23.89GB/s、64从核 double
+116.85GFLOPS；L24 dslash 有效13.4GB/s/rank（strided56%），Job11896528 spawns974/
+243it、p1/mpi/p2=0.456/0.319/1.588ms；dslash/Clover 有效15–19GB/s（63–80%）；
+L32 48CG grid(4,2,2,3) prod_total158.790s、48/48核组 active。固定 footprint 内核
+受阵列几何与 strided 带宽限制而非剩余 LDM 容量；无 C 代码改动，生产库 sha
+`8ab0377d...`；详见 `logs/v20261228030800.txt`。

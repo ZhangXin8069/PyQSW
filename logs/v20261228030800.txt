@@ -1,0 +1,60 @@
+# 2026-12-28 G8 SW LDM/资源利用 KPI 审计与补齐
+
+状态：完成代码级全内核 LDM 布局审计、远程 `ldmreport` 验证与既有实测 KPI 汇总；
+本轮未改 C 代码（所有 active LDM 内核默认使用 `QSW_LDM_POOL_BYTES=225024 B` 最大
+安全池或按几何上界动态填池；固定 footprint 内核已给出算法/几何约束理由，未发现
+可由增大静态池直接解决的瓶颈）。
+
+## 1. ldmreport 与池常量（SW 登录节点 swld/ldmreport，2026-12-28 03:06）
+
+- 远程 `ldmreport build/qsw_slave.o`（当前 G2 库对应 slave 对象）：
+  - `indx:0 addr:0x40 size:225024 name:qsw_ldm_pool`
+  - `LDM local max align: 64B, data num:1, total size: 225088B（private）`
+  - `ALL LDM SIZE: 225088B(private), 0B(shared)` ≤ 262144B（256 KiB）。
+  - `lswld` 静态空间 251656B（<262144B，余量 10488B）；`qsw_internal.h`:
+    `QSW_LDM_POOL_BYTES=225024`, `QSW_LDM_BUF_BYTES=75008`,
+    `QSW_LDM_POOL_SAFE_BYTES=224768`（64B 对齐/头部余量）。
+- 硬性约定保持：默认池为最大运行安全容量 225024B；禁止无 ldmreport 验证改大或
+  默认退回 96 KiB；所有内核动态分段/回退保证不越池。
+
+## 2. Active LDM 内核逐项审计（Strict-MG 已按用户指令弃用 N/A，不计入）
+
+| 内核（源文件） | 默认 LDM 布局/需求 | 池利用与回退/约束 |
+|---|---|---|
+| Wilson dslash z-tiled / multi-rank / halo phase1（`qsw_dslash_ldm_tiled*.h`, `qsw_dslash_halo_phase1.h`） | 3×`QSW_LDM_BUF_BYTES`=225024B：source+gauge+output，`max_span=BUF/(12*elem)` | 动态 z-tile 选最大可容 span（c128 390/c64 781 上限），逐方向 gauge 复用；tile 超限自动回退逐 site 标量路径；满池 |
+| 多 RHS dslash batch c64/c128（`qsw_dslash_batch_ldm*.h`） | `(12*B+12+9)*span*elem <= POOL`（c128 `(12*b_chunk+21)*span*elem`） | 取最大可容 z-tile/混合行切分（X*Y∈(64,128) 时 64 全行+64 半行/64 slaves）；B chunk 按池上限自动收缩；gauge 每方向每 chunk 重载一次并跨 RHS 复用；满池 |
+| Clover make（`qsw_clover_make_ldm.h`） | 333*Ht*elem：C 72 + A 144 + F 9 + W 108 行（去重邻块） | `333*Ht*elem <= POOL`；超限按 outHt 分块；L8/L16/L24/L32 全部命中；逐 site 输出 144 行受 Clover 阵列几何固定，增加多 site tile 需重排全局 compact 布局，DMA 已是长行 strided 带宽主导 |
+| Stout（`qsw_stout_ldm.h`） | 144*Ht*elem：C 72 + S 9 + W slots + 输出 | `144*Ht*elem <= POOL`；固定 per-site 72-link 重建/输出格式；L8-L48 Ht≤64 时 c128 147456B ≤池；DMA 长行与 3×3 投影/指数计算主导，无法用剩余 LDM 直接减流量 |
+| Gauss（`qsw_gauss_ldm.h`） | 72*Ht*elem：输出 72 行中心块 | `72*Ht*elem <= POOL`；c128 L48 Ht32=36864B；生成后一次 72 行 strided DMA 写回，几何上仅需 72 行，剩余容量无法减少 Gauss 随机/矩阵指数计算 |
+| MG restrict/prolong（`qsw_mg_transfer_ldm.h`） | 12*Nsp*Tf + E*12*Tf + 输出/临时，`<=POOL` 动态 | 超限 scalar fallback；块局部 CGS2 一列 `K*elem<=POOL`（支持 E=20/4^4，c128 48KiB），逐列流式避免全 E 常驻；固定 block 几何约束 |
+| MG local orthogonalize（`qsw_mg_ortho_ldm.h`） | 单列 local_dim*elem <= POOL | 与 CUDA CGS2 对齐仅常驻一列，前一列从全局输出读；大 E 不放大 LDM；约束为算法列流式 |
+| MG coarse dslash（`qsw_mg_coarse_dslash_ldm.h`） | (5E+1)*T*elem <= POOL；中心+fwd/bwd+hop0/1 | 按几何上界检查，超限 fail-closed/回退 scalar；E/ T 由 coarse 几何决定 |
+| MG coarse wide 33-point（`qsw_mg_coarse_wide_ldm.h`） | 主路径 line-stream：`(10E+1)*Z*T*elem + 2*Z*T*8 + 128 <= POOL`；回退 `(29E+1)*T*elem <= POOL` | 主路径 9 邻 x/y 线窗口+系数 mbuf 常驻，每 slot 一次 strided DMA 覆盖整 Z*T（DMA calls/tile 降低约 12×）；超限回退逐 site 块；线流式满池 |
+| MG transfer/transition、tagged builder、ortho 全量（`qsw_host.c`/`qsw_slave.c`） | 复用 transfer/coarse-wide/clover-apply LDM 内核；tagged contract/demux 使用 LDM `acc/ntags/rhs`（要求 `(33*33*4+33*2)*8 = 35520B` + E runs 等，检查 <=POOL） | 固定 host 小工作集 <=35KB，主开销为 33 probes 的 S 应用（走 dslash/clover LDM）；E>16 逐列 demux 控制 LDM 占用并支持 4^4 大 block |
+| v8 8-RHS / SoA 实验路径（`qsw_simd_v8_ldm.h`, `qsw_simd_soa_ldm.h`） | `max_sites=QSW_LDM_POOL_SAFE_BYTES/(...)`；动态 z-tile 匹配 `POOL`；向量/Clover LDM 双/多缓冲 | opt-in 实验：L24 batch8 受 DRAM 向量流量限制（~4GB/s/rank vs 单源23GB/s），保持默认关闭；启用时池检查严格 fail-closed |
+| Clover apply / compact LDM（`qsw_slave.c` 对应模板） | 72-row blockdiag 或 144-row dense；`(72+12)/ (72+12+12)*max_sites*elem <= POOL` | 动态 max_sites 选满池 site 分块；site-major/compact3/compact4 复用；多 RHS batch 共享 clover 权重加载 |
+
+- 结论：所有内存敏感 active 内核默认按 `QSW_LDM_POOL_BYTES` 选最大 tile/chunk
+  或按固定几何上界受检；未发现“默认缩回小池/静态常量浪费大部分池”的 active 内核。
+  剩余容量受限的解释：Gauss/Stout/Clover make 的每 site 行数由阵列布局固定，增大
+  常驻 site 数无法减少同量 strided 读/写与 3×3 计算；MG 传递/正交固定 block/列
+  流式；dslash/batch/wide 已动态填满池。相关 KPI 瓶颈已由实测定位为 strided DMA
+  带宽（15–19GB/s vs 峰值23.89GB/s）与跨核/DRAM 向量流量，而非 LDM 容量。
+
+## 3. 实测 KPI 汇总（引用既有 SW 作业与日志）
+
+- 单核组 DMA/计算微基准：contiguous get+put 28.54 GB/s、contiguous read 43.61 GB/s、
+  strided gather+scatter 23.89 GB/s、64 从核 double 复数计算 116.85 GFLOPS
+  （`logs/v20261225.txt` §KPI；活跃从核 64/64、核组 1/6 微基准）。
+- L24 6CG 生产 profile（Job11896528，c64 混合 round1 243it）：msym_dslash 2.296s、
+  Clover 0.547s、other0.385s；dslash spawns=974（约4.0 spawn/join per iter），p1
+  0.444s/mpi 0.311s/p2 1.547s（p2 67%）；每 spawn 约13.4GB/s/rank（strided 峰值
+  56%）；MPI halo 占 dslash 13.5%。
+- LDM 优化后代表性能（历史日志）：8³×16 c128 dslash 1.65ms vs torch 1052ms（119×）；
+  L16 Stout 525.34ms、Clover make 223.4ms、Gauss 248.33ms；L24 6CG dslash 8.99ms/
+  Dirac48.10ms；L24 48CG 12 源 product_total 45.683s（全6核组/节点，8节点=48CG）；
+  L32 48CG grid(4,2,2,3) 12 源 prod_total158.790s；48/48 rank finite、核组活跃率
+  48/48（8节点×6CG）；LDM 池 225024B、ldmreport225088B 已在所有生产库构建中保持。
+- 本轮额外验证：`ldmreport build/qsw_slave.o` 当前对象输出见 §1；无 C 代码改动，
+  生产库保持 1,614,911 B sha
+  `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`。
