@@ -1014,3 +1014,12 @@ metadata:
   `out = out + ...`；修复后 B3 真实 2-MPE build_stencil_mt MT_FAST/SLOW/BATCH
   maxdiff0、Galerkin rel2.436953e-7、两 rank SHA 相同，PASS（Job12032626）。
   详见 `references/environment-facts.md` 与 `logs/v20261227074200.txt`。
+
+- **2026-12-27 L16 SWPyTorch 实机预算教训**：B5 compact parity 标准 L16
+  16^3×32 真实 2-MPE（wrapper 内 source 环境、`-cgsp 64 -share_size 8192`）
+  中 torch 导入 14.5s、x-split local dist 8 方法 238.78/238.81s finite，
+  但 rank0 全格点单 rank `OperatorTorch` 参考 >8min 未完成，整作业预计
+  25–35min，已按配额 bkill（Job12033419，v20261227081500.txt）。教训：
+  SWPyTorch 实机 L16 成本由全格点单 rank 参考主导；提交前先按 case/方法
+  预算，优先改用分块/NumPy/缩减方法子集参考，避免盲目长作业。
+
