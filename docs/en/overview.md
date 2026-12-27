@@ -32,13 +32,19 @@ Read the Docs site, together with three ported components:
 - the SWPyTorch-based `torch_qsw` reference path for the same operations and
   same-environment comparison.
 
-Subsequent `main`-branch development after the `0.1.0` preview added Laplacian,
-Stout, Gauss, Clover, basic multigrid entries, LDM/DMA high-bandwidth kernels,
-multi-rank Stout/Clover support, and a default-on shared batch lockstep path for
-eligible plain c64/c128 Clover multi-RHS (single-rank and arbitrary 4D multi-rank splits,
-bitwise maxdiff0 vs per-source solves). Remaining PyQCU/PyQCD entry points (the
-full multigrid hierarchy and other qcu operations), deeper qsw coverage, and
-the local reference workflow are still under development.
+Subsequent `main`-branch development after the `0.1.0` preview completed the
+Legacy-MG 2-level wide 33-point hierarchy (MR/FGMRES outers, fine64/coarse_c64
+mixed precision, multi-RHS batching/tiling with arbitrary RHS counts, v8 SIMD
+kernels, nonuniform 4D grids), LDM/DMA high-bandwidth kernels, SW-MPI
+local/global rank communication with extended ghost halos, and the PyQCU
+top-level compatibility layer (`pyqsw.api`, `cann`, `dslash`, `lattice`,
+`smear`, `solver`, `tools`, `production`, `torch`, `qsw.mrhs`). The public
+export/signature audit matches upstream; the Torch backend passes adapted
+upstream contracts including 1/2/4-rank MPI cases, and `python -m pyqsw
+--selftest` checks Torch and native SW layers with independent residuals. Real
+L24/L32 LIME production is validated (48 core groups, point/wall/laplace,
+MG/mixed/v8). Remaining boundaries: Strict-MG and CUDA/KUPL backends are N/A;
+local reference workflow and heavy L16/L48 production runs are quota-gated.
 
 ## Package interface
 
@@ -70,6 +76,11 @@ the local reference workflow are still under development.
   `pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab` and
   `assemble_legacy_mg_cache`).
 
+- `pyqsw.api`, `pyqsw.dslash`, `pyqsw.lattice`, `pyqsw.smear`,
+  `pyqsw.solver`, `pyqsw.production`, `pyqsw.torch` — PyQCU-compatible public
+  surfaces (top-level 103 lazy exports, validated configs/results, layout/source/
+  LIME/HDF5/propagator helpers, Torch dslash/smear/Krylov/MG and remote-cache
+  tools), including `python -m pyqsw --selftest` for Torch/QSW layers.
 - `pyqsw.qsw.mrhs` — high-level four-stage multi-RHS facade (`mrhs`/`MRHS`/
   `dirac_mrhs`: give/init/run/end, `mrhs_batch` grouping, qsw native and
   torch_backend routing, `last_report` report surface).

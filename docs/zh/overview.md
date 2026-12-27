@@ -25,10 +25,15 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划
   与 SW-MPI（节点内 local rank 与全局 global rank 分离）执行；
 - 基于 SWPyTorch 的 `torch_qsw` 同环境参考基线与性能对照。
 
-`0.1.0` 预览版本之后的 `main` 分支开发已补充 Laplacian、Stout、Gauss、Clover、
-MG 基础入口、LDM/DMA 高带宽内核、多 rank Stout/Clover 支持，以及eligible plain
-c64/c128 Clover 多 RHS 的默认共享批 lockstep 路径（单 rank 及任意 4D 多 rank 分片，与单源逐位 maxdiff0）。其余 PyQCU/PyQCD 入口
-（完整多重网格及其他 qcu 操作）、更完整的 qsw 覆盖与本地参考工作流仍在开发中。
+`0.1.0` 预览版本之后的 `main` 分支开发已补齐 Legacy-MG 两级 wide 33-point 层级
+（MR/FGMRES 外循环、fine64/coarse_c64 混合精度、任意多 RHS 批量/分块、v8 SIMD
+内核与非均匀 4D 网格）、LDM/DMA 高带宽内核、SW-MPI local/global rank 通信与扩展
+ghost halo，以及 PyQCU 顶层兼容层（`pyqsw.api`、`cann`、`dslash`、`lattice`、
+`smear`、`solver`、`tools`、`production`、`torch`、`qsw.mrhs`）。公共导出/调用
+签名审计与上游一致；Torch 后端通过适配的上游公开契约（含 1/2/4-rank MPI 用例），
+`python -m pyqsw --selftest` 以独立残差校验 Torch 与 SW 原生两层。真实 L24/L32
+LIME 生产已验证（48 核组，point/wall/laplace，MG/mixed/v8）。剩余边界：strict-MG
+与 CUDA/KUPL 后端为 N/A；本地参考工作流及重配额 L16/L48 生产对比待配额。
 
 ## 包接口
 
@@ -56,6 +61,11 @@ c64/c128 Clover 多 RHS 的默认共享批 lockstep 路径（单 rank 及任意 
   （`pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab`、
   `assemble_legacy_mg_cache` 等）。
 
+- `pyqsw.api`、`pyqsw.dslash`、`pyqsw.lattice`、`pyqsw.smear`、
+  `pyqsw.solver`、`pyqsw.production`、`pyqsw.torch` — PyQCU 兼容公共接口
+  （顶层 103 懒导出、校验配置/结果、布局/源/LIME/HDF5/传播子辅助、Torch
+  dslash/smear/Krylov/MG 及远端缓存工具），含
+  `python -m pyqsw --selftest` Torch/QSW 自检。
 - `pyqsw.qsw.mrhs` — 高层四阶段多 RHS 门面（`mrhs`/`MRHS`/`dirac_mrhs`，
   give/init/run/end、`mrhs_batch` 分组、qsw 原生与 torch_backend 路由、
   `last_report` 报告面）。

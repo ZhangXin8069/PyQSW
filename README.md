@@ -9,21 +9,23 @@ environment. The SW environment development guide is kept in the local
 confidential `refer/sw-docs/` directory and is not published. The overall
 repository form inherits `refer/git-rep/PyQCU`.
 
-> **Preview release `0.1.0`.** This first functional preview ships the
-> `pyqsw.einsum` port with its Sunway SW native backend under `cpp/einsum`
-> (slave-core LDM/DMA tiled contraction) and an initial `pyqsw.qsw` port
-> (single-rank and MPI multi-rank Wilson hopping/dslash and parity-Schur
-> BiCGStab/CG solvers) with its SW slave-core backend under `cpp/qsw`.
-> Subsequent development on `main` adds 3D Laplacian, Stout smearing,
-> Gaussian SU(3) gauge generation (single- and multi-rank), Clover
-> construction/inverse/dslash/Dirac/BiCGStab and multi-RHS entries, LDM/DMA
-> high-bandwidth kernels, SW-MPI local/global rank communication with extended
-> ghost-halo multi-rank Stout/Clover, and basic/wide MG restrict/prolong,
-> coarse Dslash, coarse A BiCGStab, physical A-MG transfers, null-vector
-> builder/local CGS2, and Strict-MG parity transfers/coarse hopping/
-> prepare/reconstruct/matpc/fine MATPC entries. Real L24 LIME production was
-> validated on 6 ranks (one node) and 12 ranks (two nodes). The full multigrid
-> hierarchy and the local reference workflow are still under development.
+> **Preview release `0.1.0`.** PyQSW ships the `pyqsw.einsum` port with its
+> Sunway SW native backend under `cpp/einsum` (slave-core LDM/DMA tiled
+> contraction, C++ greedy planner) and the `pyqsw.qsw` port with its SW
+> slave-core backend under `cpp/qsw`: Wilson/Clover/Legacy-MG 2-level wide
+> 33-stencil solver (v8 SIMD, fine64/coarse_c64 mixed precision, multi-RHS
+> batching/tiling), 3D colour Laplacian, Gaussian SU(3) gauge generation,
+> Stout smearing, Clover construction/inverse/Dslash/Dirac/BiCGStab, and
+> SW-MPI local/global rank communication with extended ghost halos. The
+> PyQCU compatibility layer (`pyqsw.api`, `cann`, `dslash`, `lattice`,
+> `smear`, `solver`, `tools`, `production`, `torch`, `qsw.mrhs`)
+> mirrors the upstream public exports and signatures; the Torch reference
+> backend passes upstream public contracts including multi-rank MPI cases.
+> `python -m pyqsw --selftest` verifies Torch and SW native layers with
+> independent residuals. Real L24/L32 LIME production was validated on 48
+> core groups (point/wall/laplace, MG and mixed, v8). Remaining boundaries:
+> strict-MG and CUDA/KUPL backends are N/A; the local reference workflow and
+> heavy L16/L48 production comparisons remain quota-gated.
 
 ## Acknowledgements
 

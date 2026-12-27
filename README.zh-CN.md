@@ -8,17 +8,19 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 `refer/sw-docs/`（仅本地保留、不对外发布）。本库整体形式继承
 `refer/git-rep/PyQCU`。
 
-> **预览版本 `0.1.0`。** 首个功能预览版本包含单 rank `pyqsw.einsum` 移植与
-> `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩），以及初版 `pyqsw.qsw`
-> 移植（单 rank 与 MPI 多 rank Wilson hopping/dslash 与奇偶 Schur
-> BiCGStab/CG 求解器）和对应 `cpp/qsw` 神威 SW 从核后端。`main` 分支后续开发
-> 已补充 3D Laplacian、Stout 涂抹、Gauss SU(3) 规范场生成、Clover 构造/求逆/
-> Dslash/Dirac/BiCGStab 与多 RHS、LDM/DMA 高带宽内核、SW-MPI 节点内/全局
-> rank 通信与扩展 ghost halo 多 rank Stout/Clover，以及 MG restrict/prolong、
-> wider 33-point coarse dslash、coarse A BiCGStab、物理 A-MG 传递、null-vector
-> 构建/块局部 CGS2 与 Strict-MG parity 传递/粗网格 hopping/prepare/
-> reconstruct/matpc/fine MATPC 入口；真实 L24 LIME 生产已在 6 rank（单节点）与
-> 12 rank（2 节点）上验证。完整多重网格层级与本地参考工作流仍在开发中。
+> **预览版本 `0.1.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
+> `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩与 C++ greedy 规划器），
+> 以及 `pyqsw.qsw` 移植与 `cpp/qsw` 神威 SW 从核后端：Wilson/Clover/Legacy-MG
+> 两级 wide 33-point 求解器（v8 SIMD、fine64/coarse_c64 混合精度、多 RHS
+> 批量/分块）、3D Laplacian、Gauss SU(3) 规范场生成、Stout 涂抹、Clover
+> 构造/求逆/Dslash/Dirac/BiCGStab，以及 SW-MPI local/global rank 通信与扩展
+> ghost halo。PyQCU 兼容层（`pyqsw.api`、`cann`、`dslash`、`lattice`、
+> `smear`、`solver`、`tools`、`production`、`torch`、`qsw.mrhs`）对齐上游公共
+> 导出与调用签名；Torch 参考后端通过上游公开契约（含多 rank MPI 用例）。
+> `python -m pyqsw --selftest` 以独立残差校验 Torch 与 SW 原生两层。真实
+> L24/L32 LIME 生产已在 48 核组（point/wall/laplace、MG/mixed、v8）验证。
+> 剩余边界：strict-MG 与 CUDA/KUPL 后端为 N/A；本地参考工作流及重配额 L16/L48
+> 生产对比待配额。
 
 ## 致谢
 
