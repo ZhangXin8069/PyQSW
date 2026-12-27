@@ -90,9 +90,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` 最新提交 `544ae99`（含 torch_backend SWPyTorch 兼容修复与 B3
-  实机 PASS 记录）；最新里程碑标签 `stab18`（target `f83b03c`，已推送
-  origin/gitlab）；前序标签 `stab17`（target `838001f`）、
+- 仓库：`main` 最新提交 `2fd1e05`（含 torch_backend SWPyTorch 兼容修复、B3 实机
+  PASS、L16 预算记录与技能同步）；最新里程碑标签 `stab18`（target `f83b03c`，
+  已推送 origin/gitlab）；前序标签 `stab17`（target `838001f`）、
   `stab16`（target `b5754c4`）、`stab15`（target `8625ce6`）、`stab14`
   （target `04b57d3`）、`stab13`（target `3132235`）、`stab12`（target
   `7ff81f9`）、`stab11`（target `5700bb6`）、`stab10`（target `b41c67b`）/
@@ -113,10 +113,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
-- 远程队列：最近 Job12032626（B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt
-  PASS）、12032545（apply_stencil += 诊断）、12032187/12032224/12032478（SWPyTorch
-  wrapper/op 诊断）、12030493/12030225/12030291/12030337/12030395 等全 DONE；
-  无活跃大作业；本轮临时探针/patch/日志已清理。
+- 远程队列：Job12033419（B5 L16 标准尝试，x_p1 dist 238.78/238.81s finite，
+  因全格点参考过长按配额 bkill EXIT）；其余 Job12032626 等全 DONE；无活跃
+  作业；远端临时探针/patch/日志/exc 已清理。
 - 验证状态：本地 84 tests（1 skipped）OK、C4 einsum 278/278；双语 Sphinx `-W`、
   form/data/diff/submodule 检查通过；A5/A6 非均匀 B2/B8 与 uniform 回归 PASS
   （v20261227060900.txt）；A4 builder 融合负结果已回退（v20261227062800.txt），
