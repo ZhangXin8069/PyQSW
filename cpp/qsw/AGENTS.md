@@ -1143,3 +1143,18 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   （host `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`，
   slave/头文件不变）；Jobs12030160/12030225/12030291/12030337/12030395/
   12030493；详见日志 `logs/v20261227064200.txt`。
+
+## 2026-12-27 — A4 builder contract 批量 33
+
+- tagged builder 默认 `PYQSW_MG_CONTRACT_BATCH` 12→33（host 上限33；slave
+  `mgt_contract_c64/c128` runs 上限16→33），每 probe 三组 contract 合并为一次，
+  null 向量重读 3→1 次；额外 `schur_batch` 12→33*vbytes（L16 E4 +~25MB/rank、
+  L24 E8 6-rank +~149MB/rank；env 可回退）。
+- 实测：L16 6-rank 非均匀 contract 0.208→0.179-0.180s（-13.6%）、stencil
+  0.800-0.806→0.780-0.790s；uniform L8 2-rank stencil 0.151→0.146s；L8 c128
+  contract 0.068→0.057s；Galerkin/true_rel 与基线逐位相同。
+- 最终生产库 **1579946 B** sha256
+  `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`
+  （host `456d376dea8962abbee3f1623730c8997a6ac32b9de300c9415848905ab20b06`、
+  slave `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`）；
+  详见 logs/v20261227084700.txt。

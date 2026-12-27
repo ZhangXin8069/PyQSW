@@ -11058,7 +11058,7 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     size_t csize;
     void *src = 0, *tmp_a = 0, *tmp_b = 0, *schur = 0;
     void *tags_local = 0, *q = 0, *schur_batch = 0, *gtags = 0;
-    int batch = 12;
+    int batch = 33;
     void *packed_ee = 0, *packed_odd = 0;
     void *src_w = 0, *tmp_a_w = 0, *tmp_b_w = 0;
     int use_compact_ee = 0, use_compact_odd = 0;
@@ -11124,7 +11124,7 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
         const char *envb = getenv("PYQSW_MG_CONTRACT_BATCH");
         if (envb != 0 && envb[0] != '\0') batch = atoi(envb);
         if (batch < 1) batch = 1;
-        if (batch > 16) batch = 16;
+        if (batch > 33) batch = 33;
         schur_batch = malloc((size_t)batch * (size_t)vbytes);
     }
     if (src == 0 || tmp_a == 0 || tmp_b == 0 ||

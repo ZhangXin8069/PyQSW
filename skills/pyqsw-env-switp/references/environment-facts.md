@@ -3157,3 +3157,14 @@
   配额 bkill（未得到对比结论）。经验：L16 实机成本由 SWPyTorch 单 rank 全格点
   参考主导；后续应改用分块/分布式参考或 NumPy/CPU 参考、并先小格点校准预算，
   避免盲目提交长作业。
+
+### 2026-12-27 — A4 tagged builder contract 批量 33（最终生产库 57025ba4）
+
+- `PYQSW_MG_CONTRACT_BATCH` 默认12→33（slave runs 上限33），每 probe 的 33
+  shifts 一次 contract，null 读取3→1；`schur_batch` 33*vbytes（L16 E4 +~25MB/rank、
+  L24 6-rank E8 +~149MB/rank；可用 env 回退）。实测 L16 6-rank 非均匀 contract
+  0.208→0.179-0.180s（-13.6%）、stencil0.800-0.806→0.780-0.790s；L8 2-rank
+  stencil0.151→0.146s；c128 contract0.068→0.057s；数值逐位同基线（Jobs12034992/
+  12035083/12035159）。最终生产库 1579946B sha
+  `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`
+  （host456d376d/slavec577b882）。

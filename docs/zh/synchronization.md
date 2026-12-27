@@ -1433,3 +1433,9 @@
 > 默认张量导入期构造；MT_FAST/MT_SLOW/MT_BATCH maxdiff0（两 rank）、
 > Galerkin rel2.436953e-7、两 rank stencil SHA 相同
 > `dfd1b254…`、PASS=True；本地 84 tests OK；详见 logs/v20261227074200.txt。
+
+> 2026-12-27 A4 builder contract 批量 12→33（Jobs12034992/12035083/12035159）：
+> L16 6-rank 非均匀 contract0.208→0.179-0.180s（-13.6%）、stencil0.800-0.806
+> →0.780-0.790s；uniform L8 2-rank stencil0.151→0.146s；c128 contract0.068→
+> 0.057s；数值逐位同基线；生产库1579946B sha `57025ba4…29dcc`（host
+> `456d376d…0b06`、slave `c577b882…5346`）；详见 logs/v20261227084700.txt。

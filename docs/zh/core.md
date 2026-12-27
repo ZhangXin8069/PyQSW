@@ -687,3 +687,11 @@ uniform L8 2-rank **0.212→0.151s（-28.8%）**、L8 c128 单 rank **0.323→0.
 `build_stencil_mt_torch`：MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin
 rel2.436953e-7、两 rank stencil SHA 相同，PASS（Job12032626）。详见
 `logs/v20261227074200.txt`。
+
+**Builder contract 批量 33（2026-12-27，A4）：** `PYQSW_MG_CONTRACT_BATCH`
+默认 12→33（slave runs 上限同步33），一次 contract 覆盖全部 33 shifts，null
+向量每 probe 重读 3→1 次；`schur_batch` 内存增至 33*vbytes（L24 6-rank E8
+约 +149MB/rank，可用 env 回退）。L16 6-rank 非均匀 contract 0.208→0.179-0.180s
+（-13.6%）、stencil 0.800-0.806→0.780-0.790s；L8 2-rank stencil 0.151→0.146s；
+c128 contract 0.068→0.057s；数值逐位同基线；生产库 1579946B sha
+`57025ba4…29dcc`。详见 `logs/v20261227084700.txt`。

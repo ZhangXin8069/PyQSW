@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-27 08:47 (v20261227084700)
+阶段: A4 tagged builder contract 批量 12→33（减少 null 重读/收缩调用）
+================================================================================
+- 改动：`applyMultigridBuildStencilTaggedQsw` 默认 `PYQSW_MG_CONTRACT_BATCH`
+  12→33（host 上限 16→33），slave `mgt_contract_c64/c128` runs 上限 16→33；
+  一次 contract 覆盖全部 33 shifts（原 12/12/9 三组），null 向量在每 probe 内
+  只重读 1 次而非 3 次；环境变量仍可覆盖（1..33，低内存可回退）。代价是
+  `schur_batch` 从 12*vbytes 增至 33*vbytes（L16 非均匀 E4 每 rank 额外约25MB；
+  L24 E8/6-rank 约 +149MB/rank，仍属可接受；内存紧张可用 env 回退）。
+- 实测（临时生产库 1579946B sha `57025ba4…29dcc`，host `456d376d…0b06`，
+  slave `c577b882…5346`）：
+  * Job12034992 L16 6-rank 非均匀 grid(2,1,1,3)：
+    Ht6 ranks contract 0.208→**0.179–0.180s（-13.6%）**、stencil_s
+    0.800–0.806→**0.787–0.790s**；Ht4 ranks contract 0.133→**0.113s**、
+    stencil_s→**0.780–0.781s**；fill 0.110–0.111、apply0.383–0.386 不变；
+    Galerkin c64=4.870039e-7（与基线逐位同）、single solve its2
+    true_rel3.540994e-14 s0.566、batch st0 its[2,2] true_rel3.541e-14 s0.696、
+    V-cycle norm3.388e2 均与基线一致。
+  * Job12035083 uniform 2-rank L8 mixed MRHS：contract 0.033→**0.028s
+    （-15.2%）**、stencil_s 0.151→**0.146s（-3.3%）**；Galerkin3.721373e-7、
+    solve2.153065e-14、MRHS rel2.108e-14/2.119e-14 与基线逐位相同。
+  * Job12035159 L8 c128 单 rank chain：contract 0.068→**0.057s（-16.2%）**，
+    stencil_s 0.271（噪声内）、Galerkin maxrel9.878414e-13、FGMRES128 its8
+    fres3.431115e-7 true_rel1.340003e-9 与基线逐位相同。
+- 本地 84 tests OK（1 skipped）；远端临时探针/备份/日志清理；生产库已切换为
+  contract33 构建（1579946B sha `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`）。

@@ -904,3 +904,13 @@ dispatch failure.  Real 2-MPE SWPyTorch (wrapper sourcing setenv inside the
 job) `build_stencil_torch`/`build_stencil_mt_torch`: MT_FAST/MT_SLOW/MT_BATCH
 maxdiff0, Galerkin rel2.436953e-7, identical rank stencil SHA, PASS
 (Job12032626).  See `logs/v20261227074200.txt`.
+
+**Builder contract batch 33 (2026-12-27, A4):** `PYQSW_MG_CONTRACT_BATCH`
+default rises 12 -> 33 (slave runs cap 33), contracting all 33 shifts in one
+call so each probe reloads null vectors once instead of three times;
+`schur_batch` grows to 33*vbytes (about +149MB/rank for L24 6-rank E8;
+env can lower it).  L16 6-rank nonuniform contract 0.208 -> 0.179-0.180 s
+(-13.6%), stencil 0.800-0.806 -> 0.780-0.790 s; L8 2-rank stencil 0.151 ->
+0.146 s; c128 contract 0.068 -> 0.057 s; all numerics bit-identical;
+production library 1579946 B sha `57025ba4…29dcc`.  See
+`logs/v20261227084700.txt`.

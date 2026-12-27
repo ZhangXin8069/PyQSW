@@ -1639,3 +1639,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > MT_FAST/MT_SLOW/MT_BATCH maxdiff0 (both ranks), Galerkin rel2.436953e-7,
 > identical rank stencil SHA `dfd1b254…`, PASS=True; 84 local tests OK; see
 > logs/v20261227074200.txt.
+
+> 2026-12-27 A4 builder contract batch 12 -> 33 (Jobs12034992/12035083/
+> 12035159): L16 6-rank nonuniform contract 0.208 -> 0.179-0.180 s (-13.6%),
+> stencil 0.800-0.806 -> 0.780-0.790 s; uniform L8 2-rank stencil 0.151 ->
+> 0.146 s; c128 contract 0.068 -> 0.057 s; all numerics bit-identical;
+> production library 1579946 B sha `57025ba4…29dcc` (host `456d376d…0b06`,
+> slave `c577b882…5346`); see logs/v20261227084700.txt.

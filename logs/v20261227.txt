@@ -101,15 +101,14 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
 - 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579946 B**，sha256
-  `541070f9feb7158e3fd00a8049f1083f7b5f92147a701d40511bc023aa99c50e`
+  `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`
   （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
-  与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用
-  `PYQSW_MG_TAGGED_APPLY_BATCH` 默认4（L16 -14.5%/L8 -28.8%/c128 -16.1%，
-  数值逐位同基线）；eligible c64/c128 plain multi-RHS 默认 lockstep，
+  与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用/contract 批量33；
+  eligible c64/c128 plain multi-RHS 默认 lockstep，
   `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
   对应源码 `qsw_host.c`
-  `b3544e40410a06b15e03dd22af688a8f3a071c2c414e8bb8ba367d6af03579b1`、
-  `qsw_slave.c` `966370236412c433b5b1d3ca26dbc2596c66210841aa98d7105d7f5ca067de82`、
+  `456d376dea8962abbee3f1623730c8997a6ac32b9de300c9415848905ab20b06`、
+  `qsw_slave.c` `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
   `qsw_dslash_halo_phase1.h` `e91e11b56cd4e06b4906c13069ad40a6c2c01d7747a9c11591ecec4976e86b8f`。
@@ -336,8 +335,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   6-rank非均匀 stencil 0.932-0.939→**0.800-0.807（-14.5%）**、L8 2-rank
   0.212→**0.151（-28.8%）**、L8 c128 0.323→**0.271（-16.1%）**；Galerkin/
   true_rel 与基线逐位相同；chunk8 中性；最终生产库1579946B sha541070f9。
+- 2026-12-27 contract 批量优化（已默认启用）：`PYQSW_MG_CONTRACT_BATCH` 默认
+  12→33（slave runs 上限同步33），一次 contract 覆盖全部 33 shifts，null 每
+  probe 重读 3→1 次；`schur_batch` 内存增至 33*vbytes（L16 E4 额外~25MB/rank，
+  L24 6-rank E8 约+149MB/rank；可用 env 回退）。L16 6-rank 非均匀 contract
+  0.208→0.179-0.180s、stencil0.800-0.806→0.780-0.790s；L8 2-rank stencil
+  0.151→0.146s；c128 contract0.068→0.057s；数值逐位同基线（Jobs12034992/
+  12035083/12035159）。生产库1579946B sha57025ba4（host456d376d/slavec577b882）。
 - 待做：进度/内存量化已补充公式与 L8/L16 实测（见 v20261227064200.txt）；
-  后续可继续 contract/tag 数据布局或 probe 并行优化；不放松 fail-closed。
+  后续可继续 probe 并行/更细 contract 优化；不放松 fail-closed。
 
 #### A5 混合精度/coarse_c64/fine64（部分完成）
 - 已有 mixed 单源/multi-RHS、Legacy-MG fine64/coarse_c64 L8/L16 1/2/4-rank
@@ -757,3 +763,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   finite，但 rank0 全格点单 rank 参考开销过大（>8min 未完成）且还需 t_p0，
   预计总 25–35min；按配额约 bkill，未获正确性对比结论；已清理远端探针/日志，
   生产库不变；后续需优化参考策略（见 logs/v20261227081500.txt）。
+
+- 2026-12-27 A4 builder contract 批量 12→33（Job12034992/12035083/12035159）：
+  L16 6-rank 非均匀 contract0.208→0.179-0.180s（-13.6%）、stencil0.800-0.806
+  →0.780-0.790s；L8 2-rank contract0.033→0.028s、stencil0.151→0.146s；
+  c128 contract0.068→0.057s；Galerkin/true_rel 逐位同基线；生产库1579946B sha
+  57025ba4…29dcc（host456d376d…0b06、slavec577b882…5346）；详见
+  logs/v20261227084700.txt。

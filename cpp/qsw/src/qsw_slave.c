@@ -4341,7 +4341,7 @@ static void mgt_contract_c64(QswMgTaggedContractArgs *a, int tid)
     double *acc = (double *)qsw_ldm_pool;
     double *nre = acc + 2 * E * runs;
     double *nim = nre + E;
-    if (bvol > 256 || runs > 16 || E <= 0 ||
+    if (bvol > 256 || runs > 33 || E <= 0 ||
         (size_t)(2 * E * runs + 2 * E) * sizeof(double) >
             QSW_LDM_POOL_BYTES) {
         if (tid == 0) a->error = 1;
@@ -4423,7 +4423,7 @@ static void mgt_contract_c128(QswMgTaggedContractArgs *a, int tid)
     double *acc = (double *)qsw_ldm_pool;
     double *nre = acc + 2 * E * runs;
     double *nim = nre + E;
-    if (bvol > 256 || runs > 16 || E <= 0 ||
+    if (bvol > 256 || runs > 33 || E <= 0 ||
         (size_t)(2 * E * runs + 2 * E) * sizeof(double) >
             QSW_LDM_POOL_BYTES) {
         if (tid == 0) a->error = 1;
