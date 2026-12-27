@@ -1,42 +1,101 @@
-"""Stout smearing kernel.
-
-Links are ``[3, 3, 4, X, Y, Z, T]``.  Each step builds the four forward/back
-staples, projects the weighted sum onto SU(3), and applies the exponential
-update.  ``dir_ignore`` leaves that many directions untouched (4 = none).
-Parallel halo exchange is the caller's responsibility
-(``pyqsw.torch.smear.stout_smear``) so the kernel stays a pure tensor
-operation.
-"""
-# BACKEND-DIVERGENCE (CUDA-qcu / KUPL-qcu, 2026-12-18):
-# Torch is the **reference convention** for Stout (docs/stout_smear.md §8):
-# default `staple_convention="quda"` (forward staple uses U_nu(x+mu)^dagger,
-# QUDA gauge_utils.cuh semantics, gauge-covariance error 6.3e-16; `"legacy"`
-# uses conj(U) only to preserve bitwise historical results, is not covariant,
-# and must not be used as a cross-backend reference). CUDA `lattice_stout.cu`
-# and KUPL `lattice_stout.cpp` must use the same `"quda"` convention and the
-# same `rho`/`dir_ignore`; implementation paths differ: Torch uses einsum/torch
-# batched matrix multiplication plus caller-side halo (blocking Sendrecv), CUDA
-# uses a device kernel reading face/corner halos directly (`stout_load_at`), and
-# KUPL uses host OpenMP rebuilding `gauge_halo_` each step. Different
-# floating-point summation order means output is only guaranteed to agree at the
-# rounding level (c64 ~1e-7; c128 usually at double rounding level); if a
-# difference above O(1e-2) appears, first check `staple_convention`,
-# `dir_ignore`, rho, and gauge `[3,3,4,x,y,z,t]` axis order/phase conventions
-# rather than suspecting precision. Also, docs measurements show that the wrong
-# transpose in `staple_convention` breaks gauge covariance (legacy 1.3 vs quda
-# 6e-16); this was corrected historically and must not be reverted.
-# See docs/stout_smear.md §8 for four-backend consistency.
+"""SW port of upstream torch Stout smearing (NumPy fallback on sw_64)."""
 from __future__ import annotations
 
-import torch
+import os
+import platform
 import numpy as np
+import torch
 from pyqsw import tools
 import pyqsw.cann as _torch
 from pyqsw._mpi_compat import MPI
+
 force_use_npu = False
-"""
-    Copy from https://github.com/IHEP-LQCD/EasyDistillation/blob/master/lattice/generator/elemental.py
-"""
+
+def _stout_numpy(U, nstep=1, rho=0.12, dir_ignore=4,
+                  staple_convention="quda"):
+    legacy_staple = staple_convention == "legacy"
+    if dir_ignore < 0 or dir_ignore > 3:
+        dir_ignore = 4
+    mu_list = list(range(4)) if dir_ignore == 4 else [
+        mu for mu in range(4) if mu != dir_ignore]
+    arr = np.asarray(U.detach().cpu().numpy()).copy()
+    eye = np.eye(3, dtype=arr.dtype)
+    for _step in range(int(nstep)):
+        keep = arr.copy() if dir_ignore != 4 else None
+        Q = np.zeros_like(arr)
+        for mu in mu_list:
+            Q_mu = np.zeros_like(arr[:, :, mu])
+            for nu in range(4):
+                if mu == nu or nu == dir_ignore:
+                    continue
+                U_mu = arr[:, :, mu]
+                U_nu = arr[:, :, nu]
+                if legacy_staple:
+                    U_nu_conj = U_nu.transpose(1, 0, 2, 3, 4, 5).conj()
+                else:
+                    U_nu_conj = U_nu.conj()
+                ax_mu, ax_nu = 2 + mu, 2 + nu
+                t1 = np.einsum("ab...,bc...->ac...", U_nu,
+                               np.roll(U_mu, -1, axis=ax_nu))
+                Q_mu += np.einsum("ac...,dc...->ad...", t1,
+                                  np.roll(U_nu_conj, -1, axis=ax_mu))
+                t2 = np.einsum("ba...,bc...->ac...",
+                               np.roll(U_nu_conj, 1, axis=ax_nu),
+                               np.roll(U_mu, 1, axis=ax_nu))
+                Q_mu += np.einsum(
+                    "ac...,cd...->ad...", t2,
+                    np.roll(np.roll(U_nu, 1, axis=ax_nu), -1,
+                            axis=ax_mu))
+            Q[:, :, mu] = Q_mu
+        Q = rho * Q
+        M = np.einsum("abDxyzt,cbDxyzt->acDxyzt", Q, arr.conj())
+        H = 0.5j * (M.conj().transpose(1, 0, 2, 3, 4, 5, 6) - M)
+        H = H - (1.0 / 3.0) * np.einsum(
+            "aaDxyzt,bc->bcDxyzt", H, eye)
+        c0 = np.einsum("abDxyzt,bcDxyzt,caDxyzt->Dxyzt", H, H, H).real / 3.0
+        c1 = np.einsum("abDxyzt,baDxyzt->Dxyzt", H, H).real / 2.0
+        small_q = c1 < 1e-12
+        c1 = np.maximum(c1, 1e-15)
+        parity = c0 < 0
+        c0 = np.abs(c0)
+        c0_max = 2.0 * (c1 / 3.0) ** 1.5
+        ratio = np.clip(c0 / c0_max, -1.0 + 1e-15, 1.0 - 1e-15)
+        theta = np.arccos(ratio)
+        u = np.sqrt(c1 / 3.0) * np.cos(theta / 3.0)
+        w = np.sqrt(c1) * np.sin(theta / 3.0)
+        u_sq, w_sq = u * u, w * w
+        e_iu = np.cos(u) - 1j * np.sin(u)
+        e_2iu = np.cos(2.0 * u) + 1j * np.sin(2.0 * u)
+        cos_w = np.cos(w)
+        sinc_w = 1.0 - w_sq / 6.0 * (
+            1.0 - w_sq / 20.0 * (1.0 - w_sq / 42.0 * (1.0 - w_sq / 72.0)))
+        large = np.abs(w) > 0.05
+        safe_w = np.where(large, w, 1.0)
+        sinc_w = np.where(large, np.sin(safe_w) / safe_w, sinc_w)
+        denom = 1.0 / (9.0 * u_sq - w_sq + 1e-15)
+        f0 = ((u_sq - w_sq) * e_2iu + e_iu * (
+            8.0 * u_sq * cos_w + 2j * u * (3.0 * u_sq + w_sq) * sinc_w)) * denom
+        f1 = (2.0 * u * e_2iu - e_iu * (
+            2.0 * u * cos_w - 1j * (3.0 * u_sq - w_sq) * sinc_w)) * denom
+        f2 = (e_2iu - e_iu * (cos_w + 3j * u * sinc_w)) * denom
+        if np.any(small_q):
+            f0 = np.where(small_q, 1.0 + 0j, f0)
+            f1 = np.where(small_q, 1j, f1)
+            f2 = np.where(small_q, -0.5 + 0j, f2)
+            parity = parity & ~small_q
+        if np.any(parity):
+            f0 = np.where(parity, f0.conj(), f0)
+            f1 = np.where(parity, -f1.conj(), f1)
+            f2 = np.where(parity, f2.conj(), f2)
+        f0m = f0[None, None, ...] * eye[:, :, None, None, None, None, None]
+        f1m = f1[None, None, ...] * H
+        f2m = f2[None, None, ...] * np.einsum(
+            "ab...,bc...->ac...", H, H)
+        arr = np.einsum("ab...,bc...->ac...", f0m + f1m + f2m, arr)
+        if keep is not None and dir_ignore != 4:
+            arr[:, :, dir_ignore] = keep[:, :, dir_ignore]
+    return torch.from_numpy(np.ascontiguousarray(arr)).to(
+        device=U.device, dtype=U.dtype)
 
 
 def stout_smear(U: torch.Tensor, nstep: int = 1, rho: float = 0.12, support_parallel: bool = False,
@@ -82,6 +141,12 @@ def stout_smear(U: torch.Tensor, nstep: int = 1, rho: float = 0.12, support_para
         raise ValueError(
             "staple_convention must be 'quda' or 'legacy', got "
             f"{staple_convention!r}")
+    import platform as _platform
+    if (os.environ.get("PYQSW_TORCH_STOUT_NUMPY", "0") == "1"
+            or _platform.machine() == "sw_64"):
+        return _stout_numpy(U, nstep=nstep, rho=rho,
+                            dir_ignore=dir_ignore,
+                            staple_convention=staple_convention)
     if dir_ignore < 0 or dir_ignore > 3:
         dir_ignore = 4
     # `"quda"` uses the adjoint of the forward neighbour link; `"legacy"` used

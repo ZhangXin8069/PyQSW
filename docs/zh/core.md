@@ -887,5 +887,4 @@ lap7.161e-15、eigen eval1.943e-16/vec2.075e-15、qsw eigen 32.25s vs torch
 42.25s、mrhs mixed(mass0.1) 49it rel2.364e-10 finite；物理 L24 Job12050807
 （48 核组真实 LIME，顶层 production+qsw stout+matvec+mrhs Legacy-MG 12 源）：
 load11.114+stout3.606、matvec0.266、MG init4.880/solve51.743、total72.870s，
-fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。剩余：
-`applyPlanQcd` C ABI、SWPyTorch 下 torch Stout 参考 NaN、`tune_solver` 已实机验证（Job12052071 L8 11-arm 搜索 PASS）；已有 C 性能边界待续；详见 `logs/v20261227144300.txt`。
+fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。SWPyTorch torch 参考 Stout 已用纯 NumPy fallback 修复（L8 qsw-vs-torch maxdiff8.892e-16）；剩余 `applyPlanQcd` C ABI 与已有 C 性能边界待续；详见 `logs/v20261227144300.txt`/`v20261227145700.txt`。

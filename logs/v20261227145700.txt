@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-27 14:57 (v20261227145700)
+阶段: §4.F 收尾——SWPyTorch torch 参考 Stout 切换 NumPy fallback 并复测
+================================================================================
+- 问题：SWPyTorch 1.13 计算节点上 torch 参考 Stout 产生 NaN（complex exp/
+  full_like/advanced-index/3-op einsum 均已拆解仍复现）；qsw 原生 Stout 正常。
+- 修复：`pyqsw/torch/smear/_stout.py` 新增 `_stout_numpy` 纯 NumPy 同公式实现
+  （保留 QUDA/legacy staple、dir_ignore、小 Q Taylor 极限与 c0<0 共轭），
+  在 `platform.machine()=="sw_64"` 或 `PYQSW_TORCH_STOUT_NUMPY=1` 时启用；
+  本地强制验证 c64 vs 上游 diff=3.04e-7（c128 同量级舍入差异内）。
+- SW 随机 L8 复测 Job12052360（顶层 qsw vs torch）：
+  STOUT_DIFF max=8.892e-16、q_norm=0.999981、both finite=True；
+  matvec 4.227e-14 / lap3.972e-15 / eigen eval3.886e-16 vec3.092e-15 /
+  production diff0 / total41.759s；全部 PASS。
+- 此时 §4.F 剩余边界仅：`applyPlanQcd` C ABI 仍 fail-closed（Python 默认
+  规划/执行 278/278 等价）；已有 C 性能边界（非均匀 coarse fused 默认、
+  L32 48CG MG 相对 mixed 持平、Legacy-MG levels>2 等）保持记录。

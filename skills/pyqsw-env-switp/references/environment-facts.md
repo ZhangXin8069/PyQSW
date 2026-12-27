@@ -3335,6 +3335,4 @@
 - 物理 L24 Job12050807（48 核组真实 LIME，顶层 API）：load11.114+stout3.606、
   matvec0.266、mrhs Legacy-MG init4.880+solve51.743、total72.870s，fused=True，
   12 源 its50/51 rel1.708e-9..5.163e-9 全 finite。
-- SWPyTorch 下 torch 参考 Stout 仍 NaN（qsw 原生 Stout 有限：L16 unitarity
-  4.75e-13；疑 SWPyTorch complex 运算路径）；`applyPlanQcd` C ABI 仍未实现；
-  `tune_solver` SW 11-arm 已实机验证（Job12052071 随机 L8 init9.626s、searched=True/samples=11/total12.961s、best=bicgstab 0.208s）。
+- SWPyTorch torch 参考 Stout 已改纯 NumPy fallback（sw_64 自动）修复，L8 qsw vs torch maxdiff8.892e-16；qsw 原生 Stout L16 unitarity4.75e-13；`applyPlanQcd` C ABI 仍未实现；`tune_solver` SW 11-arm 已实机验证（Job12052071 随机 L8 init9.626s、searched=True/samples=11/total12.961s、best=bicgstab 0.208s）。

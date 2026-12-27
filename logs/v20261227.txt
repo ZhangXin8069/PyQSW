@@ -1178,3 +1178,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   mass=-0.277 随机规范近临界真残差 fail-closed（非正确性缺陷；物理 L24
   真实 LIME mass=-0.277 Job12050807 已通过）。新增日志
   logs/v20261227145400.txt。
+
+- 2026-12-27 14:57 §4.F 收尾：SWPyTorch torch 参考 Stout 改为纯 NumPy 同公式
+  fallback（`platform.machine()=="sw_64"` 或 `PYQSW_TORCH_STOUT_NUMPY=1`），
+  修复 SW 计算节点 torch Stout NaN；SW 随机 L8 Job12052360 qsw vs torch
+  STOUT_DIFF=8.892e-16、both finite，matvec4.227e-14/lap3.972e-15/eigen
+  eval3.886e-16 vec3.092e-15/prod0 全 PASS；更新日志
+  logs/v20261227145700.txt。仅剩余 applyPlanQcd C ABI 与既有 C 性能边界。

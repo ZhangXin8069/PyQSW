@@ -1371,3 +1371,5 @@
 - `v20261227144300.txt` — §4.F 顶层 PyQCU 全接口/全数值兼容层：新增 pyqsw/cann/api/lattice/tools/production/smear/solver/torch shim 与五大四阶段门面 + qsw native backend，顶层 103 lazy exports 对齐；本地 4^4/L8 torch 差分 exact，mrhs torch 四组合 diff0/报告 key 一致，95 tests OK(1 skip)；SW 随机 L8/L16 qsw vs torch matvec/lap/eigen diff ~1e-14/1e-15/1e-15，L16 mrhs mixed mass0.1 PASS 49it/rel2.36e-10；物理 L24 顶层 production+stout+matvec+mrhs Legacy-MG 12 源 Job12050807 total72.870s/solve51.743s rel≤5.163e-9 all finite；剩余 applyPlanQcd C ABI、SWPyTorch torch Stout NaN、tune_solver 实机验证待续。
 
 - `v20261227145400.txt` — §4.F 收尾：qsw Legacy-MG `tune_solver` 实机 L8 11-arm 搜索 searched=True/samples=11/best=bicgstab 0.208s（Job12052071）；L16 mrhs mixed mass0.1 49it rel2.364e-10 PASS（Job12051557）；L16 mass=-0.277 随机近临界 fail-closed 说明。
+
+- `v20261227145700.txt` — SWPyTorch torch 参考 Stout 改用 NumPy fallback（sw_64 自动触发）；SW 随机 L8 Job12052360 qsw vs torch Stout maxdiff8.892e-16、all finite，matvec4.227e-14/lap3.972e-15/eigen3.886e-16/vec3.092e-15/prod0 全 PASS；仅剩余 applyPlanQcd C ABI 与既有 C 性能边界。
