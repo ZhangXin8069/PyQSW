@@ -25,3 +25,10 @@
     fres3.431115e-7 true_rel1.340003e-9 与基线逐位相同。
 - 本地 84 tests OK（1 skipped）；远端临时探针/备份/日志清理；生产库已切换为
   contract33 构建（1579946B sha `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`）。
+
+- 补充单 rank c64 回归（Job12035766，同 contract33 库）：TAGGED_PROF
+  apply0.088/fill0.042/contract=**0.057**、stencil_s=**0.205**（contract33 前
+  Job12030813 为 contract0.067/stencil0.216，约 -15%/-5%）；GALERKIN
+  4.343403e-7、OLD_MG true_rel1.683583e-14、ROUTE_DIRECT/WARM diff0、
+  PRECOND1.354e-7、GROUP1.683583e-14、MRHS rel1.681e-14/1.675e-14 均逐位同
+  基线；清理远端临时日志。

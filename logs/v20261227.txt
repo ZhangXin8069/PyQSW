@@ -771,3 +771,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   c128 contract0.068→0.057s；Galerkin/true_rel 逐位同基线；生产库1579946B sha
   57025ba4…29dcc（host456d376d…0b06、slavec577b882…5346）；详见
   logs/v20261227084700.txt。
+
+- 2026-12-27 A4 contract33 单 rank c64 回归（Job12035766）：contract
+  0.067→0.057、stencil0.216→0.205；Galerkin/true_rel 与基线逐位一致；生产库
+  57025ba4（stab19）不变。
