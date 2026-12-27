@@ -917,7 +917,7 @@ def _schur_matvec_batch(op, x_b):
     # equality is definitely not guaranteed.  This function is only for Torch
     # batched stencil probing and must not be used as input to a native solve.
     B = x_b.shape[0]
-    from pyqcu import lattice as _lattice
+    from pyqsw import lattice as _lattice
     dest_e = torch.zeros_like(x_b)
     for ward in range(4):
         # give_wilson_plus: shifts=-1 pairs with M_plus; give_wilson_minus: shifts=+1 pairs with M_minus

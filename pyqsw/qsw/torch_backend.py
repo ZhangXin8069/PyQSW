@@ -890,8 +890,11 @@ def fgmres_torch(b: torch.Tensor, matvec, *, tol: float = 1e-6,
             Z[j] = z_j
             w = matvec(z_j.reshape(shp)).reshape(-1)
             for i in range(j + 1):
-                h_ij = complex(_vdot_compat(V[i].reshape(-1),
-                                          w.reshape(-1)).item())
+                # Route through pyqsw.tools.vdot (upstream convention) so the
+                # Arnoldi projection stays visible to the shared tool hook.
+                import pyqsw.tools as _pyqsw_tools
+                h_ij = complex(_pyqsw_tools.vdot(
+                    V[i].reshape(-1), w.reshape(-1)).item())
                 H[i][j] = h_ij
                 w = w - h_ij * V[i]
             h_jp1 = norm_torch(w)
@@ -4753,106 +4756,12 @@ class OperatorTorch:
 
 
 from dataclasses import dataclass as _dataclass
-from enum import Enum as _Enum
 from types import MappingProxyType as _MappingProxyType
-
-
-class ResidualScope(str, _Enum):
-    """Equation whose residual is reported by a solver result (local mirror of
-    upstream ``pyqcu.api.ResidualScope``)."""
-
-    FULL = "full"
-    MATPC = "matpc"
-    SCHUR = "schur"
-    NORMAL = "normal"
-    PRECONDITIONED = "preconditioned"
-    UNKNOWN = "unknown"
-
-
-@_dataclass(frozen=True)
-class LatticeGeometry:
-    """Local lattice geometry (lightweight mirror of upstream API model)."""
-
-    local_shape: tuple
-    dtype: str
-    process_grid: tuple = (1, 1, 1, 1)
-    parity: int | None = None
-    layout: str = "xyzt"
-
-    def __post_init__(self):
-        shape = tuple(int(v) for v in self.local_shape)
-        grid = tuple(int(v) for v in self.process_grid)
-        if len(shape) != 4 or any(v <= 0 for v in shape):
-            raise ValueError("local_shape must contain four positive integers")
-        if len(grid) != 4 or any(v <= 0 for v in grid):
-            raise ValueError("process_grid must contain four positive integers")
-        parity = None if self.parity is None else int(self.parity)
-        if parity not in (None, 0, 1):
-            raise ValueError("parity must be None, 0, or 1")
-        if parity is not None and shape[3] % 2:
-            raise ValueError("parity geometry requires an even local T extent")
-        dtype = str(self.dtype).strip().lower().replace("-", "_")
-        layout = str(self.layout).strip().lower().replace("-", "_")
-        if not dtype or not layout:
-            raise ValueError("dtype/layout must not be empty")
-        object.__setattr__(self, "local_shape", shape)
-        object.__setattr__(self, "process_grid", grid)
-        object.__setattr__(self, "parity", parity)
-        object.__setattr__(self, "dtype", dtype)
-        object.__setattr__(self, "layout", layout)
-
-    @property
-    def full_shape(self):
-        return tuple(self.local_shape)
-
-    @property
-    def volume(self):
-        result = 1
-        for extent in self.local_shape:
-            result *= extent
-        return result
-
-    @property
-    def local_sites(self):
-        return self.volume if self.parity is None else self.volume // 2
-
-
-@_dataclass(frozen=True)
-class BackendCapabilities:
-    """Capability declaration (lightweight mirror of upstream API model)."""
-
-    backend: str
-    variant: str | None = None
-    full_coarse: bool = False
-    compact_coarse: bool = False
-    parity: bool = False
-    matpc: bool = False
-    adjoint: bool = False
-    persistent_hierarchy: bool = False
-    persistent_workspace: bool = False
-    overlap_halo: bool = False
-    mixed_precision: bool = False
-    warm_start: bool = False
-    cuda_graph: bool = False
-    nvshmem: bool = False
-    hpd_cg: bool = False
-    normal_cg: bool = False
-    schur_cg: bool = False
-    native_krylov: bool = False
-    python_krylov: bool = False
-    block_krylov: bool = False
-    supported_precisions: tuple = ()
-    max_levels: int | None = None
-    cache_schema: str | None = None
-
-    def __post_init__(self):
-        backend = str(self.backend).strip().lower().replace("-", "_")
-        if not backend:
-            raise ValueError("backend must not be empty")
-        object.__setattr__(self, "backend", backend)
-        object.__setattr__(self, "supported_precisions",
-                           tuple(str(v).strip().lower().replace("-", "_")
-                                 for v in self.supported_precisions))
+from pyqsw.api import (
+    BackendCapabilities,
+    LatticeGeometry,
+    ResidualScope,
+)
 
 
 def _dtype_name_torch(dtype):
@@ -5944,194 +5853,16 @@ def build_strict_galerkin_colored_torch(
         output_dtype=output_dtype, output_device=output_device)
 
 
-class SolveStatus(str, _Enum):
-    """Terminal solve status (local mirror of upstream ``pyqcu.api.SolveStatus``)."""
-
-    CONVERGED = "converged"
-    MAX_ITERATIONS = "max_iterations"
-    BREAKDOWN = "breakdown"
-    NOT_CONVERGED = "not_converged"
-    FAILED = "failed"
-    UNKNOWN = "unknown"
-
-
-class CGOperator(str, _Enum):
-    """Operator contract selected for CG (mirror of upstream API enum)."""
-
-    HPD = "hpd"
-    NORMAL = "normal"
-    SCHUR = "schur"
-
-
-@_dataclass(frozen=True)
-class SolverControl:
-    rtol: float = 1e-8
-    atol: float = 0.0
-    max_iter: int = 1000
-    min_iter: int = 0
-    true_residual_every: int | None = None
-    require_true_residual: bool = False
-    residual_scope: ResidualScope = ResidualScope.FULL
-
-    def __post_init__(self):
-        import math
-        rtol, atol = float(self.rtol), float(self.atol)
-        if not math.isfinite(rtol) or rtol < 0:
-            raise ValueError("rtol must be finite and non-negative")
-        if not math.isfinite(atol) or atol < 0:
-            raise ValueError("atol must be finite and non-negative")
-        if rtol == 0 and atol == 0:
-            raise ValueError("rtol and atol must not both be zero")
-        max_iter, min_iter = int(self.max_iter), int(self.min_iter)
-        if max_iter <= 0:
-            raise ValueError("max_iter must be positive")
-        if min_iter < 0 or min_iter > max_iter:
-            raise ValueError("min_iter must be between 0 and max_iter")
-        check_every = self.true_residual_every
-        if check_every is not None:
-            check_every = int(check_every)
-            if check_every <= 0:
-                raise ValueError("true_residual_every must be positive or None")
-        scope = self.residual_scope
-        if not isinstance(scope, ResidualScope):
-            scope = ResidualScope(str(scope).strip().lower())
-        object.__setattr__(self, "rtol", rtol)
-        object.__setattr__(self, "atol", atol)
-        object.__setattr__(self, "max_iter", max_iter)
-        object.__setattr__(self, "min_iter", min_iter)
-        object.__setattr__(self, "true_residual_every", check_every)
-        object.__setattr__(self, "residual_scope", scope)
-
-    def convergence_threshold(self, rhs_norm: float) -> float:
-        import math
-        norm = float(rhs_norm)
-        if not math.isfinite(norm) or norm < 0:
-            raise ValueError("rhs_norm must be finite and non-negative")
-        return max(self.rtol * norm, self.atol)
-
-
-@_dataclass(frozen=True)
-class BiCGStabControl(SolverControl):
-    breakdown_restarts: int = 0
-
-    def __post_init__(self):
-        super().__post_init__()
-        if int(self.breakdown_restarts) < 0:
-            raise ValueError("breakdown_restarts must be non-negative")
-        object.__setattr__(self, "breakdown_restarts", int(self.breakdown_restarts))
-
-
-@_dataclass(frozen=True)
-class CGControl(SolverControl):
-    operator_kind: CGOperator = CGOperator.HPD
-
-    def __post_init__(self):
-        super().__post_init__()
-        kind = self.operator_kind
-        if not isinstance(kind, CGOperator):
-            kind = CGOperator(str(kind).strip().lower())
-        object.__setattr__(self, "operator_kind", kind)
-
-
-@_dataclass(frozen=True)
-class FGMRESControl(SolverControl):
-    """Right-preconditioned FGMRES controls (local mirror API model)."""
-
-    restart: int = 20
-
-    def __post_init__(self):
-        super().__post_init__()
-        restart = int(self.restart)
-        if restart <= 0 or restart > self.max_iter:
-            raise ValueError("restart must satisfy 1 <= restart <= max_iter")
-        object.__setattr__(self, "restart", restart)
-
-
-@_dataclass(frozen=True)
-class MRHSControl(SolverControl):
-    """Multi-RHS block solve controls (local mirror API model)."""
-
-    block_size: int | None = None
-    convergence_policy: str = "joint"
-    parity_preconditioned: bool = False
-
-    def __post_init__(self):
-        super().__post_init__()
-        object.__setattr__(self, "parity_preconditioned",
-                           bool(self.parity_preconditioned))
-        block_size = self.block_size
-        if block_size is not None:
-            block_size = int(block_size)
-            if block_size <= 0:
-                raise ValueError("block_size must be positive or None")
-        policy = str(self.convergence_policy).strip().lower().replace(
-            "-", "_").replace(" ", "_")
-        if not policy:
-            raise ValueError("convergence_policy must not be empty")
-        if policy not in ("joint", "per_rhs"):
-            raise ValueError(
-                "convergence_policy must be 'joint' or 'per_rhs', got "
-                f"{self.convergence_policy!r}")
-        object.__setattr__(self, "block_size", block_size)
-        object.__setattr__(self, "convergence_policy", policy)
-
-    @property
-    def locks_per_rhs(self):
-        return self.convergence_policy == "per_rhs"
-
-
-@_dataclass(frozen=True)
-class SolveResult:
-    x: object
-    backend: str
-    variant: str
-    method: str
-    status: SolveStatus = SolveStatus.UNKNOWN
-    converged: bool | None = None
-    krylov_iterations: int | None = None
-    restart_count: int | None = None
-    final_residual: float | None = None
-    residual_scope: ResidualScope | None = None
-    relative_true_residual: float | None = None
-    setup_seconds: float | None = None
-    solve_seconds: float | None = None
-    diagnostics: dict = None
-    correction_count: int | None = None
-    proposed_correction_count: int | None = None
-    rejected_correction_count: int | None = None
-    cycle_count: int | None = None
-    coarse_iterations: int | None = None
-    matpc_true_residual: float | None = None
-    full_true_residual: float | None = None
-    workspace_bytes: int | None = None
-    cache_status: str | None = None
-
-    def __post_init__(self):
-        status = self.status if isinstance(self.status, SolveStatus) else SolveStatus(
-            str(self.status).strip().lower())
-        if self.converged is None:
-            if status is SolveStatus.CONVERGED:
-                converged = True
-            elif status in (SolveStatus.MAX_ITERATIONS, SolveStatus.BREAKDOWN,
-                            SolveStatus.NOT_CONVERGED, SolveStatus.FAILED):
-                converged = False
-            else:
-                converged = None
-        else:
-            converged = bool(self.converged)
-            if status is SolveStatus.CONVERGED and not converged:
-                raise ValueError("status and converged disagree")
-            if status in (SolveStatus.MAX_ITERATIONS, SolveStatus.BREAKDOWN,
-                          SolveStatus.NOT_CONVERGED, SolveStatus.FAILED) and converged:
-                raise ValueError("status and converged disagree")
-        scope = self.residual_scope
-        if scope is not None and not isinstance(scope, ResidualScope):
-            scope = ResidualScope(str(scope).strip().lower())
-        object.__setattr__(self, "status", status)
-        object.__setattr__(self, "converged", converged)
-        object.__setattr__(self, "residual_scope", scope)
-        if self.diagnostics is None:
-            object.__setattr__(self, "diagnostics", {})
+from pyqsw.api import (
+    BiCGStabControl,
+    CGControl,
+    CGOperator,
+    FGMRESControl,
+    MRHSControl,
+    SolveResult,
+    SolveStatus,
+    SolverControl,
+)
 
 
 def _driver_initial_guess_torch(rhs, x0):
@@ -6429,90 +6160,13 @@ class TorchCGDriver:
         return self.solve_result(rhs, x0=x0).x
 
 
-@_dataclass(frozen=True)
-class CoarsenConfig:
-    """Shared block-coarsening geometry (local mirror API model)."""
-
-    nvec: int
-    block_size: tuple
-    levels: int
-
-    def __post_init__(self):
-        nvec = int(self.nvec)
-        block_size = tuple(int(v) for v in self.block_size)
-        levels = int(self.levels)
-        if len(block_size) != 4 or any(v <= 0 for v in block_size):
-            raise ValueError("block_size must contain four positive integers")
-        if nvec <= 0:
-            raise ValueError("nvec must be positive")
-        if levels < 2:
-            raise ValueError("levels must be at least 2")
-        object.__setattr__(self, "nvec", nvec)
-        object.__setattr__(self, "block_size", block_size)
-        object.__setattr__(self, "levels", levels)
-
-
-@_dataclass(frozen=True)
-class MRConfig:
-    """Fixed-step MR smoother configuration (local mirror API model)."""
-
-    steps: int = 2
-
-    def __post_init__(self):
-        steps = int(self.steps)
-        if steps < 0:
-            raise ValueError("steps must be non-negative")
-        object.__setattr__(self, "steps", steps)
-
-
-@_dataclass(frozen=True)
-class CycleConfig:
-    """Recursive cycle shape and smoothing counts (local mirror API model)."""
-
-    kind: str = "V"
-    pre: int = 2
-    post: int = 2
-
-    def __post_init__(self):
-        kind = str(self.kind).strip().upper()
-        if kind not in {"V", "W", "F", "K"}:
-            raise ValueError("kind must be one of V, W, F, K")
-        pre, post = int(self.pre), int(self.post)
-        if pre < 0 or post < 0:
-            raise ValueError("pre/post smoother counts must be non-negative")
-        object.__setattr__(self, "kind", kind)
-        object.__setattr__(self, "pre", pre)
-        object.__setattr__(self, "post", post)
-
-
-@_dataclass(frozen=True)
-class StrictMultigridConfig:
-    """Strict multigrid configuration (local mirror API model)."""
-
-    coarsen: CoarsenConfig
-    smoother: MRConfig = None
-    cycle: CycleConfig = None
-    outer: FGMRESControl = None
-
-    def __post_init__(self):
-        if self.smoother is None:
-            object.__setattr__(self, "smoother", MRConfig())
-        if self.cycle is None:
-            object.__setattr__(self, "cycle", CycleConfig())
-        if self.outer is None:
-            object.__setattr__(self, "outer", FGMRESControl())
-
-
-@_dataclass(frozen=True)
-class LegacyMultigridConfig:
-    """Legacy multigrid configuration (local mirror API model)."""
-
-    coarsen: CoarsenConfig
-    outer: SolverControl = None
-
-    def __post_init__(self):
-        if self.outer is None:
-            object.__setattr__(self, "outer", FGMRESControl(restart=10))
+from pyqsw.api import (
+    CoarsenConfig,
+    CycleConfig,
+    LegacyMultigridConfig,
+    MRConfig,
+    StrictMultigridConfig,
+)
 
 
 class _LegacySerialComm:
@@ -6982,10 +6636,11 @@ class LegacyMultigrid:
         self.end()
 
     def __enter__(self):
+        self.setup()
         return self
 
     def __exit__(self, exc_type, exc, traceback):
-        self.end()
+        self.close()
         return False
 
     def __del__(self):

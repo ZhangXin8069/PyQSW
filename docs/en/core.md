@@ -1220,3 +1220,49 @@ dof(12,12)/coarse_max_iter8/coarse_tol_factor1e5), checking batch-vs-single
 independent Clover residual <=5e-6, relative difference <=2e-4(MG)/2e-5
 (standalone), report fused/native/mode and per-source convergence fields.
 Both modes PASS; local full suite 99 tests OK (1 skipped).
+**PyQCU full API/numerical contract closure (2026-12-27):**
+`pyqsw.qsw.torch_backend` dropped its local API mirror classes and now imports
+`pyqsw.api` (`ResidualScope`/`LatticeGeometry`/`BackendCapabilities`/
+`SolveStatus`/`CGOperator`/`SolverControl`/`BiCGStabControl`/`CGControl`/
+`FGMRESControl`/`MRHSControl`/`SolveResult`/`CoarsenConfig`/`MRConfig`/
+`CycleConfig`/`StrictMultigridConfig`/`LegacyMultigridConfig`), fixing
+`TorchBiCGStabDriver`/`TorchCGDriver` control-type checks and the `SolveResult`
+contract; `pyqsw.torch.dslash.TorchLinearOperator` is now the real
+`(operator, *, mode='full')` adapter (it previously pointed at
+`OperatorTorch`). `pyqsw.torch.solver` restores upstream positional signatures
+and `verbose=True` defaults (bistabcg/history/fgmres/mr/cacg), with the FGMRES
+Arnoldi inner product routed through the `pyqsw.tools.vdot` hook. Added private
+compatibility shims `_gmres.py`/`_laplacian_eigen.py`/`_legacy_multigrid.py`/
+`multigrid/legacy_multigrid.py` (`qcu`/`define` lazy placeholders with
+`_module=None`, no CUDA import); `LegacyMultigrid` context management matches
+upstream (`__enter__` calls setup, `__exit__` calls close). The
+`pyqsw.qsw.mrhs` torch path preserves original torch gauge/input object
+identity, resolves `pyqsw.torch.solver.LegacyMultigrid` dynamically, pins
+`PYQCU_PROCESS_GRID` at init and detects changes at run, and supports both
+close/end on teardown; fixed leftover `pyqcu` imports in
+`production.get_gamma_matrix_in_SS_from_gamma_index` and
+`torch/tools/_multigrid.py`, and added the `_selftest._loaded_libqcu_paths`
+compatibility alias. A public-module `__all__`/signature audit shows exact
+parity with upstream (strict classes remain fail-closed N/A by request).
+Adapted upstream public contract tests run: namespace 5/5, krylov torch 5/5,
+fgmres 4/4, mixed_bistabcg 3/3, mixed_mg 4/4, two_stage 4/4, solver_tune 19/19,
+kappa 3/3, production_helpers_extended 8/8, io 3/3, convert 3/3,
+depth_warning 6/6, nullvec_device 3/3, mrhs_shared 3/3, distributed_stencil 1/1,
+parity_mg 4/4, production_mrhs 7/9 (the two remaining differ only because the
+adaptation rewrote expected format strings to pyqsw while the implementation
+keeps upstream `pyqcu.perambulator.v1`/`pyqcu.propagator.v1`), tune 12/12
+(upstream literals); remaining N/A are CUDA/KUPL/strict-MG/test-fixture paths.
+Local full suite 101 tests OK (1 skipped).
+
+**SW mpi4py import compatibility fix (2026-12-27):** Under SWPyTorch, importing
+`mpi4py.MPI` after torch segfaulted in the native extension loader
+(Job12059664/12059854; faulthandler pointed at `_mpi_compat.py:16`, output only
+contained the SWTensor blacklist). `pyqsw/_mpi_compat.py` now guards real
+mpi4py with `_allow_real_mpi4py()`: on `platform.machine()=="sw_64"` it defaults
+to the existing pure-Python/shared-file `_Comm/_MPI` fallback (rank/size/env,
+Barrier, Allreduce, Sendrecv, allgather), while non-SW hosts keep real mpi4py;
+`PYQSW_USE_MPI4PY=1` overrides. Added regression
+`test_mpi_compat_sw_fallback_without_mpi4py`. After re-upload, SW Job12060208
+(4x4x4x4) selftest: torch PASS its87 true_res1.234304e-6 5.294s, qsw PASS
+its14 true_res3.816238e-7 0.316611s, overall PASS/EXIT_CODE=0; local full
+suite 102 tests OK (1 skipped).

@@ -223,6 +223,24 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
         self.assertEqual(mpi.returncode, 0, mpi.stderr)
         self.assertEqual(mpi.stdout.splitlines(), ["(2, 1)", "0"])
 
+    def test_mpi_compat_sw_fallback_without_mpi4py(self):
+        env = os.environ.copy()
+        for name in ("RMS_RANK", "SJOB_STASK_NUM", "OMPI_COMM_WORLD_RANK",
+                     "OMPI_COMM_WORLD_SIZE", "PMI_RANK", "PMI_SIZE",
+                     "SLURM_PROCID", "SLURM_NTASKS"):
+            env.pop(name, None)
+        env["PYQSW_USE_MPI4PY"] = "0"
+        code = (
+            "import sys; from pyqsw._mpi_compat import MPI; "
+            "print(int('mpi4py' in sys.modules), "
+            "MPI.COMM_WORLD.Get_size(), MPI.COMM_WORLD.Get_rank())"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code], cwd=ROOT, env=env,
+            capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "0 1 0")
+
     def test_mrhs_batch_backends_matches_upstream_contract(self):
         """Adapted upstream test_mrhs_batch_backends (torch backend)."""
         import math
@@ -330,6 +348,168 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
                 b = b.detach().cpu().numpy()
             self.assertEqual(float(np.max(np.abs(
                 np.asarray(a) - np.asarray(b)))), 0.0, name)
+        for index in (0, 1, 2, 4, 8, 15):
+            a = self.up.get_gamma_matrix_in_SS_from_gamma_index(index)
+            b = self.py.get_gamma_matrix_in_SS_from_gamma_index(index)
+            self.assertEqual(float(np.max(np.abs(a - b))), 0.0,
+                             f"gamma[{index}]")
+
+    def test_torch_namespace_and_operator_contract(self):
+        import pyqsw.dslash as compat_dslash
+        import pyqsw.smear as compat_smear
+        import pyqsw.solver as compat_solver
+        import pyqsw.tools as compat_tools
+        from pyqsw.qsw import torch_backend
+        from pyqsw.torch import dslash as torch_dslash
+        from pyqsw.torch import smear as torch_smear
+        from pyqsw.torch import solver as torch_solver
+        from pyqsw.torch import tools as torch_tools
+        from pyqsw.api import ResidualScope
+        from pyqsw.solver.multigrid import Multigrid
+        from pyqsw.torch.solver import _legacy_multigrid as legacy
+        from pyqsw.torch.solver import _gmres
+        self.assertIs(compat_dslash.operator, torch_dslash.operator)
+        self.assertIs(compat_smear.stout_smear, torch_smear.stout_smear)
+        self.assertIs(compat_solver.bistabcg, torch_solver.bistabcg)
+        self.assertIs(compat_tools.norm, torch_tools.norm)
+        self.assertIs(compat_tools.vdot, torch_tools.vdot)
+        self.assertIs(torch_dslash.TorchLinearOperator,
+                      torch_backend.TorchLinearOperator)
+        self.assertIs(_gmres.fgmres, torch_solver.fgmres)
+        self.assertIs(legacy.LegacyMultigrid,
+                      torch_solver.LegacyMultigrid)
+        self.assertIsNone(legacy.qcu._module)
+        self.assertIsNone(legacy.define._module)
+        self.assertIsInstance(Multigrid, type)
+        torch = self.torch
+        gauge = torch.zeros((3, 3, 4, 2, 2, 2, 2),
+                            dtype=torch.complex64)
+        for color in range(3):
+            gauge[color, color] = 1.0
+        fine = torch_dslash.operator(
+            U=gauge, kappa=torch.tensor([0.12]), verbose=False)
+        adapter = torch_dslash.TorchLinearOperator(fine)
+        self.assertIs(adapter.residual_scope, ResidualScope.FULL)
+        self.assertIs(type(adapter).__module__, torch_backend.__name__)
+
+        class ProbeLegacy(torch_solver.LegacyMultigrid):
+            def __init__(self):
+                self.calls = []
+
+            def init(self):
+                self.calls.append("init")
+                return self
+
+            def end(self):
+                self.calls.append("end")
+
+        with ProbeLegacy() as probe:
+            self.assertIsInstance(probe, torch_solver.LegacyMultigrid)
+        self.assertEqual(probe.calls, ["init", "end"])
+
+    def test_mrhs_torch_lifecycle_with_fake_multigrid(self):
+        from unittest import mock
+        from pyqsw import _mrhs
+        import pyqsw.torch.solver as torch_solver
+        torch = self.torch
+        lat = (4, 4, 4, 4)
+
+        class FakeLegacyMultigrid:
+            instances = []
+
+            def __init__(self, **kwargs):
+                self.kwargs = kwargs
+                self.init_called = 0
+                self.close_called = 0
+                self.solved = []
+                self.last_solve_report = {
+                    "iterations": 7, "vcycles": 1,
+                    "full_relative_residual": 2.0e-9,
+                }
+                type(self).instances.append(self)
+
+            def init(self):
+                self.init_called += 1
+                return self
+
+            def solve(self, source):
+                self.solved.append(id(source))
+                return source * 2
+
+            def close(self):
+                self.close_called += 1
+
+        FakeLegacyMultigrid.instances = []
+        saved_env = os.environ.get("PYQCU_PROCESS_GRID")
+        os.environ["PYQCU_PROCESS_GRID"] = "1,1,1,1"
+        try:
+            with mock.patch.object(torch_solver, "LegacyMultigrid",
+                                   FakeLegacyMultigrid):
+                gauge = torch.zeros((3, 3, 4, *lat),
+                                    dtype=torch.complex128)
+                inputs = [torch.ones((4, 3, *lat),
+                                     dtype=torch.complex128)
+                          for _ in range(2)]
+                outputs = [torch.zeros_like(value) for value in inputs]
+                solver_obj = _mrhs.mrhs()
+                with self.assertRaises(ValueError):
+                    solver_obj.give(
+                        local_fermion_out_list_in_SCxyzt=outputs,
+                        local_fermion_in_list_in_SCxyzt=inputs,
+                        local_gauge_in_CCDxyzt=gauge,
+                        whole_lat_size=lat, grid_size=(1, 1, 1, 1),
+                        mrhs_batch=3)
+                returned = solver_obj.give(
+                    local_fermion_out_list_in_SCxyzt=outputs,
+                    local_fermion_in_list_in_SCxyzt=inputs,
+                    local_gauge_in_CCDxyzt=gauge,
+                    whole_lat_size=lat, grid_size=(1, 1, 1, 1),
+                    qcu_verbose=0, mrhs_verbose=0, mrhs_batch=2,
+                    backend="torch", mass=0.05, csw=1.0, atol=1e-6,
+                    max_iter=5, levels=1)
+                self.assertIs(returned, solver_obj)
+                self.assertIs(solver_obj.local_fermion_in_list_in_SCxyzt,
+                              inputs)
+                solver_obj.init()
+                fake = FakeLegacyMultigrid.instances[-1]
+                self.assertEqual(fake.init_called, 1)
+                self.assertIs(fake.kwargs["U"], gauge)
+                self.assertAlmostEqual(
+                    fake.kwargs["kappa"], 1.0 / (2 * 0.05 + 8.0))
+                self.assertIs(solver_obj.run(), outputs)
+                self.assertEqual(fake.solved,
+                                 [id(inputs[0]), id(inputs[1])])
+                self.assertTrue(torch.equal(outputs[0], inputs[0] * 2))
+                self.assertEqual(solver_obj.last_report["mode"],
+                                 "mrhs_shared_setup")
+                self.assertEqual(solver_obj.last_report["batch_count"], 1)
+                # A non-divisor batch keeps the shorter tail group.
+                tail_inputs = [
+                    torch.full((4, 3, *lat), float(i + 1),
+                               dtype=torch.complex128)
+                    for i in range(5)
+                ]
+                tail_outputs = [torch.zeros_like(v) for v in tail_inputs]
+                solver_obj.local_fermion_in_list_in_SCxyzt = tail_inputs
+                solver_obj.local_fermion_out_list_in_SCxyzt = tail_outputs
+                solver_obj.mrhs_batch = 3
+                solver_obj.run()
+                self.assertEqual(solver_obj.last_report["batch_sizes"],
+                                 [3, 2])
+                for source, output in zip(tail_inputs, tail_outputs):
+                    self.assertTrue(torch.equal(output, source * 2))
+                os.environ["PYQCU_PROCESS_GRID"] = "1,1,2,1"
+                with self.assertRaises(RuntimeError):
+                    solver_obj.run()
+                os.environ["PYQCU_PROCESS_GRID"] = "1,1,1,1"
+                solver_obj.end()
+                self.assertEqual(fake.close_called, 1)
+                self.assertFalse(solver_obj.initialized)
+        finally:
+            if saved_env is None:
+                os.environ.pop("PYQCU_PROCESS_GRID", None)
+            else:
+                os.environ["PYQCU_PROCESS_GRID"] = saved_env
 
 
 if __name__ == "__main__":

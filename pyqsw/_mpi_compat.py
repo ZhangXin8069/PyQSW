@@ -12,9 +12,32 @@ from pathlib import Path
 
 import numpy as np
 
-try:  # pragma: no cover - real mpi4py path
-    from mpi4py import MPI as MPI
-except Exception:  # pragma: no cover - SW fallback path
+def _allow_real_mpi4py() -> bool:
+    """Avoid importing mpi4py on SWPyTorch nodes unless explicitly enabled.
+
+    Importing ``mpi4py.MPI`` after SWPyTorch on Sunway compute nodes can
+    segfault in the native extension loader; the pure-Python/shared-file
+    fallback below is sufficient for single-rank and SW-native MPI paths.
+    Set ``PYQSW_USE_MPI4PY=1`` to opt back in.
+    """
+    override = os.environ.get("PYQSW_USE_MPI4PY")
+    if override is not None:
+        return override.strip().lower() not in ("", "0", "false", "off", "no")
+    try:
+        import platform
+        return platform.machine() != "sw_64"
+    except Exception:
+        return True
+
+
+MPI = None
+if _allow_real_mpi4py():  # pragma: no cover - real mpi4py path
+    try:
+        from mpi4py import MPI as MPI
+    except Exception:
+        MPI = None
+
+if MPI is None:  # pragma: no cover - SW fallback path
     def _env_int(names, default):
         for name in names:
             raw = os.environ.get(name)

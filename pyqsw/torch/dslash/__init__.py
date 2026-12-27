@@ -108,7 +108,7 @@ def operator(U=None, clover_term=None, clover_ee_inv=None,
         parity_only=parity_only, verbose=verbose,
         boundary_phase=boundary_phase, t_boundary=t_boundary)
 
-TorchLinearOperator = _tb.OperatorTorch
+TorchLinearOperator = _tb.TorchLinearOperator
 __all__ = [
     "give_wilson","give_wilson_eo","give_wilson_oe","give_hopping_plus",
     "give_wilson_plus","give_hopping_minus","give_wilson_minus","make_clover",

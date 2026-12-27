@@ -961,3 +961,40 @@ outer=fgmres/smoother=mr/mu_pre0/mu_post20/dof(12,12)/coarse_max_iter8/
 coarse_tol_factor1e5），校验 batch vs single 独立 Clover 残差≤5e-6、
 相对差≤2e-4(MG)/2e-5(standalone)、报告 fused/native/mode 与逐源收敛字段；
 两个模式均 PASS；本地完整套件 99 tests OK（1 skipped）。
+**PyQCU 全接口/数值契约收尾（2026-12-27）：** `pyqsw.qsw.torch_backend` 删除本地
+API 镜像类并改用 `pyqsw.api`（`ResidualScope`/`LatticeGeometry`/`BackendCapabilities`/
+`SolveStatus`/`CGOperator`/`SolverControl`/`BiCGStabControl`/`CGControl`/
+`FGMRESControl`/`MRHSControl`/`SolveResult`/`CoarsenConfig`/`MRConfig`/
+`CycleConfig`/`StrictMultigridConfig`/`LegacyMultigridConfig`），修复
+`TorchBiCGStabDriver`/`TorchCGDriver` 对 API 控制对象的 isinstance 校验及
+`SolveResult` 契约；`pyqsw.torch.dslash.TorchLinearOperator` 修正为实际
+`(operator, *, mode='full')` 适配器（原误指 `OperatorTorch`）。`pyqsw.torch.solver`
+恢复上游位置参数与 `verbose=True` 默认签名（bistabcg/history/fgmres/mr/cacg），
+`fgmres` Arnoldi 内积经 `pyqsw.tools.vdot` 钩子；新增私有模块兼容 shim
+`_gmres.py`/`_laplacian_eigen.py`/`_legacy_multigrid.py`/`multigrid/legacy_multigrid.py`
+（`qcu`/`define` 惰性占位 `_module=None`，导入不触发 CUDA），`LegacyMultigrid`
+上下文管理对齐上游（`__enter__` 调 setup、`__exit__` 调 close）；`pyqsw.qsw.mrhs`
+torch 路径保留原始 torch gauge/输入对象身份、动态解析
+`pyqsw.torch.solver.LegacyMultigrid`、init 固定 `PYQCU_PROCESS_GRID` 并在 run
+检测变化、end 兼容 close/end；修复 `production.get_gamma_matrix_in_SS_from_gamma_index`
+与 `torch/tools/_multigrid.py` 的残留 pyqcu 导入，`_selftest._loaded_libqcu_paths`
+增加兼容别名。公共模块 `__all__`/调用签名与上游审计无差异（strict 类按要求
+fail-closed N/A）；适配运行上游公开契约测试：namespace 5/5、krylov torch 5/5、
+fgmres 4/4、mixed_bistabcg 3/3、mixed_mg 4/4、two_stage 4/4、solver_tune 19/19、
+kappa 3/3、production_helpers_extended 8/8、io 3/3、convert 3/3、
+depth_warning 6/6、nullvec_device 3/3、mrhs_shared 3/3、distributed_stencil 1/1、
+parity_mg 4/4、production_mrhs 7/9（2 项仅因测试适配把期望改成 pyqsw 而实现保留
+上游 `pyqcu.perambulator.v1`/`pyqcu.propagator.v1` 格式串）、tune 12/12（上游
+字面量）；其余差异为 CUDA/KUPL/strict-MG/测试专用 fixture（N/A）。本地完整套件
+101 tests OK（1 skipped）。
+
+**SW mpi4py 导入兼容修复（2026-12-27）：** SWPyTorch 环境下在 torch 导入后执行
+`from mpi4py import MPI` 会在原生扩展加载阶段段错误（Job12059664/12059854
+faulthandler 定位 `_mpi_compat.py:16`，日志仅剩 SWTensor blacklist）。修复
+`pyqsw/_mpi_compat.py`：新增 `_allow_real_mpi4py()`，`platform.machine()=="sw_64"`
+时默认使用纯 Python/共享文件 fallback `_Comm/_MPI`（rank/size/env、Barrier、
+Allreduce、Sendrecv、allgather），本机仍用真实 mpi4py，可用
+`PYQSW_USE_MPI4PY=1` 覆盖；新增 `test_mpi_compat_sw_fallback_without_mpi4py`。
+重传后 SW Job12060208（4x4x4x4）selftest：torch PASS its87 true_res1.234304e-6
+5.294s，qsw PASS its14 true_res3.816238e-7 0.316611s，overall PASS/EXIT_CODE=0；
+本地完整套件 102 tests OK（1 skipped）。

@@ -1839,3 +1839,22 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > single contract (outer=fgmres, smoother=mr, mu_pre0/mu_post20, standalone
 > and levels2 MG); independent residual/difference/report checks PASS; local
 > 99 tests OK (1 skip).
+> 2026-12-27 PyQCU public API/numerical contract closure
+> (`logs/v20261227180000.txt`): torch_backend now uses `pyqsw.api` types
+> (removing mirror classes), fixed the `TorchLinearOperator` facade pointer,
+> restored upstream torch-solver signatures and the `tools.vdot` hook, added
+> `_gmres`/`_laplacian_eigen`/`_legacy_multigrid` compatibility shims and the
+> LegacyMultigrid `with` lifecycle; the mrhs torch path preserves object
+> identity, resolves LegacyMultigrid dynamically, pins `PYQCU_PROCESS_GRID` and
+> supports close/end; fixed leftover pyqcu imports in production/multigrid.
+> Public `__all__` and signature audits match upstream; adapted upstream public
+> contract tests mostly PASS (remaining are CUDA/KUPL/strict-MG/fixture N/A or
+> test-string rewrites); local 101 tests OK (1 skipped).
+> Same-day SW mpi4py compatibility fix: importing mpi4py after torch on
+> SWPyTorch segfaulted in the native extension loader (faulthandler at
+> `_mpi_compat.py:16`); `_mpi_compat.py` now skips real mpi4py on `sw_64` by
+> default and uses the pure-Python/shared-file fallback (`PYQSW_USE_MPI4PY=1`
+> overrides; non-SW hosts keep real mpi4py), with a new fallback regression.
+> After re-upload, SW Job12060208 selftest PASS (torch its87
+> rel1.234304e-6 5.294s; qsw its14 rel3.816238e-7 0.316611s; overall PASS/
+> EXIT_CODE=0); local 102 tests OK (1 skipped).

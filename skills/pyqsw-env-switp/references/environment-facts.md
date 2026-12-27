@@ -3397,3 +3397,25 @@
   PASS its87/rel1.234e-6/5.301s，qsw 层 PASS its14/rel3.816e-7/0.269s，
   overall PASS；脚本 `./run_selftest_sw.sh`（SWPyTorch 环境 + SWT_BLACKLIST）
   单 rank bsub 运行。
+
+- PyQCU 公共接口/数值契约收尾（2026-12-27）：pyqsw.qsw.torch_backend 改用
+  pyqsw.api 容器类型（消除本地镜像类）；pyqsw.torch.dslash.TorchLinearOperator
+  指向真实 (operator, *, mode='full') 适配器；torch solver 恢复上游位置参数与
+  verbose=True 默认并令 fgmres Arnoldi 内积经 pyqsw.tools.vdot；新增 _gmres/
+  _laplacian_eigen/_legacy_multigrid/multigrid.legacy_multigrid 兼容 shim
+  （qcu/define 惰性占位 _module=None，不触发 pyqsw.cuda）；LegacyMultigrid with
+  调 setup/close；mrhs torch 路径保留原始 torch 对象身份、动态解析
+  pyqsw.torch.solver.LegacyMultigrid、init 固定 PYQCU_PROCESS_GRID 并在 run
+  检测变化、end 兼容 close/end；修复 production/torch tools 残留 pyqcu 导入；
+  公共 __all__/签名审计与上游一致；本地 101 tests OK（1 skipped）。
+
+- SWPyTorch mpi4py 导入段错误（2026-12-27）：在 SWPyTorch 计算节点上先导入
+  torch 后再 `from mpi4py import MPI` 会在原生扩展加载阶段 SIGSEGV（faulthandler
+  定位 `_mpi_compat.py:16`，job stdout 仅 SWTensor blacklist 51 行）。经验：
+  SW 单 rank/原生 qsw 路径不需要真 mpi4py；`pyqsw._mpi_compat` 以
+  `platform.machine()=="sw_64"` 默认跳过真实 mpi4py，使用纯 Python/共享文件
+  fallback `_Comm/_MPI`；可用 `PYQSW_USE_MPI4PY=1` 显式覆盖（若非 SW 主机仍用
+  真实 mpi4py）。修复后 SW Job12060208 selftest PASS（torch its87
+  rel1.234304e-6 5.294s、qsw its14 rel3.816238e-7 0.316611s、overall PASS/
+  EXIT_CODE=0）。提交 SW job 时用脚本重定向 `2>&1` 才能看到 stderr/faulthandler
+  （LFS 无 `-e` 选项）；`bjobs -a` 的 DONE 不代表 stdout 完整。

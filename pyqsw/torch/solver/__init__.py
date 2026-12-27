@@ -1,11 +1,11 @@
-"""Torch backend solver compatibility exports."""
+"""Torch backend solver compatibility exports.
+
+The Krylov entry points keep the upstream positional-call signatures (default
+``verbose=True``) and delegate to the Sunway Torch reference implementations in
+``pyqsw.qsw.torch_backend``.
+"""
 from ...qsw import torch_backend as _tb
 from ...qsw.torch_backend import (
-    bistabcg_torch as bistabcg,
-    bistabcg_history_torch as bistabcg_history,
-    fgmres_torch as fgmres,
-    mr_torch as mr,
-    cacg_torch as cacg,
     multishift_cg_torch as multishift_cg,
     multishift_cg_true_residuals_torch as multishift_cg_true_residuals,
     tr_lanczos_torch as tr_lanczos,
@@ -21,6 +21,43 @@ from ...qsw.torch_backend import (
     LegacyMultigrid as LegacyMultigrid,
 )
 from ._block_krylov import block_bicgstab as block_bicgstab
+
+
+def bistabcg(b, matvec, tol=1e-6, max_iter=1000, x0=None, if_rtol=False,
+             verbose=True, history=None):
+    return _tb.bistabcg_torch(
+        b, matvec, tol=tol, max_iter=max_iter, x0=x0, if_rtol=if_rtol,
+        verbose=verbose, history=history)
+
+
+def bistabcg_history(b, matvec, tol=1e-6, max_iter=2000, if_rtol=False):
+    return _tb.bistabcg_history_torch(
+        b, matvec, tol=tol, max_iter=max_iter, if_rtol=if_rtol)
+
+
+def fgmres(b, matvec, tol=1e-6, max_iter=1000, restart=30, x0=None,
+           precond=None, if_rtol=False, verbose=True, history=None,
+           stats=None):
+    return _tb.fgmres_torch(
+        b, matvec, tol=tol, max_iter=max_iter, restart=restart, x0=x0,
+        precond=precond, if_rtol=if_rtol, verbose=verbose, history=history,
+        stats=stats)
+
+
+def mr(b, matvec, tol=1e-6, max_iter=1000, x0=None, matvec_dag=None,
+       omega=1.0, if_rtol=False, verbose=True, history=None):
+    return _tb.mr_torch(
+        b, matvec, tol=tol, max_iter=max_iter, x0=x0,
+        matvec_dag=matvec_dag, omega=omega, if_rtol=if_rtol,
+        verbose=verbose, history=history)
+
+
+def cacg(b, matvec, tol=1e-6, max_iter=1000, x0=None, n_krylov=8,
+         if_rtol=False, verbose=True, history=None):
+    return _tb.cacg_torch(
+        b, matvec, tol=tol, max_iter=max_iter, x0=x0, n_krylov=n_krylov,
+        if_rtol=if_rtol, verbose=verbose, history=history)
+
 
 __all__=["bistabcg","bistabcg_history","fgmres","mr","cacg",
          "multishift_cg","multishift_cg_true_residuals","tr_lanczos",
@@ -48,7 +85,8 @@ StrictTransfer = _DeprecatedStrict
 StrictMultigrid = _DeprecatedStrict
 __all__ += ["Checkerboard","CompactParityLayout","CompactParityOperator",
             "ParitySchurOperator","QcuStrictAssetBinding","StrictCoarseOperator",
-            "StrictMatPCOperator","StrictTransfer","StrictMultigrid"]
+            "StrictMatPCOperator","StrictTransfer","StrictMultigrid",
+            "MultiGpuMultigrid","verify_multi_gpu_mg"]
 
 
 def __getattr__(name):

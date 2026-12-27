@@ -132,3 +132,31 @@ git ls-files -s -- refer/git-rep
   （`test_mrhs_batch_backends_matches_upstream_contract`：outer=fgmres/
   smoother=mr/mu_pre0/mu_post20，batch vs single 独立残差与报告字段）；
   完整本地套件 99 tests OK（1 skipped）。
+
+- PyQCU 公共接口/数值契约收尾（2026-12-27）：`pyqsw/qsw/torch_backend.py`
+  去除本地 API 镜像类并改用 `pyqsw.api`（ResidualScope/LatticeGeometry/
+  BackendCapabilities/SolveStatus/CGOperator/SolverControl/BiCGStabControl/
+  CGControl/FGMRESControl/MRHSControl/SolveResult/CoarsenConfig/MRConfig/
+  CycleConfig/StrictMultigridConfig/LegacyMultigridConfig）；修复
+  `pyqsw/torch/dslash/__init__.py` 的 `TorchLinearOperator` 指向本地真实适配器；
+  `pyqsw/torch/solver/__init__.py` 恢复上游位置参数/`verbose=True` 签名并让
+  `fgmres` 经 `pyqsw.tools.vdot` 钩子；新增 `_gmres.py`/`_laplacian_eigen.py`/
+  `_legacy_multigrid.py`/`multigrid/legacy_multigrid.py` 兼容 shim（CUDA 惰性
+  占位 `_module=None`），LegacyMultigrid `with` 生命周期对齐；`qsw/mrhs.py`
+  torch 路径保留原始 torch 对象身份、动态解析 `pyqsw.torch.solver.LegacyMultigrid`、
+  init 固定 `PYQCU_PROCESS_GRID` 并在 run 检测变化、end 兼容 close/end；修复
+  production/torch tools 残留 pyqcu 导入；`_selftest` 增加
+  `_loaded_libqcu_paths` 别名。公共 `__all__`/签名审计与上游无差异；适配运行
+  上游公开契约测试大多 PASS（其余 CUDA/KUPL/strict-MG/fixture N/A 或测试字符串
+  改写）；新增兼容回归测试；本地完整套件 101 tests OK（1 skipped）。
+
+- SW mpi4py 导入兼容修复（2026-12-27）：SWPyTorch 下 torch 导入后
+  `from mpi4py import MPI` 会在原生扩展加载阶段段错误（Job12059664/12059854
+  faulthandler 定位 `pyqsw/_mpi_compat.py:16`；日志仅剩 SWTensor blacklist）。
+  `_mpi_compat.py` 新增 `_allow_real_mpi4py()`：`platform.machine()=="sw_64"`
+  时默认不导入真实 mpi4py，使用已有纯 Python/共享文件 fallback `_Comm/_MPI`；
+  非 SW 主机保持真实 mpi4py，可用 `PYQSW_USE_MPI4PY=1` 覆盖；新增
+  `test_mpi_compat_sw_fallback_without_mpi4py`。重传 `_mpi_compat.py` 后 SW
+  Job12060208（4x4x4x4 selftest）：torch PASS its87 true_res1.234304e-6
+  5.294s、qsw PASS its14 true_res3.816238e-7 0.316611s、overall PASS/
+  EXIT_CODE=0；本地完整套件 102 tests OK（1 skipped）。

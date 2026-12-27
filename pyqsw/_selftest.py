@@ -91,10 +91,17 @@ def _loaded_library_paths(basename: str) -> set[str]:
     return loaded
 
 
+def _loaded_libqcu_paths() -> set[str]:
+    """Compatibility alias for upstream ``libqcu.so`` library checks."""
+    return _loaded_library_paths("libqcu.so")
+
+
 def _verify_loaded_library(backend: str, expected: str) -> str:
     """Fail closed if the process mapped a different native library."""
     expected_path = os.path.realpath(str(expected))
-    loaded = _loaded_library_paths(os.path.basename(expected_path))
+    basename = os.path.basename(expected_path)
+    loaded = (_loaded_libqcu_paths() if basename == "libqcu.so"
+              else _loaded_library_paths(basename))
     if loaded and expected_path not in loaded:
         raise RuntimeError(
             f"{backend} loaded wrong {os.path.basename(expected_path)}: "

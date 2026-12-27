@@ -646,7 +646,10 @@ class _TorchAdapter:
             raise ValueError(
                 "mixed_precision requires complex128 gauge/fermion inputs "
                 "(the low-precision mirror is derived internally)")
-        self.gauge = torch.from_numpy(np.ascontiguousarray(gauge_np))
+        if _is_torch_tensor(owner.local_gauge_in_CCDxyzt):
+            self.gauge = owner.local_gauge_in_CCDxyzt
+        else:
+            self.gauge = torch.from_numpy(np.ascontiguousarray(gauge_np))
         self.kappa = float(owner.kappa)
         self.u_0 = float(owner.u_0) if not _is_tensor(owner.u_0) else \
             float(np.asarray(owner.u_0).reshape(-1)[0])
@@ -672,7 +675,10 @@ class _TorchAdapter:
         # reliable-update solver.
         self.use_mg = not bool(owner.mixed_precision)
         if self.use_mg:
-            self.mg = self.tb.LegacyMultigrid(
+            from pyqsw.torch import solver as _torch_solver
+            mg_cls = getattr(
+                _torch_solver, "LegacyMultigrid", self.tb.LegacyMultigrid)
+            self.mg = mg_cls(
                 dtype_list=[self.gauge.dtype] * int(owner.levels),
                 device_list=[self.gauge.device] * int(owner.levels),
                 U=self.gauge, clover_term=clover, kappa=self.kappa,
@@ -770,8 +776,13 @@ class _TorchAdapter:
         dtype = self.gauge.dtype
         started = perf_counter()
         if self.mg is not None:
-            tensors = [torch.from_numpy(np.ascontiguousarray(s)).to(
-                dtype=dtype) for s in sources]
+            tensors = []
+            for s in sources:
+                if _is_torch_tensor(s):
+                    tensors.append(s if s.dtype == dtype else s.to(dtype=dtype))
+                else:
+                    tensors.append(torch.from_numpy(
+                        np.ascontiguousarray(s)).to(dtype=dtype))
             outputs = [torch.empty_like(t) for t in tensors]
             out_rows = []
             if count > 1 and self.fused_batch_available():
@@ -872,7 +883,13 @@ class _TorchAdapter:
         self._closed = True
         if self.mg is not None:
             try:
-                self.mg.end()
+                close = getattr(self.mg, "close", None)
+                if callable(close):
+                    close()
+                else:
+                    end = getattr(self.mg, "end", None)
+                    if callable(end):
+                        end()
             except Exception:
                 pass
         self._ops.clear()
@@ -1376,6 +1393,8 @@ class mrhs:
             mode = ("native_legacy_mg" if self.solver == "multigrid"
                     else "native_standalone")
         else:
+            os.environ["PYQCU_PROCESS_GRID"] = ",".join(
+                str(int(value)) for value in grid)
             solver = _TorchAdapter(self, gauge_np, local_shape, grid,
                                    self._pinned_phase())
             mode = ("torch_legacy_mg" if self.solver == "multigrid"
@@ -1405,6 +1424,12 @@ class mrhs:
             raise RuntimeError(
                 "local_gauge_in_CCDxyzt changed after init(); call end() and "
                 "give() again (the hierarchy is tied to the gauge identity)")
+        if self.backend == "torch":
+            expected_grid = ",".join(str(int(value)) for value in grid)
+            if os.environ.get("PYQCU_PROCESS_GRID") != expected_grid:
+                raise RuntimeError(
+                    "PYQCU_PROCESS_GRID changed after init(); call end() and "
+                    "give() again with the same grid_size")
         batch = int(self.mrhs_batch)
         count = len(inputs)
         batch_count = (count + batch - 1) // batch
@@ -1416,10 +1441,20 @@ class mrhs:
         for batch_index in range(batch_count):
             begin = batch_index * batch
             end = min(begin + batch, count)
-            sources_np = [_as_numpy(inputs[index])
-                          for index in range(begin, end)]
+            if self.backend == "torch":
+                # Keep the caller's torch tensors so the Torch adapter/fakes
+                # see the original tensor identities (upstream contract).
+                sources_batch = [
+                    inputs[index]
+                    if _is_torch_tensor(inputs[index])
+                    else _as_numpy(inputs[index])
+                    for index in range(begin, end)
+                ]
+            else:
+                sources_batch = [_as_numpy(inputs[index])
+                                 for index in range(begin, end)]
             batch_rows = self._solver.solve_batch(
-                sources_np, source_indices=list(range(begin, end)),
+                sources_batch, source_indices=list(range(begin, end)),
                 batch_index=batch_index, tolerance=self.acceptance_atol)
             if len(batch_rows) != end - begin:
                 raise RuntimeError("solver returned wrong number of source rows")

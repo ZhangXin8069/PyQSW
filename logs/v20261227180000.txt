@@ -1,0 +1,97 @@
+================================================================================
+时间: 2026-12-27 18:00 (v20261227180000)
+阶段: §4.F PyQCU 公共接口/数值契约收尾（全功能/全接口/全数值对齐）
+================================================================================
+- 背景：用户要求以随机 L8/L16 与物理 L24 快速构建迭代并生产实测，补齐与
+  pyqcd.einsum 和 pyqcu 的全功能、全接口、全数值缺口。此前 §4.F 已补齐
+  顶层 103 lazy exports、api/cann/lattice/tools/production/smear/solver/torch
+  shim、五个四阶段门面 qsw native 后端、mrhs facade、applyPlanQcd C ABI、
+  CLI/self-test 与 LAPACK det 修复、mrhs batch 契约测试；本轮用上游公开
+  契约测试逐项审计发现并修复以下真实接口/数值问题。
+
+- 修复内容：
+  1. `pyqsw/qsw/torch_backend.py` 移除本地 API 镜像类（ResidualScope/
+     LatticeGeometry/BackendCapabilities/SolveStatus/CGOperator/SolverControl/
+     BiCGStabControl/CGControl/FGMRESControl/MRHSControl/SolveResult/
+     CoarsenConfig/MRConfig/CycleConfig/StrictMultigridConfig/
+     LegacyMultigridConfig），统一从 `pyqsw.api` 导入；修复
+     `TorchBiCGStabDriver`/`TorchCGDriver` 对 `pyqsw.api` 控制对象
+     isinstance 失败、`TorchLinearOperator.geometry/backend` 类型、
+     `SolveResult` 校验/字段契约。
+  2. `pyqsw/torch/dslash/__init__.py`：`TorchLinearOperator` 从误指的
+     `OperatorTorch` 改为 `_tb.TorchLinearOperator`（真实
+     `(operator, *, mode='full')` 适配器；full/schur/adjoint/diagonal）。
+  3. `pyqsw/torch/solver/__init__.py`：为 `bistabcg`/`bistabcg_history`/
+     `fgmres`/`mr`/`cacg` 恢复上游位置参数签名与 `verbose=True` 默认，委托给
+     `torch_backend.*_torch`；`__all__` 补齐 `MultiGpuMultigrid`/
+     `verify_multi_gpu_mg`（SW fail-closed N/A）。
+  4. `torch_backend.fgmres_torch`：Arnoldi 投影内积改经
+     `pyqsw.tools.vdot` 动态钩子（上游 test_fgmres_convention 的 vdot 翻转
+     破坏/恢复证明通过）。
+  5. 新增私有模块兼容 shim：`pyqsw/torch/solver/_gmres.py`（fgmres 与
+     _givens_rotation/_solve_upper_triangular）、`_laplacian_eigen.py`、
+     `_legacy_multigrid.py`（LegacyMultigrid/LegacyMultigridConfig/
+     _CachedLegacyCoarseOperator/_LazyGalerkinOperator/load_legacy_mg_assets/
+     tools/dslash + `_LazyCudaBinding` qcu/define `_module=None` 惰性占位，不
+     导入 pyqsw.cuda）、`multigrid/legacy_multigrid.py`；
+     `torch/solver/multigrid/__init__.py` 的 Legacy/Strict 身份与父包一致；
+     `LegacyMultigrid.__enter__` 调 `setup()`、`__exit__` 调 `close()`。
+  6. `pyqsw/qsw/mrhs.py`（`_TorchAdapter`/`mrhs`）：
+     - torch 路径使用原始 torch gauge 张量（保持 `U is gauge` 身份），
+       run 传递原始输入 tensor（保持 `id(source)` 供上层钩子/monkeypatch）；
+     - 动态解析 `pyqsw.torch.solver.LegacyMultigrid`（可被上游契约测试
+       monkeypatch），init 调用 `.init()`，end 兼容 `.close()`/`.end()`；
+     - init 固定 `PYQCU_PROCESS_GRID` 为 grid，run 检测 env 变化并 raise
+       RuntimeError；保留上游非整除 tail batch 分组语义。
+  7. 残留导入修复：`pyqsw/production.py::get_gamma_matrix_in_SS_from_gamma_index`
+     与 `pyqsw/torch/tools/_multigrid.py` 内 `from pyqcu import lattice` 改为
+     本地 `pyqsw`（不依赖已安装 PyQCU）。
+  8. `pyqsw/_selftest.py` 增加 `_loaded_libqcu_paths()` 兼容别名（libqcu.so
+     路径校验，上游 CLI/self-test 契约可用）。
+
+- 接口审计：
+  * 对上游公开模块（顶层、api、cann、dslash、lattice、smear、solver、tools、
+    torch 及其 dslash/smear/solver/tools、solver.krylov/multigrid）比较
+    `__all__` 与可调用签名：无缺失、无签名差异（故意 fail-closed 的 strict
+    类参数形式除外，strict-MG 按用户要求不再移植）。
+  * 本地新增回归：`test_torch_namespace_and_operator_contract`、
+    `test_mrhs_torch_lifecycle_with_fake_multigrid`，并扩展 production
+    gamma 矩阵 0/1/2/4/8/15 差分。
+
+- 上游公开契约测试适配结果（data/tmp/up_tests，sed pyqcu->pyqsw 或包名替换）：
+  * test_torch_namespace 5/5 PASS；test_krylov_api torch subset 5/5 PASS；
+    test_fgmres_convention 4/4 PASS；test_mixed_bistabcg 3/3 PASS；
+    test_mixed_mg 4/4 PASS；test_two_stage 4/4 PASS；test_solver_tune 19/19；
+    test_kappa_precision 3/3；test_production_helpers_extended 8/8；
+    test_io 3/3；test_convert 3/3；test_multigrid_depth_warning 6/6；
+    test_multigrid_nullvec_device 3/3；test_mrhs_shared 3/3；
+    test_torch_distributed_stencil 1/1；test_parity_mg 4/4；
+    test_api_contract 6/7（1 项 CUDA N/A）；test_production_mrhs 7/9（2 项仅
+    因测试适配把期望格式串改为 pyqsw，而实现按上游保留
+    pyqcu.perambulator.v1/pyqcu.propagator.v1）；test_tune 原字面量 12/12 PASS；
+    test_cli_selftest 23/27（失败 1 项为保留的 local `--version` 精确版本契约、
+    3 项 CUDA/KUPL N/A）；test_mg_cache_reuse 为 strict-MG cache N/A（上游
+    strict 端口未移植）。
+  * 本地完整套件：`test_placeholder` + `test_einsum` + `test_qsw` +
+    `test_pyqcu_compat` = Ran 101 tests OK（skipped=1）。
+
+- 远端同步与 SW 实测：
+  * 将本次更新的 Python 源（含 pyqsw/api）打包 sync_20261227.tar 上传 SW
+    测试树 `/home/export/online1/mdt00/shisuan/switp/pyqsw_sw_test_20261223`，
+    解包后 sha256 与本地一致（torch_backend 9b8df87a…、mrhs c8207d49…、
+    _legacy_multigrid 0dd99fb1…）。
+  * 首次 Job12059664/12059854 在 SWPyTorch 上 segfault：faulthandler 定位到
+    `pyqsw/_mpi_compat.py:16` 在 torch 导入后 `from mpi4py import MPI`
+    触发原生扩展加载段错误（日志仅剩 SWTensor blacklist 51 行，无 JSON）。
+  * 修复：`pyqsw/_mpi_compat.py` 增加 `_allow_real_mpi4py()`，在
+    `platform.machine()=="sw_64"` 时默认不导入 mpi4py，改用已有的纯
+    Python/共享文件 fallback `_Comm/_MPI`（支持 COMM_WORLD rank/size/env、
+    Barrier、Allreduce、Allreduce op、Sendrecv、allgather 等）；本机 x86/arm
+    仍默认使用真实 mpi4py；可用 `PYQSW_USE_MPI4PY=1` 显式覆盖。
+  * 新增本地回归 `test_mpi_compat_sw_fallback_without_mpi4py`（子进程
+    `PYQSW_USE_MPI4PY=0` 验证 mpi4py 未加载且 size1/rank0）。
+  * 重传 `_mpi_compat.py` 后 SW Job12060208（diag_selftest_sw.sh，4x4x4x4）：
+    torch PASS its87 true_res1.234304e-6 5.294s；qsw PASS its14
+    true_res3.816238e-7 0.316611s（library 路径核验通过）；overall PASS，
+    EXIT_CODE=0（日志 diag_selftest.out）。
+  * 本地完整套件更新为 102 tests OK（1 skipped；新增兼容测试/mpi fallback）。

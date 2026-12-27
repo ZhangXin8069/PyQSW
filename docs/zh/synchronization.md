@@ -1615,3 +1615,18 @@
 > single 契约（outer=fgmres、smoother=mr、mu_pre0/mu_post20、standalone/
 > levels2 MG），独立残差/相对差/报告字段全部 PASS；本地 99 tests OK
 > （1 skip）。
+> 2026-12-27 PyQCU 公共接口/数值契约收尾（`logs/v20261227180000.txt`）：
+> torch_backend 改用 `pyqsw.api` 类型消除镜像类，修复 `TorchLinearOperator`
+> 门面指向、torch solver 上游签名与 `tools.vdot` 钩子，新增 `_gmres`/
+> `_laplacian_eigen`/`_legacy_multigrid` 兼容 shim 与 LegacyMultigrid `with`
+> 生命周期；mrhs torch 路径保留对象身份/动态查找/`PYQCU_PROCESS_GRID` 固定并
+> 兼容 close/end；修复 production/multigrid 残留 pyqcu 导入。公共 `__all__`
+> 与签名审计与上游一致；上游公开契约测试适配运行绝大多数 PASS（其余仅
+> CUDA/KUPL/strict-MG/fixture N/A 或测试字符串改写）；本地 101 tests OK
+> （1 skipped）。
+> 同日 SW mpi4py 兼容修复：SWPyTorch 下 torch 后导入 mpi4py 原生扩展段错误
+> （faulthandler 定位 `_mpi_compat.py:16`），`_mpi_compat.py` 在 sw_64 默认跳过
+> 真 mpi4py 改用纯 Python/共享文件 fallback（`PYQSW_USE_MPI4PY=1` 可覆盖，
+> 本机仍用真实 mpi4py）；新增 fallback 回归。重传后 SW Job12060208 selftest
+> PASS（torch its87 rel1.234304e-6 5.294s；qsw its14 rel3.816238e-7 0.316611s；
+> overall PASS/EXIT_CODE=0）；本地 102 tests OK（1 skipped）。

@@ -76,7 +76,7 @@ MIT. See [LICENSE](LICENSE).
 
 * `pyqsw/` — package and CLI; includes `pyqsw/einsum/` (single-rank `pyqcd.einsum` port) and `pyqsw/qsw/` (single-rank and MPI multi-rank `pyqcu.qcu` port with Wilson, Laplacian, Stout, Gauss, Clover and multigrid entries).
 * `cpp/einsum/`, `cpp/qsw/` — Sunway SW64 host/slave native backends (`swgcc -mdynamic -shared`).
-* `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`).
+* `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`, `test_pyqcu_compat`).
 * `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs.
 * `skills/` — project skills (`form`, `pyqsw-env-switp`).
 * `refer/git-rep/` — pinned public reference submodules; other `refer/`

@@ -3561,7 +3561,7 @@ def get_gamma_matrix_in_SS_from_gamma_index(
     dt = np.dtype(dtype)
     if dt not in (np.dtype(np.complex64), np.dtype(np.complex128)):
         raise TypeError(f"dtype must be complex64 or complex128, got {dtype}")
-    from pyqcu import lattice
+    from pyqsw import lattice
     singles = [
         lattice.gamma[lattice.wards[axis]].detach().cpu().numpy().astype(
             np.complex128)

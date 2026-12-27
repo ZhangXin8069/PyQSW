@@ -69,7 +69,7 @@ MIT。见 [LICENSE](LICENSE)。
 
 * `pyqsw/` — 包与命令行入口，含 `pyqsw/einsum/`（单 rank `pyqcd.einsum` 移植）与 `pyqsw/qsw/`（单 rank 与 MPI 多 rank `pyqcu.qcu` 移植，含 Wilson、Laplacian、Stout、Gauss、Clover 与 multigrid 入口）。
 * `cpp/einsum/`、`cpp/qsw/` — 神威 SW64 主从混合原生后端（`swgcc -mdynamic -shared`）。
-* `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`）。
+* `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`、`test_pyqcu_compat`）。
 * `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文。
 * `skills/` — 项目技能（`form`、`pyqsw-env-switp`）。
 * `refer/git-rep/` — 固定的公开参考 submodule；`refer/` 其余内容仅在本地保留，
