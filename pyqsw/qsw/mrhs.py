@@ -362,6 +362,45 @@ class _QswStandaloneAdapter:
             self._env = None
 
 
+def _qsw_legacy_mg_outer_words(
+        outer: str, smoother: str, mu_pre: Any,
+        mu_post: Any) -> tuple[int, int]:
+    """Encode the SW C Legacy-MG outer-mode word and ``mu_pre`` slot.
+
+    SW's wide-MG engine implements restarted right-preconditioned FGMRES
+    with MR smoothing.  ``outer='bicgstab'`` preserves the historical SW
+    default word (zero -> FGMRES/MR/post20, pre=2), while ``outer='fgmres'``
+    writes the explicit upstream bit layout ``FGMRES|MR|encode_mu_post``.
+    CA-GCR/Chebyshev are not implemented by the SW engine and stay fail-closed.
+    """
+    outer_name = str(outer).strip().lower()
+    smoother_name = str(smoother).strip().lower()
+    if outer_name not in ("bicgstab", "fgmres"):
+        raise NotImplementedError(
+            "qsw Legacy-MG supports outer='bicgstab' or 'fgmres' with "
+            "default/MR smoother; got "
+            f"outer={outer!r} smoother={smoother!r}")
+    if smoother_name not in ("", "default", "mr"):
+        raise NotImplementedError(
+            "qsw Legacy-MG supports default/MR smoother only; got "
+            f"outer={outer!r} smoother={smoother!r}")
+    post = 20 if mu_post is None else int(mu_post)
+    if post < 0 or post >= 255:
+        raise ValueError(f"mu_post must be in [0, 254], got {post}")
+    pre = None if mu_pre is None else int(mu_pre)
+    if pre is not None and pre < 0:
+        raise ValueError(f"mu_pre must be nonnegative or None, got {pre}")
+    if outer_name == "bicgstab":
+        nu_pre = 2 if pre is None else pre
+        if post == 20:
+            return 0, nu_pre
+        raw = (((post + 1) & 0xFF) << 16) | 1
+        return raw, (nu_pre if nu_pre > 0 else -1)
+    raw = 1 | 2 | (((post + 1) & 0xFF) << 16)
+    nu_pre = 0 if pre is None else pre
+    return raw, (nu_pre if nu_pre > 0 else -1)
+
+
 class _QswLegacyMgAdapter:
     """SW native two-level Legacy-MG shared-setup adapter (c128 API)."""
 
@@ -388,11 +427,8 @@ class _QswLegacyMgAdapter:
             raise NotImplementedError(
                 "qsw Legacy-MG supports levels=2 only; "
                 f"levels={owner.levels} is fail-closed aligned with KUPL")
-        if str(owner.outer).strip().lower() != "bicgstab" or \
-                str(owner.smoother).strip().lower() not in ("", "default", "mr"):
-            raise NotImplementedError(
-                "qsw Legacy-MG supports outer='bicgstab' with default MR "
-                f"smoother; got outer={owner.outer!r} smoother={owner.smoother!r}")
+        self.outer_mode_word, self.mu_pre_word = _qsw_legacy_mg_outer_words(
+            owner.outer, owner.smoother, owner.mu_pre, owner.mu_post)
         mgx, mgy, mgz, mgt = owner.mg_grid
         if (self.xf % mgx or self.yf % mgy or self.zf % mgz or
                 self.tf % mgt):
@@ -504,15 +540,8 @@ class _QswLegacyMgAdapter:
         self.p_solver[define._MG_LEVEL1_DATA_TYPE_] = asset_dtid
         self.p_solver[define._MG_LEVEL1_MAX_ITER_] = int(owner.coarse_max_iter)
         self.p_solver[define._MG_LEVEL1_NUM_RESTART_] = int(owner.restart)
-        nu_pre = 2 if owner.mu_pre is None else int(owner.mu_pre)
-        nu_post = 20 if owner.mu_post is None else int(owner.mu_post)
-        if nu_post == 20:
-            self.p_solver[define._MG_USE_OUTER_MODE_] = 0
-            self.p_solver[define._MG_MU_PRE_] = nu_pre
-        else:
-            self.p_solver[define._MG_USE_OUTER_MODE_] = \
-                (((nu_post + 1) & 0xFF) << 16) | 1
-            self.p_solver[define._MG_MU_PRE_] = nu_pre if nu_pre > 0 else -1
+        self.p_solver[define._MG_USE_OUTER_MODE_] = int(self.outer_mode_word)
+        self.p_solver[define._MG_MU_PRE_] = int(self.mu_pre_word)
         solver_argv = define.make_argv(
             owner.mass, atol=owner.atol, csw=owner.csw,
             data_type=define._LAT_C128_)

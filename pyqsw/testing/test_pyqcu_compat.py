@@ -124,6 +124,33 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
                 [x["iterations"] for x in r_u["sources"]],
                 [x["iterations"] for x in r_p["sources"]])
 
+    def test_qsw_legacy_mg_outer_words(self):
+        from pyqsw.qsw.mrhs import _qsw_legacy_mg_outer_words as encode
+        # Historical SW default (outer='bicgstab', default post=20/pre=2).
+        self.assertEqual(encode("bicgstab", "default", None, None), (0, 2))
+        self.assertEqual(encode("bicgstab", "mr", 0, 20), (0, 0))
+        raw, pre = encode("bicgstab", "mr", 0, 0)
+        self.assertEqual((raw >> 16) & 0xff, 1)
+        self.assertEqual(raw & 0xffff, 1)
+        self.assertEqual(pre, -1)
+        # Explicit FGMRES word: FGMRES|MR|(mu_post+1)<<16.
+        raw, pre = encode("fgmres", "default", None, None)
+        self.assertEqual(raw & 0xffff, 3)
+        self.assertEqual((raw >> 16) & 0xff, 21)
+        self.assertEqual(pre, -1)
+        raw, pre = encode("fgmres", "mr", 4, 6)
+        self.assertEqual(raw & 0xffff, 3)
+        self.assertEqual((raw >> 16) & 0xff, 7)
+        self.assertEqual(pre, 4)
+        with self.assertRaises(NotImplementedError):
+            encode("ca-gcr", "default", None, None)
+        with self.assertRaises(NotImplementedError):
+            encode("fgmres", "chebyshev", None, None)
+        with self.assertRaises(ValueError):
+            encode("fgmres", "mr", 0, 255)
+        with self.assertRaises(ValueError):
+            encode("fgmres", "mr", -1, 20)
+
     def test_production_helpers_match_upstream(self):
         lat = (4, 4, 4, 4)
         rng = np.random.default_rng(11)

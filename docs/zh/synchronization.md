@@ -1551,3 +1551,10 @@
 > 返回非 0 回落 Python；本地临时 dylib 500 随机差分 PASS；SW 计算节点
 > Job12053064 固定 12 例 + `_native.plan` 3/3 + 随机 120 例 + 数值 44 例全 PASS；
 > 本地 C4 278/278 保持。
+
+> 2026-12-27 qsw Legacy-MG facade `outer='fgmres'` 闭合（`logs/v20261227152500.txt`）：
+> `pyqsw.qsw.mrhs._qsw_legacy_mg_outer_words` 编码 SW C 外层字；`bicgstab` 保留
+> 历史默认（raw0/pre2/post20），`fgmres` 写 `FGMRES|MR|encode_mu_post` 位布局，
+> CA-GCR/Chebyshev/levels>2 继续 fail-closed；新增本地单测。SW L8 Job12053656：
+> 同参 bicgstab vs fgmres maxdiff0、its2/2、rel5.629e-6、finite；fgmres 默认
+> pre0/post20 its2 rel1.102e-5；CA-GCR 触发 NotImplementedError；总12.284s PASS。

@@ -1770,3 +1770,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `libsw_plan_test.dylib` differential 500 random cases PASS; SW compute node
 > Job12053064 12 fixed + 3 `_native.plan` + 120 random + 44 numeric regression
 > PASS; C4 local 278/278 retained.
+
+> 2026-12-27 qsw Legacy-MG facade `outer='fgmres'` closure
+> (`logs/v20261227152500.txt`): `pyqsw.qsw.mrhs._qsw_legacy_mg_outer_words`
+> encodes the SW C outer word; `bicgstab` keeps the historical SW default
+> (raw0/pre2/post20), `fgmres` writes the `FGMRES|MR|encode_mu_post` layout,
+> and CA-GCR/Chebyshev/levels>2 stay fail-closed; added a local unit test.
+> SW L8 Job12053656: same-parameter bicgstab vs fgmres maxdiff0, its2/2,
+> rel5.629e-6, finite; default fgmres pre0/post20 its2 rel1.102e-5; CA-GCR
+> raises NotImplementedError; total12.284s PASS.

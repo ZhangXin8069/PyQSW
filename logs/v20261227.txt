@@ -1195,3 +1195,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   SW Job12053064（swg++ 7.1.0）固定 12 方程 + `_native.plan` 3/3 + 随机
   120/120 + 数值回归 44/44 全 PASS，limited/optimal 回落 None；本地 C4
   278/278 保持；仅余既有 C 性能边界。
+
+- 2026-12-27 15:25 §4.F 续：qsw Legacy-MG facade `outer='fgmres'` 补齐
+  （详见 logs/v20261227152500.txt）：`_qsw_legacy_mg_outer_words` 统一编码
+  outer 字，bicgstab 保留历史默认 raw0/pre2/post20，fgmres 写
+  `FGMRES|MR|encode_mu_post` 位布局（mu_pre 默认 -1→0），CA-GCR/Chebyshev/
+  levels>2 显式 fail-closed；新增本地单测；SW L8 Job12053656 同参
+  bicgstab vs fgmres maxdiff0/its2/rel5.629e-6 finite，fgmres 默认
+  pre0/post20 its2/rel1.102e-5，CA-GCR NotImplementedError，total12.284s PASS。

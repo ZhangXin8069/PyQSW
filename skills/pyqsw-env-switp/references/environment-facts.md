@@ -3342,3 +3342,9 @@
   12 个固定方程 path/cost/largest 全匹配 Python `contract_path(greedy)`、
   `_native.plan()` 3/3、120/120 随机整数标签差分、memory-limited/optimal 回落
   `None`、重新链接后数值回归 44/44 PASS；生产库 C4 回归仍 278/278（本地）。
+- qsw Legacy-MG `mrhs` facade 现支持 `outer='fgmres'`：SW C 引擎为
+  right-preconditioned FGMRES+MR；`bicgstab` 保留历史 raw0/pre2/post20 默认，
+  `fgmres` 写 `FGMRES|MR|encode_mu_post` 位布局（`mu_pre` 默认 -1→0）；CA-GCR/
+  Chebyshev/levels>2 显式 fail-closed。SW L8 Job12053656：同参 bicgstab vs
+  fgmres maxdiff0/its2/rel5.629e-6 finite，fgmres 默认 pre0/post20 its2
+  rel1.102e-5，CA-GCR NotImplementedError，total12.284s PASS。

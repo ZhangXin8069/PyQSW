@@ -1007,8 +1007,8 @@ ACoarseSolve, Legacy-MG levels=2/outer-mode fail-closed/mixed precision/tiling,
 Strict entries (N/A deprecated), Laplacian/Stout/Gauss/wideMG/tagged builder/
 MPI helpers, and CUDA-only runtime classes (N/A).  Explicit open items:
 nonuniform coarse defaults to per-RHS native (full-RHS fused host path opt-in),
-Legacy-MG levels>2/non-FGMRES outer algorithms not implemented and fail closed
-(upstream KUPL also rejects levels>2), facade coarse_assets/torch combinations
+Legacy-MG levels>2/unsupported CA-GCR/Chebyshev algorithms not implemented and fail closed
+(`outer='fgmres'` implemented, Job12053656; upstream KUPL also rejects levels>2), facade coarse_assets/torch combinations
 fail closed, and L16 single-rank MG batch performance remains to optimize.
 No production binary change (1588533 B sha `43568ff3…`).  See
 `logs/v20261227110000.txt`.
@@ -1137,4 +1137,4 @@ lap7.161e-15, eigen eval1.943e-16/vec2.075e-15, qsw eigen 32.25s vs torch
 (48 core groups, real LIME, top-level production+qsw stout+matvec+mrhs Legacy-MG
 12 sources): load11.114+stout3.606, matvec0.266, MG init4.880/solve51.743,
 total72.870s, fused=True, its 50/51, rel1.708e-9..5.163e-9, all finite.
-SWPyTorch torch Stout reference NaN fixed via a NumPy fallback (L8 qsw-vs-torch maxdiff8.892e-16); `applyPlanQcd` C ABI now ported (C++ greedy planner `swg++ -std=c++17`, SW Job12053064 fixed/random/plan-dispatch/numeric PASS), with only earlier C performance boundaries remaining; see `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`.
+SWPyTorch torch Stout reference NaN fixed via a NumPy fallback (L8 qsw-vs-torch maxdiff8.892e-16); `applyPlanQcd` C ABI now ported (C++ greedy planner `swg++ -std=c++17`, SW Job12053064 fixed/random/plan-dispatch/numeric PASS); qsw Legacy-MG facade supports `outer='fgmres'` (SW Job12053656 L8 same-param bicgstab/fgmres maxdiff0/its2/rel5.629e-6, CA-GCR fail-closed), with only earlier C performance boundaries remaining; see `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`/`v20261227152500.txt`.

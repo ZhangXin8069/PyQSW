@@ -1,0 +1,48 @@
+================================================================================
+时间: 2026-12-27 15:25 (v20261227152500)
+阶段: §4.F 收尾——qsw Legacy-MG facade outer='fgmres' 支持与 SW L8 实测
+================================================================================
+- 背景/缺口：`pyqsw.qsw.mrhs` 顶层参数校验已接受 `outer='bicgstab'/'ca-gcr'/
+  'fgmres'`，但 SW native `_QswLegacyMgAdapter` 仅允许 `bicgstab`+default MR；
+  用户设置 `outer='fgmres'` 被 NotImplementedError 拒绝，尽管 SW wide-MG 引擎
+  本身就是 right-preconditioned FGMRES(10)+MR，且 `tune_solver` 已能通过内部
+  raw 位测试 FGMRES 候选。
+- 实现：
+  * `pyqsw/qsw/mrhs.py` 新增 `_qsw_legacy_mg_outer_words(outer, smoother,
+    mu_pre, mu_post)`：
+    - `outer='bicgstab'` 保留既有默认：`mu_post=None/20` -> raw=0（C 默认
+      FGMRES/MR/post20，`mu_pre=None` 映射 2，显式 0 映射 0）；
+      `mu_post!=20` -> raw=`((post+1)<<16)|1`，`mu_pre` <=0 -> -1；
+    - `outer='fgmres'` -> raw=`FGMRES(1)|MR(2)|((post+1)<<16)`（对照上游
+      `outer_mode_word` 位布局），`mu_pre=None/0` -> -1（C 解析为 nu_pre=0），
+      正数原样；
+    - 校验 `mu_post` 0..254、`mu_pre` nonnegative/None；
+    - CA-GCR/其它 outer 与 Chebyshev 等 non-MR smoother 继续显式
+      `NotImplementedError` fail-closed（SW C 引擎不支持）。
+  * `_QswLegacyMgAdapter.__init__` 改用该 helper 生成 `_MG_USE_OUTER_MODE_`
+    与 `_MG_MU_PRE_`；新增 `test_qsw_legacy_mg_outer_words` 本地单测。
+- 本地验证：
+  * `python3 -m unittest pyqsw.testing.test_pyqcu_compat` -> Ran 5 tests OK；
+    完整本地套件 `test_placeholder/test_einsum/test_qsw/test_pyqcu_compat`
+    -> Ran 96 tests OK（skipped=1）。
+- SW 实测（Job12053656，单 rank，SWPyTorch Python 3.10，
+  `-q q_sw_expr -shared -akernel -n 1 -cgsp 64 -share_size 2048`，随机 L8
+  8^3×16 qsw Gauss 规范 seed42 sigma0.12，mass0.1/csw1/levels2 dof(12,4)
+  mg_grid(4,4,4,4) nv_iters2/nv_tol0.1 restart10 max_iter50 coarse_max_iter8
+  coarse_tol1e-12 atol1e-4 acceptance1e-4 boundary_phase(1,1,1,-1)）：
+  * `BICGSTAB_PRE2_POST20`：finite=True it=2 rel=5.628943644168377e-6
+    sec=1.138 outmax=9.472994e-01；
+  * `FGMRES_PRE2_POST20`：finite=True it=2 rel=5.628943644168377e-6
+    sec=1.082 outmax=9.472994e-01；
+  * `FGMRES_EQUIV maxdiff=0.000e+00 its=2/2 rel=...e-6/...e-6`（同参数逐位等价）；
+  * `FGMRES_DEFAULT`（pre0/post20）：finite=True it=2 rel=1.101779322578024e-5
+    sec=1.050 outmax=9.472985e-01；
+  * `FGMRES_CAGCR_FAILCLOSED`：NotImplementedError（消息含支持
+    bicgstab/fgmres 与 default/MR）；
+  * `FGMRES_PROBE_RESULT PASS total=12.284`，作业 DONE。
+- 文档同步：`pyqsw/qsw/AGENTS.md`、`docs/{zh,en}/{core,synchronization}.md`、
+  `skills/pyqsw-env-switp/references/environment-facts.md`、`logs/AGENTS.md`、
+  `logs/v20261227.txt`。
+- 剩余边界：CA-GCR outer（上游 CUDA/KUPL 支持但 SW wide-MG 引擎仅实现
+  FGMRES；显式 fail-closed）、Chebyshev smoother（同上）、Legacy-MG levels>2
+  （上游 KUPL 亦拒绝）及既有 C 性能边界。

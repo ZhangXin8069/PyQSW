@@ -91,3 +91,7 @@ git ls-files -s -- refer/git-rep
   `sw_plan.cpp`，`swg++ -std=c++17` 主核编译），SW 计算节点 Job12053064 验证
   path/cost/largest 与 Python greedy 一致（固定 12/随机 120/`_native.plan` 3/
   数值回归 44 全 PASS），仅余既有 C 性能边界；详见 `logs/v20261227151000.txt`。
+- `pyqsw.qsw.mrhs` Legacy-MG qsw facade 支持 `outer='fgmres'`（SW Job12053656
+  L8 同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6 finite；CA-GCR/Chebyshev
+  保持 fail-closed），详见 `logs/v20261227152500.txt`；本地 96 tests OK
+  （skipped=1）。

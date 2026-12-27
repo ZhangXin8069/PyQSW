@@ -775,8 +775,8 @@ arbitrary n_rhs/rhs_tile/warm/mixed 别名）、MG 基础/wide/transfer/null/ort
 ACoarseSolve、Legacy-MG levels=2/outer mode fail-closed/混合精度/分块、Strict
 （N/A deprecated）、Laplacian/Stout/Gauss/wideMG/tagged builder/MPI helpers 及
 CUDA 专用运行时（N/A）。保留未闭合项：非均匀 coarse 默认逐 RHS 原生（全 RHS
-fused host 路径 opt-in）、Legacy-MG levels>2/非 FGMRES 外循环未实现（fail-closed，
-上游 KUPL 亦拒绝 levels>2）、facade coarse_assets/torch 部分组合 fail-closed、
+fused host 路径 opt-in）、Legacy-MG levels>2/CA-GCR/Chebyshev 等未支持组合未实现（fail-closed，
+上游 KUPL 亦拒绝 levels>2；`outer='fgmres'` 已实现，Job12053656）、facade coarse_assets/torch 部分组合 fail-closed、
 L16 单 rank MG batch 性能待优化。无生产库二进制变更（1588533 B sha
 `43568ff3…`）。详见 `logs/v20261227110000.txt`。
 
@@ -887,4 +887,4 @@ lap7.161e-15、eigen eval1.943e-16/vec2.075e-15、qsw eigen 32.25s vs torch
 42.25s、mrhs mixed(mass0.1) 49it rel2.364e-10 finite；物理 L24 Job12050807
 （48 核组真实 LIME，顶层 production+qsw stout+matvec+mrhs Legacy-MG 12 源）：
 load11.114+stout3.606、matvec0.266、MG init4.880/solve51.743、total72.870s，
-fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。SWPyTorch torch 参考 Stout 已用纯 NumPy fallback 修复（L8 qsw-vs-torch maxdiff8.892e-16）；`applyPlanQcd` C ABI 已补齐（C++ greedy 规划器由 `swg++ -std=c++17` 编译，SW Job12053064 固定/随机/`_native.plan`/数值回归全 PASS），仅余既有 C 性能边界；详见 `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`。
+fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。SWPyTorch torch 参考 Stout 已用纯 NumPy fallback 修复（L8 qsw-vs-torch maxdiff8.892e-16）；`applyPlanQcd` C ABI 已补齐（C++ greedy 规划器由 `swg++ -std=c++17` 编译，SW Job12053064 固定/随机/`_native.plan`/数值回归全 PASS）；qsw Legacy-MG facade 支持 `outer='fgmres'`（SW Job12053656 L8 同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6，CA-GCR fail-closed）；仅余既有 C 性能边界；详见 `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`/`v20261227152500.txt`。
