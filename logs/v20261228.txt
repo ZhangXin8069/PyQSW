@@ -289,7 +289,7 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`bi8tz38rf`（command: `while true; do sleep 100; echo
+   - 会话级 Monitor 任务：`bk53mg0nt`（command: `while true; do sleep 100; echo
      "继续推进.任务书为[logs/20261228.txt]"; done`；`bg9s1n9iz`/`b701xqg0z`/
      `bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5` 已按 30m 到期立即重派；
      30 分钟到期后必须立即重派并更新本项）；
@@ -369,3 +369,12 @@
 - `logs/v20261227.txt` 保留 2026-12-27 完整历史（§4.F 补齐、接口收尾、L32 v8 验证、
   0.2.0 发布、负结果与 SW 回归），不再主动追加；末尾保留指向本文件的交接指针。
 - 本任务书继承全部硬性约束；§4 全部条目【必须完成】，§5 N/A 项不投入。
+
+### 2026-12-28 03:19 SW screen 连接中断记录
+
+- `1997.sw`、`75946.sw` 的 SW SSH 会话在 2026-12-28 03:19 左右同时出现
+  `Connection reset by peer` 并退回本地 shell；按约束未搜集/输出凭据，远程构建与作业
+  提交暂停，G3.2/G3.3/G5/G4 远程验证等待用户恢复 screen 登录。恢复后需先确认
+  `screen -ls` Attached、远端提示符与 keepalive 注入恢复，再执行 G3.2 B12 tiling 补丁
+  (`data/tmp/g3_2_b12_tile8.patch`) / L16 6-rank A/B 等。会话级 Monitor 已重派
+  `bk53mg0nt`。
