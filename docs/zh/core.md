@@ -1091,5 +1091,5 @@ maxdiff1.472e-14（relnorm7.052e-18）；L8 Torch cached vs uncached（Torch-bui
 `torch_backend._safe_sum_flat` 与分块64+有限性校验 Faddeev `inverse()` 修复
 L8/L16 的 vdot/norm 与 Clover inverse。本地完整套件 111 tests OK（1 skipped）。
 远程 SW 生产库 1,614,911 B sha
-`63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`；详见
+`e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`；详见
 `logs/v20261228022300.txt`。

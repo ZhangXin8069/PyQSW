@@ -1,0 +1,54 @@
+# 2026-12-28 G3.1 非均匀 coarse 全 RHS fused allgatherv 实验（L16 6-rank，负结果回退）
+
+状态：G3.1 的 L16 6-rank 非均匀 A/B 已完成并确认负结果；全 RHS fused
+MPI_Allgatherv 路径已实现、验证逐位等价并回退，默认保持逐 RHS 原生 coarse solver；
+L24/L32 的同类 A/B 仍待配额后续验证（本任务仍保持未完成状态）。
+
+## 1. 实现（实验补丁，随后回退）
+
+- 在 `cpp/qsw/src/qsw_host.c` 的 `applyMultigridACoarseSolveBatchQsw` 中新增
+  `q_mpi_allgatherv`（`MPI_Allgatherv` 动态绑定）与 `coarse_allgatherv_rhs`：
+  按 `QswCoarseNbCache` 的 `rank_off`/`rank_elems` 构造变长 counts/displs，
+  一次 collective 将所有 rank 的本地全 RHS 块 gather 到既有 `gather` 布局；
+  仅当 `PYQSW_MG_COARSE_HOST_NONUNIFORM=1` 且
+  `PYQSW_MG_COARSE_ALLGATHERV=1` 且 nranks<=64 时启用（保留 sparse neighbor
+  exchange 及逐 RHS 原生默认）。
+- 临时 patch：`data/tmp/g3_1_allgatherv.patch`（5308 B）；远程 host host-build
+  Job12081043 因 compute-node 无 `/usr/sw/SACA/setenv-All-SACA` 失败，改在登录
+  screen shell 交叉编译成功（库 1,615,005 B sha
+  `793585ad165bb9d247afbc07ce9c4c09f269e8a1ceddb2b56efd0ed503572158`）。
+
+## 2. L16 6-rank 非均匀 A/B（Job12081114，grid(2,1,1,3), Tparts(12,12,8)）
+
+- 参数：L16 `(8,16,16,12|8)` 本地格点、c128 API + c64 coarse、`PYQSW_MG_FINE64=1`，
+  6-rank B=8，coarse_max_iter=50/tol=1e-4，outer FGMRES restart20/max50/tol1e-8：
+  setup rank0 null_s1.151/stencil_s0.798；Galerkin c64 rel4.870039e-07；
+  single-source MG solve its2 true_rel3.540994e-14 s0.561 finite。
+- 三种路径（同一 setup）：
+  - `native`（默认逐 RHS 原生 coarse solver）：st=0 its=[2×8] conv全1
+    fres_max3.637e-11 true_rel_max3.553e-14 s=1.936 finite=True
+  - `hostfused`（opt-in neighbor exchange，全部 RHS fused host replicated）：
+    st=0 its=[2×8] conv全1 true_rel_max3.564e-14 s=2.215 finite=True
+  - `hostallgatherv`（新增 MPI_Allgatherv 全 RHS fused）：st=0 its=[2×8] conv全1
+    true_rel_max3.564e-14 s=2.221 finite=True
+  - 差分：`hostallgatherv_vs_hostfused=0.000e+00`（逐位一致），
+    `hostallgatherv_vs_native=3.769e-13`，`hostfused_vs_native=3.769e-13`。
+- 结论：全 RHS MPI_Allgatherv 在 6-rank 非均匀网格与 neighbor P2P 逐位等价，
+  但仍比逐 RHS 原生 coarse solver 慢约 14.7%（2.221s vs 1.936s）；因此不采用为
+  默认，保留逐 RHS 原生默认与既有 opt-in host fused 路径，实验补丁已从源码回退
+  （远程 `patch -R`，源 sha 恢复 `4da3ed3d...`），重新 host build 库 1,614,911 B
+  sha `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`
+  （与 G2 源码相同、尺寸相同；Job12081245 冒烟验证结果见 §3）。
+- 后续：G3.1 L24/L32 A/B 仍待按配额安排；G3.2/G3.3 未开始。
+
+## 3. 恢复库快速冒烟（Job12081245）
+
+- 恢复 G2 `qsw_host.c`（sha `4da3ed3d...`）重建生产库 1,614,911 B sha
+  `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b` 后，
+  `run_g2_native.sh 8`（单 rank L8，native-only）Job12081245 全部 12 项 PASS：
+  FGMRES/MR L2 its1 rel1.454e-9；CHEB rel5.105e-10 diff1.568e-8；CA-GCR its4
+  rel1.454e-9 diff3.765e-10；CA-GCR+CHEB its2 rel5.104e-10 diff1.568e-8；L3
+  FGMRES/MR diff3.872e-14；L3 CA-GCR its4 diff3.765e-10；H5/mapping/ranked
+  cache diff0；tamper/shape/invalid outer/smoother 均 fail-closed；总 12.10s。
+  说明：与 G2 原构建 63dc2bbe… 源码/尺寸一致，重建后二进制 sha 不同但全部数值
+  与 fail-closed 行为一致；当前生产库基线以 e87a74eb… 为准。

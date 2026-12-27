@@ -1924,4 +1924,4 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (49152 -> ~1e40/NaN, vector_norm 0) and no-LAPACK inverse are fixed by chunked
 > reductions (`cann.sum_chunked`, `_safe_sum_flat`) and chunked-64 Faddeev
 > inverse with finite validation.  Local suite 111 tests OK (1 skipped); remote
-> production library sha `63dc2bbe...`.
+> production library sha `e87a74eb...`.

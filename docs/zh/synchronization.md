@@ -1684,4 +1684,4 @@
 > SWPyTorch 大 complex128 `torch.sum` >32k bug（49152 -> ~1e40/NaN、vector_norm
 > 0）与无 LAPACK inverse 已用分块归约（`cann.sum_chunked`/`_safe_sum_flat`）与
 > 分块64 Faddeev inverse+有限性校验修复。本地套件 111 tests OK（1 skipped）；远程
-> 生产库 sha `63dc2bbe...`。
+> 生产库 sha `e87a74eb...`。

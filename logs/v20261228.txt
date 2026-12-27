@@ -100,9 +100,9 @@
   `README.md`、`README.zh-CN.md`、`AGENTS.md`；`pyqsw/einsum/_version.py`
   `__native_version__ = "0.1.0"` 按原生 ABI 约定保持不动。
 - 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1614911 B，
-  sha256 `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`
-  （G2 原生 Legacy-MG levels>2/CA-GCR/Chebyshev/coarse_assets host rebuild，含
-  之前 v8 Gy/Gz 扩展 + batch fused Schur）；`eigen_l32_t0_n0.npy`（1.6MB）保留；
+  sha256 `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`
+  （2026-12-28 02:40 G3.1 实验回退后由 G2 源码 sha4da3ed3d… 重建；Job12081245 native
+  L8 12/12 PASS；尺寸同 G2 1,614,911 B；含 levels>2/CA-GCR/Chebyshev/coarse_assets + v8）；`eigen_l32_t0_n0.npy`（1.6MB）保留；
   G2 测试临时 assets/solution 在 `pyqsw_sw/`，SW 队列无活跃作业（2026-12-28 02:27
   查询 `No match record found!`）。
 - 本地测试：**111 tests OK（1 skipped）**；form/data/large-file/Sphinx `-W` 通过。
@@ -162,6 +162,12 @@
   测试或新增本地回归通过；文档/注释/技能同步。
 
 ### G3. 原生多 RHS / MG 高级组合与性能缺口【必须完成】
+> 进度（2026-12-28 02:42，`logs/v20261228024200.txt`）：G3.1 已实现全 RHS
+> MPI_Allgatherv 变长 fused 路径并完成 L16 6-rank 非均匀 A/B（Job12081114）：
+> 与 neighbor P2P fused 逐位一致（diff0），vs native maxdiff3.769e-13/its 一致，
+> 但耗时 2.221s vs hostfused 2.215s vs native 1.936s（+14.7% 慢负结果），已回退
+> 实验补丁并恢复 G2 生产库（e87a74eb…，Job12081245 12/12 PASS）；默认保持逐 RHS
+> 原生，L24/L32 A/B 与 G3.2/G3.3 待继续。
 - **G3.1 非均匀 coarse 全 RHS fused allgatherv**：当前非均匀 coarse 默认逐 RHS
   原生 solver，host replicated 全 RHS fused 为 opt-in；实现完整全 RHS fused
   allgatherv/coarse 原生批量（覆盖 6-rank 非均匀等），与逐 RHS 路径做 L16/L24/L32
@@ -281,9 +287,9 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`bntl2f8c5`（command: `while true; do sleep 100; echo
+   - 会话级 Monitor 任务：`bfgb6m9gj`（command: `while true; do sleep 100; echo
      "继续推进.任务书为[logs/20261228.txt]"; done`；`bg9s1n9iz`/`b701xqg0z`/
-     `bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38` 已按 30m 到期立即重派；
+     `bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5` 已按 30m 到期立即重派；
      30 分钟到期后必须立即重派并更新本项）；
    - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
      PID 文件 `data/tmp/self_monitor_20261228.pid`，当前 PID **43006**，PPID 1；心跳日志
@@ -303,7 +309,7 @@
   远程 SW 测试根：`/home/export/online1/mdt00/shisuan/switp/pyqsw_sw_test_20261223`；
   本地临时探针：`data/tmp/`（忽略）。
 - 生产库基线：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1614911 B sha
-  `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`（G2 生产库）。
+  `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`（G2 源码回退重建库，Job12081245 冒烟 12/12 PASS）。
 
 ## 9. 当前执行队列（下一轮起按序推进，全部必须完成）
 
@@ -327,9 +333,12 @@
    native assets vs native maxdiff1.472e-14 relnorm7.052e-18）；修复 SWPyTorch 大
    complex `torch.sum` bug（32768 精确/49152 ~1e40，real NaN/vector_norm0）与无 LAPACK
    分块 Faddeev inverse；本地 111 tests OK（1 skipped）；生产库 1,614,911 B sha
-   `63dc2bbe…`；docs/skills/AGENTS 同步。SW 队列空。队列下一项 G3。
-2. **G3 多 RHS/MG 高级组合与性能**：G3.1 非均匀 coarse 全 RHS fused allgatherv、
-   G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup 优化；L8/L16/L24/L32 A/B。
+   `63dc2bbe…`（G3.1 回退后重建为 e87a74eb…，Job12081245 12/12 PASS）；docs/skills/AGENTS 同步。SW 队列空。队列下一项 G3。
+2. **G3 多 RHS/MG 高级组合与性能**（进行中，G3.1 L16 负结果已记录
+   `logs/v20261228024200.txt`）：G3.1 非均匀 coarse 全 RHS fused allgatherv（L16
+   Job12081114：allgatherv==hostfused diff0，2.221s vs native 1.936s 慢14.7%，回退；
+   L24/L32 A/B 待续）、G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup
+   优化；L8/L16/L24/L32 A/B。
 3. **G6 `pyqsw.einsum` C 性能边界**：目标场景 SW native vs opt_einsum A/B 与内核优化，
    保持 C4 278/278。
 4. **G8 SW LDM/资源利用 KPI 审计**：全内核 LDM/ldmreport/KPI 补齐与必要优化。

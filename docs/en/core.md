@@ -1383,5 +1383,5 @@ without LAPACK; `pyqsw.cann.sum_chunked` (<=8192 chunk, dim-aware),
 `torch_backend._safe_sum_flat`, and chunked-64 finite-validated Faddeev
 `inverse()` fix vdot/norm and Clover inverse on L8/L16.  Local full suite:
 111 tests OK (1 skipped).  Production SW library 1,614,911 B sha
-`63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`; details
+`e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`; details
 and jobs in `logs/v20261228022300.txt`.
