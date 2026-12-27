@@ -1,5 +1,5 @@
 # [PASS-v20261220]
-"""PyQCU: CUDA/DCU/KUPL-accelerated lattice-QCD operators and solvers.
+"""PyQSW: PyQCU/PyQCD port for the Sunway SW (switp) environment.
 
 Public subpackages
 ------------------
@@ -8,27 +8,27 @@ Public subpackages
 * :mod:`pyqsw.lattice` — gamma/Gell-Mann matrices, SU(3) checks, gauge and
   source generation.
 * :mod:`pyqsw.torch` — Torch/CANN dslash, smearing, solvers, and tools.
-* :mod:`pyqsw.kupl` — ctypes binding and multigrid wrappers for the KUPL CPU
-  library.
-* :mod:`pyqsw.cuda` — Cython bridge, runtime, and multigrid wrappers for
-  CUDA/DCU.
+* :mod:`pyqsw.qsw` — native SW64 qsw ABI, mrhs/Legacy-MG facade and Torch
+  reference backend.
+* :mod:`pyqsw.einsum` — single-rank ``pyqcd.einsum`` port with SW native
+  backend bindings.
 * :mod:`pyqsw.solver` — unified Krylov and Multigrid selectors across
   backends.
 * :mod:`pyqsw.tools` — MPI/layout, HDF5, environment, budget, and plotting
   helpers.
-* :mod:`pyqsw.test` — shipped tier-0 correctness gates
-  (``python -m pyqsw.test --quick``).
+* :mod:`pyqsw.testing` — local (non-shipped) unit tests.
 
-The Torch path is always available; KUPL and CUDA/DCU are optional native
-libraries reported by ``python -m pyqsw --json``.  See ``docs/en/quickstart.md``
-for a runnable first solve.
+The Torch path is always available; SW native ``qsw``/``einsum`` libraries
+are optional and reported by ``python -m pyqsw --json`` and
+``python -m pyqsw --selftest``.  See ``docs/en/quickstart.md`` for a runnable
+first solve.
 """
 
 __version__ = "0.1.0"
 
 # Lazy top-level production facade: importing ``pyqsw`` alone stays light
-# (``python -m pyqsw --json`` and ``pyqsw.test --list`` do not pull Torch or
-# NumPy).  Attributes resolve on first access.
+# (``python -m pyqsw --json`` does not pull Torch or NumPy).  Attributes
+# resolve on first access.
 _LAZY_EXPORTS = {
     "MRHS": ("._mrhs", "MRHS"),
     "mrhs": ("._mrhs", "mrhs"),
