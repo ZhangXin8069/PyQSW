@@ -3517,3 +3517,13 @@
     5.52s run24.81s its1 rel2.1878092931780474e-9 finite; vs native maxdiff
     1.472e-14 relnorm7.052e-18 rel_l2 1.554e-15; vs Torch uncached maxdiff
     8.803e-9 relnorm4.217e-12.
+
+- G3.1 nonuniform coarse A/B (Job12081114 L16 6-rank grid(2,1,1,3) B8,
+  Job12081538 L24 6-rank grid(2,1,1,3) tparts(24,20,20), Job12081610 L32
+  12-rank/2-node grid(4,1,1,3) tparts(24,20,20), c128 API+c64 coarse
+  `PYQSW_MG_FINE64=1`): native per-RHS 1.936/11.547/14.448s; hostfused
+  2.215/23.071/36.851s; opt-in full-RHS MPI_Allgatherv 2.221/23.101/36.888s
+  (bit-identical to hostfused diff0; vs native maxdiff 3.769e-13/1.099e-12/
+  5.452e-13; its=[2x8], true_rel max 3.564e-14/1.024e-13/7.181e-14, finite).
+  Negative result; default per-RHS native retained; patch reverted; production
+  library 1,614,911 B sha 8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0.

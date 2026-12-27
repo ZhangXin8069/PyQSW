@@ -1684,4 +1684,13 @@
 > SWPyTorch 大 complex128 `torch.sum` >32k bug（49152 -> ~1e40/NaN、vector_norm
 > 0）与无 LAPACK inverse 已用分块归约（`cann.sum_chunked`/`_safe_sum_flat`）与
 > 分块64 Faddeev inverse+有限性校验修复。本地套件 111 tests OK（1 skipped）；远程
-> 生产库 sha `e87a74eb...`。
+> 生产库 sha `8ab0377d...`。
+
+> **2026-12-28 G3.1 非均匀全 RHS fused allgatherv 收口（负结果回退）**：
+> `applyMultigridACoarseSolveBatchQsw` 实现 opt-in `MPI_Allgatherv` 变长全 RHS 路径；
+> L16 6-rank Job12081114 / L24 6-rank Job12081538 / L32 12-rank 2节点 Job12081610
+> A/B：hostallgatherv 与 hostfused 逐位一致 diff0，vs native maxdiff 3.769e-13/
+> 1.099e-12/5.452e-13，its[2×8]/conv全1/finite 一致；耗时 native 1.936/11.547/
+> 14.448s vs hostfused 2.215/23.071/36.851s vs allgatherv 2.221/23.101/36.888s
+> （比 native 慢+14.7%/2.00×/2.55×），保留默认逐 RHS 原生并回退补丁；恢复生产库
+> 1,614,911 B sha `8ab0377d...`；详见 `logs/v20261228024200.txt`。

@@ -1078,3 +1078,11 @@ metadata:
     同时只保留一个 logfile。
   - G2 证据详见 `logs/v20261228022300.txt`、`docs/{en,zh}/core.md` 与
     `docs/{en,zh}/synchronization.md`；本地 111 tests OK（1 skipped）。
+
+- **2026-12-28 G3.1 非均匀 coarse 全 RHS fused allgatherv（负结果）**：在
+  `applyMultigridACoarseSolveBatchQsw` 实现 opt-in 变长 `MPI_Allgatherv` 全 RHS 路径；
+  L16 6-rank（Job12081114）、L24 6-rank（Job12081538）、L32 12-rank/2节点（Job12081610）
+  B8 A/B：allgatherv 与 hostfused 逐位一致 diff0，vs native maxdiff≤1.1e-12、its/true_rel/
+  finite 一致；耗时 native 1.936/11.547/14.448s vs allgatherv 2.221/23.101/36.888s
+  （慢+14.7%/2.00×/2.55×），保留默认逐 RHS 原生并回退补丁；恢复 G2 源码库 1,614,911B
+  sha `8ab0377d…`；详见 `logs/v20261228024200.txt`。

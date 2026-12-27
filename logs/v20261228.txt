@@ -100,9 +100,10 @@
   `README.md`、`README.zh-CN.md`、`AGENTS.md`；`pyqsw/einsum/_version.py`
   `__native_version__ = "0.1.0"` 按原生 ABI 约定保持不动。
 - 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1614911 B，
-  sha256 `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`
-  （2026-12-28 02:40 G3.1 实验回退后由 G2 源码 sha4da3ed3d… 重建；Job12081245 native
-  L8 12/12 PASS；尺寸同 G2 1,614,911 B；含 levels>2/CA-GCR/Chebyshev/coarse_assets + v8）；`eigen_l32_t0_n0.npy`（1.6MB）保留；
+  sha256 `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`
+  （2026-12-28 02:54 G3.1 实验回退后由 G2 源码 sha4da3ed3d… 重新 host build；
+  1,614,911 B；同源 e87a74eb… 构建曾通过 Job12081245 native L8 12/12 PASS；
+  含 levels>2/CA-GCR/Chebyshev/coarse_assets + v8）；`eigen_l32_t0_n0.npy`（1.6MB）保留；
   G2 测试临时 assets/solution 在 `pyqsw_sw/`，SW 队列无活跃作业（2026-12-28 02:27
   查询 `No match record found!`）。
 - 本地测试：**111 tests OK（1 skipped）**；form/data/large-file/Sphinx `-W` 通过。
@@ -162,12 +163,13 @@
   测试或新增本地回归通过；文档/注释/技能同步。
 
 ### G3. 原生多 RHS / MG 高级组合与性能缺口【必须完成】
-> 进度（2026-12-28 02:42，`logs/v20261228024200.txt`）：G3.1 已实现全 RHS
-> MPI_Allgatherv 变长 fused 路径并完成 L16 6-rank 非均匀 A/B（Job12081114）：
-> 与 neighbor P2P fused 逐位一致（diff0），vs native maxdiff3.769e-13/its 一致，
-> 但耗时 2.221s vs hostfused 2.215s vs native 1.936s（+14.7% 慢负结果），已回退
-> 实验补丁并恢复 G2 生产库（e87a74eb…，Job12081245 12/12 PASS）；默认保持逐 RHS
-> 原生，L24/L32 A/B 与 G3.2/G3.3 待继续。
+> 进度（2026-12-28 02:55，`logs/v20261228024200.txt`）：G3.1 已完成全 RHS
+> MPI_Allgatherv 变长 fused 路径实现与 L16/L24/L32 非均匀 A/B（Job12081114/
+> 12081538/12081610）：allgatherv 与 neighbor P2P hostfused 逐位一致（diff0），
+> vs native maxdiff L16 3.769e-13/L24 1.099e-12/L32 5.452e-13，its/conv/finite
+> 一致；但耗时均慢于默认逐 RHS 原生（L16 2.221 vs1.936s +14.7%、L24 23.101 vs
+> 11.547s 2.00×、L32 36.888 vs14.448s 2.55×），确认负结果并回退实验补丁；默认
+> 保持逐 RHS 原生，恢复 G2 源码库 1,614,911 B sha8ab0377d…。G3.2/G3.3 待续。
 - **G3.1 非均匀 coarse 全 RHS fused allgatherv**：当前非均匀 coarse 默认逐 RHS
   原生 solver，host replicated 全 RHS fused 为 opt-in；实现完整全 RHS fused
   allgatherv/coarse 原生批量（覆盖 6-rank 非均匀等），与逐 RHS 路径做 L16/L24/L32
@@ -309,7 +311,7 @@
   远程 SW 测试根：`/home/export/online1/mdt00/shisuan/switp/pyqsw_sw_test_20261223`；
   本地临时探针：`data/tmp/`（忽略）。
 - 生产库基线：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1614911 B sha
-  `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`（G2 源码回退重建库，Job12081245 冒烟 12/12 PASS）。
+  `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`（1,614,911 B；G3.1 全部 A/B 完成后回退重建）。
 
 ## 9. 当前执行队列（下一轮起按序推进，全部必须完成）
 
@@ -333,12 +335,13 @@
    native assets vs native maxdiff1.472e-14 relnorm7.052e-18）；修复 SWPyTorch 大
    complex `torch.sum` bug（32768 精确/49152 ~1e40，real NaN/vector_norm0）与无 LAPACK
    分块 Faddeev inverse；本地 111 tests OK（1 skipped）；生产库 1,614,911 B sha
-   `63dc2bbe…`（G3.1 回退后重建为 e87a74eb…，Job12081245 12/12 PASS）；docs/skills/AGENTS 同步。SW 队列空。队列下一项 G3。
-2. **G3 多 RHS/MG 高级组合与性能**（进行中，G3.1 L16 负结果已记录
-   `logs/v20261228024200.txt`）：G3.1 非均匀 coarse 全 RHS fused allgatherv（L16
-   Job12081114：allgatherv==hostfused diff0，2.221s vs native 1.936s 慢14.7%，回退；
-   L24/L32 A/B 待续）、G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup
-   优化；L8/L16/L24/L32 A/B。
+   `63dc2bbe…`（G3.1 全部回退后重建为 8ab0377d…）；docs/skills/AGENTS 同步。SW 队列空。队列下一项 G3。
+2. **G3 多 RHS/MG 高级组合与性能**（进行中；G3.1 已闭合负结果
+   `logs/v20261228024200.txt`）：~~G3.1 非均匀 coarse 全 RHS fused allgatherv~~
+   【已完成负结果回退】：L16/L24/L32 A/B Job12081114/12081538/12081610，
+   allgatherv==hostfused diff0、vs native maxdiff≤1.1e-12、its/true_rel/finite 一致，
+   但均慢于逐 RHS 原生（+14.7%/2.00×/2.55×），保留默认逐 RHS；恢复库 sha8ab0377d…；
+   G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup 优化待续。
 3. **G6 `pyqsw.einsum` C 性能边界**：目标场景 SW native vs opt_einsum A/B 与内核优化，
    保持 C4 278/278。
 4. **G8 SW LDM/资源利用 KPI 审计**：全内核 LDM/ldmreport/KPI 补齐与必要优化。

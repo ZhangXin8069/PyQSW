@@ -1383,5 +1383,22 @@ without LAPACK; `pyqsw.cann.sum_chunked` (<=8192 chunk, dim-aware),
 `torch_backend._safe_sum_flat`, and chunked-64 finite-validated Faddeev
 `inverse()` fix vdot/norm and Clover inverse on L8/L16.  Local full suite:
 111 tests OK (1 skipped).  Production SW library 1,614,911 B sha
-`e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`; details
+`8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`; details
 and jobs in `logs/v20261228022300.txt`.
+
+## 2026-12-28 G3.1 nonuniform full-RHS fused allgatherv A/B (negative, reverted)
+
+An opt-in full-RHS fused variable-size `MPI_Allgatherv` path was implemented in
+`applyMultigridACoarseSolveBatchQsw` (`q_mpi_allgatherv`, `coarse_allgatherv_rhs`)
+using the existing `QswCoarseNbCache` rank offsets/extents.  Single-node/2-node
+nonuniform random benchmarks (B=8, mixed c128 API + c64 coarse, `PYQSW_MG_FINE64=1`):
+L16 6-rank grid(2,1,1,3) Job12081114, L24 6-rank Job12081538, L32 12-rank/2-node
+Job12081610.  All paths converge identically (its=[2x8], conv=1, finite;
+true_rel max 3.564e-14/1.024e-13/7.181e-14); `hostallgatherv` is bit-identical to
+`hostfused` (diff0) and differs from `native` by 3.769e-13/1.099e-12/5.452e-13.
+Timing: native per-RHS **1.936/11.547/14.448 s** vs hostfused 2.215/23.071/36.851 s
+vs allgatherv 2.221/23.101/36.888 s; allgatherv is +14.7%/2.00x/2.55x slower than
+native, so the default stays per-RHS native and the experiment patch was reverted
+(restored G2 source sha `4da3ed3d...`; production library 1,614,911 B sha
+`8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`);
+`logs/v20261228024200.txt`.

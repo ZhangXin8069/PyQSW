@@ -235,5 +235,5 @@ git ls-files -s -- refer/git-rep
   uncached vs native maxdiff8.803e-9 relnorm4.217e-12，Torch CA-GCR vs native maxdiff
   8.191e-9 relnorm3.923e-12，Torch cached parity L16（原生 assets）vs native
   maxdiff1.472e-14 relnorm7.052e-18）；本地完整套件 111 tests OK（1 skipped）；生产库
-  1,614,911 B sha `e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`；
+  1,614,911 B sha `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`；
   队列下一项 G3。

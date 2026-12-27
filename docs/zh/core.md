@@ -1091,5 +1091,20 @@ maxdiff1.472e-14（relnorm7.052e-18）；L8 Torch cached vs uncached（Torch-bui
 `torch_backend._safe_sum_flat` 与分块64+有限性校验 Faddeev `inverse()` 修复
 L8/L16 的 vdot/norm 与 Clover inverse。本地完整套件 111 tests OK（1 skipped）。
 远程 SW 生产库 1,614,911 B sha
-`e87a74eb2c766fda147d5ba443689e55cfd749b2eff9f6ffb8cddc2bb3d3534b`；详见
+`8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`；详见
 `logs/v20261228022300.txt`。
+
+## 2026-12-28 G3.1 非均匀全 RHS fused allgatherv A/B（负结果回退）
+
+在 `applyMultigridACoarseSolveBatchQsw` 实现 opt-in 全 RHS 变长 `MPI_Allgatherv`
+（`q_mpi_allgatherv`/`coarse_allgatherv_rhs`，复用 `QswCoarseNbCache` 的 rank 偏移/
+长度）。随机非均匀 B=8（c128 API+c64 coarse，`PYQSW_MG_FINE64=1`）：L16 6-rank
+grid(2,1,1,3) Job12081114、L24 6-rank Job12081538、L32 12-rank/2节点 Job12081610。
+三路径均收敛一致（its=[2×8]、conv=1、finite；true_rel max 3.564e-14/1.024e-13/
+7.181e-14）；`hostallgatherv` 与 `hostfused` 逐位一致 diff0，vs native maxdiff
+3.769e-13/1.099e-12/5.452e-13。耗时：native 逐 RHS **1.936/11.547/14.448s**，
+hostfused 2.215/23.071/36.851s，allgatherv 2.221/23.101/36.888s（比 native 慢
++14.7%/2.00×/2.55×），故默认保持逐 RHS 原生并回退实验补丁（恢复 G2 源码
+sha4da3ed3d…；当前生产库 1,614,911 B sha
+`8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`）；详见
+`logs/v20261228024200.txt`。

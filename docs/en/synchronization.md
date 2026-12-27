@@ -1924,4 +1924,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (49152 -> ~1e40/NaN, vector_norm 0) and no-LAPACK inverse are fixed by chunked
 > reductions (`cann.sum_chunked`, `_safe_sum_flat`) and chunked-64 Faddeev
 > inverse with finite validation.  Local suite 111 tests OK (1 skipped); remote
-> production library sha `e87a74eb...`.
+> production library sha `8ab0377d...`.
+
+> **2026-12-28 G3.1 nonuniform full-RHS fused allgatherv closure (negative)**:
+> opt-in `MPI_Allgatherv` variable-size full-RHS path implemented in
+> `applyMultigridACoarseSolveBatchQsw`, A/B on L16 6-rank Job12081114, L24 6-rank
+> Job12081538, L32 12-rank/2-node Job12081610.  hostallgatherv == hostfused diff0;
+> vs native maxdiff 3.769e-13/1.099e-12/5.452e-13; its=[2x8]/conv all1/finite
+> consistent.  Timing native 1.936/11.547/14.448s vs hostfused 2.215/23.071/36.851s
+> vs allgatherv 2.221/23.101/36.888s (+14.7%/2.00x/2.55x slower than native), so
+> default stays per-RHS native and patch reverted; restored production library
+> 1,614,911 B sha `8ab0377d...`; see `logs/v20261228024200.txt`.
