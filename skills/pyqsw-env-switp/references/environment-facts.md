@@ -3147,3 +3147,14 @@
   改为函数式 `out = out + torch.einsum`（SWPyTorch complex Tensor `__iadd__`
   派发错误）；Job12032626：2 rank MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin
   rel2.436953e-7、两 rank SHA `dfd1b254…` 相同 PASS。
+
+### 2026-12-27 — B5 L16 标准格点 SWPyTorch 实机预算经验（Job12033419，已 bkill）
+
+- 标准 L16 16^3×32 B5 compact parity 真实 2-MPE：wrapper 内 source 环境 +
+  `-n 2 -cgsp 64 -share_size 8192`；torch 导入 14.5s，x-split local dist
+  (8 方法) 238.78/238.81s finite（约 4min/case），但 rank0 全格点 131072 sites
+  单 rank `OperatorTorch` 参考 >8min 未完成；含 t_p0 预计总 25–35min，已按
+  配额 bkill（未得到对比结论）。经验：L16 实机成本由 SWPyTorch 单 rank 全格点
+  参考主导；后续应改用分块/分布式参考或 NumPy/CPU 参考、并先小格点校准预算，
+  避免盲目提交长作业。
+
