@@ -1646,3 +1646,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 0.146 s; c128 contract 0.068 -> 0.057 s; all numerics bit-identical;
 > production library 1579946 B sha `57025ba4…29dcc` (host `456d376d…0b06`,
 > slave `c577b882…5346`); see logs/v20261227084700.txt.
+
+> 2026-12-27 A2 levels>2 contract conclusion: upstream
+> `test_pyqcu_test_mg_levels.py` states KUPL has no coarse-to-coarser operator
+> builder and refuses mg_levels>2 with a named ValueError (wiring tests only);
+> pyqsw C Legacy-MG keeps explicit fail-closed aligned with upstream KUPL;
+> torch LegacyMultigrid multi-level remains the Python reference.
+

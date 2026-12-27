@@ -313,13 +313,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 #### A2 Legacy-MG 旧入口与多层级（部分完成）
 - 已支持：levels=1 fine-only 参考；levels=2 真 wide-MG/V-cycle（L8/L16 单/2/4-rank
   c128/c64、mixed fine64/coarse_c64）；levels>2 与不支持 outer mode 当前 fail-closed。
-- 2026-12-27 调研记录：上游 `pyqcu/testing/kupl/test_legacy_mg.py` 仅构造
-  levels=1/2 identity-state 用例（含 deflate/restart/fgmres mode bit），未覆盖
-  levels>2；PyQCU torch `LegacyMultigrid` 支持 max_level 多级（torch 参考可本地
-  差分），但 C Legacy-MG ABI 的多级资产/递归约定尚无上游 KUPL 用例锁定。当前
-  保留 levels>2 显式 fail-closed；若后续引入需先补通用 coarse-to-coarse
-  restrict/prolong 内核（当前 QswMgTransferArgs 固定 fine e=12）与递归 V-cycle，
-  并在 L8/L16 与 torch LegacyMultigrid 多级逐项差分。
+- 2026-12-27 调研结论（契约已明确）：上游 `pyqcu/testing/kupl/test_legacy_mg.py`
+  仅构造 levels=1/2 identity-state 用例；`pyqcu/testing/python/
+  test_pyqcu_test_mg_levels.py` 明确说明 KUPL 没有 coarse-to-coarser operator
+  builder，`mg_levels>2` 由 `pyqcu.test.native._resolve_mg_assets` 以命名
+  ValueError 拒绝，仅测试其 ABI 几何/资产摆放 wiring；因此 C Legacy-MG ABI
+  levels>2 保持显式 fail-closed 与上游 KUPL 契约一致（非静默回退）。PyQCU
+  torch `LegacyMultigrid` 支持 max_level 多级作为 Python 参考；若未来扩展
+  SW C ABI，需补通用 coarse-to-coarser restrict/prolong（当前
+  QswMgTransferArgs 固定 fine e=12）与递归 V-cycle，并与 torch 多级逐项差分。
 
 #### A4 local/windowed/transition stencil builder（部分完成）
 - 已对齐 23 参 KUPL ABI、local vs tagged 2-rank（Job11985812）、block4/degenerate
@@ -775,3 +777,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 A4 contract33 单 rank c64 回归（Job12035766）：contract
   0.067→0.057、stencil0.216→0.205；Galerkin/true_rel 与基线逐位一致；生产库
   57025ba4（stab19）不变。
+
+- 2026-12-27 A2 levels>2 契约收束：上游 KUPL `test_pyqcu_test_mg_levels.py`
+  明确 KUPL 无 coarse-to-coarser operator builder、mg_levels>2 被命名
+  ValueError 拒绝（仅验证 ABI wiring）；pyqsw C Legacy-MG levels>2 显式
+  fail-closed 与之对齐；torch LegacyMultigrid 多级作为参考保留。

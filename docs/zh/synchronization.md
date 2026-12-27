@@ -1439,3 +1439,9 @@
 > →0.780-0.790s；uniform L8 2-rank stencil0.151→0.146s；c128 contract0.068→
 > 0.057s；数值逐位同基线；生产库1579946B sha `57025ba4…29dcc`（host
 > `456d376d…0b06`、slave `c577b882…5346`）；详见 logs/v20261227084700.txt。
+
+> 2026-12-27 A2 levels>2 契约结论：上游 `test_pyqcu_test_mg_levels.py` 明确
+> KUPL 无 coarse-to-coarser operator builder，mg_levels>2 被命名 ValueError
+> 拒绝（只验证 ABI wiring）；pyqsw C Legacy-MG levels>2 保持显式 fail-closed
+> 与上游 KUPL 一致；torch LegacyMultigrid 多级保留为 Python 参考。
+
