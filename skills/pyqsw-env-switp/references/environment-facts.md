@@ -3337,4 +3337,4 @@
   12 源 its50/51 rel1.708e-9..5.163e-9 全 finite。
 - SWPyTorch 下 torch 参考 Stout 仍 NaN（qsw 原生 Stout 有限：L16 unitarity
   4.75e-13；疑 SWPyTorch complex 运算路径）；`applyPlanQcd` C ABI 仍未实现；
-  `tune_solver` SW 11-arm 已实现待实机验证。
+  `tune_solver` SW 11-arm 已实机验证（Job12052071 随机 L8 init9.626s、searched=True/samples=11/total12.961s、best=bicgstab 0.208s）。

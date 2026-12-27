@@ -1138,5 +1138,5 @@ lap7.161e-15, eigen eval1.943e-16/vec2.075e-15, qsw eigen 32.25s vs torch
 12 sources): load11.114+stout3.606, matvec0.266, MG init4.880/solve51.743,
 total72.870s, fused=True, its 50/51, rel1.708e-9..5.163e-9, all finite.
 Remaining: `applyPlanQcd` C ABI, SWPyTorch torch Stout reference NaN,
-`tune_solver` on-device validation, and earlier C performance boundaries; see
+`tune_solver` on-device validated (Job12052071 L8 11-arm PASS), and earlier C performance boundaries; see
 `logs/v20261227144300.txt`.

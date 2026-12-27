@@ -1169,3 +1169,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
     total72.870s，fused=True，12 源 its50/51 rel1.708e-9..5.163e-9 finite）
     PASS；SWPyTorch torch Stout NaN、applyPlanQcd C ABI、tune_solver 实机验证
     列入后续。
+
+- 2026-12-27 14:54 §4.F 收尾补充：Job12052071 随机 L8 qsw Legacy-MG
+  `mrhs.tune_solver` 11-arm 实机搜索完成（init9.626s、searched=True/
+  samples=11/total12.961s、best=bicgstab/best_seconds0.208s；FGMRES 部分
+  候选30次未收敛被跳过并 C stderr 诊断 fail-closed）；Job12051557 L16 随机
+  mrhs mixed(mass0.1) 49it rel2.364e-10 finite total20.609s PASS；L16
+  mass=-0.277 随机规范近临界真残差 fail-closed（非正确性缺陷；物理 L24
+  真实 LIME mass=-0.277 Job12050807 已通过）。新增日志
+  logs/v20261227145400.txt。

@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 14:54 (v20261227145400)
+阶段: §4.F 收尾——qsw Legacy-MG tune_solver 与 L16 mrhs 实机确认
+================================================================================
+- Job12052071（单 rank，随机 L8 8^3×16，qsw 原生 Gauss 规范，mass=0.1/csw=1.0，
+  levels=2/dof=(12,4)/mg_grid=(4,4,4,4)/nv_iters=2/nv_tol=0.1/restart=10/
+  max_iter=30/atol=acceptance=1e-4）：
+  * init=9.626s；`mrhs.tune_solver` 11-arm 搜索（use_cache=False）完成
+    searched=True、samples=11、total=12.961s，best_label=bicgstab、
+    best_config={'outer':'bicgstab','mu_post':0,'mu_pre':0}、
+    best_seconds=0.2078s；部分 FGMRES 候选 30 次迭代未收敛被搜索器跳过并有
+    C stderr 诊断（fail-closed 不污染最终结果）；TUNE_DONE。
+- Job12051557（单 rank，随机 L16 16^3×32，qsw 原生 Gauss 规范，mass=0.1/
+  csw=1.0，mixed BiCGStab，atol=1e-6/max_iter=500）：49 it、
+  rel=2.364247466421e-10、finite=True、total=20.609s，PASS。
+- 注：L16 随机规范 mass=-0.277 近临界时 C 真残差 fail-closed（Job12051123
+  残差发散），非正确性缺陷；物理 L24 真实 LIME mass=-0.277 的顶层 API 生产
+  实测 Job12050807 已通过（12 源 MG rel1.708e-9..5.163e-9 total72.870s）。
