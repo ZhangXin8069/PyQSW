@@ -765,3 +765,17 @@ dtype 未设时可由混合 env 推断 c64 coarse）。L8/L16 单 rank n_rhs=18�
 warm vs generic maxdiff0、its 相同，c64 cold8→warm5/c128 9→7（L8）与
 7→5/10→7（L16），零迭代初值全 0 迭代，env alias 与 PYQSW 输出 maxdiff0；
 生产库 1588533 B sha `43568ff3…`。详见 `logs/v20261227105500.txt`。
+
+**ABI 行为面审计（2026-12-27，§4.E-5）：** 补齐 `qsw_abi.h` 中 3 个已导出扩展
+入口声明（`applyCloverWideMgFgmresQsw`、`applyCloverWideMgFgmresBatchQsw`、
+`applyMultigridBuildStencilTaggedQsw`）后，header QSW_API 与 `qsw.py`
+`_SIGNATURES` 均为 64 项且双向无差集；51/51 上游 ABI 符号导出并由 Python bridge
+加载时校验。逐组核对 Init/End 参数协议、Wilson/Clover（含 multi-RHS
+arbitrary n_rhs/rhs_tile/warm/mixed 别名）、MG 基础/wide/transfer/null/ortho/
+ACoarseSolve、Legacy-MG levels=2/outer mode fail-closed/混合精度/分块、Strict
+（N/A deprecated）、Laplacian/Stout/Gauss/wideMG/tagged builder/MPI helpers 及
+CUDA 专用运行时（N/A）。保留未闭合项：非均匀 coarse 默认逐 RHS 原生（全 RHS
+fused host 路径 opt-in）、Legacy-MG levels>2/非 FGMRES 外循环未实现（fail-closed，
+上游 KUPL 亦拒绝 levels>2）、facade coarse_assets/torch 部分组合 fail-closed、
+L16 单 rank MG batch 性能待优化。无生产库二进制变更（1588533 B sha
+`43568ff3…`）。详见 `logs/v20261227110000.txt`。

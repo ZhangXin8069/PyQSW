@@ -497,6 +497,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
      unsupported/非支持组合、outer modes、levels>2、warm start、残差口径、
      fail-closed 消息/状态码；将确实属于 cuda-qcu 全功能的缺口补齐，不把
      cuda 专用 tuning/TileLang GPU 或已弃用 strict 路径误计为缺口。
+     - **2026-12-27 已完成审计**：补齐 `qsw_abi.h` 3 个缺失声明后 header
+       QSW_API 64 == `qsw.py` `_SIGNATURES` 64（双向无差集），51/51 上游符号
+       导出；逐组核对行为/fail-closed 口径，明确保留未闭合项（非均匀 coarse
+       默认逐 RHS 原生、Legacy-MG levels>2/非FGMRES outer 未实现
+       fail-closed、facade coarse_assets/上游差分、L16 batch 性能）；无生产
+       库二进制变更（1588533B sha 43568ff3）；详见 logs/v20261227110000.txt。
   6. **验证门禁**：每项先 L8（8^3×16）再 L16（16^3×32）单/2/4-rank 数值差分
      （与 torch/kupl 参考 maxdiff/rel/真残差/迭代一致）；本地 84 tests、C4
      einsum 278/278、Sphinx -W、form/data/diff 检查；记录真实 SW Job/日志；
@@ -935,3 +941,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   全0、env alias maxdiff0（Jobs12040100/12040412）；生产库 1588533B sha
   43568ff3（host afe8c283、qsw.py fca23e08、mrhs.py ae023a43）；详见
   logs/v20261227105500.txt。
+
+- 2026-12-27 §4.E-5 ABI 行为审计完成（无二进制变更）：补齐 qsw_abi.h 3 个
+  扩展声明后 header 64 == ctypes _SIGNATURES 64；逐组审计 Init/End/Wilson/
+  Clover-multiRHS/MG/Legacy-MG/Strict(N/A)/扩展/CUDA(N/A) 并列出未闭合项
+  （非均匀默认 fused、levels>2/非FGMRES outer、facade coarse_assets/差分、
+  L16 batch 性能）；详见 logs/v20261227110000.txt。

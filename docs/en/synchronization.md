@@ -1697,3 +1697,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > maxdiff0 all PASS; production library 1588533 B sha `43568ff3…` (host
 > `afe8c283…`, qsw.py `fca23e08…`, mrhs.py `ae023a43…`); see
 > `logs/v20261227105500.txt`.
+
+> 2026-12-27 4.E-5 ABI behavior audit: added 3 missing header declarations so
+> header 64 == ctypes `_SIGNATURES` 64; audited Init/End, Wilson, Clover/
+> multi-RHS (n_rhs/rhs_tile/warm/mixed), MG, Legacy-MG (levels2/outer
+> fail-closed/mixed), Strict (N/A)/extensions/CUDA (N/A) behavior and
+> fail-closed contracts; explicit open items recorded (nonuniform per-RHS
+> default, levels>2/non-FGMRES outer, facade coarse_assets/upstream diffs,
+> L16 batch performance).  No binary change (1588533 B sha `43568ff3…`); see
+> `logs/v20261227110000.txt`.

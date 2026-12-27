@@ -995,3 +995,20 @@ single-rank n_rhs=18: warm vs generic maxdiff0 and identical iterations, c64
 cold8->warm5 / c128 9->7 (L8) and 7->5 / 10->7 (L16), zero-iteration initial
 guesses all 0 iterations, env alias maxdiff0; production library 1588533 B sha
 `43568ff3…`.  See `logs/v20261227105500.txt`.
+
+**ABI behavior audit (2026-12-27, 4.E-5):** Added three missing declarations to
+`qsw_abi.h` (`applyCloverWideMgFgmresQsw`, `applyCloverWideMgFgmresBatchQsw`,
+`applyMultigridBuildStencilTaggedQsw`); header QSW_API and `qsw.py`
+`_SIGNATURES` now both contain 64 entries with empty symmetric difference;
+all 51 upstream ABI symbols remain exported and are checked at Python bridge
+load.  Audited Init/End protocol, Wilson/Clover (including multi-RHS arbitrary
+n_rhs/rhs_tile/warm/mixed aliases), MG base/wide/transfer/null/ortho/
+ACoarseSolve, Legacy-MG levels=2/outer-mode fail-closed/mixed precision/tiling,
+Strict entries (N/A deprecated), Laplacian/Stout/Gauss/wideMG/tagged builder/
+MPI helpers, and CUDA-only runtime classes (N/A).  Explicit open items:
+nonuniform coarse defaults to per-RHS native (full-RHS fused host path opt-in),
+Legacy-MG levels>2/non-FGMRES outer algorithms not implemented and fail closed
+(upstream KUPL also rejects levels>2), facade coarse_assets/torch combinations
+fail closed, and L16 single-rank MG batch performance remains to optimize.
+No production binary change (1588533 B sha `43568ff3…`).  See
+`logs/v20261227110000.txt`.

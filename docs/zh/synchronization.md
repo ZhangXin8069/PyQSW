@@ -1483,3 +1483,11 @@
 > 零迭代全0、alias maxdiff0 全 PASS；生产库 1588533B sha `43568ff3…`（host
 > `afe8c283…`、qsw.py `fca23e08…`、mrhs.py `ae023a43…`）；详见
 > `logs/v20261227105500.txt`。
+
+> 2026-12-27 §4.E-5 ABI 行为审计：补齐 `qsw_abi.h` 3 个缺失声明后 header 64 ==
+> ctypes _SIGNATURES 64；逐组审计 Init/End、Wilson、Clover/multi-RHS
+> (n_rhs/rhs_tile/warm/mixed)、MG、Legacy-MG(levels2/outer fail-closed/mixed)、
+> Strict(N/A)/扩展/CUDA(N/A) 行为与 fail-closed 口径；明确保留未闭合项（非均匀
+> 默认逐 RHS 原生、levels>2/非FGMRES outer、facade coarse_assets/上游差分、
+> L16 batch 性能）。无二进制变更（1588533B sha `43568ff3…`）；详见
+> `logs/v20261227110000.txt`。

@@ -1,0 +1,52 @@
+================================================================================
+时间: 2026-12-27 11:00 (v20261227110000)
+阶段: 补齐 §4.E-5 ABI 行为面审计 + 头文件导出声明对齐（64/64）
+================================================================================
+- 审计对象：`cpp/qsw/include/qsw_abi.h`、`pyqsw/qsw/qsw.py` `_SIGNATURES` 与
+  远端生产库 `libpyqsw_qsw.so`（1588533B sha `43568ff3…`）。
+- 符号表面：审计发现 3 个已导出/由 Python bridge 绑定的 PyQSW 扩展入口未在
+  `qsw_abi.h` 声明（`applyCloverWideMgFgmresQsw`、
+  `applyCloverWideMgFgmresBatchQsw`、`applyMultigridBuildStencilTaggedQsw`），
+  已补齐声明；header QSW_API 64 == ctypes _SIGNATURES 64，双向无差集；51/51
+  上游 ABI 符号保持导出，Python bridge 加载时逐符号校验，多轮 SW 作业已实际
+  调用（仅头文件声明补齐，不改变已编译库二进制/ABI）。
+- 行为面审计结论（分组）：
+  1. Init/End/参数协议：ordinary slot 0..29、保留槽/空指针/边界相位/偶数几何
+     fail-closed；状态槽记录 mass/csw/atol/level atol；End 保留迭代计数可读。
+  2. Wilson 稀疏/求解器：c64/c128、cold/warm、dagger、单/多 rank、对称 Schur
+     真残差 fail-closed 口径一致；多 rank phase 修复与 x/y/z/t/xy/yz/xz 分片
+     均有 SW 证据。
+  3. Clover 构造/求逆/apply/Dirac/BiCGStab/Prepare/Reconstruct/multi-RHS：
+     compact/dense 回退、block-diagonal 紧凑打包、planar 布局；multi-RHS 支持
+     arbitrary n_rhs、rhs_tile 分块、warm start（plain c64/c128 批量 + generic
+     serial，mixed 保持 cold 路由；cuda fused 本身 cold-only，pyqsw 为超集）；
+     mixed opt-in 支持 PYQSW_CLOVER_MIXED 及上游别名
+     PYQCU_CLOVER_BISTABCG_MIXED；最终 c128 全场真残差 fail-closed。
+  4. MG 基础/wide/transfer/null/ortho/ACoarseSolve：wide 33-point、Galerkin
+     builder、batch coarse tol 早停、非均匀 axis-separable 路径；参数/几何/资产
+     缺失/不整除均显式返回状态码。
+  5. Legacy-MG 生命周期/求解：levels=2 真路由（c128 同精度/fine64+c64 混合），
+     `PYQSW_MG_FINE64` 及上游别名 `PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64`；
+     mixed MultiRhs/wide batch arbitrary n_rhs+rhs_tile 分块；outer mode bits
+     仅接受 FGMRES 类合法位组合，其他/缺 FGMRES 位显式 fail-closed（不静默
+     回退）；levels>2 显式 fail-closed（A2 已对照上游 KUPL 契约）；fused warm
+     start fail-closed 与 cuda fused cold-only 一致；null/stencil/Galerkin/
+     V-cycle/GroupSolve/Preconditioner End 契约与既有 1/2/4-rank 证据一致。
+  6. Strict-MG 入口：按用户约定已弃用（N/A deprecated），符号冻结导出不再
+     扩展/对齐，既有历史测试保留。
+  7. Laplacian/Stout/Gauss/wideMG/tagged builder/MPI helpers：功能与 fail-closed
+     约束沿用既有 SW 证据（单/多 rank、L24/L32 真实 gauge）。
+  8. CUDA 专用 QcuSession/Krylov GPU 运行时类、TileLang/Triton/GPU tuning：N/A
+     （SW 无对应硬件；pyqsw facade 以持久 adapter/session 状态与 report 字段
+     对应；CUDA/KUPL backend 在 facade 中显式拒绝）。
+- 仍明确保留的未闭合项（不虚报对齐）：
+  * 非均匀 coarse 默认逐 RHS 原生 `applyMultigridACoarseSolveQsw`；全 RHS fused
+    的 host replicated 路径已实现并由 `PYQSW_MG_COARSE_HOST_NONUNIFORM=1` 开启
+    （性能权衡；默认未 fused）。
+  * Legacy-MG levels>2 / 非 FGMRES 外循环算法（cuda 侧深度/CA-GCR 等）未实现，
+    fail-closed；上游 KUPL 参考对 levels>2 也拒绝。
+  * facade `coarse_assets` HDF5 加载、torch levels>2/support_parity 等组合
+    fail-closed；facade 上游差分测试集仍待补全。
+  * L16 单 rank wide-MG batch 较单源参考慢约 1.8–2×（功能正确，性能待优化）。
+- 本轮无生产库二进制变更（保持 1588533B sha `43568ff3…`）；仅补齐头文件声明 +
+  文档/任务书/日志。

@@ -287,6 +287,42 @@ QSW_API int getMpiLocalSizeQsw(void);   /* node-local SW-MPI size */
 QSW_API int barrierMpiQsw(void);
 QSW_API int finalizeMpiQsw(void);
 
+
+/* PyQSW production/batch extensions (cuda-qcu-compatible fused paths and
+ * distributed tagged stencil builder). */
+QSW_API int applyCloverWideMgFgmresQsw(
+    long long full_out, long long full_rhs, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes);
+QSW_API int applyCloverWideMgFgmresBatchQsw(
+    long long full_out_batch, long long full_rhs_batch, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int n_rhs,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes);
+QSW_API int applyMultigridBuildStencilTaggedQsw(
+    long long sitting, long long hop_nn, long long hop_diag,
+    long long null_vectors, long long gauge, long long clover_even,
+    long long clover_odd, long long clover_even_inv,
+    long long clover_odd_inv, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc);
+
 #ifdef __cplusplus
 }
 #endif

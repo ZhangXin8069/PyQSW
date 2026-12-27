@@ -1339,3 +1339,5 @@
 - `v20261227104000.txt` — 补齐 §4.E-1 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 四阶段门面 + 报告面（qsw 原生 standalone/mixed/MG 与 torch backend 路由、严格校验、引用保留/列表替换、mrhs_batch 分组、report scope/tile/granularity/stop_reasons；本地 88 tests OK）；SW L8/L16 单 rank 与 L8 2/4-rank 全部 PASS（Jobs12039348/12039398/12039448/12039502）。
 
 - `v20261227105500.txt` — 补齐 §4.E-2/3 plain multi-RHS warm-start 批量化（初值 odd 块、初始收敛 0 迭代冻结、generic serial 初值修复、mixed 仍 cold 路由）+ 上游 env 别名（PYQCU_CLOVER_BISTABCG_MIXED/PYQCU_MG_FINE64/PYQCU_MG_COARSE_C64）；L8/L16 单 rank B=18 generic vs batch warm maxdiff0/its 降低/零迭代/alias 全部 PASS（Jobs12040100/12040412）；生产库 1588533B sha43568ff3（host afe8c283）。
+
+- `v20261227110000.txt` — §4.E-5 ABI 行为面审计：补齐 3 个缺失头文件声明后 header QSW_API 64 == ctypes _SIGNATURES 64；逐组审计 Init/End/Wilson/Clover/multi-RHS/MG/Legacy-MG/Strict(N/A)/扩展/CUDA(N/A) 行为与 fail-closed 口径，列出未闭合项（非均匀默认 fused、levels>2/非FGMRES outer、facade coarse_assets/上游差分、L16 batch 性能）；无二进制变更（1588533B sha43568ff3）。
