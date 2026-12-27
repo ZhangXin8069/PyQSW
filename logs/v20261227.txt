@@ -1303,7 +1303,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   3/3、depth_warning 6/6、nullvec_device 3/3、mrhs_shared 3/3、distributed_stencil
   1/1、parity_mg 4/4、production_mrhs 7/9（2 项仅测试 sed 改写期望格式串）、
   tune 12/12（上游字面量）；新增本地兼容测试，本地完整套件 101 tests OK
-  （1 skipped）。远端 SW 测试树已上传同步包（api 已在远端）；稍后提交并推送。
+  （1 skipped）。已重传远端 SW 测试树并完成 SW Job12060208 selftest PASS（torch/qsw/overall PASS，EXIT_CODE=0）；提交 f9626d5、tag stab40 并推送 origin/gitlab。
 
 - 2026-12-27 18:12 PyQCU 契约收尾 SW 实测与 mpi4py 兼容修复（追加
   logs/v20261227180000.txt）：同步包上传 SW 后首次 Job12059664/12059854 在

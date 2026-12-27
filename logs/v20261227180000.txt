@@ -95,3 +95,4 @@
     true_res3.816238e-7 0.316611s（library 路径核验通过）；overall PASS，
     EXIT_CODE=0（日志 diag_selftest.out）。
   * 本地完整套件更新为 102 tests OK（1 skipped；新增兼容测试/mpi fallback）。
+  * 提交 f9626d5、tag stab40 并推送 origin/gitlab；本地 102 tests OK（1 skipped）。
