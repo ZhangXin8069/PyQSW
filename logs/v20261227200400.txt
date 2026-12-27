@@ -1,0 +1,75 @@
+================================================================================
+时间: 2026-12-27 20:04 (v20261227200400)
+阶段: 发布 PyQSW 0.2.0 到 PyPI 与双语 Read the Docs；暂停监控器；push~tag
+================================================================================
+- 触发：用户指令“暂停监控器,开启push~tag并发布”。
+
+- 监控器暂停：
+  * 已停止会话级 100s Monitor 任务（原 task id `birv3hwix`）与独立守护进程
+    `data/tmp/self_monitor_20261227.sh`（PID 18585），确认均不再运行。
+  * screen `1997.sw`、`75946.sw` 保持 Attached 与 20s keepalive（未停止屏幕）。
+  * SW 计算队列无活跃作业；生产库保持 sha `a5a3c1a8…`。
+
+- 版本整理（0.1.0 → 0.2.0）：
+  * 同步：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、
+    `docs/zh/conf.py`（version 0.2/release 0.2.0）、`docs/{en,zh}/
+    {overview,install,quickstart,auxiliary,core}.md`、`README.md`、
+    `README.zh-CN.md`、`AGENTS.md`。
+  * `pyqsw/einsum/_version.py` 的 `__native_version__ = "0.1.0"` 保持不动
+    （原生后端 ABI 版本，与发行版本解耦）；历史 0.1.0 日志/记录保持原文。
+  * 更新 install 说明：0.2.0 已包含 PyQCU 兼容公共层与 Legacy-MG；改动
+    `docs/en/install.md` / `docs/zh/install.md` 中“覆盖不完整”旧文案。
+
+- 发布前验证：
+  * 本地完整套件：`test_placeholder` + `test_einsum` + `test_qsw` +
+    `test_pyqcu_compat` = 103 tests OK（1 skipped）。
+  * form audit、data-tracking、git diff --check、Sphinx en/zh `-W` 全 PASS。
+  * CLI：`python3 -m pyqsw --version` -> `0.2.0`；`--json` -> name pyqsw /
+    version 0.2.0 / status preview / port_target switp。
+  * sdist：`dist/pyqsw-0.2.0.tar.gz` 1,569,223 bytes，sha256
+    `9697f6505998993a41e3708d5194c06334906397770ed4267b34e85f92d15f66`；
+    209 个 tar 成员；无 testing/docs/logs/refer/skills/data/AGENTS.md/.so/.o；
+    PKG-INFO Name pyqsw / Version 0.2.0 / Requires-Python >=3.9 /
+    Requires-Dist numpy>=1.20；`twine check` PASSED。
+
+- Git 提交、标签与推送：
+  * 提交 `68915b92630d85114763197e1cc90e4d4c15bb7e`
+    “release: PyQSW 0.2.0 with full PyQCU compatibility layer and Legacy-MG v8”
+    （17 files changed, 37 insertions/35 deletions）。
+  * 创建附注标签 `stab44`（tag 对象 sha `86d7eaecfc399a5a77097cf6ca71e84ce02d1063`）：
+    “follow stab43, 1. 完成 PyQCU 全功能/全接口/全数值兼容层、torch MPI
+    分布式契约与 SW 随机 L8/L16 回归; 2. 完成 L32 48 核组 laplace/MG v8
+    全 12 源生产验证并记录负结果; 3. 发布 pyqsw 0.2.0 发行版并同步双语文档、
+    测试、技能与任务日志; [claude code].”
+  * 推送 `origin`（Gitee）与 `gitlab` 的 `main`、`stab44` 成功；
+    GitHub 镜像已同步 `main=68915b9...`、`refs/tags/stab44` 对象
+    `86d7eae...`、peeled `68915b9...`。
+  * 备注：历史 stab36–43 等轻量标签使 `tag-chain.sh --check` 仍报告既有
+    36 项问题（均为轻量标签，不是本次引入）；按约定不重写已推送标签，仅新标签
+    使用合规附注标签 follow stab43。
+
+- PyPI 发布与复验：
+  * `TWINE_USERNAME=__token__ TWINE_PASSWORD="$PYPI_ZHANGXIN8069_API_KEY"
+    python3 -m twine upload --non-interactive dist/pyqsw-0.2.0.tar.gz`
+    exit 0（token 仅环境变量读取，未回显/入库）；
+  * `https://pypi.org/pypi/pyqsw/0.2.0/json` HTTP 200：name=pyqsw、
+    version=0.2.0、requires_python>=3.9、requires_dist=['numpy>=1.20']、
+    sdist size 1,569,223 + sha256 匹配本地；simple 索引含
+    `pyqsw-0.2.0.tar.gz`；
+  * 干净安装：`pip install --no-deps --index-url https://pypi.org/simple
+    --target data/tmp/pyqsw-pypi-check-020 pyqsw==0.2.0` 成功；从 `/tmp`
+    导入 `pyqsw.__version__ == 0.2.0`，`pyqsw.einsum`/`pyqsw.qsw` 可导入；
+    `python3 -m pyqsw --version` 输出 `0.2.0`；`--json` 输出
+    `pyqsw 0.2.0 preview switp`。
+
+- Read the Docs 双语发布核验：
+  * 英文 `pyqsw` 最新构建 `36984535`：state=finished、success=True、
+    commit=`68915b9...`、version=`latest`；
+  * 中文 `pyqsw-zh` 最新构建 `36984536`：state=finished、success=True、
+    commit=`68915b9...`、version=`latest`；
+  * 线上 `https://pyqsw.readthedocs.io/en/latest/` HTTP 200，标题
+    `PyQSW — PyQSW 0.2.0 documentation`；`zh-cn/latest/` HTTP 200，标题
+    `PyQSW — PyQSW（中文文档） 0.2.0 文档`；英文/中文各 10 个本地 HTML
+    链接共 20 页全部 HTTP 200。
+- 结果：0.2.0 已完成版本同步、发布提交、附注标签 stab44、双远端+GitHub 镜像
+  同步、PyPI 上传与干净安装复验、双语 RTD 构建与全页面检查；监控器已暂停。

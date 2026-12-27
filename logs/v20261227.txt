@@ -1371,3 +1371,14 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   与 §4.F 基线逐项一致。末尾 mrhs mass=-0.277 随机近临界阶段（已知慢/
   病态）运行约1min 后 bkill 节约配额；mass0.1 已由 Job12051557 验证；
   本地 103 tests OK，源码/生产库未变。
+
+- 2026-12-27 20:04 PyQSW 0.2.0 发布收尾（详见 logs/v20261227200400.txt）：用户指令
+  “暂停监控器,开启push~tag并发布”。已停止 session monitor 与独立守护 PID18585；
+  版本同步 0.1.0→0.2.0（pyproject/__init__/conf/overview/install/quickstart/
+  auxiliary/core/README/AGENTS；einsum `__native_version__` 保持 0.1.0）；发布
+  提交 `68915b9` + 附注标签 `stab44`（follow stab43），推送 origin/gitlab 且
+  GitHub 镜像同步；sdist dist/pyqsw-0.2.0.tar.gz 1,569,223B sha
+  9697f650…9697f66?（完整 9697f6505998993a41e3708d5194c06334906397770ed4267b34e85f92d15f66）；
+  twine check PASS 并上传 PyPI（JSON 200、clean install 0.2.0 OK）；RTD 英文
+  构建36984535/中文36984536 success at 68915b9，en/zh 标题 0.2.0 且 10+10 页
+  HTTP 200；本地 103 tests OK（1 skipped）。
