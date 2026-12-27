@@ -26,7 +26,7 @@ wards['t_p'] = -1  # 奇偶拆分的时间（与 t 同索引）
 
 ### `check_su3(U, tol=1e-3, verbose=True) → bool`
 1. 幺正性：U^H U ≈ I（`_torch.allclose`，`atol=tol`）
-2. 行列式：det(U) ≈ 1（原始 `torch.linalg.det` — 无需 NPU 等价）
+2. 行列式：det(U) ≈ 1（显式 3×3 余子式公式，避免 SWPyTorch 无 LAPACK 时 `torch.linalg.det` 报错）
 3. 幺模恒等式：每列是另两列（共轭后）的叉积
 
 ### `generate_gauge_field(U, sigma=0.1, seed=None, verbose=False)`

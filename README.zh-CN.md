@@ -41,6 +41,7 @@ pip install pyqsw
 python -m pyqsw
 python -m pyqsw --json
 pyqsw --version
+python -m pyqsw --selftest
 ```
 
 ## 文档

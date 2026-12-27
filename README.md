@@ -47,6 +47,7 @@ Python 3.9 or newer is required. NumPy is required for the numerical APIs.
 python -m pyqsw
 python -m pyqsw --json
 pyqsw --version
+python -m pyqsw --selftest
 ```
 
 ## Documentation

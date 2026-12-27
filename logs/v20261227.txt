@@ -1259,3 +1259,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 16:47 L8 4-rank grid(2,1,1,2)（Gy=Gz=1,Gt=2）v8 回归
   Job12056911：batch B=2 vs 单源 B=1 maxdiff0、its[1,1]、rel1.01e-7/
   1.01e-7、finite ok=True（见 logs/v20261227162500.txt）。
+
+- 2026-12-27 17:12 §4.F CLI/self-test 接口补齐（详见 logs/v20261227171200.txt）：
+  新增 `pyqsw/_selftest.py`（Torch/QSW 两层自检、独立真残差、lattice 校验、
+  MPI/rank 契约、native library 加载路径校验）并重写 `pyqsw/__main__.py`
+  （`--selftest [--json] [--lattice]`、`collect()` 依赖/backend 状态、保留旧
+  `--version/--json` 兼容键）；修复 SWPyTorch 无 LAPACK 时
+  `torch.linalg.det` 报错（lattice.check_su3 与 torch_backend.check_su3_torch
+  改显式 3×3 余子式）。本地 98 tests OK（1 skipped）；SW 首次 Job12057405
+  暴露 torch 层 LAPACK det 失败、qsw 层 PASS(its14/rel3.816e-7)；修复并重传
+  torch_backend.py（sha bca6818b…）后 Job12057891 复测：torch PASS
+  (its87/rel1.234e-6/5.301s)、qsw PASS(its14/rel3.816e-7/0.269s)、overall
+  PASS；文档 auxiliary/overview/README 待收尾同步提交。

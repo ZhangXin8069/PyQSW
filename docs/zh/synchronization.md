@@ -1600,3 +1600,12 @@
 > per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%）、
 > raw169.722s，48/48 st0 finite；对 mixed wall 1.553×/1.748×；库 sha
 > `a5a3c1a8…`；L32 laplace/MG v8 未复测。
+
+> 2026-12-27 17:12 PyQCU CLI/self-test 接口补齐（`logs/v20261227171200.txt`）：
+> 新增 `pyqsw/_selftest.py`（torch/qsw 层独立残差、lattice/MPI/rank 契约、
+> native 库路径校验），重写 `pyqsw/__main__.py`（`--selftest [--json]
+> [--lattice]`、`collect()` 依赖/backend 状态、兼容旧 `--version/--json`）；
+> 修复 SWPyTorch 无 LAPACK 时 `torch.linalg.det` 报错（lattice/torch_backend
+> 显式 3×3 余子式）。本地 98 tests OK（1 skip）；SW Job12057405 修复前
+> torch FAIL/qsw PASS；Job12057891 复测 torch PASS（its87/rel1.234e-6/
+> 5.301s）与 qsw PASS（its14/rel3.816e-7/0.269s），overall PASS。

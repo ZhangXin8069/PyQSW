@@ -1189,3 +1189,18 @@ conv all 1, true_rel identical item-by-item (max7.898e-9); solve126.298s
 (baseline242.198s, -34.4%, 1.525x), raw169.722s, 48/48 st0 finite; vs mixed
 wall baseline (prod246.625s/solve220.841s) 1.553x/1.748x. L32 laplace/MG v8
 full 12-source rerun remains pending; see `logs/v20261227164100.txt`.
+
+**PyQCU CLI and installation self-test completion (2026-12-27):** Added
+`pyqsw/_selftest.py` with a `torch` layer (CPU 4^4 independent full-operator
+residual) and a `qsw` layer (native SW c64 Gauss/Clover/BiCGStab with
+independent full-field residual, SKIP when the native library is missing or
+MPI size > 1, and `/proc/self/maps` library-path verification); `run_all`
+validates lattice shapes and layer selection. Rewrote `pyqsw/__main__.py` to
+match upstream `--selftest [--json] [--lattice]` and `collect()` (dependencies,
+MPI, qsw/einsum backend status) while preserving legacy `--version`/`--json`
+preview fields. Fixed SWPyTorch-without-LAPACK `torch.linalg.det` failures by
+using an explicit 3x3 cofactor determinant in `lattice.check_su3` and
+`torch_backend.check_su3_torch`. Local 98 tests OK (1 skip); SW Job12057405
+(torch FAIL/qsw PASS) -> Job12057891 (torch PASS its87 rel1.234e-6 5.301s;
+qsw PASS its14 rel3.816e-7 0.269s; overall PASS). See
+`logs/v20261227171200.txt`.

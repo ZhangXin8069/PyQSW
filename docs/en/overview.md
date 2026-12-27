@@ -43,7 +43,7 @@ the local reference workflow are still under development.
 ## Package interface
 
 - `pyqsw.__version__` — the distribution version string;
-- `python -m pyqsw` / `pyqsw` — diagnostics with `--version` and `--json`;
+- `python -m pyqsw` / `pyqsw` — diagnostics with `--version`/`--json` and `--selftest`;
 - `pyqsw.einsum` — `contract`, `contract_path`, `contract_expression`,
   `PathInfo`, `shared_intermediates`, `paths`, `backends`, `helpers`, `parser`.
   On SW compute nodes the ctypes bridge loads `cpp/einsum/libpyqswdeinsum_sw.so`;

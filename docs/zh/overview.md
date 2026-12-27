@@ -33,7 +33,7 @@ c64/c128 Clover 多 RHS 的默认共享批 lockstep 路径（单 rank 及任意 
 ## 包接口
 
 - `pyqsw.__version__` — 发行版本字符串；
-- `python -m pyqsw` / `pyqsw` — 支持 `--version` 与 `--json` 的诊断命令；
+- `python -m pyqsw` / `pyqsw` — 支持 `--version`、`--json` 诊断与 `--selftest` 自检的命令；
 - `pyqsw.einsum` — `contract`、`contract_path`、`contract_expression`、
   `PathInfo`、`shared_intermediates`、`paths`、`backends`、`helpers`、`parser`。
   在 SW 计算节点由 ctypes 加载 `cpp/einsum/libpyqswdeinsum_sw.so`；无原生库时回落

@@ -1,6 +1,9 @@
 """Differential compatibility tests for the PyQCU top-level public API."""
 import importlib
+import json
+import os
 import pathlib
+import subprocess
 import sys
 import unittest
 
@@ -150,6 +153,75 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             encode("fgmres", "mr", 0, 255)
         with self.assertRaises(ValueError):
             encode("fgmres", "mr", -1, 20)
+
+    def test_cli_diagnostics_collect_and_selftest_contract(self):
+        from pyqsw.__main__ import _selftest_exit_code, collect
+        report = collect()
+        self.assertEqual(report["package"], "pyqsw")
+        self.assertEqual(report["version"], self.py.__version__)
+        self.assertIn("torch", report["dependencies"])
+        self.assertIn("qsw", report["backends"])
+        self.assertIn("einsum", report["backends"])
+        self.assertEqual(_selftest_exit_code({"status": "PASS"}), 0)
+        self.assertEqual(_selftest_exit_code({"status": "FAIL"}), 2)
+        proc = subprocess.run(
+            [sys.executable, "-m", "pyqsw", "--selftest", "--json",
+             "--lattice", "4", "4", "4", "4"],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["status"], "PASS")
+        self.assertEqual(payload["lattice"], [4, 4, 4, 4])
+        self.assertEqual(payload["layers"]["torch"]["status"], "PASS")
+        self.assertIn(payload["layers"]["qsw"]["status"], ("PASS", "SKIP"))
+        # --json preserves the legacy preview keys used by README/tests.
+        legacy = subprocess.run(
+            [sys.executable, "-m", "pyqsw", "--json"],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(legacy.returncode, 0, legacy.stderr)
+        legacy_report = json.loads(legacy.stdout)
+        self.assertEqual(legacy_report["name"], "pyqsw")
+        self.assertEqual(legacy_report["status"], "preview")
+
+    def test_cli_selftest_validation_and_light_collect(self):
+        from pyqsw import _selftest
+        for bad in ((4, 4, 4, 5), (2, 2, 2, 2)):
+            with self.assertRaises(ValueError):
+                _selftest.run_all(lattice_shape=bad, include=("torch",))
+        with self.assertRaises(ValueError):
+            _selftest.run_all(include=())
+        with self.assertRaises(ValueError):
+            _selftest.run_all(include=("unknown",))
+        proc = subprocess.run(
+            [sys.executable, "-m", "pyqsw", "--selftest", "--json",
+             "--lattice", "4", "4", "4", "5"],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["status"], "FAIL")
+        self.assertIn("positive even", payload["error"])
+        code = (
+            "import sys; from pyqsw.__main__ import collect; "
+            "collect(); print(int('torch' in sys.modules), "
+            "int('mpi4py' in sys.modules))"
+        )
+        light = subprocess.run(
+            [sys.executable, "-c", code], cwd=ROOT,
+            capture_output=True, text=True)
+        self.assertEqual(light.returncode, 0, light.stderr)
+        self.assertEqual(light.stdout.strip(), "0 0")
+        env = os.environ.copy()
+        env["OMPI_COMM_WORLD_RANK"] = "1"
+        env["OMPI_COMM_WORLD_SIZE"] = "2"
+        code = (
+            "import sys; from pyqsw._selftest import mpi_info; "
+            "print(mpi_info()); print(int('mpi4py' in sys.modules))"
+        )
+        mpi = subprocess.run(
+            [sys.executable, "-c", code], cwd=ROOT, env=env,
+            capture_output=True, text=True)
+        self.assertEqual(mpi.returncode, 0, mpi.stderr)
+        self.assertEqual(mpi.stdout.splitlines(), ["(2, 1)", "0"])
 
     def test_production_helpers_match_upstream(self):
         lat = (4, 4, 4, 4)

@@ -935,3 +935,15 @@ true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%
 1.525×）、raw169.722s，48/48 st0 finite；对 mixed wall 基线
 （prod246.625s/solve220.841s）1.553×/1.748×。L32 laplace/MG v8 全 12 源
 尚未复测；详见 `logs/v20261227164100.txt`。
+
+**PyQCU CLI 与安装自检补齐（2026-12-27）：** 新增 `pyqsw/_selftest.py`：
+`torch` 层（CPU 4^4 独立全算子残差）与 `qsw` 层（SW 原生 c64 Gauss/Clover/
+BiCGStab，独立全场残差，缺库/多 rank 报 SKIP，`/proc/self/maps` 路径校验），
+`run_all` 支持 lattice 校验与 layer 选择；`pyqsw/__main__.py` 对齐上游
+`--selftest [--json] [--lattice]`、`collect()`（依赖/MPI/qsw/einsum backend
+状态）并保留既有 `--version`/`--json` 预览字段。SWPyTorch 无 LAPACK 时
+`torch.linalg.det` 报错，已在 `lattice.check_su3` 与
+`torch_backend.check_su3_torch` 改为显式 3×3 余子式。本地 98 tests OK
+（1 skip）；SW Job12057405（修复前 torch FAIL/qsw PASS）→ Job12057891
+（torch PASS its87 rel1.234e-6 5.301s；qsw PASS its14 rel3.816e-7 0.269s；
+overall PASS）。详见 `logs/v20261227171200.txt`。

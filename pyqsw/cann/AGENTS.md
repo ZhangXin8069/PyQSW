@@ -28,7 +28,7 @@
 | dtype | `real_dtype` | 不依赖 `torch.dtype.to_real()`，兼容旧版 PyTorch 的复/实 dtype 映射 |
 
 ### 裸 torch 使用
-- `torch.linalg.det` — `lattice.check_su3()` 的 SU(3) 行列式检查；`_torch` 无等价，NPU 实矩阵可用
+- `torch.linalg.det` — 历史说明：`lattice.check_su3()` 已改用显式 3×3 余子式，SWPyTorch 无 LAPACK 时不再依赖 det
 - `torch.matrix_exp` — `lattice.generate_gauge_field()` 指数映射
 
 ## NPU 上的 Einsum

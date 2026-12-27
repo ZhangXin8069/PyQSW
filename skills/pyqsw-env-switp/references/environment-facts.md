@@ -3388,3 +3388,12 @@
   its/true_rel 与基线 Job12045802 逐项一致（max7.898e-9）；solve126.298s
   （-39.3% vs 208.052s）、per10.525s、prod158.790s（-34.4% vs 242.198s）、
   48/48 st0 finite，对 mixed wall 1.553×/1.748×；库 sha a5a3c1a8…。
+
+- PyQCU CLI/self-test 接口补齐（2026-12-27）：新增 `pyqsw/_selftest.py`
+  与 `pyqsw/__main__.py --selftest/--json/--lattice`；SWPyTorch 无 LAPACK
+  构建上 `torch.linalg.det` 报 `torch.linalg.lu_factor ... requires compiling
+  PyTorch with LAPACK`，需用显式 3×3 余子式（已改 lattice.check_su3 与
+  torch_backend.check_su3_torch）。SW Job12057405→12057891：torch 层
+  PASS its87/rel1.234e-6/5.301s，qsw 层 PASS its14/rel3.816e-7/0.269s，
+  overall PASS；脚本 `./run_selftest_sw.sh`（SWPyTorch 环境 + SWT_BLACKLIST）
+  单 rank bsub 运行。

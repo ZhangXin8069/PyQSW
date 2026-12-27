@@ -3741,10 +3741,14 @@ def check_su3_torch(U: torch.Tensor, tol: float = 1e-3,
     eye = torch.eye(3, dtype=U_mat.dtype, device=U_mat.device).expand(N, -1, -1)
     UH_U = torch.matmul(U_mat.conj().transpose(-1, -2), U_mat)
     unitary_ok = bool(torch.allclose(UH_U, eye, rtol=tol, atol=tol))
-    det_U = torch.linalg.det(U_mat)
+    Uf = U_mat.reshape(N, 9)
+    # Explicit 3x3 determinant avoids torch.linalg.det (LAPACK) on SWPyTorch
+    # builds that are compiled without LAPACK support.
+    det_U = (Uf[:, 0] * (Uf[:, 4] * Uf[:, 8] - Uf[:, 5] * Uf[:, 7])
+             - Uf[:, 1] * (Uf[:, 3] * Uf[:, 8] - Uf[:, 5] * Uf[:, 6])
+             + Uf[:, 2] * (Uf[:, 3] * Uf[:, 7] - Uf[:, 4] * Uf[:, 6]))
     det_ok = bool(torch.allclose(det_U, torch.ones_like(det_U),
                                  rtol=tol, atol=tol))
-    Uf = U_mat.reshape(N, 9)
     c6 = (Uf[:, 1] * Uf[:, 5] - Uf[:, 2] * Uf[:, 4]).conj()
     c7 = (Uf[:, 2] * Uf[:, 3] - Uf[:, 0] * Uf[:, 5]).conj()
     c8 = (Uf[:, 0] * Uf[:, 4] - Uf[:, 1] * Uf[:, 3]).conj()

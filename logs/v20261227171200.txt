@@ -1,0 +1,58 @@
+================================================================================
+时间: 2026-12-27 17:12 (v20261227171200)
+阶段: §4.F 接口收尾——PyQCU CLI/self-test 移植与 SWPyTorch LAPACK 兼容
+================================================================================
+- 背景：`pyqsw/__main__.py` 之前仅为占位 `--version/--json` CLI，缺上游
+  `pyqcu --selftest`、`collect()` 诊断报告与 `pyqsw._selftest` 模块，属于
+  PyQCU 公共接口尚未对齐项。
+- 实现：
+  * 新增 `pyqsw/_selftest.py`（自上游 `pyqcu/_selftest.py` 适配）：
+    - `mpi_info()`（优先 MPI 已初始化 communicator，否则 `_launcher` 环境，
+      不导入 mpi4py 副作用）；
+    - `_validate_lattice`（4 个 >=4 正偶数）；
+    - `_torch_layer`：CPU torch gauge generate/check_su3/make_clover/operator/
+      `solver.bistabcg`，独立全算子相对残差 <1e-3；与原上游一致；
+    - `_qsw_layer`：SW 原生 qsw c64 Gauss gauge + Clover make + Clover
+      BiCGStab（`applyCloverBistabCgQsw`）+ `applyCloverDiracQsw` 独立全场
+      相对残差 <2e-4，native library 缺失时返回 SKIP（mpirun 多 rank 也
+      SKIP）；校验 `/proc/self/maps` 加载库路径不一致 fail-closed；
+    - `run_all` 返回 package/version/lattice/mpi_size/mpi_rank/layers/status。
+  * 重写 `pyqsw/__main__.py`：
+    - 保留既有 `--version`（仅版本号，兼容 test_placeholder）与 `--json`
+      旧键（name/location/status/port_target），同时补齐 `collect()` 上游
+      字段（package/path/python/platform/dependencies/backends{qsw,einsum}；
+      pyqsw 后端为 qsw/einsum 路径检查，无 CDLL 加载）；
+    - 新增 `--selftest [--json] [--lattice N N N N]`，完整拷贝上游错误处理：
+      lattice 数量/整数/正偶数校验、import/run 异常 JSON/stderr、非零 MPI
+      rank 静默与失败退出码 2、native stdout 捕获；
+    - `_selftest_exit_code` 等公开函数对齐。
+  * SWPyTorch 无 LAPACK 兼容：
+    - `pyqsw/lattice/__init__.py::check_su3` 与
+      `pyqsw/qsw/torch_backend.py::check_su3_torch` 将 `torch.linalg.det`
+      改为显式 3×3 余子式行列式（`torch.linalg.det` 在 SWPyTorch 无 LAPACK
+      构建报 `Calling torch.linalg.lu_factor ... requires compiling PyTorch
+      with LAPACK`）；
+    - 更新 `pyqsw/lattice/AGENTS.md`、`pyqsw/cann/AGENTS.md` 注释。
+  * 新增本地测试 `pyqsw/testing/test_pyqcu_compat.py` 2 tests：
+    CLI collect/selftest 字段与 `--json` 旧键、非法 lattice JSON/CLI 错误、
+    collect 不导入 torch/mpi4py、MPI env `mpi_info()` 等。
+- 验证：
+  * 本地：`test_placeholder` 3 tests OK；`test_pyqcu_compat` 7 tests OK；
+    完整套件 `test_placeholder/test_einsum/test_qsw/test_pyqcu_compat`
+    Ran 98 tests OK（skipped=1）；form audit PASS。
+  * SW 首次 Job12057405（runner `./run_selftest_sw.sh`，SWPyTorch）：
+    qsw 层 PASS（its=14，true_residual=3.816238353278784e-07），torch 层
+    FAIL（`torch.linalg.det`/LAPACK；见 selftest_sw.log 首段）；据此修复
+    determinant。
+  * 重传 `pyqsw/qsw/torch_backend.py`（sha bca6818b…，screen 首次上传被干扰
+    产生重复文件，flock 重传校验通过）并复测 Job12057891：
+    `torch` PASS（its=87，true_residual=1.2343043636064976e-06，
+    seconds=5.301）、`qsw` PASS（its=14，true_residual=3.816238353278784e-07，
+    seconds=0.269）、overall PASS；
+  * 本地 `python3 -m pyqsw --selftest --json --lattice 4 4 4 4`：torch PASS
+    its73 true_res1.5639241155440686e-06，qsw SKIP（本地无原生库），overall
+    PASS；`--json` 旧键与 `--version` 兼容通过。
+- 文档同步：`docs/{zh,en}/{auxiliary,overview,core,synchronization}.md`、
+  `README.md`/`README.zh-CN.md`、`AGENTS.md`、skills、任务书/日志索引已更新；
+  本地 98 tests OK（1 skipped）、Sphinx en/zh -W rc=0、form audit/data/
+  large-file/diff 检查通过；commit+tag stab37+push。

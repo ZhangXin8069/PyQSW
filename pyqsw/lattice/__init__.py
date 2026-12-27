@@ -179,12 +179,15 @@ def check_su3(U: torch.Tensor, tol: float = 1e-3, verbose: bool = True) -> bool:
     # off-diagonal elements of U^H@U have numerical errors ~6e-8 to 8e-8
     # which exceeds the default atol, causing always-False unitary checks.
     unitary_ok = _torch.allclose(UH_U, eye, rtol=tol, atol=tol)
-    # 2 Determinant check: det(U) ≈ 1
-    det_U = torch.linalg.det(U_mat)
+    # 2 Determinant check: det(U) ≈ 1.  Use the explicit 3x3 cofactor formula
+    # instead of torch.linalg.det so SWPyTorch builds without LAPACK work.
+    Uf = U_mat.reshape(N, 9)
+    det_U = (Uf[:, 0] * (Uf[:, 4] * Uf[:, 8] - Uf[:, 5] * Uf[:, 7])
+             - Uf[:, 1] * (Uf[:, 3] * Uf[:, 8] - Uf[:, 5] * Uf[:, 6])
+             + Uf[:, 2] * (Uf[:, 3] * Uf[:, 7] - Uf[:, 4] * Uf[:, 6]))
     det_ok = _torch.allclose(det_U, torch.ones_like(det_U), rtol=tol, atol=tol)
     # 3 Minor identities check
     # Flatten matrices to shape (N, 9) for easy indexing
-    Uf = U_mat.reshape(N, 9)
     c6 = (Uf[:, 1] * Uf[:, 5] - Uf[:, 2] * Uf[:, 4]).conj()
     c7 = (Uf[:, 2] * Uf[:, 3] - Uf[:, 0] * Uf[:, 5]).conj()
     c8 = (Uf[:, 0] * Uf[:, 4] - Uf[:, 1] * Uf[:, 3]).conj()

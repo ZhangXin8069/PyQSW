@@ -1823,3 +1823,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (-34.4% vs 242.198s), raw169.722s, 48/48 st0 finite; vs mixed wall
 > 1.553x/1.748x; library sha `a5a3c1a8...`; L32 laplace/MG v8 full rerun
 > remains pending.
+
+> 2026-12-27 17:12 PyQCU CLI/self-test interface completion
+> (`logs/v20261227171200.txt`): added `pyqsw/_selftest.py` (torch/qsw layers
+> with independent residuals, lattice/MPI/rank contracts, native library path
+> check) and rewrote `pyqsw/__main__.py` (`--selftest [--json] [--lattice]`,
+> `collect()` dependencies/backends, legacy `--version`/`--json` preserved);
+> fixed SWPyTorch-without-LAPACK `torch.linalg.det` via explicit 3x3 cofactor
+> determinant in lattice/torch_backend. Local 98 tests OK (1 skip); SW
+> Job12057405 (torch FAIL/qsw PASS) -> Job12057891 (torch PASS its87
+> rel1.234e-6 5.301s, qsw PASS its14 rel3.816e-7 0.269s, overall PASS).
