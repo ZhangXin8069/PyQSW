@@ -1240,3 +1240,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   备选 grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) 全生产
   Job12055593：solve156.634s/prod193.671s/its/conv/true_rel≤5.745e-9
   通过/48 st0 finite，v8 后较 grid(4,2,2,3) 慢，保留备选。
+
+- 2026-12-27 16:32 负结果：Job12056469 `PYQSW_V8_FUSE=1` L32 2-iter
+  profile true_rel 同默认、st0 finite，但 post1.439s/solve4.292s 慢于默认
+  post1.155s/solve4.000s，保持默认 `PYQSW_V8_FUSE=0`；追加日志
+  logs/v20261227162500.txt。

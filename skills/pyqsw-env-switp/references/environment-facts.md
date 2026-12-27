@@ -3378,3 +3378,7 @@
   Job12055593：solve156.634s、prod193.671s、48/48 st0 finite、true_rel
   ≤5.745e-9；setup load13.373+compact0.743/stout1.673/clover1.458/
   null15.457/stencil1.358s；v8 后 grid(4,2,2,3)（166.186s）更快，保留备选。
+
+- 负结果 Job12056469：L32 2-iter profile 下 `PYQSW_V8_FUSE=1`（v8 dslash
+  内 fused Clover）true_rel 同默认但 post=1.439s/solve4.292s，较默认
+  post=1.155s/solve4.000s 慢，保持默认关闭；见 logs/v20261227162500.txt。

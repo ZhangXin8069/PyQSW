@@ -58,3 +58,8 @@
 - 验证/交付：本地 96 tests OK（1 skipped）；Sphinx en/zh -W rc=0；form audit
   PASS、data 边界 rc=0、大文件闸门 PASS、`git diff --check` clean；已同步
   AGENTS/docs/skills/任务书/日志索引；commit+tag stab34+push（origin/gitlab）。
+
+- 补充负结果（Job12056469，`PYQSW_V8_FUSE=1`，同 L32 2-iter profile）：
+  true_rel 8 源与默认逐项一致（1.011e-02..1.012e-02），st=0 finite，但
+  post=1.439s（默认1.155s）、solve_total=4.292s（默认4.000s，慢7.3%）；
+  fused clover 在 Gy/Gz v8 路径未获益，保持默认 `PYQSW_V8_FUSE=0`。
