@@ -10,3 +10,8 @@
 - 位于 `docs/en/` 与 `docs/zh/` 的双语 Read the Docs 源文。
 
 诊断报告包含依赖版本、MPI rank/size 以及 `qsw`/`einsum` 原生库可用性；`--selftest` 在缺少原生库时报告 `SKIP`。
+`--version` 遵循上游 CLI 契约（`pyqsw <version>`）；`collect()` 保留
+`name`/`status`/`port_target` 旧字段，并对已弃用的上游 `kupl`/`cuda` 后端给出
+显式 fail-closed N/A 状态。上游私有 solver/dslash 模块路径可导入以兼容
+（strict-MG 模块可导入但统一 fail-closed 抛 `NotImplementedError`）；
+非发行测试 fixture 位于 `pyqsw/testing/simple/`。

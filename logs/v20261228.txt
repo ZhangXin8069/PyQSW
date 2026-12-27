@@ -277,8 +277,9 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`bg9s1n9iz`（command: `while true; do sleep 100; echo
-     "继续推进.任务书为[logs/20261228.txt]"; done`；30 分钟到期后必须立即重派并更新本项）；
+   - 会话级 Monitor 任务：`b701xqg0z`（command: `while true; do sleep 100; echo
+     "继续推进.任务书为[logs/20261228.txt]"; done`；旧 `bg9s1n9iz` 已于 30m
+     到期后立即重派；30 分钟到期后必须立即重派并更新本项）；
    - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
      PID 文件 `data/tmp/self_monitor_20261228.pid`，当前 PID **43006**，PPID 1；心跳日志
      `data/tmp/self_monitor_20261228.log`，每 100 s 追加
@@ -301,9 +302,15 @@
 
 ## 9. 当前执行队列（下一轮起按序推进，全部必须完成）
 
-0. **G7 公共/私有接口与测试 harness 收口**（本地优先、无配额）：
-   G7.1 私有模块路径 shim/实现与导入测试；G7.2 LegacyMultigrid hook/CLI 契约统一；
-   G7.3 上游测试 minimal fixtures/harness（lime slab、torch MPI worker/failure）。
+0. ~~**G7 公共/私有接口与测试 harness 收口**~~【已完成，2026-12-27，
+   `logs/v20261227233500.txt`】：G7.1 私有模块路径 shim/实现与导入测试（全部非 strict
+   solver/dslash 私有模块可导入且公共入口身份一致；`_laplacian_eigen_mpi` 单/2-rank
+   4^3 通过；strict 模块 fail-closed N/A）；G7.2 LegacyMultigrid hook/CLI 契约统一
+   （hook monkeypatch 本地测试；CLI `--version`=`pyqsw <version>`；collect 显式 N/A
+   kupl/cuda 字段；适配 multigrid_api 4P/4S、cli_selftest 25P/2S、api_contract 6P/1S）；
+   G7.3 上游测试 minimal fixtures/harness（`pyqsw/testing/simple/`、DCU/NPU TileLang
+   入口与 `test_matmul`；lime_slab 3P、mpi_worker 3P、mpi_failure 2rank×3P、
+   tilelang 6P、mg_cache_reuse2 11P/5S）；本地完整套件 107 tests OK（1 skipped）。
 1. **G2 原生 qsw Legacy-MG 扩展**：G2.1 levels>2 递归层级、G2.2 CA-GCR/Chebyshev outer、
    G2.3 coarse_assets 缓存消费；L8/L16 差分 → SW 构建/小作业 → 生产库更新。
 2. **G3 多 RHS/MG 高级组合与性能**：G3.1 非均匀 coarse 全 RHS fused allgatherv、

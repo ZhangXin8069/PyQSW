@@ -1,0 +1,80 @@
+================================================================================
+时间: 2026-12-27 23:35 (v20261227233500)
+阶段: 任务书 logs/v20261228.txt §4 G7 收口（PyQCU 私有模块路径、CLI 契约与上游测试 fixture/harness）
+================================================================================
+- 范围与配额：G7 为本地优先、无 SW 配额项；未提交 SW 作业，未重编/改动
+  cpp/qsw 生产库，库保持 sha256
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`
+  （1588636 B）。参考子库 refer/git-rep 只读，未改写。
+
+- G7.1 私有模块路径兼容（新增文件）：
+  * pyqsw/torch/solver/: `_bistabcg.py`、`_ca_gcr.py`、`_cacg.py`、
+    `_krylov_drivers.py`、`_lanczos.py`、`_laplacian_eigen_mpi.py`、
+    `_legacy_batch.py`、`_mixed_bistabcg.py`、`_mixed_mg.py`、`_mr.py`、
+    `_multishift_cg.py`、`_two_stage.py`；`_gmres.py` 补齐本地实现。
+  * pyqsw/torch/dslash/: 私有模块化 `_wilson.py`（含 `normalize_boundary_phase`、
+    `apply_wrap_sign`、`wrap_slice_is_global`、`_kappa_over_u0`、
+    `_compact_parity_wilson`、`_gamma_tensors`）、`_clover.py`、`_operator.py`、
+    `_adapter.py`；public `__init__.py` 改为从私有模块导入（对象身份一致）。
+  * pyqsw/torch/solver/__init__.py 改为从私有模块导入（与上游结构一致）。
+  * `_laplacian_eigen_mpi.py` 为真实实现：本地 slab 周期 halo Sendrecv、
+    全局内积/范数/真残差 allreduce；单 rank 4^3 最低模 rel 3.6e-15/收敛，
+    本地 `mpirun -n 2` grid(2,1,1,1) 4^3 3 模 evals≈[0,2,4]、
+    status=converged、true_res≤4.9e-15，与直接 torch Laplacian 单 rank
+    逐位差 0.0。
+  * strict 相关模块 fail-closed 可导入：`pyqsw/torch/solver/_multigrid_core.py`、
+    `_strict_galerkin.py`、`pyqsw/torch/tools/_strict_galerkin.py`；导入不报
+    ImportError，构造/构建调用统一抛 NotImplementedError（明确 N/A）。
+  * 新增本地契约测试 `test_private_module_paths_and_fail_closed_strict_contract`：
+    全部私有模块导入、与公共接口 identity 一致、Laplacian MPI 单 rank 收敛、
+    strict fail-closed。
+
+- G7.2 LegacyMultigrid hook 与 CLI 契约：
+  * `pyqsw/qsw/torch_backend.py` LegacyMultigrid.init 改经 `pyqsw.tools` /
+    `pyqsw.torch.dslash` 动态解析，调用 `_lm_tools.give_null_vecs`、
+    `_lm_tools.local_orthogonalize`、`_lm_dslash.operator`，支持上游
+    monkeypatch hook；新增本地测试
+    `test_legacy_multigrid_upstream_private_hooks`（2 层 op_list/b_list/lonv_list
+    长度与 hook 调用记录断言）。
+  * CLI 与上游契约统一：`pyqsw --version` 改为 argparse `action="version"`
+    输出 `pyqsw <version>`（0.2.0），非零 rank 仍静默返回 0；`collect()` 保留
+    legacy `name/status/port_target` 与 upstream `package/path/...` 字段，并
+    显式加入 fail-closed N/A `backends['kupl']`/`backends['cuda']`
+    （available=False/status="N/A"/reason）；`--selftest` 保持
+    torch/qsw 层、include/--lattice/--json 契约。
+  * 本地上游适配测试运行：
+    - `test_multigrid_api_pyqsw.py`: 4 passed, 4 skipped（strict/CUDA/KUPL N/A）；
+    - `test_cli_selftest_pyqsw.py`: 25 passed, 2 skipped（CUDA/KUPL N/A）；
+    - `test_api_contract_pyqsw.py`: 6 passed, 1 skipped（CUDA/KUPL strict N/A）。
+
+- G7.3 上游测试 minimal fixtures/harness：
+  * 新增非发行本地 fixture 包 `pyqsw/testing/simple/`：
+    `_layouts.py`、`kupl_residual.py`（独立 NumPy Wilson-Clover 真残差）、
+    `kupl_bistabcg.py`、`_common.py`、`mpi/_common.py`、`mpi/worker.py`
+    （`_collective_call`、`_publish_rename_or_raise`、`_torch_publish_solution`
+    原子发布与 rank0 写失败广播、`_torch_hierarchy_extents`、
+    `_torch_solution_parity`、`_torch_true_residual`、最小 `_run_torch` 输入
+    集体加载契约）；另移植 DCU/NPU TileLang 入口驱动
+    `pyqsw/testing/{dcu/conftest_1.py,dcu/conftest_2.py,npu/conftest_1.py}`
+    与 `pyqsw/testing/__init__.py:test_matmul`（TileLang 不可用时 pytest.skip）。
+  * 本地上游适配测试运行：
+    - `test_lime_slab_pyqsw.py`: 3 passed（合成 LIME 全读/超块切片一致/坏超块拒绝）；
+    - `test_torch_mpi_worker_pyqsw.py`: 3 passed（层级 extents、空层级拒绝、
+      独立 NumPy 真残差与 native torch 算子 rel≈0 一致）；
+    - `test_torch_mpi_failure_pyqsw.py`: `mpirun -n 2` 两 rank 各 3 passed
+      （rank-local 源加载失败集体传播、rank0 HDF5 写失败原子保留旧文件且无
+      .partial、正常原子发布）；
+    - `test_tilelang_optional_pyqsw.py`: 6 passed（TileLang 缺失时探测单次 warning、
+      CPU fallback、DCU/NPU 入口 SKIP/返回0、test_matmul skip）；
+    - `test_mg_cache_reuse_pyqsw2.py`: 11 passed, 5 skipped（legacy 缓存 11 项全 PASS；
+      strict-MG 缓存 N/A 5 项显式 skip，无隐藏失败）。
+  * 新增本地回归 `test_simple_fixtures_lime_worker_and_residual_contract`
+    覆盖 LIME 读写/超块、单 rank 原子发布、hierarchy extents 与独立真残差。
+
+- 本地完整套件：`test_placeholder` + `test_einsum` + `test_qsw` +
+  `test_pyqcu_compat` = **107 tests OK（1 skipped）**。
+- 监控保持：会话级 100s Monitor 已到期重派为 `b701xqg0z`（任务书
+  `logs/v20261228.txt`）；独立守护 PID 43006（PPID 1）持续心跳；SW screen
+  `1997.sw`/`75946.sw` 保活保持。
+- 结论：§4 G7 全部子项（G7.1/G7.2/G7.3）关闭；下一队列项为 G2（native qsw
+  Legacy-MG levels>2 / CA-GCR-Chebyshev outer / coarse_assets）。

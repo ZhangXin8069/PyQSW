@@ -1046,3 +1046,13 @@ metadata:
   `data/tmp/self_monitor_20261228.log`，每 100s 输出
   `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 守护 PID 18585 已停止。
 - SW screen `1997.sw`、`75946.sw` 保持 Attached 与 20s keepalive。
+
+- **2026-12-28 G7 本地接口/测试 harness 收口（无 SW 配额）**：PyQCU 非 strict
+  私有 solver/dslash 模块路径（`pyqsw/torch/{solver,dslash}/_*.py`）已补齐并委托
+  本地 Torch 参考实现，公共入口对象身份一致；`_laplacian_eigen_mpi` 为真实域分解
+  Lanczos（周期 halo + 全局归约，单/2-rank 4^3 收敛）。strict 模块
+  `_multigrid_core`/`_strict_galerkin` 仅保持可导入并 fail-closed。本地测试 fixture
+  放在非发行的 `pyqsw/testing/simple/`（独立 NumPy 真残差、MPI worker 原子发布/
+  集体失败传播、LIME 读取）；DCU/NPU TileLang 入口仅作为可选 skip 驱动保留，
+  SW 后端仍使用 `pyqsw.einsum`/`pyqsw.qsw`。本地完整套件 107 tests OK（1 skipped）；
+  详见 `logs/v20261227233500.txt`。

@@ -1656,3 +1656,14 @@
 > L32 null、L48 全矩阵、真实 SWPyTorch L16 B1/B3/B5、einsum C 性能边界、私有模块
 > 与测试 harness、LDM KPI 审计）；§5 仅保留已明确 N/A/弃用项（strict-MG、CUDA/KUPL
 > 等）。监控已按新任务书重新派发（100s 会话级 + 独立守护 PID 43006）。
+
+> 2026-12-27 G7 私有模块/CLI/测试 harness 收口（`logs/v20261227233500.txt`）：
+> 上游非 strict 私有 solver/dslash 模块路径全部可导入并委托实现（公共入口
+> 保持对象身份；`_laplacian_eigen_mpi` 真实域分解 Lanczos 通过单/2-rank 4^3
+> 验证）；strict `_multigrid_core`/`_strict_galerkin` 可导入但 fail-closed 抛
+> NotImplementedError（N/A）；LegacyMultigrid hook monkeypatch 契约验证通过；
+> CLI `--version` 统一为 `pyqsw <version>`，collect 显式输出 N/A kupl/cuda 字段；
+> 新增 `pyqsw/testing/simple` 最小 fixture 与 worker 原子发布/集体失败辅助。
+> 适配上游测试：multigrid_api 4P/4S、cli_selftest 25P/2S、api_contract 6P/1S、
+> lime_slab 3P、mpi_worker 3P、mpi_failure 2 rank 各 3P、tilelang 6P、
+> mg_cache_reuse2 11P/5S。本地套件 107 tests OK（1 skipped）。

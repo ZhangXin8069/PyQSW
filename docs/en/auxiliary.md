@@ -13,4 +13,10 @@ The `0.2.0` release includes the following auxiliary pieces:
 
 The diagnostics report dependency versions, MPI rank/size, and native
 `qsw`/`einsum` library availability; `--selftest` reports `SKIP` when a
-native backend is unavailable.
+native backend is unavailable. `--version` follows the upstream CLI contract
+(`pyqsw <version>`); `collect()` keeps the legacy `name`/`status`/`port_target`
+keys and exposes explicit fail-closed N/A entries for the deprecated upstream
+`kupl`/`cuda` backends. Upstream private solver/dslash module paths are
+importable for compatibility (strict-MG modules import but fail closed with
+`NotImplementedError`); non-shipped test fixtures live under
+`pyqsw/testing/simple/`.

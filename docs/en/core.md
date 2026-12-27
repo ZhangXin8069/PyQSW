@@ -1322,3 +1322,27 @@ see `logs/v20261227191500.txt`.
 while section 5 retains only explicit N/A/deprecated items; monitoring was
 re-dispatched for the new taskbook (100s session monitor + independent daemon
 PID 43006).
+
+**G7 private-module/CLI/test-harness closure (2026-12-27):** the upstream
+private paths are now importable and delegate to the Sunway Torch reference
+implementation: `pyqsw.torch.solver` shims (`_bistabcg`, `_ca_gcr`, `_cacg`,
+`_krylov_drivers`, `_lanczos`, `_laplacian_eigen_mpi`, `_legacy_batch`,
+`_mixed_bistabcg`, `_mixed_mg`, `_mr`, `_multishift_cg`, `_two_stage`), and
+`pyqsw.torch.dslash` private modules (`_wilson`, `_clover`, `_operator`,
+`_adapter`) with identity-preserving public re-exports. `_laplacian_eigen_mpi`
+implements domain-decomposed Lanczos with periodic halo exchange and global
+reductions (single-rank and 2-rank 4^3 checks converged, residual ~1e-15);
+strict-MG private paths (`_multigrid_core.py`, `_strict_galerkin.py`) remain
+importable but fail closed with `NotImplementedError` (explicit N/A).
+`LegacyMultigrid.init` resolves `pyqsw.tools`/`pyqsw.torch.dslash` hooks
+dynamically so upstream monkeypatches work. CLI `--version` now matches
+upstream (`pyqsw <version>`); `collect()` keeps legacy preview keys plus
+upstream fields and adds explicit fail-closed N/A `backends['kupl']`/
+`backends['cuda']` entries. Minimal non-shipped fixtures under
+`pyqsw/testing/simple/` (NumPy layouts/independent residual/MPI worker
+publish/collective failure helpers) make adapted upstream
+`test_lime_slab`, `test_torch_mpi_worker`, `test_torch_mpi_failure`,
+`test_multigrid_api` (non-strict), `test_cli_selftest`, `test_api_contract`,
+`test_mg_cache_reuse` (legacy) and `test_tilelang_optional` pass with explicit
+N/A skips for strict/CUDA/KUPL. Local suite 107 tests OK (1 skipped); see
+`logs/v20261227233500.txt`.

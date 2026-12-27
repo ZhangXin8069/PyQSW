@@ -1042,3 +1042,21 @@ true_rel 因 8-lane 求和顺序略变（max5.183e-9 vs 5.289e-9）。原因为 
 **任务书更新（2026-12-28）：** 当前活动任务书迁移至 `logs/v20261228.txt`；§4 全部未闭合项/
 缺口标记【必须全部完成】，§5 仅保留明确 N/A/弃用项；监控已按新任务书重新派发
 （100s 会话级 + 独立守护 PID 43006）。
+
+**G7 私有模块/CLI/测试 harness 收口（2026-12-27）：** 上游私有路径已可导入并委托
+本地 Torch 参考实现：`pyqsw.torch.solver` 的 shim（`_bistabcg`、`_ca_gcr`、
+`_cacg`、`_krylov_drivers`、`_lanczos`、`_laplacian_eigen_mpi`、`_legacy_batch`、
+`_mixed_bistabcg`、`_mixed_mg`、`_mr`、`_multishift_cg`、`_two_stage`），以及
+`pyqsw.torch.dslash` 私有模块（`_wilson`、`_clover`、`_operator`、`_adapter`），
+公共入口保持对象身份；`_laplacian_eigen_mpi` 实现域分解 Lanczos（周期 halo 交换+
+全局归约，单 rank 与 2-rank 4^3 验证收敛、残差约 1e-15）；strict-MG 私有路径
+（`_multigrid_core.py`、`_strict_galerkin.py`）可导入但统一 fail-closed 抛
+NotImplementedError（明确 N/A）。`LegacyMultigrid.init` 动态解析
+`pyqsw.tools`/`pyqsw.torch.dslash` hook，兼容上游 monkeypatch。CLI `--version`
+已对齐上游（`pyqsw <version>`），`collect()` 保留 legacy preview 字段并增加显式
+fail-closed N/A `backends['kupl']`/`backends['cuda']`。`pyqsw/testing/simple/`
+最小非发行 fixture（布局/独立真残差/MPI worker 原子发布与集体失败传播）使适配的
+上游 `test_lime_slab`、`test_torch_mpi_worker`、`test_torch_mpi_failure`、
+`test_multigrid_api`（非 strict）、`test_cli_selftest`、`test_api_contract`、
+`test_mg_cache_reuse`（legacy）与 `test_tilelang_optional` 通过，strict/CUDA/KUPL
+显式 skip；本地套件 107 tests OK（1 skipped）；详见 `logs/v20261227233500.txt`。

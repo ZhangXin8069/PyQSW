@@ -6451,7 +6451,8 @@ class LegacyMultigrid:
                   f"self.device_list:{self.device_list}")
             print("PYQSW::SOLVER::LEGACY_MULTIGRID:\n "
                   f"self.lat_size_list:{self.lat_size_list}")
-        self.op_list = [OperatorTorch(
+        from pyqsw.torch import dslash as _lm_dslash_init
+        self.op_list = [_lm_dslash_init.operator(
             U=U, clover_term=clover_term, verbose=self.verbose,
             kappa=self.kappa, u_0=self.u_0,
             support_parity=self.support_parity,
@@ -6494,6 +6495,12 @@ class LegacyMultigrid:
             return self
         if hasattr(self.comm, "Barrier"):
             self.comm.Barrier()
+        # Upstream private-module hook compatibility: LegacyMultigrid builds
+        # nullable spaces/operators through pyqsw.tools / pyqsw.torch.dslash
+        # attributes (which upstream callers/tests monkeypatch), falling back
+        # naturally to the same local implementations.
+        from pyqsw import tools as _lm_tools
+        from pyqsw.torch import dslash as _lm_dslash
         transitions = len(self.lat_size_list) - 1
         if self.coarse_assets and len(self.coarse_assets) < transitions:
             raise ValueError(
@@ -6563,13 +6570,13 @@ class LegacyMultigrid:
                     device=self.device_list[i - 1])
                 fine_matvec = (self.op_list[0].matvec_parity if i == 1
                                else self.op_list[i - 1].matvec)
-                _null_vecs = give_null_vecs_torch(
+                _null_vecs = _lm_tools.give_null_vecs(
                     null_vecs=_null_vecs, matvec=fine_matvec,
                     verbose=self.verbose).to(
                         dtype=self.dtype_list[i],
                         device=self.device_list[i])
                 self.nv_list.append(_null_vecs)
-                _local_ortho_null_vecs = local_orthogonalize_torch(
+                _local_ortho_null_vecs = _lm_tools.local_orthogonalize(
                     null_vecs=_null_vecs, coarse_lat_size=coarse,
                     verbose=self.verbose)
                 self.lonv_list.append(_local_ortho_null_vecs)
@@ -6626,13 +6633,13 @@ class LegacyMultigrid:
                 self.lat_size_list[i - 1],
                 dtype=self.dtype_list[i - 1],
                 device=self.device_list[i - 1])
-            _null_vecs = give_null_vecs_torch(
+            _null_vecs = _lm_tools.give_null_vecs(
                 null_vecs=_null_vecs, matvec=self.op_list[i - 1].matvec,
                 verbose=self.verbose).to(
                     dtype=self.dtype_list[i],
                     device=self.device_list[i])
             self.nv_list.append(_null_vecs)
-            _local_ortho_null_vecs = local_orthogonalize_torch(
+            _local_ortho_null_vecs = _lm_tools.local_orthogonalize(
                 null_vecs=_null_vecs,
                 coarse_lat_size=self.lat_size_list[i],
                 verbose=self.verbose)
@@ -6641,7 +6648,7 @@ class LegacyMultigrid:
                 size=[self.dof_list[i]] + self.lat_size_list[i],
                 dtype=self.dtype_list[i],
                 device=self.device_list[i]))
-            self.op_list.append(OperatorTorch(
+            self.op_list.append(_lm_dslash.operator(
                 fine_hopping=self.op_list[i - 1].hopping,
                 fine_sitting=self.op_list[i - 1].sitting,
                 local_ortho_null_vecs=_local_ortho_null_vecs,

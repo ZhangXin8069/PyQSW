@@ -41,7 +41,7 @@ class PlaceholderTests(unittest.TestCase):
             text=True,
             check=True,
         )
-        self.assertEqual(proc.stdout.strip(), __version__)
+        self.assertEqual(proc.stdout.strip(), f"pyqsw {__version__}")
 
 
 if __name__ == "__main__":

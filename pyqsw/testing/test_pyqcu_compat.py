@@ -564,6 +564,270 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             else:
                 os.environ["PYQCU_PROCESS_GRID"] = saved_env
 
+    def test_private_module_paths_and_fail_closed_strict_contract(self):
+        private_modules = (
+            "pyqsw.torch.solver._bistabcg",
+            "pyqsw.torch.solver._ca_gcr",
+            "pyqsw.torch.solver._cacg",
+            "pyqsw.torch.solver._gmres",
+            "pyqsw.torch.solver._krylov_drivers",
+            "pyqsw.torch.solver._lanczos",
+            "pyqsw.torch.solver._laplacian_eigen",
+            "pyqsw.torch.solver._laplacian_eigen_mpi",
+            "pyqsw.torch.solver._legacy_batch",
+            "pyqsw.torch.solver._legacy_multigrid",
+            "pyqsw.torch.solver._mixed_bistabcg",
+            "pyqsw.torch.solver._mixed_mg",
+            "pyqsw.torch.solver._mr",
+            "pyqsw.torch.solver._multishift_cg",
+            "pyqsw.torch.solver._two_stage",
+            "pyqsw.torch.dslash._adapter",
+            "pyqsw.torch.dslash._clover",
+            "pyqsw.torch.dslash._operator",
+            "pyqsw.torch.dslash._wilson",
+        )
+        for name in private_modules:
+            importlib.import_module(name)
+
+        import pyqsw.torch.solver as solver
+        import pyqsw.torch.dslash as dslash
+        from pyqsw.torch.solver import (
+            _bistabcg, _ca_gcr, _cacg, _krylov_drivers, _lanczos,
+            _mixed_bistabcg, _mixed_mg, _mr, _multishift_cg, _two_stage,
+        )
+        from pyqsw.torch.dslash import _adapter, _clover, _operator, _wilson
+        self.assertIs(_bistabcg.bistabcg, solver.bistabcg)
+        self.assertIs(_bistabcg.bistabcg_history, solver.bistabcg_history)
+        self.assertIs(_ca_gcr.ca_gcr, solver.ca_gcr)
+        self.assertIs(_cacg.cacg, solver.cacg)
+        self.assertIs(_krylov_drivers.TorchBiCGStabDriver,
+                      solver.TorchBiCGStabDriver)
+        self.assertIs(_krylov_drivers.TorchCGDriver, solver.TorchCGDriver)
+        self.assertIs(_lanczos.tr_lanczos, solver.tr_lanczos)
+        self.assertIs(_mixed_bistabcg.mixed_bistabcg, solver.mixed_bistabcg)
+        self.assertIs(_mixed_mg.MixedPrecisionVCycle,
+                      solver.MixedPrecisionVCycle)
+        self.assertIs(_mixed_mg.LegacyCyclePreconditioner,
+                      solver.LegacyCyclePreconditioner)
+        self.assertIs(_mr.mr, solver.mr)
+        self.assertIs(_multishift_cg.multishift_cg, solver.multishift_cg)
+        self.assertIs(_two_stage.solve_two_stage, solver.solve_two_stage)
+        self.assertIs(_wilson.give_wilson, dslash.give_wilson)
+        self.assertIs(_clover.make_clover, dslash.make_clover)
+        self.assertIs(_operator.operator, dslash.operator)
+        self.assertIs(_adapter.TorchLinearOperator, dslash.TorchLinearOperator)
+
+        # Single-rank domain-decomposed Laplacian helper must agree with the
+        # direct reference matvec and converge on the analytic lowest mode.
+        from pyqsw.torch.solver import _laplacian_eigen_mpi as lap_mpi
+        torch = self.torch
+        lat = (4, 4, 4)
+        eye = torch.eye(3, dtype=torch.complex128)
+        gauge = torch.zeros((3, 3, 3, *lat), dtype=torch.complex128)
+        for direction in range(3):
+            gauge[:, :, direction] = eye[..., None, None, None]
+        evals, vectors, info = lap_mpi.laplacian_eigenpairs_mpi(
+            backend="torch", gauge=gauge, lattice=lat, grid=(1, 1, 1, 1),
+            n_conv=1, ncv=24, tol=1e-8, atol=1e-8,
+            dtype=torch.complex128, seed=7, verbose=False)
+        self.assertEqual(len(evals), 1)
+        self.assertEqual(len(vectors), 1)
+        self.assertIn("true_residuals", info)
+        self.assertLess(abs(evals[0]), 1e-8)
+        self.assertLess(info["true_residuals"][0], 1e-8)
+
+        # Strict-MG modules stay importable for upstream private paths but
+        # fail closed at construction/build time (explicit N/A).
+        from pyqsw.torch.solver import _multigrid_core
+        from pyqsw.torch.tools import _strict_galerkin
+        with self.assertRaises(NotImplementedError):
+            _multigrid_core.StrictTransfer()
+        with self.assertRaises(NotImplementedError):
+            _multigrid_core._FineOperator()
+        with self.assertRaises(NotImplementedError):
+            _strict_galerkin.build_strict_galerkin()
+        with self.assertRaises(NotImplementedError):
+            _strict_galerkin.build_strict_galerkin_colored()
+
+    def test_legacy_multigrid_upstream_private_hooks(self):
+        from unittest import mock
+        from pyqsw.torch.solver import LegacyMultigrid
+        from pyqsw.torch.solver import _legacy_multigrid as legacy
+        torch = self.torch
+        shape = (4, 4, 4, 4)
+        gauge = torch.zeros((3, 3, 4, *shape), dtype=torch.complex64)
+        for color in range(3):
+            gauge[color, color] = 1.0
+        clover = torch.zeros((4, 3, 4, 3, *shape), dtype=torch.complex64)
+        calls = []
+
+        def fake_give_null_vecs(*, null_vecs, **kwargs):
+            calls.append(("give_null_vecs", tuple(null_vecs.shape)))
+            return null_vecs
+
+        def fake_orthogonalize(*, null_vecs, **kwargs):
+            calls.append(("local_orthogonalize", tuple(null_vecs.shape)))
+            return null_vecs
+
+        def fake_operator(**kwargs):
+            calls.append(("operator", sorted(kwargs)))
+            return object()
+
+        multigrid = LegacyMultigrid(
+            [torch.complex64, torch.complex64],
+            [torch.device("cpu"), torch.device("cpu")],
+            gauge,
+            clover,
+            kappa=torch.tensor([0.125]),
+            min_size=2,
+            max_level=2,
+            dof_list=[12, 2],
+            mg_grid_size=[2, 2, 2, 2],
+            verbose=False,
+        )
+        with mock.patch.object(legacy.tools, "give_null_vecs",
+                               fake_give_null_vecs), \
+             mock.patch.object(legacy.tools, "local_orthogonalize",
+                               fake_orthogonalize), \
+             mock.patch.object(legacy.dslash, "operator", fake_operator):
+            with multigrid:
+                self.assertEqual(len(multigrid.op_list), 2)
+                self.assertEqual(len(multigrid.b_list), 2)
+                self.assertEqual(len(multigrid.lonv_list), 1)
+        self.assertIn("give_null_vecs", [entry[0] for entry in calls])
+        self.assertIn("local_orthogonalize", [entry[0] for entry in calls])
+        self.assertIn("operator", [entry[0] for entry in calls])
+
+    def test_cli_version_and_n_a_backends_match_upstream_contract(self):
+        import pyqsw.__main__ as cli
+        proc = subprocess.run(
+            [sys.executable, "-m", "pyqsw", "--version"],
+            capture_output=True, text=True, check=True)
+        self.assertEqual(proc.stdout.strip(), f"pyqsw {self.py.__version__}")
+        report = cli.collect()
+        self.assertEqual(report["package"], "pyqsw")
+        self.assertIn("path", report)
+        for backend in ("kupl", "cuda"):
+            entry = report["backends"][backend]
+            self.assertFalse(entry["available"])
+            self.assertEqual(entry["status"], "N/A")
+            self.assertIn("N/A", entry["reason"])
+
+    def test_simple_fixtures_lime_worker_and_residual_contract(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from pyqsw.tools import oooxyzt2poooxyzt
+        from pyqsw.torch import dslash
+        from pyqsw.tools._lime import (
+            read_lime_gauge, read_lime_gauge_slab, write_lime_gauge)
+        from pyqsw.testing.simple._common import read_h5, read_h5_metadata
+        from pyqsw.testing.simple.mpi import worker
+        from pyqsw.testing.simple.mpi._common import (
+            canonical_fermion, canonical_gauge)
+
+        torch = self.torch
+        rng = np.random.default_rng(7)
+        lx, ly, lz, lt = (4, 4, 4, 8)
+        raw = rng.normal(size=(4, lt, lz, ly, lx, 3, 3)) + 1j * rng.normal(
+            size=(4, lt, lz, ly, lx, 3, 3))
+        gauge_qdp = np.ascontiguousarray(raw, dtype=np.complex128)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lime_path = root / "g.lime"
+            write_lime_gauge(lime_path, gauge_qdp)
+            full = read_lime_gauge(lime_path)
+            np.testing.assert_array_equal(full, gauge_qdp)
+            starts, shape = (1, 0, 2, 2), (2, 3, 2, 4)
+            x0, y0, z0, t0 = starts
+            nx, ny, nz, nt = shape
+            reference = np.ascontiguousarray(
+                full[:, t0:t0 + nt, z0:z0 + nz, y0:y0 + ny, x0:x0 + nx])
+            np.testing.assert_array_equal(
+                read_lime_gauge_slab(lime_path, starts, shape), reference)
+            with self.assertRaises(ValueError):
+                read_lime_gauge_slab(lime_path, (-1, 0, 0, 0), shape)
+
+            class OneComm:
+                def Get_rank(self):
+                    return 0
+
+                def Get_size(self):
+                    return 1
+
+                def gather(self, value, root=0):
+                    return [value]
+
+                def allgather(self, value):
+                    return [value]
+
+                def Barrier(self):
+                    return None
+
+            output = root / "solution.h5"
+            args = SimpleNamespace(
+                dtype="c64", mass=0.05, csw=1.0, atol=1e-6,
+                lat=[2, 2, 2, 2], grid=[1, 1, 1, 1], warmup=0, repeat=1,
+                num_src=1, output=str(output))
+            local_shape = (2, 2, 2, 2)
+            local_value = np.full((4, 3, *local_shape), 1.0,
+                                  dtype=np.complex64)
+            report = worker._torch_publish_solution(
+                args, 0, local_shape, mpi_size=1, torch_num_threads=1,
+                kappa=0.125, local_solution=local_value,
+                coordinate=(0, 0, 0, 0), comm=OneComm())
+            self.assertEqual(report["writer"], "gather")
+            published = read_h5(output)
+            self.assertEqual(tuple(published.shape), (4, 3, 2, 2, 2, 2))
+            self.assertTrue(np.all(published == 1.0))
+            self.assertEqual(read_h5_metadata(output)["backend"], "torch")
+
+        effective, extents = worker._torch_hierarchy_extents(
+            (8, 2, 8, 16), max_level=2, min_size=4, mg_grid=(2, 2, 2, 2))
+        self.assertEqual(effective, 2)
+        self.assertEqual(extents, [[8, 2, 8, 16]])
+
+        lattice = (2, 2, 2, 2)
+        gauge = np.zeros((3, 3, 4, *lattice), dtype=np.complex64)
+        eye = np.eye(3, dtype=np.complex64)
+        for direction in range(4):
+            gauge[:, :, direction] = eye[..., None, None, None, None]
+        source = (
+            rng.normal(size=(4, 3, *lattice)) +
+            1j * rng.normal(size=(4, 3, *lattice))).astype(np.complex64)
+        solution = (
+            rng.normal(size=(4, 3, *lattice)) +
+            1j * rng.normal(size=(4, 3, *lattice))).astype(np.complex64)
+        kappa = 0.125
+        cpu = torch.device("cpu")
+        gauge_t = torch.as_tensor(gauge, dtype=torch.complex64, device=cpu)
+        kappa_t = torch.tensor([kappa], dtype=torch.float32, device=cpu)
+        clover = dslash.make_clover(
+            gauge_t, kappa=kappa_t,
+            u_0=torch.tensor([1.0], dtype=torch.float32, device=cpu),
+            support_parallel=False, verbose=False, csw=1.0)
+        clover_onsite = dslash.add_I(clover)
+        clover_parity = oooxyzt2poooxyzt(
+            clover_onsite.reshape(12, 12, *lattice)).detach().cpu().numpy()
+        parity_shape = (*lattice[:3], lattice[3] // 2)
+        independent = worker._torch_true_residual(
+            torch.as_tensor(solution, dtype=torch.complex64, device=cpu),
+            canonical_fermion(source).reshape(2, 12, *parity_shape),
+            canonical_gauge(gauge), clover_parity, kappa, None,
+            (0, 0, 0, 0), (1, 1, 1, 1), lattice, phase=(1, 1, 1, 1))
+        operator = dslash.operator(
+            U=gauge_t, clover_term=clover, kappa=kappa_t,
+            u_0=torch.tensor([1.0], dtype=torch.float32, device=cpu),
+            verbose=False)
+        native_image = operator.matvec(torch.as_tensor(
+            solution.reshape(12, *lattice), dtype=torch.complex64,
+            device=cpu)).detach().cpu().numpy()
+        source_flat = source.reshape(12, *lattice)
+        native = float(
+            np.linalg.norm(native_image - source_flat) /
+            max(np.linalg.norm(source_flat), np.finfo(float).tiny))
+        self.assertAlmostEqual(independent, native, delta=2e-5 * max(native, 1e-3) + 1e-7)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1891,3 +1891,16 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > explicitly N/A/deprecated items (strict-MG, CUDA/KUPL, etc.). Monitoring was
 > re-dispatched for the new taskbook (100s session monitor + independent daemon
 > PID 43006).
+
+> 2026-12-27 G7 private-module/CLI/test-harness closure
+> (`logs/v20261227233500.txt`): all upstream non-strict private solver/dslash
+> module paths are importable and delegating (identity-preserving public
+> re-exports; `_laplacian_eigen_mpi` real domain-decomposed Lanczos passing
+> single/2-rank 4^3 checks); strict `_multigrid_core`/`_strict_galerkin`
+> importable but fail-closed NotImplementedError (N/A); LegacyMultigrid hook
+> monkeypatch contract verified; CLI `--version` unified to `pyqsw <version>`
+> with explicit N/A kupl/cuda collect fields; minimal `pyqsw/testing/simple`
+> fixtures and worker publish/collective-failure helpers added. Adapted
+> upstream tests: multigrid_api 4P/4S, cli_selftest 25P/2S, api_contract
+> 6P/1S, lime_slab 3P, mpia_worker 3P, mpi_failure 3P x 2 ranks, tilelang 6P,
+> mg_cache_reuse2 11P/5S. Local suite 107 tests OK (1 skipped).

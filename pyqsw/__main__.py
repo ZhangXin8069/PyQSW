@@ -71,6 +71,28 @@ def _einsum_status() -> dict:
         return {"available": False, "error": f"{type(error).__name__}: {error}"}
 
 
+def _kupl_status() -> dict:
+    """Fail-closed N/A diagnostic for the upstream KUPL backend.
+
+    KUPL is explicit N/A in PyQSW (see ``logs/v20261228.txt`` §5); the SW
+    native backend is exposed as ``backends['qsw']``.
+    """
+    return {
+        "available": False,
+        "status": "N/A",
+        "reason": "KUPL backend is N/A in PyQSW; use backend='qsw' (SW native)",
+    }
+
+
+def _cuda_status() -> dict:
+    """Fail-closed N/A diagnostic for the upstream CUDA backend."""
+    return {
+        "available": False,
+        "status": "N/A",
+        "reason": "CUDA backend is N/A in PyQSW; use backend='qsw' (SW native)",
+    }
+
+
 def collect() -> dict:
     import pyqsw
 
@@ -95,6 +117,8 @@ def collect() -> dict:
         "backends": {
             "qsw": _qsw_status(),
             "einsum": _einsum_status(),
+            "kupl": _kupl_status(),
+            "cuda": _cuda_status(),
         },
     }
 
@@ -177,7 +201,8 @@ def main(argv=None) -> int:
         prog="pyqsw",
         description="Show PyQSW version/backends or run the install self-test.")
     parser.add_argument(
-        "--version", action="store_true", help="print the pyqsw version")
+        "--version", action="version", version=f"%(prog)s {__version__}",
+        help="print the pyqsw version")
     parser.add_argument(
         "--json", action="store_true", help="print a machine-readable report")
     parser.add_argument(
@@ -193,15 +218,6 @@ def main(argv=None) -> int:
             arg in ("--version", "--help", "-h") for arg in argv_list):
         return 0
     args = parser.parse_args(argv_list)
-
-    if args.version and not args.selftest:
-        if args.json:
-            report = collect()
-            print(json.dumps(report, ensure_ascii=False, indent=2,
-                             sort_keys=True))
-        else:
-            print(__version__)
-        return 0
 
     if args.selftest:
         values = tuple(args.lattice)

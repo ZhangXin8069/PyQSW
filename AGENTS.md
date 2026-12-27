@@ -207,3 +207,14 @@ git ls-files -s -- refer/git-rep
   会话级 100s Monitor `bg9s1n9iz` + 独立守护 `data/tmp/self_monitor_20261228.sh`
   （PID 43006，PPID 1，日志 `data/tmp/self_monitor_20261228.log`，输出
   `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 监控已按用户指令暂停。
+
+- G7 收口（2026-12-27，`logs/v20261227233500.txt`）：补齐 PyQCU 非 strict 私有
+  solver/dslash 模块路径 shim（`pyqsw/torch/{solver,dslash}/_*.py`，公共入口身份
+  一致；`_laplacian_eigen_mpi` 真实域分解 Lanczos 单/2-rank 4^3 通过）；strict
+  `_multigrid_core`/`_strict_galerkin` 可导入但 fail-closed（N/A）；LegacyMultigrid
+  `tools.give_null_vecs`/`local_orthogonalize`/`dslash.operator` hook 契约修复并加
+  本地测试；CLI `--version` 对齐上游 `pyqsw <version>`，collect/backend 增加显式
+  N/A `kupl`/`cuda` 字段；新增非发行最小 fixture `pyqsw/testing/simple/`、DCU/NPU
+  TileLang 入口与 `test_matmul`，适配上游 test_lime_slab/worker/failure/multigrid_api/
+  cli_selftest/api_contract/mg_cache_reuse/tilelang 全部通过并显式记录 N/A skip；
+  本地完整套件 107 tests OK（1 skipped）；队列下一项 G2。
