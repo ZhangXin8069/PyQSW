@@ -1858,3 +1858,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > After re-upload, SW Job12060208 selftest PASS (torch its87
 > rel1.234304e-6 5.294s; qsw its14 rel3.816238e-7 0.316611s; overall PASS/
 > EXIT_CODE=0); local 102 tests OK (1 skipped).
+> 2026-12-27 torch MPI distributed contract closure
+> (`logs/v20261227183200.txt`): `torch_backend` reuses the shared `_mpi_roll`
+> context and auto-activates the halo context for multi-rank MPI runs, wrapping
+> Hopping/Operator constructors and matvec; LegacyMultigrid uses MPI
+> COMM_WORLD/give_grid_size; reductions fall back to MPI COMM_WORLD; the
+> BiCGStab/CG drivers use shared `norm_many`/`vdot`/`vdot_many`/`norm` (batched
+> 6 vs scalar 10 collectives regression). Upstream torch MPI tests pass 6
+> non-strict cases on local 1/2/4 ranks; local 103 tests OK (1 skipped); SW
+> Job12061329 selftest PASS (overall PASS/EXIT_CODE=0).

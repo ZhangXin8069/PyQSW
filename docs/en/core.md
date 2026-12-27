@@ -1266,3 +1266,20 @@ Barrier, Allreduce, Sendrecv, allgather), while non-SW hosts keep real mpi4py;
 (4x4x4x4) selftest: torch PASS its87 true_res1.234304e-6 5.294s, qsw PASS
 its14 true_res3.816238e-7 0.316611s, overall PASS/EXIT_CODE=0; local full
 suite 102 tests OK (1 skipped).
+
+**PyQCU torch MPI distributed contract closure (2026-12-27):**
+`torch_backend` now reuses the shared `pyqsw.torch.tools._mpi_roll` context
+(duplicate local implementation removed), adds `_auto_roll_context` to build a
+halo context from `PYQCU_PROCESS_GRID`/`give_grid_size()` when no explicit
+context is active and MPI size > 1, and wraps the `HoppingTorch`/`OperatorTorch`
+constructors and matvec methods; `LegacyMultigrid` uses MPI COMM_WORLD plus
+`give_grid_size()` when no active context exists;
+`_distributed_reduction_comm_torch` falls back to MPI COMM_WORLD for multi-rank
+runs; `TorchBiCGStabDriver`/`TorchCGDriver` use shared
+`torch_tools.norm_many/vdot/vdot_many/norm` (batched mode 6 collectives for one
+iteration, scalar fallback 10, covered by new local regression
+`test_torch_krylov_driver_collective_counts`). Upstream
+`test_torch_mpi_optimizations` non-strict six tests PASS on local 1/2/4 ranks;
+local full suite 103 tests OK (1 skipped); SW Job12061329 selftest still PASS
+(torch its87 rel1.234304e-6 5.956s; qsw its14 rel3.816238e-7 0.2566s; overall
+PASS/EXIT_CODE=0). See `logs/v20261227183200.txt`.

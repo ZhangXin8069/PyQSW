@@ -1630,3 +1630,11 @@
 > 本机仍用真实 mpi4py）；新增 fallback 回归。重传后 SW Job12060208 selftest
 > PASS（torch its87 rel1.234304e-6 5.294s；qsw its14 rel3.816238e-7 0.316611s；
 > overall PASS/EXIT_CODE=0）；本地 102 tests OK（1 skipped）。
+> 2026-12-27 torch MPI 分布式契约收尾（`logs/v20261227183200.txt`）：
+> `torch_backend` 复用 shared `_mpi_roll` 上下文并自动在 MPI 多 rank 下激活
+> halo 上下文，包装 Hopping/Operator 构造与 matvec；LegacyMultigrid 使用
+> MPI COMM_WORLD/give_grid_size；归约回退 MPI COMM_WORLD；BiCGStab/CG driver
+> 改用 shared `norm_many`/`vdot`/`vdot_many`/`norm`（批量 6 次/scalar 10 次
+> collective 回归）。上游 torch MPI 测试本地 1/2/4 rank 非 strict 6 项全 PASS；
+> 本地 103 tests OK（1 skipped）；SW Job12061329 selftest PASS（overall PASS/
+> EXIT_CODE=0）。

@@ -998,3 +998,17 @@ Allreduce、Sendrecv、allgather），本机仍用真实 mpi4py，可用
 重传后 SW Job12060208（4x4x4x4）selftest：torch PASS its87 true_res1.234304e-6
 5.294s，qsw PASS its14 true_res3.816238e-7 0.316611s，overall PASS/EXIT_CODE=0；
 本地完整套件 102 tests OK（1 skipped）。
+
+**PyQCU torch MPI 分布式契约收尾（2026-12-27）：** `torch_backend` 复用
+`pyqsw.torch.tools._mpi_roll` 共享上下文（删除重复实现），新增
+`_auto_roll_context` 在无显式上下文且 MPI size>1 时按 `PYQCU_PROCESS_GRID`/
+`give_grid_size()` 自动激活 halo 上下文，并包装 `HoppingTorch`/`OperatorTorch`
+构造与 matvec 方法；`LegacyMultigrid` 无活动上下文时使用 MPI COMM_WORLD 与
+`give_grid_size()`；`_distributed_reduction_comm_torch` 在无活动上下文且多 rank
+时回退 MPI COMM_WORLD；`TorchBiCGStabDriver`/`TorchCGDriver` 改用 shared
+`torch_tools.norm_many/vdot/vdot_many/norm`（批量归约 1 iter 恰 6 次 collective，
+scalar fallback 10 次，已加本地回归 `test_torch_krylov_driver_collective_counts`）。
+上游 `test_torch_mpi_optimizations` 非 strict 6 项在本地 1/2/4 rank 全部 PASS；
+本地完整套件 103 tests OK（1 skipped）；SW Job12061329 selftest 仍 PASS
+（torch its87 rel1.234304e-6 5.956s；qsw its14 rel3.816238e-7 0.2566s；
+overall PASS/EXIT_CODE=0）。详见 `logs/v20261227183200.txt`。

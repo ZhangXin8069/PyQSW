@@ -407,6 +407,59 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             self.assertIsInstance(probe, torch_solver.LegacyMultigrid)
         self.assertEqual(probe.calls, ["init", "end"])
 
+    def test_torch_krylov_driver_collective_counts(self):
+        from pyqsw.api import BiCGStabControl, ResidualScope
+        from pyqsw.torch.solver import TorchBiCGStabDriver
+        from pyqsw.torch.tools import _mpi_roll
+
+        class DiagonalOperator:
+            residual_scope = ResidualScope.FULL
+            capabilities = {"python_krylov": True}
+
+            def apply(self, value):
+                return value * self.torch.arange(
+                    2, 5, dtype=value.real.dtype,
+                    device=value.device).reshape(3, 1)
+
+        class CountingComm:
+            def __init__(self):
+                self.allreduce_calls = 0
+
+            def Get_size(self):
+                return 2
+
+            def Get_rank(self):
+                return 0
+
+            def Allreduce(self, sendbuf, recvbuf, op=None):
+                self.allreduce_calls += 1
+                np.copyto(recvbuf, sendbuf)
+
+        def count(disabled):
+            old = os.environ.get("PYQCU_TORCH_BATCH_REDUCTIONS")
+            comm = CountingComm()
+            try:
+                os.environ["PYQCU_TORCH_BATCH_REDUCTIONS"] = (
+                    "0" if disabled else "1")
+                with _mpi_roll.distributed_roll(
+                        comm, (2, 1, 1, 1), local_extents=(2, 2, 2, 2)):
+                    operator = DiagonalOperator()
+                    operator.torch = self.torch
+                    TorchBiCGStabDriver(
+                        operator,
+                        BiCGStabControl(rtol=1.0e-14, max_iter=1),
+                    ).solve_result(
+                        self.torch.ones((3, 2), dtype=self.torch.complex128))
+            finally:
+                if old is None:
+                    os.environ.pop("PYQCU_TORCH_BATCH_REDUCTIONS", None)
+                else:
+                    os.environ["PYQCU_TORCH_BATCH_REDUCTIONS"] = old
+            return comm.allreduce_calls
+
+        self.assertEqual(count(disabled=False), 6)
+        self.assertEqual(count(disabled=True), 10)
+
     def test_mrhs_torch_lifecycle_with_fake_multigrid(self):
         from unittest import mock
         from pyqsw import _mrhs

@@ -3419,3 +3419,14 @@
   rel1.234304e-6 5.294s、qsw its14 rel3.816238e-7 0.316611s、overall PASS/
   EXIT_CODE=0）。提交 SW job 时用脚本重定向 `2>&1` 才能看到 stderr/faulthandler
   （LFS 无 `-e` 选项）；`bjobs -a` 的 DONE 不代表 stdout 完整。
+
+- PyQCU torch MPI 分布式契约（2026-12-27）：`pyqsw.qsw.torch_backend` 必须复用
+  `pyqsw.torch.tools._mpi_roll` 共享上下文（不能维护私有重复上下文）；需要显式
+  `pyqsw.torch.tools._mpi_roll.distributed_roll` 上下文，或自动从
+  `pyqsw._mpi_compat.MPI.COMM_WORLD` + `PYQCU_PROCESS_GRID`/`give_grid_size()`
+  创建，否则直接 `dslash.operator`/`LegacyMultigrid` 在 2 rank 下缺 halo
+  （operator 相对残差 0.045）。Krylov driver 必须走 shared
+  `norm_many`/`vdot`/`vdot_many`（`PYQCU_TORCH_BATCH_REDUCTIONS=1` 时 BiCGStab
+  1 iter 6 次 Allreduce，0 时 10 次）。上游 `test_torch_mpi_optimizations`
+  非 strict 6 项需在 1/2/4 rank 全 PASS；本地 103 tests OK（1 skip）；SW
+  Job12061329 selftest PASS。详见 `logs/v20261227183200.txt`。

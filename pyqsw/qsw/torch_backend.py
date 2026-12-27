@@ -52,21 +52,36 @@ ops on the host cores; importing torch takes tens of seconds on compute nodes.
 """
 from __future__ import annotations
 
+import os
+from math import prod
+
+import numpy as np
 import torch
 
 GAMMA = None
 
 
 def _distributed_reduction_comm_torch():
-    """Return the active distributed communicator when global reductions are
-    needed (mirrors upstream `tools._linalg._communicator` context rule)."""
+    """Return the communicator for distributed reductions.
+
+    Mirrors upstream ``pyqsw.torch.tools._linalg._communicator``: an active
+    distributed roll context wins; otherwise fall back to ``MPI.COMM_WORLD``
+    whenever the process is actually multi-rank (single-rank keeps the local
+    fast path).
+    """
     context = current_context()
-    if context is None or not context.distributed:
-        return None
-    comm = getattr(context, "comm", None)
-    if comm is None or not hasattr(comm, "Allreduce"):
-        return None
-    return comm
+    if context is not None and context.distributed:
+        comm = getattr(context, "comm", None)
+        if comm is not None and hasattr(comm, "Allreduce"):
+            return comm
+    try:
+        from pyqsw._mpi_compat import MPI as _mpi_compat_mpi
+        comm = _mpi_compat_mpi.COMM_WORLD
+        if int(comm.Get_size()) > 1 and hasattr(comm, "Allreduce"):
+            return comm
+    except Exception:
+        pass
+    return None
 
 
 def _allreduce_tensor_torch(values):
@@ -5893,18 +5908,18 @@ def _driver_monitor_due_torch(control, iteration):
 
 
 def _driver_true_residual_torch(operator, rhs, x, scope=None):
+    from pyqsw.torch import tools as torch_tools
     residual = rhs - operator.apply(x)
-    absolute = norm_torch(residual)
-    rhs_norm = norm_torch(rhs)
+    absolute, rhs_norm = torch_tools.norm_many((residual, rhs))
     relative = 0.0 if rhs_norm == 0 else absolute / rhs_norm
     return absolute, relative, rhs_norm
 
 
 def _driver_bicgstab_torch(operator, rhs, x0, control):
+    from pyqsw.torch import tools as torch_tools
     x = _driver_initial_guess_torch(rhs, x0)
     r = rhs - operator.apply(x)
-    r_norm = norm_torch(r)
-    rhs_norm = norm_torch(rhs)
+    r_norm, rhs_norm = torch_tools.norm_many((r, rhs))
     threshold = control.convergence_threshold(rhs_norm)
     history = [r_norm]
     if r_norm <= threshold:
@@ -5940,7 +5955,7 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
 
     for iteration in range(control.max_iter):
         iterations = iteration + 1
-        rho = _vdot_compat(shadow.reshape(-1), r.reshape(-1))
+        rho = torch_tools.vdot(shadow, r)
         if _driver_breakdown_torch(rho, shadow_norm * r_norm, r):
             if not restart():
                 status = SolveStatus.BREAKDOWN
@@ -5950,8 +5965,8 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
         rho_prev = rho
         p = r + beta * (p - omega * v)
         v = operator.apply(p)
-        denominator = _vdot_compat(shadow.reshape(-1), v.reshape(-1))
-        v_norm_sq = _vdot_compat(v.reshape(-1), v.reshape(-1))
+        denominator, v_norm_sq = torch_tools.vdot_many((
+            (shadow, v), (v, v)))
         v_norm = float(torch.sqrt(torch.abs(v_norm_sq)).item())
         if _driver_breakdown_torch(denominator, shadow_norm * v_norm, v):
             if not restart():
@@ -5966,8 +5981,8 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
             continue
         s = r - alpha * v
         t = operator.apply(s)
-        t_dot_s = _vdot_compat(t.reshape(-1), s.reshape(-1))
-        t_norm_sq = _vdot_compat(t.reshape(-1), t.reshape(-1))
+        t_dot_s, t_norm_sq = torch_tools.vdot_many((
+            (t, s), (t, t)))
         if abs(complex(t_norm_sq)) <= 1e-30:
             if not restart():
                 status = SolveStatus.BREAKDOWN
@@ -5983,7 +5998,7 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
             continue
         x = x + alpha * p + omega * s
         r = s - omega * t
-        r_norm = norm_torch(r)
+        r_norm = float(torch_tools.norm(r))
         history.append(r_norm)
         if iterations >= control.min_iter and r_norm <= threshold:
             status = SolveStatus.CONVERGED
@@ -5997,35 +6012,35 @@ def _driver_bicgstab_torch(operator, rhs, x0, control):
 
 
 def _driver_cg_torch(operator, rhs, x0, control):
+    from pyqsw.torch import tools as torch_tools
     x = _driver_initial_guess_torch(rhs, x0)
     r = rhs - operator.apply(x)
     p = r.clone()
-    rs_old_t = _vdot_compat(r.reshape(-1), r.reshape(-1))
-    rhs_norm_sq = _vdot_compat(rhs.reshape(-1), rhs.reshape(-1))
-    rs_old = float(torch.sqrt(torch.abs(rs_old_t)).item())
+    rs_old, rhs_norm_sq = torch_tools.vdot_many((
+        (r, r), (rhs, rhs)))
+    r_norm = float(torch.sqrt(torch.abs(rs_old)).item())
     rhs_norm = float(torch.sqrt(torch.abs(rhs_norm_sq)).item())
     threshold = control.convergence_threshold(rhs_norm)
-    history = [rs_old]
-    if rs_old <= threshold:
+    history = [r_norm]
+    if r_norm <= threshold:
         return x, 0, SolveStatus.CONVERGED, history
     status = SolveStatus.MAX_ITERATIONS
     iterations = 0
     for iteration in range(control.max_iter):
         iterations = iteration + 1
         image = operator.apply(p)
-        denominator = _vdot_compat(p.reshape(-1), image.reshape(-1))
-        p_norm_sq = _vdot_compat(p.reshape(-1), p.reshape(-1))
-        image_norm_sq = _vdot_compat(image.reshape(-1), image.reshape(-1))
+        denominator, p_norm_sq, image_norm_sq = torch_tools.vdot_many((
+            (p, image), (p, p), (image, image)))
         pnorm = float(torch.sqrt(torch.abs(p_norm_sq)).item())
         inorm = float(torch.sqrt(torch.abs(image_norm_sq)).item())
         if _driver_breakdown_torch(denominator, pnorm * inorm, image):
             status = SolveStatus.BREAKDOWN
             break
-        alpha = rs_old_t / denominator
+        alpha = rs_old / denominator
         x = x + alpha * p
         r = r - alpha * image
-        rs_new_t = _vdot_compat(r.reshape(-1), r.reshape(-1))
-        r_norm = float(torch.sqrt(torch.abs(rs_new_t)).item())
+        rs_new = torch_tools.vdot(r, r)
+        r_norm = float(torch.sqrt(torch.abs(rs_new)).item())
         history.append(r_norm)
         if iterations >= control.min_iter and r_norm <= threshold:
             status = SolveStatus.CONVERGED
@@ -6035,11 +6050,11 @@ def _driver_cg_torch(operator, rhs, x0, control):
             if iterations >= control.min_iter and monitored <= threshold:
                 status = SolveStatus.CONVERGED
                 break
-        if abs(complex(rs_old_t)) <= 1e-30:
+        if abs(complex(rs_old)) <= 1e-30:
             status = SolveStatus.BREAKDOWN
             break
-        p = r + (rs_new_t / rs_old_t) * p
-        rs_old_t = rs_new_t
+        p = r + (rs_new / rs_old) * p
+        rs_old = rs_new
     return x, iterations, status, history
 
 
@@ -6331,8 +6346,14 @@ class LegacyMultigrid:
         if dof_list is None:
             dof_list = [12] + [24] * 10
         context = current_context()
-        self.comm = (context.comm if context is not None and
-                     context.distributed else _LegacySerialComm())
+        if context is not None and context.distributed:
+            self.comm = context.comm
+        else:
+            try:
+                from pyqsw._mpi_compat import MPI as _mpi_compat
+                self.comm = _mpi_compat.COMM_WORLD
+            except Exception:
+                self.comm = _LegacySerialComm()
         self.rank = self.comm.Get_rank()
         outer_name = str(outer_solver).strip().lower().replace("_", "-")
         if outer_name in {"bicgstab", "bistabcg", "bicgstab-default"}:
@@ -6360,9 +6381,15 @@ class LegacyMultigrid:
         if self.ca_gcr_block_dim < 1:
             raise ValueError("ca_gcr_block_dim must be >= 1")
         if process_grid is None:
-            self.process_grid = (tuple(int(v) for v in context.process_grid)
-                                 if context is not None and context.distributed
-                                 else (1, 1, 1, 1))
+            if context is not None and context.distributed:
+                self.process_grid = tuple(int(v) for v in context.process_grid)
+            else:
+                try:
+                    from pyqsw import tools as _py_tools
+                    self.process_grid = tuple(
+                        int(v) for v in _py_tools.give_grid_size())
+                except Exception:
+                    self.process_grid = (1, 1, 1, 1)
         else:
             self.process_grid = tuple(int(value) for value in process_grid)
         if len(self.process_grid) != 4 or any(
@@ -8094,386 +8121,132 @@ Eexyzt_exyzt2Exyzt = Eexyzt_exyzt2Exyzt_torch
 
 
 # ---------------------------------------------------------------------------
-# B3 distributed roll context (port of upstream pyqcu.torch.tools._mpi_roll)
+# B3 distributed roll context (shared with pyqsw.torch.tools._mpi_roll)
 # ---------------------------------------------------------------------------
 
-from contextlib import contextmanager
-from dataclasses import dataclass
-from math import prod
-from numbers import Integral
-import os
-from threading import local
-from typing import Any, Iterator, Optional, Sequence, Tuple
-
-import numpy as np
-
-import torch as _torch
-
-
-Shape4 = Tuple[int, int, int, int]
-_SPACE_DIMS = 4
-_LOW_FACE_TAG = 0x2100
-_HIGH_FACE_TAG = 0x2200
-_SINGLE_FACE_STAGING_ENV = "PYQCU_TORCH_HALO_SINGLE_FACE"
-_STATE = local()
-
-
-class _SerialCommunicator:
-    """Minimal mpi4py-like communicator used when no MPI binding is needed."""
-
-    @staticmethod
-    def Get_size() -> int:
-        return 1
-
-    @staticmethod
-    def Get_rank() -> int:
-        return 0
-
-
-@dataclass
-class RollContext:
-    """Thread-local geometry shared by all distributed roll calls."""
-
-    comm: Any
-    process_grid: Shape4
-    rank_coordinate: Shape4
-    local_extents: Optional[Shape4]
-    size: int
-    rank: int
-
-    @property
-    def distributed(self) -> bool:
-        return self.size > 1 and any(value > 1 for value in self.process_grid)
-
-    def global_shape(self, local_shape: Sequence[int]) -> Shape4:
-        shape = _shape4(local_shape, "local_shape")
-        return tuple(
-            int(shape[axis]) * int(self.process_grid[axis])
-            for axis in range(4)
-        )  # type: ignore[return-value]
-
-    def rank_origin(self, local_shape: Sequence[int]) -> Shape4:
-        shape = _shape4(local_shape, "local_shape")
-        return tuple(
-            int(self.rank_coordinate[axis]) * int(shape[axis])
-            for axis in range(4)
-        )  # type: ignore[return-value]
-
-    def local_coordinate(self, global_coordinate: Sequence[int],
-                         local_shape: Sequence[int]) -> Optional[Shape4]:
-        shape = _shape4(local_shape, "local_shape")
-        coordinate = _coordinate4(global_coordinate, "global_coordinate")
-        origin = self.rank_origin(shape)
-        local = tuple(
-            int(coordinate[axis]) - int(origin[axis]) for axis in range(4)
-        )
-        if any(local[axis] < 0 or local[axis] >= shape[axis]
-               for axis in range(4)):
-            return None
-        return local  # type: ignore[return-value]
+from pyqsw.torch.tools._mpi_roll import (
+    RollContext,
+    Shape4,
+    _HIGH_FACE_TAG,
+    _LOW_FACE_TAG,
+    _SINGLE_FACE_STAGING_ENV,
+    _SPACE_DIMS,
+    _STATE,
+    _SerialCommunicator,
+    _context_stack,
+    _coordinate4,
+    _face_buffer,
+    _face_slice,
+    _face_tag,
+    _linear_rank,
+    _neighbor_rank,
+    _rank_coordinate,
+    _roll_axis_once,
+    _shape4,
+    _tensor_from_buffer,
+    activate,
+    current_context,
+    deactivate,
+    distributed_roll,
+    face_tag,
+    global_shape,
+    is_distributed,
+    local_coordinate,
+    roll,
+    set_local_extents,
+)
 
 
-def _shape4(value: Sequence[int], name: str) -> Shape4:
-    if isinstance(value, (str, bytes)):
-        raise TypeError(f"{name} 必须包含四个正整数")
-    try:
-        result = tuple(int(item) for item in value)
-    except (TypeError, ValueError) as exc:
-        raise TypeError(f"{name} 必须包含四个正整数") from exc
-    if len(result) != 4:
-        raise ValueError(f"{name} 必须包含四个正整数，得到 {result}")
-    if any(item <= 0 for item in result):
-        raise ValueError(f"{name} 的每一项必须为正数，得到 {result}")
-    return result  # type: ignore[return-value]
+from contextlib import contextmanager as _contextmanager
+from functools import wraps as _wraps
 
 
-def _coordinate4(value: Sequence[int], name: str) -> Shape4:
-    if isinstance(value, (str, bytes)):
-        raise TypeError(f"{name} 必须包含四个非负整数")
-    try:
-        result = tuple(int(item) for item in value)
-    except (TypeError, ValueError) as exc:
-        raise TypeError(f"{name} 必须包含四个非负整数") from exc
-    if len(result) != 4:
-        raise ValueError(f"{name} 必须包含四个非负整数，得到 {result}")
-    if any(item < 0 for item in result):
-        raise ValueError(f"{name} 的每一项必须为非负数，得到 {result}")
-    return result  # type: ignore[return-value]
+@_contextmanager
+def _auto_roll_context(local_shape=None, comm=None, grid=None):
+    """Yield an active distributed roll context, auto-building one from MPI.
 
-
-def _rank_coordinate(rank: int, grid: Shape4) -> Shape4:
-    remainder = int(rank)
-    coordinate = []
-    for axis in range(4):
-        stride = prod(grid[axis + 1:])
-        coordinate.append(remainder // stride)
-        remainder %= stride
-    return tuple(coordinate)  # type: ignore[return-value]
-
-
-def _linear_rank(coordinate: Shape4, grid: Shape4) -> int:
-    rank = 0
-    for axis in range(4):
-        value = int(coordinate[axis])
-        if value < 0 or value >= grid[axis]:
-            raise ValueError(
-                f"rank_coordinate={coordinate} 超出 process_grid={grid}")
-        rank = rank * grid[axis] + value
-    return rank
-
-
-def _context_stack() -> list[RollContext]:
-    stack = getattr(_STATE, "stack", None)
-    if stack is None:
-        stack = []
-        _STATE.stack = stack
-    return stack
-
-
-def current_context() -> Optional[RollContext]:
-    """Return the innermost active context, or ``None``."""
-    stack = _context_stack()
-    return stack[-1] if stack else None
-
-
-def activate(comm: Any = None, process_grid: Sequence[int] = (1, 1, 1, 1),
-             local_extents: Optional[Sequence[int]] = None) -> RollContext:
-    """Push a distributed roll context onto the current thread's stack."""
-    communicator = _SerialCommunicator() if comm is None else comm
-    if not hasattr(communicator, "Get_size"):
-        raise TypeError("comm 必须提供 mpi4py 风格的 Get_size/Get_rank")
-    if not hasattr(communicator, "Get_rank"):
-        raise TypeError("comm 必须提供 mpi4py 风格的 Get_size/Get_rank")
-    grid = _shape4(process_grid, "process_grid")
-    size = int(communicator.Get_size())
-    rank = int(communicator.Get_rank())
-    if int(prod(grid)) != size:
-        raise ValueError(
-            f"process_grid={grid} 的乘积 {prod(grid)} != comm size {size}")
-    if rank < 0 or rank >= size:
-        raise ValueError(f"rank={rank} 超出 communicator size={size}")
-    extents = (
-        None if local_extents is None
-        else _shape4(local_extents, "local_extents")
-    )
-    context = RollContext(
-        comm=communicator,
-        process_grid=grid,
-        rank_coordinate=_rank_coordinate(rank, grid),
-        local_extents=extents,
-        size=size,
-        rank=rank,
-    )
-    _context_stack().append(context)
-    return context
-
-
-def deactivate(context: Optional[RollContext] = None) -> None:
-    """Pop the innermost context, optionally checking the exact token."""
-    stack = _context_stack()
-    if not stack:
-        raise RuntimeError("没有活动的分布式 roll 上下文")
-    if context is not None and stack[-1] is not context:
-        raise RuntimeError("分布式 roll 上下文退出顺序不一致")
-    stack.pop()
-
-
-def set_local_extents(local_extents: Sequence[int]) -> None:
-    """Update the active context for the current hierarchy level."""
-    context = current_context()
-    if context is None:
-        raise RuntimeError("设置 local_extents 需要活动的分布式 roll 上下文")
-    context.local_extents = _shape4(local_extents, "local_extents")
-
-
-@contextmanager
-def distributed_roll(
-        comm: Any = None, process_grid: Sequence[int] = (1, 1, 1, 1),
-        local_extents: Optional[Sequence[int]] = None
-) -> Iterator[RollContext]:
-    """Context-manager wrapper around :func:`activate`/:func:`deactivate`."""
-    context = activate(comm, process_grid, local_extents)
-    try:
-        yield context
-    finally:
-        deactivate(context)
-
-
-def global_shape(local_shape: Sequence[int]) -> Shape4:
-    """Return the global shape for the active context, otherwise local shape."""
-    shape = _shape4(local_shape, "local_shape")
-    context = current_context()
-    return shape if context is None else context.global_shape(shape)
-
-
-def local_coordinate(global_coordinate: Sequence[int],
-                     local_shape: Sequence[int]) -> Optional[Shape4]:
-    """Map a global coordinate to the current rank, or return ``None``."""
-    context = current_context()
-    if context is None:
-        coordinate = _coordinate4(global_coordinate, "global_coordinate")
-        shape = _shape4(local_shape, "local_shape")
-        if any(coordinate[axis] >= shape[axis] for axis in range(4)):
-            return None
-        return coordinate
-    return context.local_coordinate(global_coordinate, local_shape)
-
-
-def is_distributed() -> bool:
-    context = current_context()
-    return bool(context is not None and context.distributed)
-
-
-def _face_tag(axis: int, face: str) -> int:
-    if face == "low":
-        return _LOW_FACE_TAG + int(axis)
-    if face == "high":
-        return _HIGH_FACE_TAG + int(axis)
-    raise ValueError(f"未知 face={face!r}")
-
-
-def face_tag(axis: int, face: str) -> int:
-    """Return the stable tag used for one axis face exchange."""
-    return _face_tag(axis, face)
-
-
-def _neighbor_rank(context: RollContext, axis: int, delta: int) -> int:
-    coordinate = list(context.rank_coordinate)
-    coordinate[axis] = (
-        int(coordinate[axis]) + int(delta)) % int(context.process_grid[axis])
-    return _linear_rank(tuple(coordinate), context.process_grid)
-
-
-def _face_slice(
-        ndim: int, axis: int, index: int | slice) -> tuple[slice, ...]:
-    dim = ndim - _SPACE_DIMS + int(axis)
-    result = [slice(None)] * ndim
-    result[dim] = index
-    return tuple(result)
-
-
-def _face_buffer(tensor: Any, axis: int, index: int) -> np.ndarray:
-    value = tensor[_face_slice(tensor.ndim, axis, index)]
-    value = value.detach()
-    if hasattr(value, "resolve_conj"):
-        value = value.resolve_conj()
-    if hasattr(value, "resolve_neg"):
-        value = value.resolve_neg()
-    return np.ascontiguousarray(value.cpu().numpy())
-
-
-def _tensor_from_buffer(buffer: np.ndarray, tensor: Any) -> Any:
-    return _torch.as_tensor(
-        buffer, dtype=tensor.dtype, device=tensor.device)
-
-
-def _roll_axis_once(tensor: Any, axis: int, direction: int) -> Any:
-    """Roll one position by ``direction`` on one distributed axis."""
-    context = current_context()
-    assert context is not None
-    direction = 1 if direction >= 0 else -1
-    local_extent = int(tensor.shape[tensor.ndim - _SPACE_DIMS + axis])
-    if local_extent <= 0:
-        raise ValueError("分布式 roll 的 local extent 必须为正数")
-    result = tensor.clone()
-    if direction > 0:
-        if local_extent > 1:
-            source = _face_slice(result.ndim, axis, slice(0, local_extent - 1))
-            target = _face_slice(result.ndim, axis, slice(1, local_extent))
-            result[target] = tensor[source]
-    else:
-        if local_extent > 1:
-            source = _face_slice(result.ndim, axis, slice(1, local_extent))
-            target = _face_slice(result.ndim, axis, slice(0, local_extent - 1))
-            result[target] = tensor[source]
-    previous = _neighbor_rank(context, axis, -1)
-    following = _neighbor_rank(context, axis, +1)
-    single_face = os.environ.get(
-        _SINGLE_FACE_STAGING_ENV, "1").strip() != "0"
-
-    if direction > 0:
-        high = _face_buffer(tensor, axis, local_extent - 1)
-        if not single_face:
-            # Compatibility A/B path: retain the historical extra low-face
-            # staging while still exchanging the same selected slab.
-            _face_buffer(tensor, axis, 0)
-        recv_low = np.empty_like(high)
-        # Rank r sends its original high face to r+1 and receives r-1's
-        # original high face into its low ghost.
-        context.comm.Sendrecv(
-            sendbuf=high,
-            dest=following,
-            sendtag=face_tag(axis, "high"),
-            recvbuf=recv_low,
-            source=previous,
-            recvtag=face_tag(axis, "high"),
-        )
-        result[_face_slice(result.ndim, axis, 0)] = _tensor_from_buffer(
-            recv_low, result)
-    else:
-        low = _face_buffer(tensor, axis, 0)
-        if not single_face:
-            # See compatibility note above; only the low face participates
-            # when rolling toward the negative direction.
-            _face_buffer(tensor, axis, local_extent - 1)
-        recv_high = np.empty_like(low)
-        # Rank r sends its original low face to r-1 and receives r+1's
-        # original low face into its high ghost.
-        context.comm.Sendrecv(
-            sendbuf=low,
-            dest=previous,
-            sendtag=face_tag(axis, "low"),
-            recvbuf=recv_high,
-            source=following,
-            recvtag=face_tag(axis, "low"),
-        )
-        result[
-            _face_slice(result.ndim, axis, local_extent - 1)
-        ] = _tensor_from_buffer(recv_high, result)
-    return result
-
-
-def roll(tensor: Any, shifts: int | Sequence[int],
-         dims: int | Sequence[int]) -> Any:
-    """Global periodic roll with ``torch.roll``-equivalent semantics.
-
-    The final four axes are interpreted as ``x,y,z,t``.  Calls with no active
-    context, with a single rank, or on an axis whose process-grid extent is
-    one fall back exactly to :func:`pyqcu.cann.roll`.
+    Explicit ``pyqsw.torch.tools._mpi_roll.distributed_roll`` contexts (e.g.
+    fake-MPI tests) are preserved untouched.  Without one, a multi-rank run
+    builds a context from ``pyqsw._mpi_compat.MPI.COMM_WORLD`` and the
+    configured ``PYQCU_PROCESS_GRID``/``give_grid_size`` so upstream-style
+    direct ``dslash.operator`` / ``LegacyMultigrid`` calls exchange halos.
     """
-    if not hasattr(tensor, "ndim"):
-        raise TypeError("roll 需要 torch-like tensor")
-    shift_values = (shifts,) if isinstance(shifts, Integral) else tuple(shifts)
-    dim_values = (dims,) if isinstance(dims, Integral) else tuple(dims)
-    if len(shift_values) != len(dim_values):
-        raise ValueError("shifts 与 dims 长度必须一致")
-    if not shift_values:
-        return tensor
+    active = current_context()
+    if active is not None:
+        yield active
+        return
+    if comm is None or grid is None:
+        try:
+            from pyqsw._mpi_compat import MPI as _mpi_compat
+            candidate_comm = _mpi_compat.COMM_WORLD
+            size = int(candidate_comm.Get_size())
+        except Exception:
+            yield None
+            return
+        if size <= 1:
+            yield None
+            return
+        try:
+            from pyqsw import tools as _py_tools
+            candidate_grid = tuple(
+                int(v) for v in _py_tools.give_grid_size())
+        except Exception:
+            yield None
+            return
+        comm = candidate_comm
+        grid = candidate_grid
+    else:
+        try:
+            size = int(comm.Get_size())
+        except Exception:
+            yield None
+            return
+        if size <= 1:
+            yield None
+            return
+        grid = tuple(int(v) for v in grid)
+    if len(grid) != 4 or any(v <= 0 for v in grid):
+        yield None
+        return
+    if int(prod(grid)) != size or not any(v > 1 for v in grid):
+        yield None
+        return
+    with distributed_roll(comm, grid, local_extents=local_shape) as ctx:
+        yield ctx
 
-    context = current_context()
-    result = tensor
-    for raw_dim, raw_shift in zip(dim_values, shift_values):
-        ndim = int(result.ndim)
-        dim = int(raw_dim)
-        if dim < 0:
-            dim += ndim
-        if dim < 0 or dim >= ndim:
-            raise IndexError(f"roll dim={raw_dim} 超出 ndim={ndim}")
-        shift = int(raw_shift)
-        axis = dim - (ndim - _SPACE_DIMS)
-        if (context is None or not context.distributed or
-                axis < 0 or axis >= _SPACE_DIMS or
-                int(context.process_grid[axis]) == 1):
-            result = _torch.roll(result, shifts=shift, dims=dim)
-            continue
 
-        local_extent = int(result.shape[dim])
-        global_extent = local_extent * int(context.process_grid[axis])
-        count = abs(shift) % global_extent
-        direction = 1 if shift >= 0 else -1
-        for _ in range(count):
-            result = _roll_axis_once(result, axis, direction)
-    return result
+def _auto_roll_method(func):
+    @_wraps(func)
+    def wrapper(self, *args, **kwargs):
+        local_shape = None
+        for value in list(args) + list(kwargs.values()):
+            if hasattr(value, "shape") and int(getattr(value, "ndim", 0)) >= 4:
+                local_shape = tuple(int(v) for v in value.shape[-4:])
+                break
+        comm = getattr(self, "comm", None)
+        grid = getattr(self, "grid_size", None)
+        with _auto_roll_context(local_shape, comm=comm, grid=grid) as ctx:
+            result = func(self, *args, **kwargs)
+        if (func.__name__ == "__init__" and ctx is not None
+                and ctx.distributed):
+            self.comm = ctx.comm
+            self.rank = ctx.rank
+            self.grid_size = tuple(int(v) for v in ctx.process_grid)
+        return result
+    return wrapper
+
+
+for _method_name in (
+        "__init__", "matvec_plus", "matvec_minus", "matvec", "matvec_batch",
+        "matvec_eo", "matvec_oe"):
+    setattr(HoppingTorch, _method_name,
+            _auto_roll_method(getattr(HoppingTorch, _method_name)))
+for _method_name in (
+        "__init__", "matvec", "matvec_batch", "matvec_eo", "matvec_oe",
+        "matvec_parity", "matvec_parity_batch", "matvec_eo_batch",
+        "matvec_oe_batch", "matvec_eeo", "matvec_oeo", "matvec_all"):
+    setattr(OperatorTorch, _method_name,
+            _auto_roll_method(getattr(OperatorTorch, _method_name)))
 
 
 __all__ = [

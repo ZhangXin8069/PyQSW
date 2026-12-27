@@ -160,3 +160,17 @@ git ls-files -s -- refer/git-rep
   Job12060208（4x4x4x4 selftest）：torch PASS its87 true_res1.234304e-6
   5.294s、qsw PASS its14 true_res3.816238e-7 0.316611s、overall PASS/
   EXIT_CODE=0；本地完整套件 102 tests OK（1 skipped）。
+
+- PyQCU torch MPI 分布式契约收尾（2026-12-27）：`pyqsw/qsw/torch_backend.py`
+  删除重复 roll 实现并复用 `pyqsw.torch.tools._mpi_roll` 共享上下文；新增
+  `_auto_roll_context`/`_auto_roll_method` 在无显式上下文且 MPI size>1 时按
+  `PYQCU_PROCESS_GRID`/`give_grid_size()` 自动激活 halo 上下文并包装
+  `HoppingTorch`/`OperatorTorch` 构造与 matvec；`LegacyMultigrid` 无活动上下文
+  时用 MPI COMM_WORLD + `give_grid_size()`；`_distributed_reduction_comm_torch`
+  多 rank 回退 MPI COMM_WORLD；`TorchBiCGStabDriver`/`TorchCGDriver` 改用 shared
+  `torch_tools.norm_many/vdot/vdot_many/norm`；新增
+  `test_torch_krylov_driver_collective_counts`。上游
+  `test_torch_mpi_optimizations` 非 strict 6 项在本地 1/2/4 rank 全 PASS（strict
+  N/A）；本地完整套件 103 tests OK（1 skipped）；SW Job12061329 selftest
+  PASS（torch/qsw/overall PASS，EXIT_CODE=0）；详见
+  `logs/v20261227183200.txt`。

@@ -1,0 +1,61 @@
+================================================================================
+时间: 2026-12-27 18:32 (v20261227183200)
+阶段: PyQCU torch MPI 分布式契约收尾（shared _mpi_roll / 自动 MPI 上下文 / 驱动全局归约）
+================================================================================
+- 背景：§4.F 公共接口收尾后继续跑上游公开契约测试，发现 torch MPI 路径仍有
+  两类真实缺口（上游 `test_torch_mpi_optimizations.py`）：
+  1. `torch_backend` 内部复制了一套 roll 上下文与归约实现，与
+     `pyqsw.torch.tools._mpi_roll`/`_linalg` 不共享上下文/计数器；
+     `TorchBiCGStabDriver`/`TorchCGDriver` 使用局部 `_vdot_compat`，没有按上游
+     走 `torch_tools.vdot`/`vdot_many`/`norm_many` 的批量全局归约（上游测试
+     期望 batch 模式 1 iter 6 次 collective、scalar fallback 10 次）。
+  2. `HoppingTorch`/`OperatorTorch` 的多 rank halo 依赖活动 roll 上下文，但上游
+     用法只设置 `PYQCU_PROCESS_GRID` 并直接调用 `dslash.operator`/
+     `LegacyMultigrid`（不显式 `with distributed_roll`），导致 2 rank 下
+     operator matvec 用本地周期 roll、无跨 rank halo（独立相对残差 0.045）；
+     `LegacyMultigrid` 无活动上下文时回退 `_LegacySerialComm`（size=1），与
+     MPI 2 rank + `process_grid=(2,1,1,1)` 不符。
+
+- 修复内容：
+  * `pyqsw/qsw/torch_backend.py`：
+    - 删除底部重复的 roll 上下文实现，改为从
+      `pyqsw.torch.tools._mpi_roll` 导入 `RollContext`/`activate`/`current_context`/
+      `distributed_roll`/`roll`/`set_local_extents`/`global_shape`/
+      `local_coordinate`/`is_distributed`/`face_tag` 等；`torch_backend.roll`、
+      `torch_backend.current_context` 与 shared 模块同一函数对象。
+    - 新增 `_auto_roll_context(local_shape, comm, grid)`：若已有活动上下文则
+      原样沿用（保护 fake-MPI 测试）；否则当 `pyqsw._mpi_compat.MPI.COMM_WORLD`
+      size>1 时按 `PYQCU_PROCESS_GRID`/`pyqsw.tools.give_grid_size()` 构造
+      `distributed_roll`；新增 `_auto_roll_method` 包装
+      `HoppingTorch.__init__/matvec_plus/matvec_minus/matvec/matvec_batch/matvec_eo/
+      matvec_oe` 与 `OperatorTorch.__init__/matvec/matvec_batch/matvec_eo/
+      matvec_oe/matvec_parity/matvec_parity_batch/matvec_eo_batch/matvec_oe_batch/
+      matvec_eeo/matvec_oeo/matvec_all`，使直接构造/求解自动交换 halo。
+    - `LegacyMultigrid.__init__`：无活动 distributed 上下文时使用
+      `pyqsw._mpi_compat.MPI.COMM_WORLD`（失败回退 `_LegacySerialComm`），
+      `process_grid=None` 时用 `pyqsw.tools.give_grid_size()`（上游语义）。
+    - `_distributed_reduction_comm_torch`：活动 distributed 上下文优先，否则当
+      MPI COMM_WORLD size>1 时返回该 communicator（单 rank 保持局部快路径），
+      使 `vdot_torch`/`vdot_many_torch`/`norm_torch`/`norm_many_torch` 与
+      `LegacyMultigrid` 内部求解在多 rank 下全局归约。
+    - `_driver_bicgstab_torch`/`_driver_cg_torch`/`_driver_true_residual_torch`
+      改用 shared `pyqsw.torch.tools` 的 `norm_many`/`vdot`/`vdot_many`/`norm`
+      路径（按上游 `_krylov_drivers.py` 的批量归约与 monitor 逻辑）。
+  * `pyqsw/testing/test_pyqcu_compat.py` 新增
+    `test_torch_krylov_driver_collective_counts`：用 `_CountingComm` +
+    `_mpi_roll.distributed_roll` 验证 `PYQCU_TORCH_BATCH_REDUCTIONS=1` 时
+    BiCGStab driver 1 iter 恰 6 次 Allreduce，`=0` 时恰 10 次。
+
+- 验证：
+  * 本地 1 rank：`pytest data/tmp/up_tests/test_torch_mpi_optimizations_pyqsw.py
+    -k "not strict"` → 6 passed, 1 deselected（strict-MG 按用户要求 N/A）。
+  * 本地 2 rank：`mpiexec -n 2 ...` → 6 passed, 1 deselected（Krylov global
+    residual / rank symmetry、Legacy parity solve rank symmetry 全部通过）。
+  * 本地 4 rank：`mpiexec -n 4 ...` → 6 passed, 1 deselected（grid(2,2,1,1)
+    分片通过）。
+  * 本地完整套件：103 tests OK（1 skipped；含新增 collective-count 回归）。
+  * SW：上传更新后的 `torch_backend.py` 后运行 selftest 复核（结果见下方追加）。
+  * 重传 `torch_backend.py`（sha256 `9cf58b9f...`）后 SW Job12061329
+    （diag_selftest_sw.sh，4x4x4x4）：torch PASS its87 true_res1.234304e-6
+    5.956s；qsw PASS its14 true_res3.816238e-7 0.2566s；overall PASS，
+    EXIT_CODE=0。无新增 SW 常驻作业。
