@@ -90,9 +90,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 3. 当前状态基线（截至 2026-12-27）
 
 ### 3.1 仓库、发布与生产库
-- 仓库：`main` 最新提交 `2fd1e05`（含 torch_backend SWPyTorch 兼容修复、B3 实机
-  PASS、L16 预算记录与技能同步）；最新里程碑标签 `stab18`（target `f83b03c`，
-  已推送 origin/gitlab）；前序标签 `stab17`（target `838001f`）、
+- 仓库：`main` 最新提交 `b735e1b`（含 A4 builder contract 批量33、torch_backend
+  SWPyTorch 兼容修复、B3 实机 PASS、L16 预算记录与技能同步）；最新里程碑标签
+  `stab19`（target `b735e1b`，已推送 origin/gitlab）；前序标签 `stab18`（target
+  `f83b03c`）、`stab17`（target `838001f`）、
   `stab16`（target `b5754c4`）、`stab15`（target `8625ce6`）、`stab14`
   （target `04b57d3`）、`stab13`（target `3132235`）、`stab12`（target
   `7ff81f9`）、`stab11`（target `5700bb6`）、`stab10`（target `b41c67b`）/
