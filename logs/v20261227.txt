@@ -432,8 +432,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
        logs/v20261227104000.txt）。
      - 2026-12-27 口径确认：facade `coarse_assets` 与上游 native adapter 一致
        不消费（qsw fail-closed，torch 透传 LegacyMultigrid cached assets）；
-       待续仅剩上游差分测试补充、torch levels>2/support_parity 等不支持组合
-       的 `test_mrhs_batch_backends` 更多字段逐项比对。
+       2026-12-27 续：torch facade 已移除 levels>2 限制并透传 `max_level`/dof
+       给 LegacyMultigrid、修复 batch=1 report 字段，新增 levels=3 tiny 单测
+       （本地 89 tests OK）。待续仅剩上游差分测试补充（`test_mrhs_batch_backends`
+       等字段）与 torch levels=1 `support_parity` 现有 fail-closed 口径确认。
   2. **C ABI multi-RHS 参数与规模缺口**：plain `applyCloverBistabCgMultiRhsQsw`
      `rhs_tile` 仍忽略、`n_rhs>16` 回退逐 RHS 串行、warm start 不走 batch；
      wide-MG batch `n_rhs>16` 直接 invalid；非均匀 coarse 默认逐 RHS 原生 solver
@@ -972,3 +974,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   变更 1588537B sha61159d35）：plain done/ mixed active/ wide-MG conv/est_done/
   coarse tol allreduce 路径齐全；coarse_assets 与上游 native 不消费语义一致；
   详见 logs/v20261227113000.txt。
+
+- 2026-12-27 §4.E 续：torch facade Legacy-MG 支持 levels>2（透传 max_level/dof），
+  修复 batch=1 逐源 MG report relative_residual/converged，新增 levels=3 tiny
+  单测（89 tests OK）；无 SW 生产库变更；详见 logs/v20261227113500.txt。

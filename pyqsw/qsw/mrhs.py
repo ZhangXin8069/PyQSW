@@ -631,9 +631,6 @@ class _TorchAdapter:
         self.clover = clover
         self._ops: dict[str, Any] = {}
         if owner.solver == "multigrid":
-            if owner.levels > 2:
-                raise NotImplementedError(
-                    "pyqsw torch Legacy-MG facade currently supports levels<=2")
             self.mg = self.tb.LegacyMultigrid(
                 dtype_list=[self.gauge.dtype] * int(owner.levels),
                 device_list=[self.gauge.device] * int(owner.levels),
@@ -699,8 +696,13 @@ class _TorchAdapter:
                     x = self.mg.solve(tensors[i])
                     outputs[i].copy_(x)
                     report = getattr(self.mg, "last_solve_report", None) or {}
-                    rel = report.get("full_relative_residual",
-                                     report.get("relative_residual"))
+                    rel = report.get("full_relative_residual")
+                    if rel is None:
+                        rel = report.get("native_relative_residual",
+                                         report.get("relative_residual"))
+                    conv = report.get("converged")
+                    if conv is None:
+                        conv = report.get("full_gate_passed", True)
                     rows.append({
                         "source_index": int(source_indices[i]),
                         "batch_index": int(batch_index),
@@ -711,7 +713,7 @@ class _TorchAdapter:
                         "independent_relative_residual": rel,
                         "native_full_relative_residual": None,
                         "residual_source": "torch_full_operator_residual",
-                        "converged": bool(report.get("converged", True)),
+                        "converged": bool(conv),
                         "preconditioner_gate_events": 0,
                         "stop_reason": report.get("stop_reason", "converged"),
                         "native_residual": None,

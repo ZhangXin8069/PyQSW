@@ -1,0 +1,17 @@
+================================================================================
+时间: 2026-12-27 11:35 (v20261227113500)
+阶段: §4.E 未闭合项推进——torch facade 支持 Legacy-MG levels>=2 多级与单源 report 修复
+================================================================================
+- `pyqsw/qsw/mrhs.py` `_TorchAdapter`：移除 levels>2 的 NotImplementedError 限制，
+  透传 `max_level=owner.levels` 与 dof 列表给 `torch_backend.LegacyMultigrid`
+  （其多级 MG 已在既有测试覆盖）；对 batch=1 逐源 MG 路径修复 report 字段：
+  `relative_residual` 取 `full_relative_residual`/`native_relative_residual`，
+  `converged` 取 report 或 `full_gate_passed`。
+- 本地新增测试 `test_torch_backend_legacy_mg_levels3_tiny`（4^3×8，levels=3，
+  dof=(12,2,2)），验证 max_level=3 透传、report 相对残差非空、输出 finite；
+  全套 **89 tests OK（1 skipped）**；无 SW 生产库/二进制改动（仍 1588537B
+  sha61159d35）。
+- §4.E 剩余：facade 上游差分测试补充（`test_mrhs_batch_backends` 等字段）、
+  torch levels=1 `support_parity` fail-closed 口径、非均匀 coarse 默认
+  per-RHS（host fused opt-in）、Legacy-MG levels>2/非FGMRES outer（qsw C
+  fail-closed）。

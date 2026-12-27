@@ -1347,3 +1347,5 @@
 - `v20261227112500.txt` — L16 单 rank MG batch 性能闭合：单 rank uniform coarse 改走原生逐 RHS `applyMultigridACoarseSolveQsw`，coarse 11.93→0.148s（80.6×）、batch 19.27→7.51s（2.57×，per-RHS0.94s 优于单源1.24s）；L8 B=18 全项 PASS；负结果 RHS 外层循环重排 16.76s 已回退；生产库 1588537B sha61159d35（host fe777641）；Jobs12041388/12041636/12041956/12042268/12042345。
 
 - `v20261227113000.txt` — §4.E per-RHS active mask/收敛冻结审计（plain done[r]、mixed active[r]、wide-MG conv/est_done、coarse batch tol allreduce 路径均齐全）；facade coarse_assets 与上游 native 拒绝口径一致；无生产库变更。
+
+- `v20261227113500.txt` — torch facade Legacy-MG 移除 levels>2 限制（透传 max_level/dof 给 torch_backend.LegacyMultigrid）、修复 batch=1 逐源 MG report relative_residual/converged；新增 levels=3 tiny 测试，本地 89 tests OK（1 skipped）；无生产库变更。

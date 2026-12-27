@@ -789,3 +789,9 @@ L16 单 rank B=8 coarse 11.93→**0.148s（80.6×）**、batch 19.27→**7.51s
 （2.57×）**、per-RHS 0.94s 优于单源 1.24s；L8 B=18 Legacy tile0/8/1=
 1.55/0.89/2.59s、batch default/env8=1.11/0.86s，true_rel≈1.7e-14、maxdiff0。
 生产库 1588537 B sha `61159d35…`。详见 `logs/v20261227112500.txt`。
+
+**torch facade 多级 Legacy-MG（2026-12-27）：** facade `_TorchAdapter` 取消
+levels>2 拒绝并透传 `max_level`/`dof` 给 `torch_backend.LegacyMultigrid`；
+batch=1 逐源 MG 路径补齐 `relative_residual`/`converged` 报告字段。新增
+levels=3 tiny 单测，本地 89 tests OK（1 skipped）；SW 生产库不变
+（1588537 B sha `61159d35…`）。详见 `logs/v20261227113500.txt`。

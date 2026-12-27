@@ -1023,3 +1023,10 @@ branch calling the native 64-slave LDM/DMA wide coarse BiCGStab per RHS
 single-source 1.24s; L8 B=18 Legacy tile0/8/1 = 1.55/0.89/2.59s and batch
 default/env8 = 1.11/0.86s with true_rel≈1.7e-14, maxdiff0.  Production library
 1588537 B sha `61159d35…`.  See `logs/v20261227112500.txt`.
+
+**Torch facade multi-level Legacy-MG (2026-12-27):** `_TorchAdapter` no
+longer rejects levels>2 and forwards `max_level`/`dof` to
+`torch_backend.LegacyMultigrid`; the batch=1 per-source MG path now fills
+`relative_residual`/`converged` from the backend report.  Added a tiny
+levels=3 unit test; 89 local tests OK (1 skipped); production SW library
+unchanged (1588537 B sha `61159d35…`).  See `logs/v20261227113500.txt`.

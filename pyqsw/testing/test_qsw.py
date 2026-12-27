@@ -4573,6 +4573,23 @@ class TestQswMrhsFacadeTorch(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.init()
 
+    def test_torch_backend_legacy_mg_levels3_tiny(self):
+        from pyqsw.qsw.mrhs import MRHS
+        outs, g, srcs, shape = self._problem(nsrc=1)
+        m = MRHS().give(
+            outs, g, shape, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=1,
+            backend="torch", solver="multigrid", levels=3,
+            dof=(12, 2, 2), mg_grid=(2, 2, 2, 2), restart=2,
+            min_size=2, mass=0.1, csw=0.0, atol=1e-2, max_iter=3)
+        m.init()
+        self.assertEqual(m._solver.mg.max_level, 3)
+        m.run()
+        row = m.last_report["sources"][0]
+        self.assertIsNotNone(row["relative_residual"])
+        self.assertTrue(bool(np.all(np.isfinite(outs[0]))))
+        m.end()
+
     def test_torch_backend_legacy_mg_tiny(self):
         from pyqsw.qsw.mrhs import MRHS
         outs, g, srcs, shape = self._problem(nsrc=2)
