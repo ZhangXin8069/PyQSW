@@ -3459,3 +3459,61 @@
   PID 43006、PPID 1，心跳 `data/tmp/self_monitor_20261228.log`，输出
   `继续推进.任务书为[logs/20261228.txt]`）。
 - SW 队列空，生产库 sha `a5a3c1a8…`；screen `1997.sw`/`75946.sw` keepalive 正常。
+
+## 2026-12-28 G2 closure and SWPyTorch large-reduction findings
+
+- SWPyTorch 1.13 on SW64 compute nodes (wrapper with `SWDNN=OFF` + full
+  `SWT_BLACKLIST`, no LAPACK build):
+  - `torch.sum` on complex128 tensors: exact at 32768 elements (3e-14 error),
+    broken at 49152 elements (complex sum ~1e40; `.real`/`.imag` sums NaN);
+    `torch.linalg.vector_norm` returns 0.0 at 49152.  Chunked sum in blocks of
+    8192 elements is exact (4e-14).  SW jobs: 12079335 (sumcheck: 3072/12288
+    errors 3e-14, 49152 error 1.9e39), 12079392 (8192..32768 all exact;
+    49152 complex sum 1.47e40, real/imag nan, vnorm 0, chunksum 1.7e-13).
+  - `torch.linalg.inv` raises RuntimeError ("requires compiling PyTorch with
+    LAPACK") for all batch sizes; `_faddeev_leverrier_inverse` is finite for
+    n<=64 (n=64 err 5e-13) but returns non-finite at n>=256 (12078225 invcheck).
+    Fixed by chunked (<=64) Faddeev + finite validation in `torch_backend.inverse`.
+  - `pyqsw.cann.sum_chunked` (<=8192, dim-aware) wired into `cann.vdot`,
+    `batch_vdot`/`batch_norm2`; `torch_backend._safe_sum_flat` into
+    `_vdot_compat`/`_vdot`/norms.  Job12078369 opcheck L8: M_e_inv/M_o_inv
+    finite, `matvec_parity` finite norm 230.068 (before fix NaN).
+- G2 SW evidence:
+  - L8 Job12079537 (single-rank random L8 8^3x16, c128, levels=3, dof(12,4,4),
+    mg_grid(2,2,2,2), mu_pre0/mu_post20, outer fgmres): native L2/L3 its1
+    rel1.45444977e-9 (diff L2/L3 3.872e-14); CA-GCR its4 rel1.45381741e-9 diff
+    3.765e-10; Chebyshev smoother its1 rel5.105401e-10 diff 1.568e-8; H5 and
+    mapping cache diff0; Torch cached L3 init61.93 run157.74 its1
+    rel1.45444977e-9 diff_native9.130e-13 relnorm1.743e-15 finite.
+  - L8 canonical cross-checks: L4 Job12077312 native assets vs Torch canonical
+    hnn/hdg rel4.77e-8, sit rel1.49e-9; Torch cached vs native maxdiff5.44e-12.
+    L8 L3 Job12079138: transition1 native vs Torch canonical hnn/hdg rel6.5e-16/
+    4.9e-16, sit rel7.1e-16; probe0 33 shifts match; lonv0 ortho 1.55e-15.
+  - L16 Job12079909 (16^3x32): native L3 fgmres init17.62 run3.25 its1
+    rel2.18780929e-9; CA-GCR init15.21 run8.45 its4 rel2.18723020e-9 diff
+    7.731e-10; Chebyshev init15.23 run3.64 its1 rel7.92834694e-10 diff
+    2.669e-8; H5 cache init9.81 run3.01 rel2.18780929e-9 diff0; solution saved
+    25,165,824 B sha 1f601a188be2fb1bcf48f57fa047233778a1dd8898d5b880bb1a6800aaf992b4.
+  - L16 local Torch (same deterministic gauge/source, downloaded solution sha
+    verified): uncached parity levels3 fgmres init99.81 run47.03 its1
+    rel2.17883773e-9 vs native maxdiff8.803250e-9 relnorm4.217e-12 rel_l2
+    6.851e-10; CA-GCR init91.69 run182.29 its4 rel2.17171642e-9 vs native
+    maxdiff8.191e-9 relnorm3.923e-12 rel_l2 6.757e-10.
+  - L8 local Torch cached vs uncached (Torch-built assets): uncached init10.64
+    run5.20 its1 rel1.443639e-9; cached init1.09 run3.30 its1 rel1.434351e-9;
+    maxdiff7.510e-9 relnorm1.434e-11 finite.
+  - L16 native assets saved Job12080194: t0 84,942,848 B sha
+    5264900af2ff9268d6a21ae6e90dd0dc2ad743b2d63114f971bfedc1c3188d50; t1
+    3,219,456 B sha c526b3af85c5037de74af26c14c459fcf57f4e14257d755bd8627ecc90fc24ca.
+- Screen->local paced download recipe (public synthetic data only): remote loop
+  over 64KB `dd` chunks -> `base64 -w 76` -> `echo __C${i}__` with `sleep 0.05`
+  inside each screen session; local `screen -X logfile <unique>` / `log on`,
+  wait for standalone `__P<piece>DONE__` line, parse base64 chunks between
+  `__C<i>__`, decode each chunk, verify full-file sha; turn `log off` after each
+  piece and use separate locks (75946/1997) for two parallel streams.  1.6MB lib
+  exact in 11s; 25MB solution exact in ~4min single stream.  Always ensure
+  remote screen prompt clean (`screen -X log off` before reusing a session).
+  - L16 Torch cached parity levels3 using downloaded native assets: local init
+    5.52s run24.81s its1 rel2.1878092931780474e-9 finite; vs native maxdiff
+    1.472e-14 relnorm7.052e-18 rel_l2 1.554e-15; vs Torch uncached maxdiff
+    8.803e-9 relnorm4.217e-12.

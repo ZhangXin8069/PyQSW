@@ -289,6 +289,7 @@ typedef struct {
     int32_t dtype;
     int32_t mode;
     int32_t E;
+    int32_t e;   /* parent (fine) spin-color dimension: 12 at level 0 */
     int32_t Xf, Yf, Zf, Tf;
     int32_t Xc, Yc, Zc, Tc;
     const void *null_vecs;

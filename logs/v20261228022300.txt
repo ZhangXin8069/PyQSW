@@ -1,0 +1,148 @@
+# 2026-12-28 G2 原生 qsw Legacy-MG 扩展收口（levels>2 / CA-GCR / Chebyshev / coarse_assets）
+
+状态：G2.1/G2.2/G2.3 实现、SW 验证、本地回归与文档/Skills 同步完成（详见下文；当前
+仍按 `logs/v20261228.txt` 推进 G3）。
+
+## 1. 代码与 ABI 变更
+
+- C 原生（`cpp/qsw/src/{qsw_host.c,qsw_slave.c,qsw_internal.h,qsw_mg_transfer_ldm.h}`、
+  `cpp/qsw/include/qsw_abi.h`）：
+  - `QswMgTransferArgs` 增加动态 `e`；LDM/scalar restrict/prolong 与 slave 路径不再硬编码
+    `e=12`，支持多级 parent coarse basis（levels=2..5）。
+  - 新增通用齐次多级上下文（fine/coarse 节点、`ml_coarse_apply`、通用 coarse
+    BiCGStab、递归 V-cycle、FGMRES/CA-GCR outer、MR/Chebyshev smoother）：
+    `QswMgMlCtx`、`ml_fine_apply`、`ml_fine_mr_smooth`、`ml_fine_cheb_smooth`、
+    `ml_coarse_mr_smooth`、`ml_coarse_cheb_smooth`、`ml_vcycle`、`ml_solve_odd_generic`。
+  - 新 ABI `applyMultigridBuildTransitionNullVectorsQsw(blocked_out, sitting, hop_nn,
+    hop_diag, set_ptrs, params, E,e,Xf,Yf,Zf,Tf,Xc,Yc,Zc,Tc, nv_iters, seed, nv_tol)`
+    及 Python ctypes 包装/`__all__` 导出；transition stencil builder 沿用既有
+    `applyMultigridBuildTransitionStencilQsw`。
+  - `outer`/smoother mode 字位扩展：`FGMRES=1`, `MR_SMOOTHER=2`, `CHEBYSHEV=4`,
+    `CA_GCR=8`, `mu_post` bits 16..23, SW CA-GCR block_dim bits 24..31（0=>默认4）；
+    非法位组合/未知 outer/smoother fail-closed。旧零字仍映射历史
+    FGMRES+MR pre0/post20；显式 `bicgstab` 保留 legacy 路径，`ca-gcr`/`chebyshev` 走通用
+    多级路径；mixed precision 仍仅支持 levels=2（fail-closed）。
+  - CLI/pyqcu 兼容：`pyqsw/qsw/{qsw.py,define.py,__init__.py}` 增补新 ABI 签名/常量；
+    `applyCloverMultigridQsw` 支持 levels=2..5 非 mixed 原生层级；多 rank levels>2
+    在-run 构造 fail-closed（要求提供全部 cached transitions，或使用 levels=2）。
+- 缓存（`pyqsw/tools/_legacy_mg_cache.py`、`pyqsw/qsw/mrhs.py`）：
+  - `legacy_mg_cache_shapes(..., transition=k)` 支持 higher-transition 几何；identity
+    可选 `transition` 字段（transition=0 归一化省略，保持旧 manifest/hash 兼容；
+    transition>0 纳入 manifest/hash 并在 `_check_identity` 显式比对）。
+  - `_load_qsw_coarse_asset` 支持全局 HDF5、ranked slab HDF5 与内存 mapping；校验
+    transition 对应 blocked lonv/sit/hnn/hdg 形状、dtype、identity（mass/csw/dof/
+    mg_grid/nv_iters/seed/builder/boundary phase/gauge sha/transition）与 dataset/file sha；
+    levels=3 逐 transition 加载；多 rank 全局缓存按 local coarse slab 切片；manifest
+    transition/shape/mass 篡改 fail-closed。
+- Torch backend / SWPyTorch 兼容（`pyqsw/qsw/torch_backend.py`、`pyqsw/cann/__init__.py`、
+  `pyqsw/torch/tools/_linalg.py`）：
+  - 发现并修复 SWPyTorch 大数组复现 bug：`torch.sum` complex128 在 32768 元素正确，
+    49152 元素返回 ~1e40（实部 sum 返回 NaN；`torch.linalg.vector_norm` 返回 0.0），
+    并且 `torch.linalg.inv` 在无 LAPACK 的 SWPYTORCH 上抛 RuntimeError，而
+    `_faddeev_leverrier_inverse` 在 batch>=256 时同样受大 sum bug 影响返回非有限。
+  - `pyqsw/cann.sum_chunked`（<=8192 元素分块归约，支持 dim）用于 `cann.vdot`、
+    `batch_vdot`/`batch_norm2`；`torch_backend._safe_sum_flat` 用于 `_vdot_compat`/
+    `_vdot`/norm；`inverse()` 改为每 64 矩阵分块 Faddeev-LeVerrier 并对
+    `torch.linalg.inv` 结果做有限性校验（有限则用，否则回落并二次校验非有限报错）。
+  - 本地新增回归 `test_inverse_chunked_batch_and_nonfinite_linalg_fallback`、
+    `test_chunked_complex_reduction_sw_contract`、`test_qsw_coarse_asset_level3_transition_cache_contract`。
+- Facade：`mrhs.py` / `_mrhs.py` 接受 `ca_gcr_block_dim` 校验与透传；移除 qsw
+  coarse_assets NotImplementedError；Torch adapter 对非 MR smoother fail-closed；
+  `add`/`ca_gcr`/`chebyshev` 报告与迭代/真残差字段沿用既有 row schema。
+
+## 2. SW 计算节点验证（单 rank，随机 L8/L16 规范场）
+
+### 2.1 L8（8^3×16）最终 Job12079537
+
+- 参数：`mass=0.1,csw=1.0,atol=1e-6,acceptance_atol=1e-6,levels=3,dof=(12,4,4),
+  mg_grid=(2,2,2,2),nv_iters=2,nv_tol=0.2,outer=fgmres,smoother=mr,mu_pre=0,mu_post=20,
+  boundary_phase=(1,1,1,-1),seed=42`。
+- 原生结果：
+  - `NAT_L2_FGMRES_MR init=3.09 run=0.15 its=[1] rel=1.454449771296298e-9 finite=True`
+  - `NAT_L3_FGMRES_MR init=0.80 run=0.19 its=[1] rel=1.4544497724264153e-9
+    diff_L2=3.872e-14 finite=True`
+  - `NAT_L3_CA_GCR_MR init=0.77 run=0.50 its=[4] rel=1.4538174097710865e-9
+    diff_ref=3.765e-10 finite=True`
+  - `NAT_L3_FGMRES_CHEB init=0.77 run=0.21 its=[1] rel=5.105401280266033e-10
+    diff_ref=1.568e-08 finite=True`
+  - `NAT_L3_CACHE_H5 init=0.67 run=0.18 its=[1] rel=1.4544497724264153e-9 finite=True
+    diff_uncached=0.000e+00`
+  - `NAT_L3_CACHE_MAP init=0.29 run=0.18 its=[1] rel=1.4544497724264153e-9 finite=True
+    diff_uncached=0.000e+00`
+  - `TORCH_L3_CACHED_FGMRES_MR init=61.93 run=157.74 its=[1]
+    rel=1.4544497742723979e-9 finite=True diff_native=9.130e-13
+    relnorm=1.743e-15`（使用原生两个 transition 的 HDF5 cache，Torch cached parity）。
+- 关键交叉核对：Job12077312（L4 4^3×8）原生 asset 对 Torch canonical
+  `build_stencil_torch`：`hnn rel4.768e-8, hdg4.768e-8, sit1.494e-9`；Torch cached
+  parity vs native maxdiff=5.444e-12；Job12079138（L8 L3）原生 transition1 asset 对
+  Torch canonical `hnn2 6.52e-16, hdg2 4.91e-16, sit2 7.13e-16`，probe0 全 33 shift
+  match，M_e_inv/op0 parity finite norm2.290e+02，lonv0 ortho maxdiff1.55e-15。
+- 本地 Torch cached vs uncached L8 L3（Torch-built assets）：uncached init10.64/run5.20
+  its1 rel1.443639e-9；cached init1.09/run3.30 its1 rel1.434351e-9；maxdiff7.510e-9
+  relnorm1.434e-11 finite。
+
+### 2.2 L16（16^3×32）最终 Job12079909
+
+- 原生结果（同参）：
+  - `NAT_L16_L3_FGMRES_MR init=17.62 run=3.25 its=[1] rel=2.1878092931541365e-9 finite=True`
+  - `NAT_L16_L3_CA_GCR_MR init=15.21 run=8.45 its=[4] rel=2.18723019840766e-9
+    diff_ref=7.731e-10 finite=True`
+  - `NAT_L16_L3_FGMRES_CHEB init=15.23 run=3.64 its=[1] rel=7.928346940656818e-10
+    diff_ref=2.669e-08 finite=True`
+  - `NAT_L16_L3_CACHE_H5 init=9.81 run=3.01 its=[1] rel=2.1878092931541365e-9 finite=True
+    diff_uncached=0.000e+00`
+  - solution saved `g2_l16_native_solution.npy` 25,165,824 B sha
+    `1f601a188be2fb1bcf48f57fa047233778a1dd8898d5b880bb1a6800aaf992b4`。
+- 本地 Torch（与 SW 原生同一确定性 gauge/source；SW 解经屏幕分块传输，sha 校验一致）：
+  - Torch levels=3 uncached parity FGMRES/MR mu_post20：init99.81s run47.03s its1
+    rel2.1788377288182024e-9 finite；vs native maxdiff8.803250e-9 relnorm4.217e-12
+    rel_l2 6.851e-10。
+  - Torch levels=3 CA-GCR mu_post20 block4：init91.69s run182.29s its4
+    rel2.1717164153963732e-9 finite；vs native FGMRES maxdiff8.191e-9 relnorm3.923e-12
+    rel_l2 6.757e-10。
+  - 原生 L16 两 transition assets（Job12080194，t0 84,942,848 B sha
+    `5264900af2ff9268d6a21ae6e90dd0dc2ad743b2d63114f971bfedc1c3188d50`，t1 3,219,456 B
+    sha `c526b3af85c5037de74af26c14c459fcf57f4e14257d755bd8627ecc90fc24ca`）经分块
+    下载校验一致后，本地 Torch cached parity levels=3（FGMRES/MR mu_post20）：
+    init5.52s run24.81s its1 rel2.1878092931780474e-9 finite；vs native maxdiff
+    1.472e-14 relnorm7.052e-18 rel_l2 1.554e-15；vs Torch uncached maxdiff8.803e-9
+    relnorm4.217e-12。至此 L16 Torch cached/un-cached 与原生三方差分闭合。
+
+## 3. 故障排查与根因（保留审计链）
+
+- 早期 L8/L3 Torch cached 返回 NaN：逐步定位到 `M_e_inv/M_o_inv` 非有限（Job12077849
+  diag `OP0 parity finite=False`；Job12077948 opcheck `M_e_inv finite=False`）；
+  `torch.linalg.inv` 在 SWPyTorch 无 LAPACK 抛 RuntimeError，Faddeev 在 4096 sites
+  batch 下因大 `torch.sum` bug 返回非有限；chunk=64 + 有限性校验修复后 Job12078369
+  `M_e_inv/M_o_inv finite=True`、`OP parity finite=True norm=230.068`。
+- 修复 inverse 后仍 NaN：Job12079335/12079392 sumcheck 定位 SWPyTorch `torch.sum`
+  complex128 大数组 bug（32768 精确，49152 complex sum ~1e38..e40；real sum NaN；
+  `torch.linalg.vector_norm` 返回 0.0；N=8192 分块 sum 精确）；`cann.sum_chunked`/
+  `_safe_sum_flat`/batch 归约修复后 Job12079537 Torch cached 结果与原生一致到
+  9.13e-13（relnorm1.74e-15）。
+- 多级缓存 manifest 失败：`legacy_mg_cache_shapes` 原先仅支持第一 transition，
+  transition1 保存/校验被 shape 拒绝；扩展 `transition` 形状/identity/校验后，
+  L8 Job12079537 与 L16 Job12079909 H5 cache diff 均为 0.000e+00。
+- 屏幕传输：为将 L16 25MB 解与 88MB assets 从 SW 下载到本地做 Torch 数值差分，
+  使用分块 base64（64KB 子块、sleep0.05、每块解码+总 sha 校验）的 paced screen-log
+  方案；验证 1.6MB lib 文件 sha 完全一致；最终 25165952 B solution 下载 sha 完全一致。
+
+## 4. 本地回归与文档
+
+- 本地完整套件：`python3 -m unittest -q pyqsw.testing.test_placeholder
+  pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`
+  → **Ran 111 tests OK (skipped=1)**。
+- 新增测试：`test_inverse_chunked_batch_and_nonfinite_linalg_fallback`、
+  `test_chunked_complex_reduction_sw_contract`、
+  `test_qsw_coarse_asset_level3_transition_cache_contract`；既有 G2 模式编码/非法组合
+  测试与 `test_pyqcu_compat` 全通过。
+- 同步更新：`AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`pyqsw/cann/AGENTS.md`（如有说明）、
+  `docs/en/core.md`、`docs/zh/core.md`、`docs/en/synchronization.md`、
+  `docs/zh/synchronization.md`、`skills/pyqsw-env-switp/SKILL.md` 与
+  `references/environment-facts.md`、`logs/AGENTS.md`、`logs/v20261228.txt`；
+  Sphinx `-W`/form/data/large-file 审计见任务书收口记录。
+- 远程生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1,614,911 B sha
+  `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`（G2 host
+  rebuild；最终以任务书 §3/§9 记录为准）。
+- 监控：会话级 100s Monitor `bntl2f8c5`（到期重派）+ 独立守护 PID 43006（PPID 1）；
+  screen `1997.sw`、`75946.sw` 保持 Attached。

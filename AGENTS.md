@@ -218,3 +218,22 @@ git ls-files -s -- refer/git-rep
   TileLang 入口与 `test_matmul`，适配上游 test_lime_slab/worker/failure/multigrid_api/
   cli_selftest/api_contract/mg_cache_reuse/tilelang 全部通过并显式记录 N/A skip；
   本地完整套件 107 tests OK（1 skipped）；队列下一项 G2。
+
+- G2 原生 qsw Legacy-MG 扩展收口（2026-12-28，`logs/v20261228022300.txt`）：
+  `cpp/qsw` 支持动态 transfer `e` 与通用多级上下文（levels 2..5 递归 V-cycle、通用
+  coarse 33-point apply/BiCGStab、FGMRES/CA-GCR outer、MR/Chebyshev smoother、mode
+  位含 CA-GCR block_dim bits24..31），新增 `applyMultigridBuildTransitionNullVectorsQsw`
+  ABI；`mrhs` 支持全局/ranked/mapping `coarse_assets`、transition 形状/identity/
+  manifest 校验与多 rank 全局切片；`_legacy_mg_cache` 增
+  `legacy_mg_cache_shapes(..., transition=k)` 与 transition 身份校验；Torch backend
+  修复 SWPyTorch 大 complex `torch.sum` bug（32768 精确/49152 ~1e40，实部 sum NaN，
+  `vector_norm=0`）及无 LAPACK 下 chunked Faddeev inverse（`cann.sum_chunked`/
+  `_safe_sum_flat`/inverse finite 校验）。证据：L8 Job12079537（levels=3
+  fgmres/CA-GCR/Chebyshev/cache H5/map 全 finite，cache diff0；Torch cached L3 vs
+  native diff9.130e-13 relnorm1.743e-15）；L16 Job12079909（L3 fgmres/CA-GCR/Cheb/
+  cache 全 finite，CA-GCR diff7.731e-10/Cheb diff2.669e-8/cache diff0；本地 Torch
+  uncached vs native maxdiff8.803e-9 relnorm4.217e-12，Torch CA-GCR vs native maxdiff
+  8.191e-9 relnorm3.923e-12，Torch cached parity L16（原生 assets）vs native
+  maxdiff1.472e-14 relnorm7.052e-18）；本地完整套件 111 tests OK（1 skipped）；生产库
+  1,614,911 B sha `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`；
+  队列下一项 G3。

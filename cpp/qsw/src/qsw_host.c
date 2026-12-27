@@ -9389,28 +9389,26 @@ static int spawn_mg_transfer_v8(const QswBase *b, int mode, int E,
     return args.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
 }
 
-static int spawn_mg_transfer(const QswBase *b, int mode, int E,
-                             int Xc, int Yc, int Zc, int Tc,
-                             const void *null_vecs, const void *fine,
-                             const void *coarse_in, void *coarse_out,
-                             void *fine_out)
+static int spawn_mg_transfer_generic(const QswBase *b, int mode, int E,
+                                     int e,
+                                     int Xf, int Yf, int Zf, int Tf,
+                                     int Xc, int Yc, int Zc, int Tc,
+                                     const void *null_vecs, const void *fine,
+                                     const void *coarse_in, void *coarse_out,
+                                     void *fine_out)
 {
     QswMgTransferArgs args;
-    if (E <= 0 || Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0) {
-        return QSW_STATUS_INVALID;
-    }
-    if (b->dims[0] % Xc || b->dims[1] % Yc || b->dims[2] % Zc ||
-        (b->dims[3] / 2) % Tc) {
+    if (E <= 0 || e <= 0 || Xf <= 0 || Yf <= 0 || Zf <= 0 || Tf <= 0 ||
+        Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0 ||
+        Xf % Xc || Yf % Yc || Zf % Zc || Tf % Tc) {
         return QSW_STATUS_INVALID;
     }
     memset(&args, 0, sizeof(args));
     args.dtype = b->dtype;
     args.mode = mode;
     args.E = E;
-    args.Xf = b->dims[0];
-    args.Yf = b->dims[1];
-    args.Zf = b->dims[2];
-    args.Tf = b->dims[3] / 2;
+    args.e = e;
+    args.Xf = Xf; args.Yf = Yf; args.Zf = Zf; args.Tf = Tf;
     args.Xc = Xc; args.Yc = Yc; args.Zc = Zc; args.Tc = Tc;
     args.null_vecs = null_vecs;
     args.fine = fine;
@@ -9423,6 +9421,19 @@ static int spawn_mg_transfer(const QswBase *b, int mode, int E,
     }
     if (athread_join() != 0) return QSW_STATUS_INTERNAL;
     return args.error != 0 ? QSW_STATUS_INTERNAL : QSW_STATUS_OK;
+}
+
+static int spawn_mg_transfer(const QswBase *b, int mode, int E,
+                             int Xc, int Yc, int Zc, int Tc,
+                             const void *null_vecs, const void *fine,
+                             const void *coarse_in, void *coarse_out,
+                             void *fine_out)
+{
+    if (b == 0) return QSW_STATUS_INVALID;
+    return spawn_mg_transfer_generic(
+        b, mode, E, 12, b->dims[0], b->dims[1], b->dims[2],
+        b->dims[3] / 2, Xc, Yc, Zc, Tc, null_vecs, fine, coarse_in,
+        coarse_out, fine_out);
 }
 
 QSW_API int applyMultigridRestrictQsw(long long coarse_out, long long fine_in,
@@ -11605,7 +11616,9 @@ static int clover_mg_mode_valid(const int32_t *p)
     if (p == 0) return 0;
     if (p[QSW_MG_USE_OUTER_MODE] < 0) return 0;
     mode = (unsigned int)p[QSW_MG_USE_OUTER_MODE];
-    if ((mode & ~0x00FF00FFu) != 0) return 0;
+    /* Allowed: low mode bits 0..7, mu_post bits 16..23, and the SW
+     * CA-GCR block_dim extension bits 24..31 (0 => CUDA default 4). */
+    if ((mode & ~0xFFFF00FFu) != 0) return 0;
     if ((mode & 1u) && (mode & 8u)) return 0;
     if ((mode & 2u) && (mode & 4u)) return 0;
     cycle_bits = mode & (16u | 32u | 64u);
@@ -11808,6 +11821,10 @@ typedef struct {
     int nu_pre, nu_post, restart, max_iter, coarse_max_iter;
     double tol, coarse_tol;
     int mixed_coarse;
+    int num_levels;
+    int outer_kind;          /* 0 = FGMRES, 1 = CA-GCR */
+    int smoother_kind;       /* 0 = MR, 1 = Chebyshev */
+    int ca_gcr_block_dim;    /* CUDA default 4 */
 } QswLegacyMgArgs;
 
 static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
@@ -11826,14 +11843,18 @@ static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
     slot = slot_index(p);
     if (slot < 0 || !g_sets[slot].valid) return QSW_STATUS_INVALID;
     levels = p[QSW_MG_NUM_LEVEL];
-    if (levels != 2) {
+    if (levels < 2 || levels > 5) {
         fprintf(stderr,
                 "PYQSW::CLOVER_MULTIGRID:\n "
-                "true Legacy-MG routing supports levels=2 (got %d)\n", levels);
+                "Legacy-MG supports levels 2..5 (got %d)\n", levels);
         return QSW_STATUS_UNSUPPORTED;
     }
     memset(a, 0, sizeof(*a));
     memcpy(a->p, p, sizeof(a->p));
+    a->num_levels = levels;
+    a->outer_kind = 0;
+    a->smoother_kind = 0;
+    a->ca_gcr_block_dim = 4;
     /* Legacy-MG always operates on the compact odd half-field; params parity
      * selects the generic Clover dslash parity, not the Legacy Schur sector. */
     a->p[QSW_PARITY] = 1;
@@ -11904,12 +11925,33 @@ static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
         a->nu_pre = p[QSW_MG_MU_PRE] > 0 ? p[QSW_MG_MU_PRE] : 0;
         a->nu_post = 20;
     } else {
-        mode = raw & ~(0xFF << 16);
-        if ((mode & 1) == 0 || (mode & ~(1 | 2 | 16 | 32 | 64)) != 0) {
+        unsigned int mode_bits = (unsigned int)raw & ~(0xFFu << 16);
+        unsigned int block_bits = (mode_bits >> 24) & 0xFFu;
+        int has_fg, has_gcr;
+        mode_bits &= ~(0xFFu << 24);
+        mode = (int)mode_bits;
+        has_fg = (mode_bits & 1u) != 0;
+        has_gcr = (mode_bits & 8u) != 0;
+        if ((mode_bits & ~(1u | 2u | 4u | 8u)) != 0 ||
+            has_fg == has_gcr ||
+            ((mode_bits & 2u) && (mode_bits & 4u))) {
             fprintf(stderr,
                     "PYQSW::CLOVER_MULTIGRID:\n "
                     "unsupported Legacy-MG outer mode bits=%d\n", raw);
             return QSW_STATUS_UNSUPPORTED;
+        }
+        a->outer_kind = has_gcr ? 1 : 0;
+        a->smoother_kind = (mode_bits & 4u) ? 1 : 0;
+        if (block_bits != 0) {
+            if (block_bits > 16u) {
+                fprintf(stderr,
+                        "PYQSW::CLOVER_MULTIGRID:\n "
+                        "CA-GCR block_dim=%u exceeds 16\n", block_bits);
+                return QSW_STATUS_INVALID;
+            }
+            a->ca_gcr_block_dim = (int)block_bits;
+        } else {
+            a->ca_gcr_block_dim = 4;
         }
         if (p[QSW_MG_MU_PRE] < 0) a->nu_pre = 0;
         else if (p[QSW_MG_MU_PRE] == 0) a->nu_pre = 4;
@@ -11945,6 +11987,1168 @@ static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
     if (!isfinite(a->coarse_tol) || !(a->coarse_tol > 0.0))
         return QSW_STATUS_INVALID;
     return QSW_STATUS_OK;
+}
+
+/* --------------------- Generic homogeneous Legacy-MG helpers ------------
+ * Extends the SW Legacy-MG engine to arbitrary coarsening depth (2..5
+ * levels), CA-GCR outer, and MR/Chebyshev smoothing.  The default 2-level
+ * FGMRES+MR path above stays unchanged and production-fast; this generic
+ * path is used for levels>2 and for CA-GCR/Chebyshev configurations. */
+#define QSW_ML_MAX_LEVELS 5
+
+typedef struct {
+    int num_levels;
+    int dtype;
+    QswBase base;
+    int dof[QSW_ML_MAX_LEVELS];
+    int dims[QSW_ML_MAX_LEVELS][4];
+    const void *null_vecs[QSW_ML_MAX_LEVELS];
+    const void *sitting[QSW_ML_MAX_LEVELS];
+    const void *hop_nn[QSW_ML_MAX_LEVELS];
+    const void *hop_diag[QSW_ML_MAX_LEVELS];
+    int max_iter[QSW_ML_MAX_LEVELS];
+    double tol[QSW_ML_MAX_LEVELS];
+} QswMgMlCtx;
+
+typedef struct {
+    const QswBase *b;
+    int parity;
+    const void *clover_target;
+    const void *inv_other;
+    const void *sm_clover_target;
+    const void *sm_inv_other;
+    const void *sm_inv_target;
+    int64_t n;
+    size_t bytes;
+} QswMgFineOp;
+
+static void ml_vscale(void *v, qsw_acc factor, int dtype, int64_t n)
+{
+    int64_t i;
+    for (i = 0; i < n; ++i) {
+        qsw_acc x = wide_vecc_get(v, dtype, i);
+        wide_vecc_set(v, dtype, i, qc_mul(x, factor));
+    }
+}
+
+static int ml_ctx_build(const QswBase *b, const int32_t *p, const int64_t *s,
+                        double default_tol, int default_max_iter,
+                        QswMgMlCtx *c)
+{
+    int l, slot, off, slot_idx;
+    if (b == 0 || p == 0 || s == 0 || c == 0) return QSW_STATUS_INVALID;
+    memset(c, 0, sizeof(*c));
+    c->num_levels = p[QSW_MG_NUM_LEVEL];
+    c->dtype = b->dtype;
+    c->base = *b;
+    c->base.dtype = c->dtype;
+    if (c->num_levels < 2 || c->num_levels > QSW_ML_MAX_LEVELS) {
+        fprintf(stderr,
+                "PYQSW::CLOVER_MULTIGRID:\n generic Legacy-MG supports levels "
+                "2..%d (got %d)\n", QSW_ML_MAX_LEVELS, c->num_levels);
+        return QSW_STATUS_UNSUPPORTED;
+    }
+    if (b->dims[3] <= 0 || (b->dims[3] & 1)) return QSW_STATUS_INVALID;
+    if (c->dtype != QSW_LAT_C64 && c->dtype != QSW_LAT_C128)
+        return QSW_STATUS_INVALID;
+    c->dof[0] = 12;
+    c->dims[0][0] = b->dims[0];
+    c->dims[0][1] = b->dims[1];
+    c->dims[0][2] = b->dims[2];
+    c->dims[0][3] = b->dims[3] / 2;
+    c->max_iter[0] = default_max_iter;
+    c->tol[0] = default_tol;
+    slot_idx = slot_index(p);
+    for (l = 1; l < c->num_levels; ++l) {
+        int E, X, Y, Z, T, ldt, mi;
+        double ltol = 0.0;
+        off = 19 + 8 * (l - 1);
+        E = p[off];
+        X = p[off + 1]; Y = p[off + 2]; Z = p[off + 3]; T = p[off + 4];
+        mi = p[off + 5];
+        ldt = p[off + 6];
+        if (E <= 0 || X <= 0 || Y <= 0 || Z <= 0 || T <= 0) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n invalid level %d geometry\n", l);
+            return QSW_STATUS_INVALID;
+        }
+        if (c->dims[l - 1][0] % X || c->dims[l - 1][1] % Y ||
+            c->dims[l - 1][2] % Z || c->dims[l - 1][3] % T) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n level %d geometry "
+                    "(%d,%d,%d,%d) does not divide parent (%d,%d,%d,%d)\n",
+                    l, X, Y, Z, T, c->dims[l - 1][0], c->dims[l - 1][1],
+                    c->dims[l - 1][2], c->dims[l - 1][3]);
+            return QSW_STATUS_INVALID;
+        }
+        if (ldt == 0) ldt = c->dtype;
+        if (ldt != c->dtype) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n mixed level %d dtype %d != "
+                    "fine dtype %d (fail-closed for this path)\n",
+                    l, ldt, c->dtype);
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        slot = QSW_SET_PTRS_COARSE_BASE + 4 * (l - 1);
+        c->dof[l] = E;
+        c->dims[l][0] = X; c->dims[l][1] = Y;
+        c->dims[l][2] = Z; c->dims[l][3] = T;
+        c->null_vecs[l] = (const void *)(intptr_t)s[slot + 0];
+        c->hop_nn[l] = (const void *)(intptr_t)s[slot + 1];
+        c->hop_diag[l] = (const void *)(intptr_t)s[slot + 2];
+        c->sitting[l] = (const void *)(intptr_t)s[slot + 3];
+        if (c->null_vecs[l] == 0 || c->hop_nn[l] == 0 ||
+            c->hop_diag[l] == 0 || c->sitting[l] == 0) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n coarse operator pointers are "
+                    "incomplete at transition %d\n", l - 1);
+            return QSW_STATUS_INVALID;
+        }
+        c->max_iter[l] = mi > 0 ? mi : default_max_iter;
+        if (slot_idx >= 0 && l - 1 < 4)
+            ltol = g_sets[slot_idx].level_atol[l - 1];
+        if (!(ltol > 0.0) || !isfinite(ltol))
+            ltol = (l == 1) ? default_tol : c->tol[l - 1];
+        c->tol[l] = ltol;
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_coarse_apply(const QswBase *b, int dtype, int E,
+                           const int dims[4], const void *sitting,
+                           const void *hop_nn, const void *hop_diag,
+                           const void *in, void *out)
+{
+    QswMgCoarseWideArgs args;
+    QswBase cb;
+    int elem, status;
+    void *ext = 0;
+    int64_t ext_vol = 0;
+    if (b == 0 || E <= 0 || dims == 0 || sitting == 0 || hop_nn == 0 ||
+        in == 0 || out == 0)
+        return QSW_STATUS_INVALID;
+    if (dims[0] <= 0 || dims[1] <= 0 || dims[2] <= 0 || dims[3] <= 0)
+        return QSW_STATUS_INVALID;
+    elem = (dtype == QSW_LAT_C128) ? 16 : (dtype == QSW_LAT_C64) ? 8 : 0;
+    if (elem == 0) return QSW_STATUS_INVALID;
+    if ((int64_t)(29 * E + 1) * dims[3] * elem > QSW_LDM_POOL_BYTES)
+        return QSW_STATUS_MEMORY;
+    memset(&args, 0, sizeof(args));
+    args.dtype = dtype;
+    args.E = E;
+    args.X = dims[0]; args.Y = dims[1];
+    args.Z = dims[2]; args.T = dims[3];
+    args.in = in;
+    args.sitting = sitting;
+    args.hop_nn = hop_nn;
+    args.hop_diag = hop_diag;
+    args.out = out;
+    args.diag_zero = (hop_diag == 0) ? 1 : 0;
+    args.error = 0;
+    if (athread_spawn(qsw_mg_coarse_wide_slave, &args) != 0)
+        return QSW_STATUS_INTERNAL;
+    if (athread_join() != 0) return QSW_STATUS_INTERNAL;
+    if (args.error == 1) return QSW_STATUS_INTERNAL;
+    if (args.error == 2) return QSW_STATUS_MEMORY;
+    if (b->mpi_mode) {
+        cb = *b;
+        cb.dtype = dtype;
+        cb.dims[0] = dims[0]; cb.dims[1] = dims[1];
+        cb.dims[2] = dims[2]; cb.dims[3] = dims[3];
+        status = build_mg_full_halo(&cb, E, in, &ext, &ext_vol);
+        if (status == QSW_STATUS_OK)
+            status = mg_coarse_wide_mpi_correct(
+                &cb, E, hop_nn, hop_diag, in, out, ext, ext_vol);
+        free(ext);
+        if (status != QSW_STATUS_OK) return status;
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_coarse_bicgstab(const QswBase *b, int dtype, int E,
+                              const int dims[4], const void *sitting,
+                              const void *hop_nn, const void *hop_diag,
+                              void *x_out, const void *b_in,
+                              int max_iter, double tol, int *iters_out)
+{
+    int64_t n, i;
+    size_t csize, bytes;
+    void *mem = 0, *r, *rhat, *pvec, *v, *ss, *t, *ww;
+    qsw_acc rho, alpha, omega, rho_new, beta, den, tt;
+    double bnorm;
+    int it = 0, st;
+    if (iters_out != 0) *iters_out = 0;
+    if (b == 0 || x_out == 0 || b_in == 0 || sitting == 0 || hop_nn == 0 ||
+        E <= 0 || max_iter < 0 || !(tol > 0.0) || !isfinite(tol))
+        return QSW_STATUS_INVALID;
+    csize = (dtype == QSW_LAT_C128) ? 16u : 8u;
+    n = (int64_t)E * dims[0] * dims[1] * dims[2] * dims[3];
+    if (n <= 0 || (uint64_t)n > (uint64_t)SIZE_MAX / (csize * 7u))
+        return QSW_STATUS_MEMORY;
+    bytes = (size_t)n * csize;
+    mem = malloc(bytes * 7u);
+    if (mem == 0) return QSW_STATUS_MEMORY;
+    r = mem;
+    rhat = (char *)mem + bytes;
+    pvec = (char *)mem + 2u * bytes;
+    v = (char *)mem + 3u * bytes;
+    ss = (char *)mem + 4u * bytes;
+    t = (char *)mem + 5u * bytes;
+    ww = (char *)mem + 6u * bytes;
+    wide_zero(x_out, dtype, n);
+    wide_zero(pvec, dtype, n);
+    wide_zero(v, dtype, n);
+    wide_copy(b_in, r, dtype, n);
+    wide_copy(b_in, rhat, dtype, n);
+    bnorm = wide_norm(b_in, dtype, n);
+    if (!(bnorm > 0.0)) {
+        free(mem);
+        return QSW_STATUS_OK;
+    }
+    rho = qc_make(1.0, 0.0);
+    alpha = qc_make(1.0, 0.0);
+    omega = qc_make(1.0, 0.0);
+    for (it = 0; it < max_iter; ++it) {
+        rho_new = wide_dot(rhat, r, dtype, n);
+        if (qc_abs2(rho_new) < 1.0e-300) break;
+        beta = qc_mul(qc_div(rho_new, rho), qc_div(alpha, omega));
+        wide_copy(pvec, ww, dtype, n);
+        wide_axpy(qc_neg(omega), v, ww, dtype, n);
+        wide_copy(r, pvec, dtype, n);
+        wide_axpy(beta, ww, pvec, dtype, n);
+        st = ml_coarse_apply(b, dtype, E, dims, sitting, hop_nn, hop_diag,
+                             pvec, v);
+        if (st != QSW_STATUS_OK) { free(mem); return st; }
+        den = wide_dot(rhat, v, dtype, n);
+        if (qc_abs2(den) < 1.0e-300) break;
+        alpha = qc_div(rho_new, den);
+        wide_copy(r, ss, dtype, n);
+        wide_axpy(qc_neg(alpha), v, ss, dtype, n);
+        st = ml_coarse_apply(b, dtype, E, dims, sitting, hop_nn, hop_diag,
+                             ss, t);
+        if (st != QSW_STATUS_OK) { free(mem); return st; }
+        tt = wide_dot(t, t, dtype, n);
+        if (qc_abs2(tt) < 1.0e-300) break;
+        omega = qc_div(wide_dot(t, ss, dtype, n), tt);
+        wide_axpy(alpha, pvec, x_out, dtype, n);
+        wide_axpy(omega, ss, x_out, dtype, n);
+        wide_copy(ss, r, dtype, n);
+        wide_axpy(qc_neg(omega), t, r, dtype, n);
+        rho = rho_new;
+        if (wide_norm(r, dtype, n) / bnorm < tol) {
+            ++it;
+            break;
+        }
+    }
+    if (iters_out != 0) *iters_out = it;
+    (void)i;
+    free(mem);
+    return QSW_STATUS_OK;
+}
+
+static void mg_cheb_bounds(double ratio, double *lambda_min,
+                           double *lambda_max)
+{
+    double theta;
+    if (!isfinite(ratio) || ratio <= 0.0) ratio = 1.0;
+    *lambda_max = 8.0 * ratio;
+    if (!isfinite(*lambda_max) || *lambda_max < 1.0) *lambda_max = 1.0;
+    if (*lambda_max > 1.0e6) *lambda_max = 1.0e6;
+    *lambda_min = 0.05 * (*lambda_max);
+    theta = (*lambda_max + *lambda_min) * 0.5;
+    if (!isfinite(theta) || theta <= 0.0) {
+        *lambda_min = 0.05;
+        *lambda_max = 1.0;
+    }
+}
+
+static int ml_fine_apply(const QswMgFineOp *f, void *out, const void *in,
+                         void *tmp0, void *tmp1)
+{
+    return wide_mg_schur_raw(
+        f->b, out, in, f->clover_target, f->inv_other,
+        f->sm_clover_target, f->sm_inv_other, f->sm_inv_target,
+        f->parity, tmp0, tmp1, f->bytes);
+}
+
+static int ml_fine_mr_smooth(const QswMgFineOp *f, void *x, void *r,
+                             int steps, void *v, void *tmp0, void *tmp1)
+{
+    int k, dtype = f->b->dtype;
+    int64_t n = f->n;
+    double floor = (dtype == QSW_LAT_C128) ? 1e-40 : 1e-20;
+    for (k = 0; k < steps; ++k) {
+        qsw_acc num, vv, alpha;
+        int st = ml_fine_apply(f, v, r, tmp0, tmp1);
+        if (st != QSW_STATUS_OK) return st;
+        num = wide_dot(v, r, dtype, n);
+        vv = wide_dot(v, v, dtype, n);
+        if (!(vv.re > floor) || !qc_finite(num) || !qc_finite(vv))
+            return QSW_STATUS_OK;
+        alpha = qc_div(num, qc_make(vv.re, 0.0));
+        wide_axpy(alpha, r, x, dtype, n);
+        wide_axpy(qc_neg(alpha), v, r, dtype, n);
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_fine_cheb_smooth(const QswMgFineOp *f, void *x, void *r,
+                               int steps, void *v, void *p,
+                               void *tmp0, void *tmp1)
+{
+    int dtype = f->b->dtype, k, st;
+    int64_t n = f->n, i;
+    double rr2, ar2, ratio, lmin, lmax, theta, delta, alpha, beta;
+    if (steps <= 0) return QSW_STATUS_OK;
+    st = ml_fine_apply(f, v, r, tmp0, tmp1);
+    if (st != QSW_STATUS_OK) return st;
+    rr2 = wide_dot(r, r, dtype, n).re;
+    ar2 = wide_dot(v, v, dtype, n).re;
+    ratio = (rr2 > 0.0 && ar2 >= 0.0) ? sqrt(ar2 / rr2) : 1.0;
+    mg_cheb_bounds(ratio, &lmin, &lmax);
+    theta = (lmax + lmin) * 0.5;
+    delta = (lmax - lmin) * 0.5;
+    alpha = theta > 0.0 ? 1.0 / theta : 0.0;
+    beta = 0.0;
+    if (!isfinite(alpha) || alpha <= 0.0) {
+        alpha = 1.0 / lmax;
+        beta = 0.0;
+    }
+    wide_zero(p, dtype, n);
+    for (k = 0; k < steps; ++k) {
+        int bad = 0;
+        for (i = 0; i < n; ++i) {
+            qsw_acc ri = wide_vecc_get(r, dtype, i);
+            qsw_acc pi = wide_vecc_get(p, dtype, i);
+            qsw_acc xi = wide_vecc_get(x, dtype, i);
+            qsw_acc pn = qc_add(qc_mul(ri, qc_make(alpha, 0.0)),
+                                qc_mul(pi, qc_make(beta, 0.0)));
+            qsw_acc xn = qc_add(xi, pn);
+            if (!qc_finite(pn) || !qc_finite(xn)) { bad = 1; continue; }
+            wide_vecc_set(p, dtype, i, pn);
+            wide_vecc_set(x, dtype, i, xn);
+        }
+        if (bad) break;
+        st = ml_fine_apply(f, v, p, tmp0, tmp1);
+        if (st != QSW_STATUS_OK) return st;
+        for (i = 0; i < n; ++i) {
+            qsw_acc ri = wide_vecc_get(r, dtype, i);
+            qsw_acc vi = wide_vecc_get(v, dtype, i);
+            qsw_acc rn = qc_sub(ri, vi);
+            if (!qc_finite(rn)) { bad = 1; continue; }
+            wide_vecc_set(r, dtype, i, rn);
+        }
+        if (bad) break;
+        {
+            double t = delta * alpha * 0.5;
+            double next_beta = t * t;
+            double denom = theta - next_beta;
+            if (!isfinite(next_beta) || !isfinite(denom) || denom <= 0.0) {
+                beta = 0.0;
+                alpha = 0.8 / lmax;
+            } else {
+                beta = next_beta;
+                alpha = 1.0 / denom;
+            }
+        }
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_coarse_mr_smooth(const QswMgMlCtx *c, int level, void *x,
+                               void *r, int steps, void *v)
+{
+    int dtype = c->dtype, k;
+    int64_t n = (int64_t)c->dof[level] * c->dims[level][0] *
+                c->dims[level][1] * c->dims[level][2] * c->dims[level][3];
+    double floor = (dtype == QSW_LAT_C128) ? 1e-40 : 1e-20;
+    for (k = 0; k < steps; ++k) {
+        qsw_acc num, vv, alpha;
+        int st = ml_coarse_apply(&c->base, dtype, c->dof[level],
+                                 c->dims[level], c->sitting[level],
+                                 c->hop_nn[level], c->hop_diag[level], r, v);
+        if (st != QSW_STATUS_OK) return st;
+        num = wide_dot(v, r, dtype, n);
+        vv = wide_dot(v, v, dtype, n);
+        if (!(vv.re > floor) || !qc_finite(num) || !qc_finite(vv))
+            return QSW_STATUS_OK;
+        alpha = qc_div(num, qc_make(vv.re, 0.0));
+        wide_axpy(alpha, r, x, dtype, n);
+        wide_axpy(qc_neg(alpha), v, r, dtype, n);
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_coarse_cheb_smooth(const QswMgMlCtx *c, int level, void *x,
+                                 void *r, int steps, void *p, void *v)
+{
+    int dtype = c->dtype, k, st;
+    int64_t n = (int64_t)c->dof[level] * c->dims[level][0] *
+                c->dims[level][1] * c->dims[level][2] * c->dims[level][3];
+    int64_t i;
+    double rr2, ar2, ratio, lmin, lmax, theta, delta, alpha, beta;
+    if (steps <= 0) return QSW_STATUS_OK;
+    st = ml_coarse_apply(&c->base, dtype, c->dof[level], c->dims[level],
+                         c->sitting[level], c->hop_nn[level],
+                         c->hop_diag[level], r, v);
+    if (st != QSW_STATUS_OK) return st;
+    rr2 = wide_dot(r, r, dtype, n).re;
+    ar2 = wide_dot(v, v, dtype, n).re;
+    ratio = (rr2 > 0.0 && ar2 >= 0.0) ? sqrt(ar2 / rr2) : 1.0;
+    mg_cheb_bounds(ratio, &lmin, &lmax);
+    theta = (lmax + lmin) * 0.5;
+    delta = (lmax - lmin) * 0.5;
+    alpha = theta > 0.0 ? 1.0 / theta : 0.0;
+    beta = 0.0;
+    if (!isfinite(alpha) || alpha <= 0.0) {
+        alpha = 1.0 / lmax;
+        beta = 0.0;
+    }
+    wide_zero(p, dtype, n);
+    for (k = 0; k < steps; ++k) {
+        int bad = 0;
+        for (i = 0; i < n; ++i) {
+            qsw_acc ri = wide_vecc_get(r, dtype, i);
+            qsw_acc pi = wide_vecc_get(p, dtype, i);
+            qsw_acc xi = wide_vecc_get(x, dtype, i);
+            qsw_acc pn = qc_add(qc_mul(ri, qc_make(alpha, 0.0)),
+                                qc_mul(pi, qc_make(beta, 0.0)));
+            qsw_acc xn = qc_add(xi, pn);
+            if (!qc_finite(pn) || !qc_finite(xn)) { bad = 1; continue; }
+            wide_vecc_set(p, dtype, i, pn);
+            wide_vecc_set(x, dtype, i, xn);
+        }
+        if (bad) break;
+        st = ml_coarse_apply(&c->base, dtype, c->dof[level],
+                             c->dims[level], c->sitting[level],
+                             c->hop_nn[level], c->hop_diag[level], p, v);
+        if (st != QSW_STATUS_OK) return st;
+        for (i = 0; i < n; ++i) {
+            qsw_acc ri = wide_vecc_get(r, dtype, i);
+            qsw_acc vi = wide_vecc_get(v, dtype, i);
+            qsw_acc rn = qc_sub(ri, vi);
+            if (!qc_finite(rn)) { bad = 1; continue; }
+            wide_vecc_set(r, dtype, i, rn);
+        }
+        if (bad) break;
+        {
+            double t = delta * alpha * 0.5;
+            double next_beta = t * t;
+            double denom = theta - next_beta;
+            if (!isfinite(next_beta) || !isfinite(denom) || denom <= 0.0) {
+                beta = 0.0;
+                alpha = 0.8 / lmax;
+            } else {
+                beta = next_beta;
+                alpha = 1.0 / denom;
+            }
+        }
+    }
+    return QSW_STATUS_OK;
+}
+
+static int ml_vcycle(const QswMgMlCtx *c, const QswMgFineOp *fop,
+                     int level, void *x, const void *rhs,
+                     int nu_pre, int nu_post, int smoother_kind)
+{
+    int dtype = c->dtype;
+    size_t csize = (dtype == QSW_LAT_C128) ? 16u : 8u;
+    int64_t n = (int64_t)c->dof[level] * c->dims[level][0] *
+                c->dims[level][1] * c->dims[level][2] * c->dims[level][3];
+    size_t bytes;
+    void *r = 0, *v = 0, *p = 0, *tmp0 = 0, *tmp1 = 0;
+    int st = QSW_STATUS_OK;
+    if (n <= 0 || (uint64_t)n > (uint64_t)SIZE_MAX / csize)
+        return QSW_STATUS_MEMORY;
+    bytes = (size_t)n * csize;
+    if (level == c->num_levels - 1 && level > 0) {
+        int it = 0;
+        wide_zero(x, dtype, n);
+        st = ml_coarse_bicgstab(&c->base, dtype, c->dof[level],
+                                c->dims[level], c->sitting[level],
+                                c->hop_nn[level], c->hop_diag[level],
+                                x, rhs, c->max_iter[level], c->tol[level],
+                                &it);
+        return st;
+    }
+    if (bytes > SIZE_MAX / 5u) return QSW_STATUS_MEMORY;
+    r = malloc(bytes); v = malloc(bytes); p = malloc(bytes);
+    tmp0 = malloc(bytes); tmp1 = malloc(bytes);
+    if (r == 0 || v == 0 || p == 0 || tmp0 == 0 || tmp1 == 0) {
+        free(r); free(v); free(p); free(tmp0); free(tmp1);
+        return QSW_STATUS_MEMORY;
+    }
+    memset(x, 0, bytes);
+    memcpy(r, rhs, bytes);
+    if (nu_pre > 0) {
+        if (level == 0) {
+            if (smoother_kind == 1)
+                st = ml_fine_cheb_smooth(fop, x, r, nu_pre, v, p, tmp0, tmp1);
+            else
+                st = ml_fine_mr_smooth(fop, x, r, nu_pre, v, tmp0, tmp1);
+        } else {
+            if (smoother_kind == 1)
+                st = ml_coarse_cheb_smooth(c, level, x, r, nu_pre, p, v);
+            else
+                st = ml_coarse_mr_smooth(c, level, x, r, nu_pre, v);
+        }
+        if (st != QSW_STATUS_OK) goto done;
+    }
+    if (level < c->num_levels - 1) {
+        int child = level + 1;
+        int64_t child_n = (int64_t)c->dof[child] * c->dims[child][0] *
+                          c->dims[child][1] * c->dims[child][2] *
+                          c->dims[child][3];
+        size_t child_bytes;
+        void *child_rhs = 0, *child_x = 0;
+        if (child_n <= 0 || (uint64_t)child_n > (uint64_t)SIZE_MAX / csize) {
+            st = QSW_STATUS_MEMORY; goto done;
+        }
+        child_bytes = (size_t)child_n * csize;
+        child_rhs = calloc(1, child_bytes);
+        child_x = calloc(1, child_bytes);
+        if (child_rhs == 0 || child_x == 0) {
+            free(child_rhs); free(child_x);
+            st = QSW_STATUS_MEMORY; goto done;
+        }
+        st = spawn_mg_transfer_generic(
+            &c->base, 0, c->dof[child], c->dof[level],
+            c->dims[level][0], c->dims[level][1], c->dims[level][2],
+            c->dims[level][3], c->dims[child][0], c->dims[child][1],
+            c->dims[child][2], c->dims[child][3], c->null_vecs[child],
+            r, 0, child_rhs, 0);
+        if (st == QSW_STATUS_OK)
+            st = ml_vcycle(c, fop, child, child_x, child_rhs,
+                           nu_pre, nu_post, smoother_kind);
+        if (st == QSW_STATUS_OK)
+            st = spawn_mg_transfer_generic(
+                &c->base, 1, c->dof[child], c->dof[level],
+                c->dims[level][0], c->dims[level][1], c->dims[level][2],
+                c->dims[level][3], c->dims[child][0], c->dims[child][1],
+                c->dims[child][2], c->dims[child][3], c->null_vecs[child],
+                0, child_x, 0, v);
+        if (st == QSW_STATUS_OK)
+            wide_axpy(qc_make(1.0, 0.0), v, x, dtype, n);
+        free(child_rhs); free(child_x);
+        if (st != QSW_STATUS_OK) goto done;
+        if (nu_post > 0) {
+            memcpy(r, rhs, bytes);
+            if (level == 0) {
+                st = ml_fine_apply(fop, v, x, tmp0, tmp1);
+                if (st != QSW_STATUS_OK) goto done;
+                wide_axpy(qc_make(-1.0, 0.0), v, r, dtype, n);
+                st = ml_fine_mr_smooth(fop, x, r, nu_post, v, tmp0, tmp1);
+            } else {
+                st = ml_coarse_apply(&c->base, dtype, c->dof[level],
+                                     c->dims[level], c->sitting[level],
+                                     c->hop_nn[level], c->hop_diag[level],
+                                     x, v);
+                if (st != QSW_STATUS_OK) goto done;
+                wide_axpy(qc_make(-1.0, 0.0), v, r, dtype, n);
+                if (smoother_kind == 1)
+                    st = ml_coarse_cheb_smooth(c, level, x, r, nu_post, p, v);
+                else
+                    st = ml_coarse_mr_smooth(c, level, x, r, nu_post, v);
+            }
+            if (st != QSW_STATUS_OK) goto done;
+        }
+    }
+done:
+    free(r); free(v); free(p); free(tmp0); free(tmp1);
+    return st;
+}
+
+static int ml_gram_solve(qsw_acc *matrix, qsw_acc *rhs, qsw_acc *alpha, int n)
+{
+    int col, row, k;
+    double scale2 = 0.0;
+    if (n <= 0) return 0;
+    for (row = 0; row < n; ++row)
+        for (col = 0; col < n; ++col) {
+            double a = qc_abs2(matrix[row * n + col]);
+            if (a > scale2) scale2 = a;
+        }
+    if (!(scale2 > 0.0) || !isfinite(scale2)) return 0;
+    for (col = 0; col < n; ++col) {
+        int pivot = col;
+        double best = qc_abs2(matrix[col * n + col]);
+        for (row = col + 1; row < n; ++row) {
+            double a = qc_abs2(matrix[row * n + col]);
+            if (a > best) { best = a; pivot = row; }
+        }
+        if (!isfinite(best) || best <= 1.0e-24 * scale2) return 0;
+        if (pivot != col) {
+            for (k = col; k < n; ++k) {
+                qsw_acc tmp = matrix[col * n + k];
+                matrix[col * n + k] = matrix[pivot * n + k];
+                matrix[pivot * n + k] = tmp;
+            }
+            {
+                qsw_acc tmp = rhs[col];
+                rhs[col] = rhs[pivot];
+                rhs[pivot] = tmp;
+            }
+        }
+        for (row = col + 1; row < n; ++row) {
+            qsw_acc factor = qc_div(matrix[row * n + col],
+                                    matrix[col * n + col]);
+            if (!qc_finite(factor)) return 0;
+            for (k = col; k < n; ++k)
+                matrix[row * n + k] = qc_sub(
+                    matrix[row * n + k],
+                    qc_mul(factor, matrix[col * n + k]));
+            rhs[row] = qc_sub(rhs[row], qc_mul(factor, rhs[col]));
+        }
+    }
+    for (row = n - 1; row >= 0; --row) {
+        qsw_acc value = rhs[row];
+        for (k = row + 1; k < n; ++k)
+            value = qc_sub(value, qc_mul(matrix[row * n + k], alpha[k]));
+        if (qc_abs2(matrix[row * n + row]) == 0.0)
+            alpha[row] = qc_make(0.0, 0.0);
+        else
+            alpha[row] = qc_div(value, matrix[row * n + row]);
+        if (!qc_finite(alpha[row])) return 0;
+    }
+    return 1;
+}
+
+static int ml_solve_odd_generic(
+    long long full_out, long long full_rhs,
+    long long gauge, long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long set_ptrs, const QswBase *b_in, const QswLegacyMgArgs *a,
+    int *iterations_out, int force_fgmres)
+{
+    const int32_t *p = a->p;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswMgMlCtx c;
+    QswMgFineOp fop;
+    QswBase b = *b_in;
+    int dtype = b.dtype;
+    int parity = p[QSW_PARITY];
+    size_t csize = (dtype == QSW_LAT_C128) ? 16u : 8u;
+    int64_t fine_n = (int64_t)12 * b.half_sites;
+    size_t fine_bytes;
+    int status = QSW_STATUS_OK;
+    if (iterations_out != 0) *iterations_out = 0;
+    if (parity != 0 && parity != 1) return QSW_STATUS_INVALID;
+    if (fine_n <= 0 || (uint64_t)fine_n > (uint64_t)SIZE_MAX / csize)
+        return QSW_STATUS_MEMORY;
+    fine_bytes = (size_t)fine_n * csize;
+    b.gauge = (const void *)(intptr_t)gauge;
+    status = ml_ctx_build(&b, p, s, a->coarse_tol, a->coarse_max_iter, &c);
+    if (status != QSW_STATUS_OK) return status;
+    fop.b = &b;
+    fop.parity = parity;
+    fop.clover_target = parity == 0 ? (const void *)(intptr_t)clover_ee
+                                    : (const void *)(intptr_t)clover_oo;
+    fop.inv_other = parity == 0 ? (const void *)(intptr_t)clover_oo_inv
+                                : (const void *)(intptr_t)clover_ee_inv;
+    fop.sm_clover_target = 0;
+    fop.sm_inv_other = 0;
+    fop.sm_inv_target = 0;
+    fop.n = fine_n;
+    fop.bytes = fine_bytes;
+
+    if (force_fgmres || a->outer_kind == 0) {
+        /* Generic FGMRES(restart) + recursive V-cycle preconditioner. */
+        int restart = a->restart > 0 ? a->restart : 10;
+        int max_iter = a->max_iter;
+        int num_iter = 0, conv = 0, inner, col, row, cycle;
+        int64_t i;
+        size_t total_bytes;
+        char *mem = 0, *Vbase, *Zbase;
+        void *rvec, *wvec, *xvec, *tmp0, *tmp1;
+        qsw_acc *H = 0, *cs = 0, *sn = 0, *g = 0, *y = 0;
+        double bnorm, residual, target, beta, next_norm, denom_d;
+        double eps = (dtype == QSW_LAT_C64) ? 1e-20 : 1e-30;
+        if (restart <= 0 || max_iter <= 0 || !(a->tol > 0.0) ||
+            a->tol >= 1.0 || a->nu_pre < 0 || a->nu_post < 0)
+            return QSW_STATUS_INVALID;
+        if ((uint64_t)fine_n >
+            (uint64_t)SIZE_MAX / (uint64_t)(2 * restart + 6)) {
+            return QSW_STATUS_MEMORY;
+        }
+        if (fine_bytes > SIZE_MAX / (size_t)(2 * restart + 6))
+            return QSW_STATUS_MEMORY;
+        total_bytes = fine_bytes * (size_t)(2 * restart + 6);
+        mem = (char *)malloc(total_bytes);
+        if (mem == 0) return QSW_STATUS_MEMORY;
+        Vbase = mem;
+        Zbase = Vbase + (size_t)(restart + 1) * fine_bytes;
+        rvec = Zbase + (size_t)restart * fine_bytes;
+        wvec = (char *)rvec + fine_bytes;
+        xvec = (char *)wvec + fine_bytes;
+        tmp0 = (char *)xvec + fine_bytes;
+        tmp1 = (char *)tmp0 + fine_bytes;
+        H = (qsw_acc *)calloc((size_t)(restart + 1) * (size_t)restart,
+                              sizeof(qsw_acc));
+        cs = (qsw_acc *)malloc((size_t)restart * sizeof(qsw_acc));
+        sn = (qsw_acc *)malloc((size_t)restart * sizeof(qsw_acc));
+        g = (qsw_acc *)malloc((size_t)(restart + 1) * sizeof(qsw_acc));
+        y = (qsw_acc *)malloc((size_t)(restart + 1) * sizeof(qsw_acc));
+        if (H == 0 || cs == 0 || sn == 0 || g == 0 || y == 0) {
+            status = QSW_STATUS_MEMORY;
+            goto fgmres_done;
+        }
+        status = wide_mg_prepare_raw(
+            &b, rvec, (const void *)(intptr_t)full_rhs, fop.inv_other,
+            parity, tmp0, tmp1, fine_bytes);
+        if (status != QSW_STATUS_OK) goto fgmres_done;
+        bnorm = wide_norm(rvec, dtype, fine_n);
+        if (p[QSW_USE_INITIAL_GUESS] != 0) {
+            const void *initial = (const char *)(intptr_t)full_out +
+                                  (size_t)parity * fine_bytes;
+            wide_copy(initial, xvec, dtype, fine_n);
+        } else {
+            wide_zero(xvec, dtype, fine_n);
+        }
+        status = ml_fine_apply(&fop, wvec, xvec, tmp0, tmp1);
+        if (status != QSW_STATUS_OK) goto fgmres_done;
+        status = wide_mg_prepare_raw(
+            &b, rvec, (const void *)(intptr_t)full_rhs, fop.inv_other,
+            parity, tmp0, tmp1, fine_bytes);
+        if (status != QSW_STATUS_OK) goto fgmres_done;
+        wide_axpy(qc_make(-1.0, 0.0), wvec, rvec, dtype, fine_n);
+        residual = wide_norm(rvec, dtype, fine_n);
+        if (!(bnorm > 0.0)) {
+            wide_zero(xvec, dtype, fine_n);
+            residual = 0.0;
+            num_iter = 0;
+            conv = 1;
+        }
+        target = a->tol * bnorm;
+        if (!conv) conv = residual <= target;
+        while (!conv && num_iter < max_iter) {
+            void *V0 = Vbase;
+            inner = 0;
+            beta = residual;
+            if (!(beta > 0.0) || !isfinite(beta)) {
+                status = QSW_STATUS_INTERNAL;
+                goto fgmres_done;
+            }
+            wide_copy(rvec, V0, dtype, fine_n);
+            ml_vscale(V0, qc_make(1.0 / beta, 0.0), dtype, fine_n);
+            memset(H, 0, (size_t)(restart + 1) * (size_t)restart *
+                   sizeof(qsw_acc));
+            for (i = 0; i < restart; ++i) {
+                cs[i] = qc_make(1.0, 0.0);
+                sn[i] = qc_make(0.0, 0.0);
+                y[i] = qc_make(0.0, 0.0);
+            }
+            for (i = 0; i <= restart; ++i) g[i] = qc_make(0.0, 0.0);
+            g[0] = qc_make(beta, 0.0);
+            cycle = restart;
+            if (cycle > max_iter - num_iter) cycle = max_iter - num_iter;
+            for (col = 0; col < cycle; ++col) {
+                void *Vcol = Vbase + (size_t)col * fine_bytes;
+                void *Zcol = Zbase + (size_t)col * fine_bytes;
+                void *Vnext = Vbase + (size_t)(col + 1) * fine_bytes;
+                qsw_acc diagonal, next_h, old_g;
+                status = ml_vcycle(&c, &fop, 0, Zcol, Vcol,
+                                   a->nu_pre, a->nu_post, a->smoother_kind);
+                if (status != QSW_STATUS_OK) goto fgmres_done;
+                status = ml_fine_apply(&fop, wvec, Zcol, tmp0, tmp1);
+                if (status != QSW_STATUS_OK) goto fgmres_done;
+                for (row = 0; row <= col; ++row) {
+                    void *Vrow = Vbase + (size_t)row * fine_bytes;
+                    qsw_acc coeff = wide_dot(Vrow, wvec, dtype, fine_n);
+                    H[(size_t)row * restart + col] = coeff;
+                    wide_axpy(qc_neg(coeff), Vrow, wvec, dtype, fine_n);
+                }
+                next_norm = wide_norm(wvec, dtype, fine_n);
+                H[(size_t)(col + 1) * restart + col] =
+                    qc_make(next_norm, 0.0);
+                if (next_norm > eps) {
+                    wide_copy(wvec, Vnext, dtype, fine_n);
+                    ml_vscale(Vnext, qc_make(1.0 / next_norm, 0.0),
+                              dtype, fine_n);
+                } else {
+                    wide_zero(Vnext, dtype, fine_n);
+                }
+                for (row = 0; row < col; ++row) {
+                    qsw_acc upper = H[(size_t)row * restart + col];
+                    qsw_acc lower = H[(size_t)(row + 1) * restart + col];
+                    H[(size_t)row * restart + col] = qc_add(
+                        qc_mul(qc_conj(cs[row]), upper),
+                        qc_mul(qc_conj(sn[row]), lower));
+                    H[(size_t)(row + 1) * restart + col] = qc_add(
+                        qc_mul(qc_neg(sn[row]), upper),
+                        qc_mul(cs[row], lower));
+                }
+                diagonal = H[(size_t)col * restart + col];
+                next_h = H[(size_t)(col + 1) * restart + col];
+                denom_d = sqrt(qc_abs2(diagonal) + qc_abs2(next_h));
+                if (denom_d > 0.0) {
+                    qsw_acc invd = qc_make(1.0 / denom_d, 0.0);
+                    sn[col] = qc_mul(next_h, invd);
+                    cs[col] = qc_mul(diagonal, invd);
+                    H[(size_t)col * restart + col] = qc_add(
+                        qc_mul(qc_conj(cs[col]), diagonal),
+                        qc_mul(qc_conj(sn[col]), next_h));
+                    H[(size_t)(col + 1) * restart + col] =
+                        qc_make(0.0, 0.0);
+                }
+                old_g = g[col];
+                g[col + 1] = qc_mul(qc_neg(sn[col]), old_g);
+                g[col] = qc_mul(qc_conj(cs[col]), old_g);
+                ++num_iter;
+                inner = col + 1;
+                if (sqrt(qc_abs2(g[col + 1])) <= target ||
+                    next_norm <= eps)
+                    break;
+            }
+            if (inner <= 0) {
+                status = QSW_STATUS_INTERNAL;
+                goto fgmres_done;
+            }
+            for (row = inner - 1; row >= 0; --row) {
+                qsw_acc value = g[row], diagonal2;
+                for (col = row + 1; col < inner; ++col)
+                    value = qc_sub(value, qc_mul(
+                        H[(size_t)row * restart + col], y[col]));
+                diagonal2 = H[(size_t)row * restart + row];
+                y[row] = qc_abs2(diagonal2) == 0.0 ? qc_make(0.0, 0.0)
+                                                   : qc_div(value, diagonal2);
+            }
+            for (col = 0; col < inner; ++col) {
+                void *Zcol = Zbase + (size_t)col * fine_bytes;
+                wide_axpy(y[col], Zcol, xvec, dtype, fine_n);
+            }
+            status = ml_fine_apply(&fop, wvec, xvec, tmp0, tmp1);
+            if (status != QSW_STATUS_OK) goto fgmres_done;
+            status = wide_mg_prepare_raw(
+                &b, rvec, (const void *)(intptr_t)full_rhs, fop.inv_other,
+                parity, tmp0, tmp1, fine_bytes);
+            if (status != QSW_STATUS_OK) goto fgmres_done;
+            wide_axpy(qc_make(-1.0, 0.0), wvec, rvec, dtype, fine_n);
+            residual = wide_norm(rvec, dtype, fine_n);
+            conv = residual <= target;
+        }
+        if (iterations_out != 0) *iterations_out = num_iter;
+        if (!conv || !isfinite(residual)) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n Legacy-MG FGMRES did not "
+                    "converge: its=%d fres=%.6e tol=%.3e max_iter=%d\n",
+                    num_iter, residual, a->tol, max_iter);
+            status = QSW_STATUS_INTERNAL;
+            goto fgmres_done;
+        }
+        status = strict_fine_reconstruct_raw(
+            &b, (void *)(intptr_t)full_out,
+            (const void *)(intptr_t)full_rhs, xvec,
+            (const void *)(intptr_t)clover_ee_inv,
+            (const void *)(intptr_t)clover_oo_inv, parity, tmp0, tmp1,
+            fine_bytes);
+fgmres_done:
+        free(H); free(cs); free(sn); free(g); free(y);
+        free(mem);
+        return status;
+    }
+
+    /* CA-GCR outer with block_dim directions per block. */
+    {
+        int block_dim = a->ca_gcr_block_dim > 0 ? a->ca_gcr_block_dim : 4;
+        int max_iter = a->max_iter;
+        int total = 0, fallback = 0, q, j, kk, row, col, sk;
+        int64_t i;
+        size_t total_bytes;
+        char *mem = 0, *raw_base, *image_base, *corr_base;
+        void *prep = 0, *r = 0, *x = 0, *w = 0, *tmp0 = 0, *tmp1 = 0;
+        qsw_acc *gram = 0, *rhs_g = 0, *alpha = 0, *submat = 0, *subrhs = 0;
+        double bnorm, residual, target;
+        if (block_dim < 1 || block_dim > 16 || max_iter <= 0 ||
+            !(a->tol > 0.0) || a->tol >= 1.0)
+            return QSW_STATUS_INVALID;
+        if (fine_bytes > SIZE_MAX / (size_t)(3 * block_dim + 6))
+            return QSW_STATUS_MEMORY;
+        total_bytes = fine_bytes * (size_t)(3 * block_dim + 6);
+        mem = (char *)malloc(total_bytes);
+        if (mem == 0) return QSW_STATUS_MEMORY;
+        raw_base = mem;
+        image_base = raw_base + (size_t)block_dim * fine_bytes;
+        corr_base = image_base + (size_t)block_dim * fine_bytes;
+        prep = corr_base + (size_t)block_dim * fine_bytes;
+        r = (char *)prep + fine_bytes;
+        x = (char *)r + fine_bytes;
+        w = (char *)x + fine_bytes;
+        tmp0 = (char *)w + fine_bytes;
+        tmp1 = (char *)tmp0 + fine_bytes;
+        gram = (qsw_acc *)malloc((size_t)block_dim * block_dim *
+                                 sizeof(qsw_acc));
+        rhs_g = (qsw_acc *)malloc((size_t)block_dim * sizeof(qsw_acc));
+        alpha = (qsw_acc *)malloc((size_t)block_dim * sizeof(qsw_acc));
+        submat = (qsw_acc *)malloc((size_t)block_dim * block_dim *
+                                   sizeof(qsw_acc));
+        subrhs = (qsw_acc *)malloc((size_t)block_dim * sizeof(qsw_acc));
+        if (gram == 0 || rhs_g == 0 || alpha == 0 || submat == 0 ||
+            subrhs == 0) {
+            status = QSW_STATUS_MEMORY;
+            goto gcr_done;
+        }
+        status = wide_mg_prepare_raw(
+            &b, prep, (const void *)(intptr_t)full_rhs, fop.inv_other,
+            parity, tmp0, tmp1, fine_bytes);
+        if (status != QSW_STATUS_OK) goto gcr_done;
+        bnorm = wide_norm(prep, dtype, fine_n);
+        if (p[QSW_USE_INITIAL_GUESS] != 0) {
+            const void *initial = (const char *)(intptr_t)full_out +
+                                  (size_t)parity * fine_bytes;
+            wide_copy(initial, x, dtype, fine_n);
+        } else {
+            wide_zero(x, dtype, fine_n);
+        }
+        status = ml_fine_apply(&fop, w, x, tmp0, tmp1);
+        if (status != QSW_STATUS_OK) goto gcr_done;
+        wide_copy(prep, r, dtype, fine_n);
+        wide_axpy(qc_make(-1.0, 0.0), w, r, dtype, fine_n);
+        residual = wide_norm(r, dtype, fine_n);
+        if (!(bnorm > 0.0)) {
+            wide_zero(x, dtype, fine_n);
+            residual = 0.0;
+            total = 0;
+        }
+        target = a->tol * bnorm;
+        while (total < max_iter && isfinite(residual) &&
+               residual > target && !fallback) {
+            int remaining = max_iter - total;
+            int m = block_dim < remaining ? block_dim : remaining;
+            double floor = 1e-12 * (bnorm > 1e-30 ? bnorm : 1e-30);
+            void *raw0 = raw_base;
+            wide_copy(r, raw0, dtype, fine_n);
+            for (j = 0; j < m; ++j) {
+                void *rawj = raw_base + (size_t)j * fine_bytes;
+                void *imgj = image_base + (size_t)j * fine_bytes;
+                status = ml_fine_apply(&fop, imgj, rawj, tmp0, tmp1);
+                if (status != QSW_STATUS_OK) goto gcr_done;
+                if (j + 1 < m) {
+                    void *rawn = raw_base + (size_t)(j + 1) * fine_bytes;
+                    wide_copy(imgj, rawn, dtype, fine_n);
+                }
+            }
+            kk = 0;
+            for (j = 0; j < m; ++j) {
+                void *rawj = raw_base + (size_t)j * fine_bytes;
+                void *imgj = image_base + (size_t)j * fine_bytes;
+                for (i = 0; i < kk; ++i) {
+                    void *rawi = raw_base + (size_t)i * fine_bytes;
+                    qsw_acc hij = wide_dot(rawi, rawj, dtype, fine_n);
+                    if (!qc_finite(hij)) { fallback = 1; break; }
+                    wide_axpy(qc_neg(hij), rawi, rawj, dtype, fine_n);
+                }
+                if (fallback) break;
+                {
+                    double qnorm = wide_norm(rawj, dtype, fine_n);
+                    if (!isfinite(qnorm) || qnorm <= floor) break;
+                    ml_vscale(rawj, qc_make(1.0 / qnorm, 0.0), dtype, fine_n);
+                    ml_vscale(imgj, qc_make(1.0 / qnorm, 0.0), dtype, fine_n);
+                }
+                for (i = 0; i < kk; ++i) {
+                    void *rawi = raw_base + (size_t)i * fine_bytes;
+                    void *imgi = image_base + (size_t)i * fine_bytes;
+                    qsw_acc hij = wide_dot(rawi, rawj, dtype, fine_n);
+                    if (!qc_finite(hij)) { fallback = 1; break; }
+                    wide_axpy(qc_neg(hij), rawi, rawj, dtype, fine_n);
+                    wide_axpy(qc_neg(hij), imgi, imgj, dtype, fine_n);
+                }
+                if (fallback) break;
+                ++kk;
+            }
+            if (kk == 0) fallback = 1;
+            if (fallback) break;
+            for (j = 0; j < kk; ++j) {
+                void *rawj = raw_base + (size_t)j * fine_bytes;
+                void *corrj = corr_base + (size_t)j * fine_bytes;
+                void *imgj = image_base + (size_t)j * fine_bytes;
+                status = ml_vcycle(&c, &fop, 0, corrj, rawj,
+                                   a->nu_pre, a->nu_post, a->smoother_kind);
+                if (status != QSW_STATUS_OK) goto gcr_done;
+                status = ml_fine_apply(&fop, imgj, corrj, tmp0, tmp1);
+                if (status != QSW_STATUS_OK) goto gcr_done;
+            }
+            q = 0;
+            for (j = 0; j < kk; ++j) {
+                void *imgj = image_base + (size_t)j * fine_bytes;
+                void *corrj = corr_base + (size_t)j * fine_bytes;
+                for (i = 0; i < q; ++i) {
+                    void *imgi = image_base + (size_t)i * fine_bytes;
+                    void *corri = corr_base + (size_t)i * fine_bytes;
+                    qsw_acc hij = wide_dot(imgi, imgj, dtype, fine_n);
+                    if (!qc_finite(hij)) { fallback = 1; break; }
+                    wide_axpy(qc_neg(hij), imgi, imgj, dtype, fine_n);
+                    wide_axpy(qc_neg(hij), corri, corrj, dtype, fine_n);
+                }
+                if (fallback) break;
+                {
+                    double qnorm = wide_norm(imgj, dtype, fine_n);
+                    if (!isfinite(qnorm)) { fallback = 1; break; }
+                    if (qnorm <= floor) break;
+                    ml_vscale(imgj, qc_make(1.0 / qnorm, 0.0), dtype, fine_n);
+                    ml_vscale(corrj, qc_make(1.0 / qnorm, 0.0), dtype, fine_n);
+                }
+                ++q;
+            }
+            if (q == 0) fallback = 1;
+            if (fallback) break;
+            for (i = 0; i < q; ++i) {
+                void *imgi = image_base + (size_t)i * fine_bytes;
+                rhs_g[i] = wide_dot(imgi, r, dtype, fine_n);
+                for (j = 0; j < q; ++j) {
+                    void *imgj = image_base + (size_t)j * fine_bytes;
+                    gram[i * q + j] = wide_dot(imgi, imgj, dtype, fine_n);
+                }
+            }
+            sk = q;
+            while (sk > 0) {
+                int got;
+                for (i = 0; i < sk; ++i) {
+                    subrhs[i] = rhs_g[i];
+                    for (j = 0; j < sk; ++j)
+                        submat[i * sk + j] = gram[i * q + j];
+                }
+                got = ml_gram_solve(submat, subrhs, alpha, sk);
+                if (got) break;
+                --sk;
+            }
+            if (sk == 0) { fallback = 1; break; }
+            for (i = 0; i < sk; ++i) {
+                void *corri = corr_base + (size_t)i * fine_bytes;
+                wide_axpy(alpha[i], corri, x, dtype, fine_n);
+            }
+            status = ml_fine_apply(&fop, w, x, tmp0, tmp1);
+            if (status != QSW_STATUS_OK) goto gcr_done;
+            wide_copy(prep, r, dtype, fine_n);
+            wide_axpy(qc_make(-1.0, 0.0), w, r, dtype, fine_n);
+            residual = wide_norm(r, dtype, fine_n);
+            total += m;
+            if (!isfinite(residual)) { fallback = 1; break; }
+        }
+        if (fallback) {
+            free(gram); free(rhs_g); free(alpha); free(submat); free(subrhs);
+            free(mem);
+            return ml_solve_odd_generic(
+                full_out, full_rhs, gauge, clover_ee, clover_oo,
+                clover_ee_inv, clover_oo_inv, set_ptrs, b_in, a,
+                iterations_out, 1);
+        }
+        if (iterations_out != 0) *iterations_out = total;
+        if (!isfinite(residual) || (bnorm > 0.0 && residual > target)) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n Legacy-MG CA-GCR did not "
+                    "converge: its=%d fres=%.6e tol=%.3e max_iter=%d\n",
+                    total, residual, a->tol, max_iter);
+            status = QSW_STATUS_INTERNAL;
+            goto gcr_done;
+        }
+        status = strict_fine_reconstruct_raw(
+            &b, (void *)(intptr_t)full_out,
+            (const void *)(intptr_t)full_rhs, x,
+            (const void *)(intptr_t)clover_ee_inv,
+            (const void *)(intptr_t)clover_oo_inv, parity, tmp0, tmp1,
+            fine_bytes);
+gcr_done:
+        free(gram); free(rhs_g); free(alpha); free(submat); free(subrhs);
+        free(mem);
+        return status;
+    }
+}
+
+
+/* Build null vectors for a generic coarse transition (levels>=3) using
+ * inverse iteration with the parent 33-point coarse operator and the native
+ * block-local CGS2 orthogonalizer.  Output flat layout
+ * [E][e][Xf][Yf][Zf][Tf] matches both the native transfer kernel and the
+ * blocked HDF5 cache layout. */
+QSW_API int applyMultigridBuildTransitionNullVectorsQsw(
+    long long blocked_out, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int nv_iters, unsigned long long seed, double nv_tol)
+{
+    const int32_t *p = (const int32_t *)(intptr_t)params;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswBase b, cb;
+    int status, dtype, round, col, max_iter = 200;
+    int64_t parent_n, col_bytes;
+    size_t csize, bytes;
+    void *flat = 0, *col_in = 0, *col_out = 0;
+    int dims[4];
+    if (blocked_out == 0 || sitting == 0 || hop_nn == 0 || p == 0 ||
+        s == 0 || E <= 0 || e <= 0 ||
+        Xf <= 0 || Yf <= 0 || Zf <= 0 || Tf <= 0 ||
+        Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0 ||
+        Xf % Xc || Yf % Yc || Zf % Zc || Tf % Tc ||
+        nv_iters < 0 || !(nv_tol > 0.0) || !isfinite(nv_tol))
+        return QSW_STATUS_INVALID;
+    {
+        uint64_t need = (uint64_t)e * (uint64_t)Tf * (uint64_t)Xf *
+                        (uint64_t)Yf * (uint64_t)Zf;
+        if (need > (uint64_t)SIZE_MAX / 4u ||
+            (uint64_t)E * (uint64_t)e > (uint64_t)SIZE_MAX / 8u)
+            return QSW_STATUS_MEMORY;
+    }
+    status = resolve_mg_state(p, s, &b);
+    if (status != QSW_STATUS_OK) return status;
+    dtype = b.dtype;
+    csize = (dtype == QSW_LAT_C128) ? 16u : 8u;
+    parent_n = (int64_t)e * Xf * Yf * Zf * Tf;
+    col_bytes = parent_n * (int64_t)csize;
+    if (parent_n <= 0 || col_bytes <= 0 ||
+        (uint64_t)E > (uint64_t)SIZE_MAX / (uint64_t)col_bytes)
+        return QSW_STATUS_MEMORY;
+    bytes = (size_t)col_bytes;
+    flat = malloc((size_t)E * bytes);
+    col_in = malloc(bytes);
+    col_out = malloc(bytes);
+    if (flat == 0 || col_in == 0 || col_out == 0) {
+        free(flat); free(col_in); free(col_out);
+        return QSW_STATUS_MEMORY;
+    }
+    cb = b;
+    cb.dtype = dtype;
+    cb.dims[0] = Xf; cb.dims[1] = Yf;
+    cb.dims[2] = Zf; cb.dims[3] = Tf;
+    dims[0] = Xf; dims[1] = Yf; dims[2] = Zf; dims[3] = Tf;
+    if (p[QSW_MAX_ITER] > 0) max_iter = p[QSW_MAX_ITER];
+    /* Deterministic complex Gaussian initial columns. */
+    for (col = 0; col < E; ++col) {
+        uint64_t state = seed ^ (uint64_t)(0x9e3779b97f4a7c15ULL *
+                                           (uint64_t)(col + 1));
+        int64_t k;
+        if (state == 0) state = UINT64_C(88172645463325252);
+        for (k = 0; k < parent_n; ++k)
+            wide_vecc_set((char *)flat + (size_t)col * bytes, dtype, k,
+                          nv_gauss(&state));
+    }
+    for (round = 0; round < nv_iters; ++round) {
+        void *dest = (round + 1 < nv_iters) ? flat
+                                            : (void *)(intptr_t)blocked_out;
+        for (col = 0; col < E; ++col) {
+            int it = 0;
+            memcpy(col_in, (char *)flat + (size_t)col * bytes, bytes);
+            status = ml_coarse_bicgstab(
+                &cb, dtype, e, dims,
+                (const void *)(intptr_t)sitting,
+                (const void *)(intptr_t)hop_nn,
+                (const void *)(intptr_t)hop_diag,
+                col_out, col_in, max_iter, nv_tol, &it);
+            if (status != QSW_STATUS_OK) goto done;
+            memcpy((char *)flat + (size_t)col * bytes, col_out, bytes);
+        }
+        status = applyMultigridLocalOrthogonalizeQsw(
+            (long long)(intptr_t)flat, (long long)(intptr_t)dest,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, dtype);
+        if (status != QSW_STATUS_OK) goto done;
+    }
+    if (nv_iters == 0)
+        status = applyMultigridLocalOrthogonalizeQsw(
+            (long long)(intptr_t)flat, blocked_out,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc, dtype);
+done:
+    free(flat); free(col_in); free(col_out);
+    return status;
 }
 
 static int legacy_mg_full_true_residual(
@@ -12021,26 +13225,48 @@ static int legacy_mg_solve_full(
     if ((a.nu_pre < 0) || (a.nu_post < 0) || a.coarse_max_iter < 0)
         return QSW_STATUS_INVALID;
     b.gauge = (const void *)(intptr_t)gauge;
-    status = applyCloverWideMgFgmresQsw(
-        fermion_out, fermion_in, gauge, clover_ee, clover_oo,
-        clover_ee_inv, clover_oo_inv,
-        s[QSW_SET_PTRS_COARSE_BASE + 0],
-        s[QSW_SET_PTRS_COARSE_BASE + 3],
-        s[QSW_SET_PTRS_COARSE_BASE + 1],
-        s[QSW_SET_PTRS_COARSE_BASE + 2],
-        set_ptrs, (long long)(intptr_t)a.p,
-        a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc, a.Tc,
-        a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
-        a.coarse_max_iter, a.coarse_tol,
-        &iterations, &converged, &fres, &allocated);
-    if (status != QSW_STATUS_OK) return status;
-    if (!converged || !isfinite(fres)) {
-        fprintf(stderr,
-                "PYQSW::CLOVER_MULTIGRID:\n "
-                "Legacy-MG FGMRES did not converge: its=%d fres=%.6e "
-                "tol=%.3e max_iter=%d\n",
-                iterations, fres, a.tol, a.max_iter);
-        return QSW_STATUS_INTERNAL;
+    {
+        int fast_default = (a.num_levels == 2 && a.outer_kind == 0 &&
+                            a.smoother_kind == 0);
+        if (a.mixed_coarse && !fast_default) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n "
+                    "mixed-precision Legacy-MG currently supports the default "
+                    "2-level FGMRES+MR path only; CA-GCR/Chebyshev/levels>2 "
+                    "mixed combinations are fail-closed\n");
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        if (fast_default) {
+            status = applyCloverWideMgFgmresQsw(
+                fermion_out, fermion_in, gauge, clover_ee, clover_oo,
+                clover_ee_inv, clover_oo_inv,
+                s[QSW_SET_PTRS_COARSE_BASE + 0],
+                s[QSW_SET_PTRS_COARSE_BASE + 3],
+                s[QSW_SET_PTRS_COARSE_BASE + 1],
+                s[QSW_SET_PTRS_COARSE_BASE + 2],
+                set_ptrs, (long long)(intptr_t)a.p,
+                a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc, a.Tc,
+                a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
+                a.coarse_max_iter, a.coarse_tol,
+                &iterations, &converged, &fres, &allocated);
+            if (status != QSW_STATUS_OK) return status;
+            if (!converged || !isfinite(fres)) {
+                fprintf(stderr,
+                        "PYQSW::CLOVER_MULTIGRID:\n "
+                        "Legacy-MG FGMRES did not converge: its=%d fres=%.6e "
+                        "tol=%.3e max_iter=%d\n",
+                        iterations, fres, a.tol, a.max_iter);
+                return QSW_STATUS_INTERNAL;
+            }
+        } else {
+            status = ml_solve_odd_generic(
+                fermion_out, fermion_in, gauge, clover_ee, clover_oo,
+                clover_ee_inv, clover_oo_inv, set_ptrs, &b, &a,
+                &iterations, 0);
+            if (status != QSW_STATUS_OK) return status;
+            converged = 1;
+            fres = 0.0;
+        }
     }
     status = legacy_mg_full_true_residual(
         &b, a.p, s, gauge, clover_ee, clover_oo, clover_ee_inv,
@@ -12122,16 +13348,44 @@ static int legacy_mg_vcycle_odd(const QswCloverMgEntry *e,
         free(mem);
         return status;
     }
-    if (p[QSW_MG_NUM_LEVEL] != 2) {
+    if (p[QSW_MG_NUM_LEVEL] > 5) {
         fprintf(stderr,
                 "PYQSW::CLOVER_MULTIGRID:\n "
-                "persistent Legacy-MG V-cycle supports levels=2 (got %d)\n",
+                "persistent Legacy-MG V-cycle supports levels 2..5 (got %d)\n",
                 p[QSW_MG_NUM_LEVEL]);
         return QSW_STATUS_UNSUPPORTED;
     }
     status = legacy_mg_prepare(p, s, &b, &a);
     if (status != QSW_STATUS_OK) return status;
     b.gauge = e->gauge;
+    if (a.num_levels > 2 || a.outer_kind != 0 || a.smoother_kind != 0) {
+        QswMgMlCtx c;
+        QswMgFineOp fop;
+        int64_t fine_n2 = (int64_t)12 * b.half_sites;
+        size_t csize2 = (b.dtype == QSW_LAT_C128) ? 16u : 8u;
+        if (a.mixed_coarse) {
+            fprintf(stderr,
+                    "PYQSW::CLOVER_MULTIGRID:\n mixed coarse preconditioner "
+                    "supports the default 2-level FGMRES+MR path only\n");
+            return QSW_STATUS_UNSUPPORTED;
+        }
+        if (fine_n2 <= 0 || (uint64_t)fine_n2 > (uint64_t)SIZE_MAX / csize2)
+            return QSW_STATUS_MEMORY;
+        status = ml_ctx_build(&b, a.p, s, a.coarse_tol, a.coarse_max_iter, &c);
+        if (status != QSW_STATUS_OK) return status;
+        fop.b = &b;
+        fop.parity = 1;
+        fop.clover_target = e->clover_oo;
+        fop.inv_other = e->clover_ee_inv;
+        fop.sm_clover_target = 0;
+        fop.sm_inv_other = 0;
+        fop.sm_inv_target = 0;
+        fop.n = fine_n2;
+        fop.bytes = (size_t)fine_n2 * csize2;
+        return ml_vcycle(&c, &fop, 0, (void *)(intptr_t)fermion_out,
+                         (const void *)(intptr_t)fermion_in,
+                         a.nu_pre, a.nu_post, a.smoother_kind);
+    }
     fine_n = (int64_t)12 * b.half_sites;
     coarse_n = (int64_t)a.E * a.Xc * a.Yc * a.Zc * a.Tc;
     if (a.mixed_coarse) {
@@ -12470,6 +13724,13 @@ QSW_API int applyCloverMultigridMultiRhsQsw(
         if ((uint64_t)n_rhs > (uint64_t)SIZE_MAX / full_bytes) return 2;
         if (a.mixed_coarse) {
             int its[16], conv[16];
+            if (a.num_levels != 2 || a.outer_kind != 0 ||
+                a.smoother_kind != 0) {
+                fprintf(stderr,
+                        "PYQSW::CLOVER_MULTIGRID:\n mixed multi-RHS batch "
+                        "supports the default 2-level FGMRES+MR path only\n");
+                return QSW_STATUS_UNSUPPORTED;
+            }
             double fres[16], rel[16];
             unsigned long long alloc = 0;
             char *rhs_batch, *out_batch;

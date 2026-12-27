@@ -145,14 +145,35 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
         self.assertEqual(raw & 0xffff, 3)
         self.assertEqual((raw >> 16) & 0xff, 7)
         self.assertEqual(pre, 4)
+        # CA-GCR outer and Chebyshev smoother encodings (G2.2).
+        raw, pre = encode("ca-gcr", "default", None, None)
+        self.assertEqual(raw & 0xffff, 10)
+        self.assertEqual((raw >> 16) & 0xff, 21)
+        self.assertEqual(pre, -1)
+        raw, pre = encode("fgmres", "chebyshev", None, None)
+        self.assertEqual(raw & 0xffff, 5)
+        self.assertEqual((raw >> 16) & 0xff, 21)
+        self.assertEqual(pre, -1)
+        raw, pre = encode("ca-gcr", "chebyshev", 4, 6,
+                          ca_gcr_block_dim=2)
+        self.assertEqual(raw & 0xffff, 12)
+        self.assertEqual((raw >> 16) & 0xff, 7)
+        self.assertEqual((raw >> 24) & 0xff, 2)
+        self.assertEqual(pre, 4)
+        raw, pre = encode("bicgstab", "chebyshev", 0, 4)
+        self.assertEqual(raw & 0xffff, 5)
+        self.assertEqual((raw >> 16) & 0xff, 5)
+        self.assertEqual(pre, -1)
         with self.assertRaises(NotImplementedError):
-            encode("ca-gcr", "default", None, None)
+            encode("chebyshev", "mr", None, None)
         with self.assertRaises(NotImplementedError):
-            encode("fgmres", "chebyshev", None, None)
+            encode("fgmres", "unknown", None, None)
         with self.assertRaises(ValueError):
             encode("fgmres", "mr", 0, 255)
         with self.assertRaises(ValueError):
             encode("fgmres", "mr", -1, 20)
+        with self.assertRaises(ValueError):
+            encode("ca-gcr", "mr", 0, 20, ca_gcr_block_dim=17)
 
     def test_cli_diagnostics_collect_and_selftest_contract(self):
         from pyqsw.__main__ import _selftest_exit_code, collect
@@ -712,6 +733,157 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             self.assertFalse(entry["available"])
             self.assertEqual(entry["status"], "N/A")
             self.assertIn("N/A", entry["reason"])
+
+    def test_qsw_coarse_asset_mapping_and_cache_identity_contract(self):
+        import tempfile
+        from pathlib import Path as _Path
+        from types import SimpleNamespace
+        from pyqsw.qsw.mrhs import _load_qsw_coarse_asset
+        from pyqsw.tools._legacy_mg_cache import (
+            NULL_VECTOR_BUILDER, cache_manifest_path,
+            legacy_mg_cache_identity, logical_array_sha256,
+            save_legacy_mg_cache)
+
+        lattice = (4, 4, 4, 8)
+        mg_grid = (2, 2, 2, 2)
+        parent_shape = (4, 4, 4, 4)
+        child_shape = (2, 2, 2, 2)
+        e_parent, E_child = 12, 4
+        gauge = np.zeros((3, 3, 4, *lattice), dtype=np.complex128)
+        rng = np.random.default_rng(3)
+        owner = SimpleNamespace(
+            whole_lat_size=lattice, grid_size=(1, 1, 1, 1),
+            mg_grid=mg_grid, nv_iters=2, seed=42, mass=0.1, csw=1.0,
+            nv_builder=NULL_VECTOR_BUILDER)
+        blocked = (E_child, e_parent, 2, 2, 2, 2, 2, 2, 2, 2)
+        sit = rng.normal(size=(E_child, E_child, *child_shape)) + 1j
+        hnn = rng.normal(size=(2, 4, E_child, E_child, *child_shape)) + 1j
+        hdg = rng.normal(size=(2, 2, 6, E_child, E_child,
+                               *child_shape)) + 1j
+        values = {
+            "lonv": rng.normal(size=blocked) + 1j,
+            "hnn": hnn, "hdg": hdg, "sit": sit,
+        }
+        mapping = {
+            key: np.ascontiguousarray(value, dtype=np.complex128)
+            for key, value in values.items()}
+        loaded = _load_qsw_coarse_asset(
+            mapping, transition=0, parent_shape=parent_shape,
+            child_shape=child_shape, e_parent=e_parent, E_child=E_child,
+            asset_np=np.complex128, owner=owner, gauge_full=gauge,
+            phase=(1, 1, 1, -1), rank=0, size=1)
+        self.assertEqual(tuple(loaded["lonv"].shape),
+                         (E_child, e_parent, *parent_shape))
+        np.testing.assert_array_equal(
+            loaded["lonv"], mapping["lonv"].reshape(
+                E_child, e_parent, *parent_shape))
+        np.testing.assert_array_equal(loaded["sit"], mapping["sit"])
+        with self.assertRaises(ValueError):
+            _load_qsw_coarse_asset(
+                {**mapping, "sit": mapping["sit"][..., :-1]},
+                transition=0, parent_shape=parent_shape,
+                child_shape=child_shape, e_parent=e_parent,
+                E_child=E_child, asset_np=np.complex128, owner=owner,
+                gauge_full=gauge, phase=(1, 1, 1, -1), rank=0, size=1)
+        canon = logical_array_sha256(np.ascontiguousarray(gauge))
+        identity = legacy_mg_cache_identity(
+            lattice=lattice, dtype="c128", mass=0.1, csw=1.0,
+            dof=[e_parent, E_child], mg_grid=mg_grid, nv_iters=2, seed=42,
+            nv_builder=NULL_VECTOR_BUILDER,
+            boundary_phase=[1, 1, 1, -1],
+            gauge_canonical_sha256=canon, gauge_sha256=canon)
+        with tempfile.TemporaryDirectory() as directory:
+            path = _Path(directory) / "cache.h5"
+            save_legacy_mg_cache(
+                path, mapping, identity=identity,
+                setup_method="compat-test", setup_backend="qsw")
+            cached = _load_qsw_coarse_asset(
+                str(path), transition=0, parent_shape=parent_shape,
+                child_shape=child_shape, e_parent=e_parent,
+                E_child=E_child, asset_np=np.complex128, owner=owner,
+                gauge_full=gauge, phase=(1, 1, 1, -1), rank=0, size=1)
+            np.testing.assert_array_equal(cached["lonv"], loaded["lonv"])
+            import json
+            manifest_path = cache_manifest_path(path)
+            payload = json.loads(manifest_path.read_text())
+            payload["identity"]["mass"] = 0.2
+            manifest_path.write_text(json.dumps(payload))
+            with self.assertRaises(ValueError):
+                _load_qsw_coarse_asset(
+                    str(path), transition=0, parent_shape=parent_shape,
+                    child_shape=child_shape, e_parent=e_parent,
+                    E_child=E_child, asset_np=np.complex128, owner=owner,
+                    gauge_full=gauge, phase=(1, 1, 1, -1), rank=0, size=1)
+
+    def test_qsw_coarse_asset_level3_transition_cache_contract(self):
+        import tempfile
+        from pathlib import Path as _Path
+        from types import SimpleNamespace
+        from pyqsw.qsw.mrhs import _load_qsw_coarse_asset
+        from pyqsw.tools._legacy_mg_cache import (
+            NULL_VECTOR_BUILDER, legacy_mg_cache_identity,
+            legacy_mg_cache_shapes, logical_array_sha256,
+            save_legacy_mg_cache, validate_legacy_mg_cache)
+
+        lattice = (8, 8, 8, 16)
+        mg_grid = (2, 2, 2, 2)
+        parent_shape = (4, 4, 4, 4)
+        child_shape = (2, 2, 2, 2)
+        e_parent, E_child = 4, 4
+        shapes = legacy_mg_cache_shapes(
+            lattice, mg_grid, [e_parent, E_child], transition=1)
+        self.assertEqual(shapes["lonv"],
+                         (E_child, e_parent, 2, 2, 2, 2, 2, 2, 2, 2))
+        self.assertEqual(shapes["sit"], (E_child, E_child, *child_shape))
+        # Transition 0 keeps its historical shape and identity compatibility.
+        self.assertNotIn("transition", legacy_mg_cache_identity(
+            lattice=lattice, dtype="c128", mass=0.1, csw=1.0,
+            dof=[12, 4], mg_grid=mg_grid, nv_iters=2, seed=42,
+            nv_builder=NULL_VECTOR_BUILDER, boundary_phase=[1, 1, 1, -1],
+            gauge_canonical_sha256="0" * 64, gauge_sha256="0" * 64))
+        gauge = np.zeros((3, 3, 4, *lattice), dtype=np.complex128)
+        rng = np.random.default_rng(4)
+        owner = SimpleNamespace(
+            whole_lat_size=lattice, grid_size=(1, 1, 1, 1),
+            mg_grid=mg_grid, nv_iters=2, seed=42, mass=0.1, csw=1.0,
+            nv_builder=NULL_VECTOR_BUILDER)
+        datasets = {
+            name: np.ascontiguousarray(
+                rng.normal(size=shape) + 1j * rng.normal(size=shape),
+                dtype=np.complex128)
+            for name, shape in shapes.items() if name != "lonv_l"}
+        canon = logical_array_sha256(np.ascontiguousarray(gauge))
+        identity = legacy_mg_cache_identity(
+            lattice=lattice, dtype="c128", mass=0.1, csw=1.0,
+            dof=[e_parent, E_child], mg_grid=mg_grid, nv_iters=2, seed=42,
+            nv_builder=NULL_VECTOR_BUILDER,
+            boundary_phase=[1, 1, 1, -1],
+            gauge_canonical_sha256=canon, gauge_sha256=canon,
+            transition=1)
+        self.assertEqual(identity["transition"], 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = _Path(directory) / "transition1.h5"
+            save_legacy_mg_cache(
+                path, datasets, identity=identity,
+                setup_method="compat-test", setup_backend="qsw")
+            loaded = _load_qsw_coarse_asset(
+                str(path), transition=1, parent_shape=parent_shape,
+                child_shape=child_shape, e_parent=e_parent,
+                E_child=E_child, asset_np=np.complex128, owner=owner,
+                gauge_full=gauge, phase=(1, 1, 1, -1), rank=0, size=1)
+            self.assertEqual(tuple(loaded["lonv"].shape),
+                             (E_child, e_parent, *parent_shape))
+            bad_identity = dict(identity)
+            bad_identity["transition"] = 0
+            with self.assertRaises(ValueError):
+                validate_legacy_mg_cache(
+                    path, bad_identity, verify_dataset_sha256=True)
+            with self.assertRaises(ValueError):
+                _load_qsw_coarse_asset(
+                    str(path), transition=0, parent_shape=parent_shape,
+                    child_shape=child_shape, e_parent=e_parent,
+                    E_child=E_child, asset_np=np.complex128, owner=owner,
+                    gauge_full=gauge, phase=(1, 1, 1, -1), rank=0, size=1)
 
     def test_simple_fixtures_lime_worker_and_residual_contract(self):
         import tempfile

@@ -1667,3 +1667,21 @@
 > 适配上游测试：multigrid_api 4P/4S、cli_selftest 25P/2S、api_contract 6P/1S、
 > lime_slab 3P、mpi_worker 3P、mpi_failure 2 rank 各 3P、tilelang 6P、
 > mg_cache_reuse2 11P/5S。本地套件 107 tests OK（1 skipped）。
+
+> **2026-12-28 G2 原生 Legacy-MG 扩展收口**（`logs/v20261228022300.txt`）：
+> `cpp/qsw` 实现 levels 2..5 递归多级 transfer/V-cycle（动态 `e`）、通用 coarse
+> apply/BiCGStab、FGMRES/CA-GCR outer、MR/Chebyshev smoother、outer mode 位编码与
+> 新 ABI `applyMultigridBuildTransitionNullVectorsQsw`；非法组合与 levels>2 mixed
+> precision fail-closed，多 rank levels>2 in-run 构造要求 cached transitions。
+> `mrhs`/`_legacy_mg_cache` 消费全局/ranked-slab/mapping cached assets 并逐 transition
+> 校验形状/identity（`legacy_mg_cache_shapes(..., transition=k)`；transition-0 hash
+> 兼容）。SW 证据：L8 Job12079537 原生 L3 FGMRES/CA-GCR/Chebyshev/cache（diff0）及
+> Torch cached L3 vs 原生 diff9.130e-13 relnorm1.743e-15；L16 Job12079909 原生 L3
+> FGMRES/CA-GCR diff7.731e-10/Chebyshev diff2.669e-8/cache diff0，本地 Torch
+> uncached vs 原生 maxdiff8.803e-9 relnorm4.217e-12，Torch CA-GCR vs 原生 maxdiff
+> 8.191e-9 relnorm3.923e-12，Torch cached parity（原生 assets）vs 原生 maxdiff
+> 1.472e-14 relnorm7.052e-18，L8 Torch cached vs uncached diff7.510e-9 relnorm1.434e-11。
+> SWPyTorch 大 complex128 `torch.sum` >32k bug（49152 -> ~1e40/NaN、vector_norm
+> 0）与无 LAPACK inverse 已用分块归约（`cann.sum_chunked`/`_safe_sum_flat`）与
+> 分块64 Faddeev inverse+有限性校验修复。本地套件 111 tests OK（1 skipped）；远程
+> 生产库 sha `63dc2bbe...`。

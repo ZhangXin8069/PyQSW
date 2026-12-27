@@ -27,6 +27,7 @@
 static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
 {
     const int E = a->E;
+    const int e = (a->e > 0) ? a->e : 12;
     const int Xf = a->Xf, Yf = a->Yf, Zf = a->Zf, Tf = a->Tf;
     const int Xc = a->Xc, Yc = a->Yc, Zc = a->Zc, Tc = a->Tc;
     const int elem = (int)sizeof(MGT_LDM_T);
@@ -34,7 +35,7 @@ static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
     const int64_t cvol = (int64_t)Xc * Yc * Zc * Tc;
     const int bx = Xf / Xc, by = Yf / Yc, bz = Zf / Zc, bt = Tf / Tc;
     const MGT_LDM_T *null_b = (const MGT_LDM_T *)a->null_vecs;
-    if (E <= 0 || Xf <= 0 || Yf <= 0 || Zf <= 0 || Tf <= 0 ||
+    if (E <= 0 || e <= 0 || Xf <= 0 || Yf <= 0 || Zf <= 0 || Tf <= 0 ||
         Xc <= 0 || Yc <= 0 || Zc <= 0 || Tc <= 0 ||
         bx <= 0 || by <= 0 || bz <= 0 || bt <= 0 ||
         Xf % Xc || Yf % Yc || Zf % Zc || Tf % Tc) {
@@ -74,10 +75,10 @@ static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
                 a->error = 1;
                 return;
             }
-            for (e_idx = 0; e_idx < 12; ++e_idx) {
+            for (e_idx = 0; e_idx < e; ++e_idx) {
                 const char *nstart = (const char *)null_b +
                     (((int64_t)e_idx * fvol) + fbase) * elem;
-                if (qsw_dma_rows_get(nbuf, nstart, 12 * fvol,
+                if (qsw_dma_rows_get(nbuf, nstart, e * fvol,
                                      E, Tf, elem) != 0) {
                     a->error = 1;
                     return;
@@ -112,8 +113,8 @@ static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
         const MGT_LDM_T *fine = (const MGT_LDM_T *)a->fine;
         MGT_LDM_T *cout = (MGT_LDM_T *)a->coarse_out;
         const int nsp = bx * by * bz;
-        const int64_t fine_entries = (int64_t)12 * nsp * Tf;
-        const int64_t null_entries = (int64_t)12 * Tf;
+        const int64_t fine_entries = (int64_t)e * nsp * Tf;
+        const int64_t null_entries = (int64_t)e * Tf;
         unsigned char *p = qsw_ldm_pool;
         MGT_LDM_T *fine_buf;
         MGT_LDM_T *null_buf;
@@ -156,9 +157,9 @@ static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
                 int zf = zc * bz + dz;
                 int64_t fbase = ((int64_t)((xf * Yf + yf) * Zf + zf)) * Tf;
                 if (qsw_dma_rows_get(
-                        fine_buf + (int64_t)sp * 12 * Tf,
+                        fine_buf + (int64_t)sp * e * Tf,
                         (const char *)fine + fbase * elem,
-                        fvol, 12, Tf, elem) != 0) {
+                        fvol, e, Tf, elem) != 0) {
                     a->error = 1;
                     return;
                 }
@@ -179,21 +180,21 @@ static void MGT_LDM_NAME(QswMgTransferArgs *a, int tid)
                     int64_t fbase =
                         ((int64_t)((xf * Yf + yf) * Zf + zf)) * Tf;
                     const char *nstart = (const char *)null_b +
-                        (((int64_t)eo * 12 * fvol) + fbase) * elem;
+                        (((int64_t)eo * e * fvol) + fbase) * elem;
                     if (qsw_dma_rows_get(null_buf, nstart, fvol,
-                                         12, Tf, elem) != 0) {
+                                         e, Tf, elem) != 0) {
                         a->error = 1;
                         return;
                     }
                     for (tc = 0; tc < Tc; ++tc) {
                         qsw_acc sum = outacc[tc];
-                        for (comp = 0; comp < 12; ++comp) {
+                        for (comp = 0; comp < e; ++comp) {
                             for (dt = 0; dt < bt; ++dt) {
                                 int tf = tc * bt + dt;
                                 qsw_acc nv = MGT_LDM_GET(
                                     &null_buf[(int64_t)comp * Tf + tf]);
                                 qsw_acc fv = MGT_LDM_GET(
-                                    &fine_buf[(int64_t)sp * 12 * Tf +
+                                    &fine_buf[(int64_t)sp * e * Tf +
                                               (int64_t)comp * Tf + tf]);
                                 sum = st_add(sum, st_mul(st_conj(nv), fv));
                             }

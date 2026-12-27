@@ -1346,3 +1346,42 @@ publish/collective failure helpers) make adapted upstream
 `test_mg_cache_reuse` (legacy) and `test_tilelang_optional` pass with explicit
 N/A skips for strict/CUDA/KUPL. Local suite 107 tests OK (1 skipped); see
 `logs/v20261227233500.txt`.
+
+## 2026-12-28 G2 native Legacy-MG closure (levels>2, CA-GCR, Chebyshev, cached assets)
+
+The native SW Legacy-MG engine (`cpp/qsw/src/qsw_host.c`, `qsw_slave.c`,
+`qsw_mg_transfer_ldm.h`, `qsw_abi.h`) now supports dynamic transfer `e`, a generic
+homogeneous multi-level context for levels 2..5 (recursive V-cycle, generic
+33-point coarse apply and BiCGStab, FGMRES and CA-GCR outers, MR and Chebyshev
+smoothers), and the new `applyMultigridBuildTransitionNullVectorsQsw` ABI.  The
+outer mode word encodes `FGMRES=1`, `MR=2`, `CHEBYSHEV=4`, `CA_GCR=8`, `mu_post`
+in bits 16..23 and the SW CA-GCR `block_dim` extension in bits 24..31 (0 =>
+default 4); invalid combinations and mixed precision at levels>2 fail closed,
+and multi-rank levels>2 in-run hierarchy construction requires cached assets
+for every transition (or levels=2).  Levels=3 single-rank and cached runs are
+validated on random L8 (Job12079537) and L16 (Job12079909): native FGMRES/MR,
+CA-GCR and Chebyshev converge with finite true residuals (L8 L3 vs L2 diff
+3.872e-14, CA-GCR diff3.765e-10, Chebyshev diff1.568e-8; L16 CA-GCR diff
+7.731e-10, Chebyshev diff2.669e-8), and H5/mapping cached transitions reproduce
+the uncached solution exactly (diff0).
+
+`pyqsw.qsw.mrhs` now consumes global HDF5, ranked slab HDF5 and in-memory
+mapping `coarse_assets` with per-transition shape/dtype/identity validation
+(`legacy_mg_cache_shapes(..., transition=k)`, optional `transition` identity
+field keeping transition-0 hashes compatible), multi-rank global cache slicing
+and fail-closed rejection for tampered/wrong-transition/malformed assets.
+Torch reference differentials: L8 Torch cached parity levels=3 with native
+assets matches the native solution to maxdiff9.130e-13 (relnorm1.743e-15,
+its1, true rel1.454e-9); L16 Torch uncached parity levels=3 matches native to
+maxdiff8.803e-9 (relnorm4.217e-12), Torch CA-GCR matches native to maxdiff
+8.191e-9 (relnorm3.923e-12), and Torch cached parity levels=3 using the
+downloaded native assets matches native to maxdiff1.472e-14 (relnorm7.052e-18);
+L8 Torch cached vs uncached (Torch-built assets) diff7.510e-9 (relnorm1.434e-11).  SWPyTorch large-array compatibility fixes:
+SW64 `torch.sum` complex128 is exact at 32768 elements but returns ~1e40 at
+49152 (real-part NaN; `vector_norm` 0.0), and `torch.linalg.inv` is unavailable
+without LAPACK; `pyqsw.cann.sum_chunked` (<=8192 chunk, dim-aware),
+`torch_backend._safe_sum_flat`, and chunked-64 finite-validated Faddeev
+`inverse()` fix vdot/norm and Clover inverse on L8/L16.  Local full suite:
+111 tests OK (1 skipped).  Production SW library 1,614,911 B sha
+`63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`; details
+and jobs in `logs/v20261228022300.txt`.

@@ -4104,7 +4104,7 @@ static void mg_transfer_run(QswMgTransferArgs *a, int tid)
 {
     const int dtype = a->dtype;
     const int E = a->E;
-    const int e = 12;
+    const int e = (a->e > 0) ? a->e : 12;
     const int Xf = a->Xf, Yf = a->Yf, Zf = a->Zf, Tf = a->Tf;
     const int Xc = a->Xc, Yc = a->Yc, Zc = a->Zc, Tc = a->Tc;
     const int bx = Xf / Xc, by = Yf / Yc, bz = Zf / Zc, bt = Tf / Tc;
@@ -4863,21 +4863,26 @@ void qsw_mg_transfer_slave(void *argp)
     int elem, ok = 0;
     if (tid < 0 || tid >= 64) return;
     elem = (a->dtype == 3) ? 16 : (a->dtype == 2) ? 8 : 0;
-    if (elem > 0 && a->E > 0 && a->Xf > 0 && a->Yf > 0 && a->Zf > 0 &&
-        a->Tf > 0 && a->Xc > 0 && a->Yc > 0 && a->Zc > 0 && a->Tc > 0 &&
-        a->Xf % a->Xc == 0 && a->Yf % a->Yc == 0 &&
-        a->Zf % a->Zc == 0 && a->Tf % a->Tc == 0) {
-        if (a->mode == 1) {
-            int64_t bytes = ((int64_t)a->E * (a->Tc + a->Tf) + a->Tf) * elem;
-            ok = (bytes <= QSW_LDM_POOL_BYTES);
-        } else if (a->mode == 0) {
-            int64_t nsp = (int64_t)(a->Xf / a->Xc) *
-                          (a->Yf / a->Yc) * (a->Zf / a->Zc);
-            int64_t bytes = ((int64_t)12 * nsp * a->Tf +
-                             (int64_t)12 * a->Tf) * elem +
-                            ((int64_t)a->Tc * (int64_t)sizeof(qsw_acc) +
-                             (int64_t)a->Tc * elem + 16);
-            ok = (bytes <= QSW_LDM_POOL_BYTES);
+    {
+        int e_val = (a->e > 0) ? a->e : 12;
+        if (elem > 0 && a->E > 0 && e_val > 0 && a->Xf > 0 &&
+            a->Yf > 0 && a->Zf > 0 && a->Tf > 0 && a->Xc > 0 &&
+            a->Yc > 0 && a->Zc > 0 && a->Tc > 0 &&
+            a->Xf % a->Xc == 0 && a->Yf % a->Yc == 0 &&
+            a->Zf % a->Zc == 0 && a->Tf % a->Tc == 0) {
+            if (a->mode == 1) {
+                int64_t bytes = ((int64_t)a->E * (a->Tc + a->Tf) +
+                                 a->Tf) * elem;
+                ok = (bytes <= QSW_LDM_POOL_BYTES);
+            } else if (a->mode == 0) {
+                int64_t nsp = (int64_t)(a->Xf / a->Xc) *
+                              (a->Yf / a->Yc) * (a->Zf / a->Zc);
+                int64_t bytes = ((int64_t)e_val * nsp * a->Tf +
+                                 (int64_t)e_val * a->Tf) * elem +
+                                ((int64_t)a->Tc * (int64_t)sizeof(qsw_acc) +
+                                 (int64_t)a->Tc * elem + 16);
+                ok = (bytes <= QSW_LDM_POOL_BYTES);
+            }
         }
     }
     if (ok && a->dtype == 3) {

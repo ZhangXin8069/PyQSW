@@ -208,12 +208,12 @@
   （及 Qcu 别名）：levels=2 走 native wide-MG 33-point 引擎与真实 V-cycle
   （复用 `applyCloverWideMgFgmresQsw`/Batch、compact odd Schur、`_MG_LEVEL1_*`、
   set_ptrs[30..33]）；levels=1 保留上游 fine-only reference solve；levels=2 mixed fine64/coarse_c64
-  persistent V-cycle 已支持（Job11982447/11982492 L8/L16 ref_rel1.35e-7）；levels>2、
-  CA-GCR/Chebyshev 等不支持 outer/smoother 显式 fail-closed；mrhs facade qsw
+  persistent V-cycle 已支持（Job11982447/11982492 L8/L16 ref_rel1.35e-7）；历史 A2 阶段 levels>2/
+  CA-GCR/Chebyshev 曾显式 fail-closed（2026-12-28 G2 已解除，见文末 G2 节）；mrhs facade qsw
   Legacy-MG 现支持 `outer='bicgstab'`（历史默认字）与 `outer='fgmres'`（显式
   `FGMRES|MR|encode_mu_post` 位布局，mu_pre 默认 -1/0），L8 等价实测
   Job12053656 PASS（同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6），
-  CA-GCR 保持 fail-closed（不静默回退 fine BiCGStab）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c64 返回 3，
+  CA-GCR 当时保持 fail-closed（2026-12-28 G2 已实现，见文末）；`MultiRhsQsw` 按旧 planar `[parity][n_rhs]` 打包/解包，c64 返回 3，
   End 后再调 Preconditioner 返回 2；c64 容差下限 `4*FLT_EPSILON`；
   `verifyCloverMultigridQsw` 先校验 accepted mode bits/levels/资产指针/几何/dtype
   与 fine preconditioned Clover 一致性，再优先校验 compact odd-Schur 资产（支持
@@ -290,7 +290,8 @@
   baseline（Job `11808856`/`11809020`/`11809354`）：c128 Stout 180.9ms vs native
   1.035ms（约175×）、c64 163–284ms vs 0.859ms、make_clover 201ms vs native
   make+inv 2.3ms（~87×）；大 batch complex128 inverse/8³×16 Stout 在 SWPyTorch
-  返回 NaN/非有限，暂标为待定位限制。SWPyTorch 基线需在提交 shell/wrapper 中先
+  返回 NaN/非有限（2026-12-28 已定位为 torch.sum 大数组 bug 并通过 chunked 归约/
+  分块 inverse 修复，见文末 G2 节）。SWPyTorch 基线需在提交 shell/wrapper 中先
   `source setenv-swpython; source setenv-swpytorch`、`export SWDNN=OFF` 与完整
   `SWT_BLACKLIST`（在 Python 内 `os.environ` 设置太晚，会触发 malloc error），
   `PYTHONPATH` 必须保留 `.../swpytorch1.13/lib/python3.10/site-packages/`；native
@@ -750,3 +751,37 @@
   [63,63,60,...]、conv全1、true_rel 逐项一致（max7.898e-9）；solve126.298s
   （-39.3%）、per10.525s、check10.932s、prod158.790s（-34.4%）、48/48 st0
   finite，对 mixed wall 1.553×/1.748×；库 sha a5a3c1a8…（logs/v20261227164100.txt）。
+
+## 2026-12-28 G2 原生 Legacy-MG 扩展（levels>2 / CA-GCR / Chebyshev / coarse_assets）
+
+- C 原生 `cpp/qsw`：`QswMgTransferArgs` 增加动态 `e`，restrict/prolong LDM+slave
+  不再硬编码 12；新增通用多级上下文 `QswMgMlCtx` 与 `ml_*` 函数（levels 2..5 递归
+  V-cycle、通用 coarse 33-point apply/BiCGStab、FGMRES 与 CA-GCR outer、MR 与
+  Chebyshev smoother）；新增 ABI `applyMultigridBuildTransitionNullVectorsQsw`；
+  outer 模式位 `FGMRES=1/MR=2/CHEBYSHEV=4/CA_GCR=8`、mu_post bits16..23、SW CA-GCR
+  block_dim bits24..31（0=>4），非法位/组合 fail-closed；旧零字保留历史默认；
+  mixed precision 与多 rank levels>2 in-run 构造保持 fail-closed（后者要求 cached
+  transitions 或 levels=2）。历史 A2 段落中“levels>2/CA-GCR/Chebyshev fail-closed”
+  已被本节取代（Tier 2 旧 lifecycle 入口走通用路径）。
+- 缓存：`pyqsw/tools/_legacy_mg_cache.py` 的 `legacy_mg_cache_shapes(...,
+  transition=k)` 支持更高 transition 几何；identity 可选 `transition`（0 省略保持
+  旧 hash 兼容，>0 纳入 manifest/hash 与 `_check_identity`）。`mrhs.py`
+  `_load_qsw_coarse_asset` 支持全局 HDF5、ranked slab HDF5、mapping、多 rank 全局
+  切片、blocked/flat lonv、shape/dtype/identity（含 transition/gauge sha/mass/csw/dof/
+  mg_grid/nv/seed/builder/phase）与 dataset/file sha 校验；篡改/错 transition/错
+  shape fail-closed。
+- Torch backend / SWPyTorch：`cann.sum_chunked`（<=8192 元素分块，dim 支持）用于
+  `cann.vdot`、`batch_vdot`/`batch_norm2`；`torch_backend._safe_sum_flat` 用于
+  `_vdot_compat`/`_vdot`/norm；`inverse()` 分块 64 做 Faddeev-LeVerrier 并校验
+  `torch.linalg.inv` 结果有限性（SWPyTorch 无 LAPACK 抛 RuntimeError，且大
+  complex sum 在 32768 精确、49152 -> ~1e40/实部 NaN、vector_norm=0）。本地新增
+  `test_inverse_chunked_batch_and_nonfinite_linalg_fallback`、
+  `test_chunked_complex_reduction_sw_contract`、
+  `test_qsw_coarse_asset_level3_transition_cache_contract`。
+- 验证（`logs/v20261228022300.txt`）：L8 Job12079537（L3 fgmres/CA-GCR/Cheb/cache
+  diff0；Torch cached L3 vs native diff9.130e-13 relnorm1.743e-15）；L16 Job12079909
+  （L3 fgmres/CA-GCR diff7.731e-10/Cheb diff2.669e-8/cache diff0；本地 Torch
+  uncached vs native maxdiff8.803e-9 relnorm4.217e-12；Torch CA-GCR vs native maxdiff
+  8.191e-9 relnorm3.923e-12；Torch cached parity L16（原生 assets）vs native
+  maxdiff1.472e-14 relnorm7.052e-18）；本地完整套件 111 tests OK（1 skipped）；远程生产库
+  1,614,911 B sha `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`。

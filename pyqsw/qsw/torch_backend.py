@@ -108,16 +108,39 @@ def _allreduce_tensor_torch(values):
     return torch.as_tensor(recvbuf, dtype=dtype, device=device)
 
 
+_SAFE_REDUCTION_CHUNK = 8192
+
+
+def _safe_sum_flat(value: torch.Tensor) -> torch.Tensor:
+    """Chunked torch.sum for SWPyTorch large complex/real reductions.
+
+    SWPyTorch's host sum returns garbage/NaN for complex128 inputs at ~49k
+    elements (32768 exact; 49152 -> ~1e40 and real-part sums -> NaN), which
+    broke L8 parity norms/vdot (field length 12*8^4=49152).  Every inner
+    product/norm routes through this helper.
+    """
+    flat = value.reshape(-1)
+    n = flat.numel()
+    if n <= _SAFE_REDUCTION_CHUNK:
+        return torch.sum(flat)
+    total = None
+    for start in range(0, n, _SAFE_REDUCTION_CHUNK):
+        part = torch.sum(flat[start:start + _SAFE_REDUCTION_CHUNK])
+        total = part if total is None else total + part
+    return total
+
+
 def _vdot_compat(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
     """Conjugated inner product matching upstream ``pyqcu.cann.vdot``:
     complex tensors use the explicit sum ``sum(conj(a)*b)`` instead of
     ``torch.vdot`` (different summation order and historical complex-vdot
-    behavior); real tensors use ``torch.vdot``."""
+    behavior); real tensors use ``torch.vdot``.  The sum is chunked for
+    SWPyTorch large-array reduction safety."""
     a_flat = a.reshape(-1)
     b_flat = b.reshape(-1)
     if torch.is_complex(a_flat):
-        return torch.sum(torch.conj(a_flat) * b_flat)
-    return torch.vdot(a_flat, b_flat)
+        return _safe_sum_flat(torch.conj(a_flat) * b_flat)
+    return _safe_sum_flat(a_flat * b_flat)
 
 
 def _gamma(device=None, dtype=torch.complex64):
@@ -354,7 +377,7 @@ def wilson_schur_apply_torch(field_o: torch.Tensor, gauge_eo: torch.Tensor,
 
 
 def _vdot(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
-    return torch.sum(torch.conj(a) * b)
+    return _safe_sum_flat(torch.conj(a) * b)
 
 
 def _solve_wilson_torch(field_out, field_in, gauge_eo, mass, *,
@@ -584,11 +607,34 @@ def inverse(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     shape = clover_term.shape
     flat = clover_term.reshape(12, 12, -1)
     batched = flat.permute(2, 0, 1).contiguous()
-    try:
-        inv = torch.linalg.inv(batched).permute(1, 2, 0)
-    except RuntimeError:
-        inv = _faddeev_leverrier_inverse(batched).permute(1, 2, 0)
-    return inv.reshape(shape).contiguous()
+    n = int(batched.shape[0])
+    # SWPyTorch has no LAPACK for the full SW64 build; torch.linalg.inv raises
+    # RuntimeError (caught below).  Its reference batched matmul/reduction can
+    # also produce non-finite values for large batches, so process chunks of
+    # at most 64 matrices and validate finiteness of every chunk.
+    chunk = 64
+    if n <= chunk:
+        parts = [batched]
+    else:
+        parts = [batched[start:start + chunk]
+                 for start in range(0, n, chunk)]
+    out_parts = []
+    for part in parts:
+        inv = None
+        try:
+            candidate = torch.linalg.inv(part)
+        except RuntimeError:
+            candidate = None
+        if candidate is not None and bool(torch.isfinite(candidate).all()):
+            inv = candidate
+        else:
+            inv = _faddeev_leverrier_inverse(part)
+        if not bool(torch.isfinite(inv).all()):
+            raise RuntimeError(
+                "Legacy-MG/Torch Clover inverse failed: non-finite result")
+        out_parts.append(inv)
+    inv = out_parts[0] if len(out_parts) == 1 else torch.cat(out_parts, dim=0)
+    return inv.permute(1, 2, 0).reshape(shape).contiguous()
 
 
 def give_clover(src: torch.Tensor, clover_term: torch.Tensor,

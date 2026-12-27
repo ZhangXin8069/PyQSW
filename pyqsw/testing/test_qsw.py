@@ -190,6 +190,70 @@ class TestQswTorchBackend(unittest.TestCase):
         self.assertLess(
             float(torch.max(torch.abs(batched @ inv - eye))), 1e-10)
 
+    def test_inverse_chunked_batch_and_nonfinite_linalg_fallback(self):
+        torch = self.torch
+        tb = self.tb
+        rng = np.random.default_rng(124)
+        n = 130
+        a = (rng.standard_normal((12, 12, n)) +
+             1j * rng.standard_normal((12, 12, n))).astype(np.complex128)
+        for i in range(12):
+            a[i, i, :] += 4.0
+        # inverse() expects a clover-shaped tensor whose trailing dims flatten
+        # to n sites; use the canonical [12,12,1,1,1,n] layout here.
+        clover = torch.from_numpy(a).permute(2, 0, 1).reshape(
+            12, 12, 1, 1, 1, n).contiguous()
+        inv = tb.inverse(clover)
+        ident = torch.einsum(
+            "ijp,jkp->ikp", clover.reshape(12, 12, -1),
+            inv.reshape(12, 12, -1))
+        eye = torch.eye(12, dtype=ident.dtype).reshape(12, 12, 1).expand(
+            12, 12, n)
+        self.assertLess(float(torch.max(torch.abs(ident - eye))), 1e-10)
+        original = torch.linalg.inv
+
+        def nonfinite_inv(value):
+            return torch.full_like(value, complex(float("nan"), 0.0))
+
+        torch.linalg.inv = nonfinite_inv
+        try:
+            inv_fallback = tb.inverse(clover)
+        finally:
+            torch.linalg.inv = original
+        self.assertTrue(bool(torch.all(torch.isfinite(inv_fallback))))
+        self.assertLess(
+            float(torch.max(torch.abs(inv_fallback - inv))), 1e-10)
+
+    def test_chunked_complex_reduction_sw_contract(self):
+        from pyqsw import cann
+        from pyqsw.torch.tools import _linalg
+        torch = self.torch
+        tb = self.tb
+        rng = np.random.default_rng(125)
+        n = 20000
+        value = (rng.standard_normal(n) +
+                 1j * rng.standard_normal(n)).astype(np.complex128)
+        tensor = torch.from_numpy(value)
+        total = complex(cann.sum_chunked(tensor).item())
+        self.assertLess(abs(total - complex(np.sum(value))), 1e-9)
+        inner = complex(cann.vdot(tensor, tensor).item())
+        self.assertLess(
+            abs(inner - complex(np.sum(np.conj(value) * value))), 1e-7)
+        self.assertLess(
+            abs(tb.norm_torch(tensor) - float(np.linalg.norm(value))), 1e-10)
+        batch = torch.from_numpy(value.reshape(2, n // 2))
+        row_sums = cann.sum_chunked(batch, dim=1)
+        expected = np.sum(value.reshape(2, n // 2), axis=1)
+        self.assertLess(
+            float(torch.max(torch.abs(row_sums - torch.from_numpy(expected)))),
+            1e-9)
+        gram_diag = _linalg.batch_vdot(batch, batch)
+        self.assertLess(
+            float(torch.max(torch.abs(
+                gram_diag - torch.from_numpy(
+                    np.sum(np.conj(value.reshape(2, n // 2)) *
+                           value.reshape(2, n // 2), axis=1))))), 1e-7)
+
     def test_native_wilson_dslash_general_gauge(self):
         if not qsw.available():
             return

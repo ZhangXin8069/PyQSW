@@ -84,6 +84,47 @@ def abs(input: torch.Tensor) -> torch.Tensor:
         return torch.abs(input)
 
 
+_SAFE_REDUCTION_CHUNK = 8192
+
+
+def sum_chunked(value: torch.Tensor, dim=None) -> torch.Tensor:
+    """Overflow-safe torch.sum for SWPyTorch large tensors.
+
+    SWPyTorch's host reduction returns garbage/NaN for complex128 ``sum``
+    once the input reaches ~49k elements (measured: 32768 exact, 49152 gives
+    ~1e40; real-part sums also return NaN and ``vector_norm`` returns 0.0).
+    Reducing in <=8192-element slices with a final scalar/vector add is exact
+    and keeps every Torch Krylov inner product/norm finite on L8/L16.
+    """
+    if dim is None:
+        flat = value.reshape(-1)
+        n = flat.numel()
+        if n <= _SAFE_REDUCTION_CHUNK:
+            return torch.sum(flat)
+        total = None
+        for start in range(0, n, _SAFE_REDUCTION_CHUNK):
+            part = torch.sum(flat[start:start + _SAFE_REDUCTION_CHUNK])
+            total = part if total is None else total + part
+        return total
+    extents = list(value.shape)
+    if dim < 0:
+        dim += len(extents)
+    axis = int(extents[dim])
+    if axis <= 0:
+        return torch.sum(value, dim=dim)
+    rows = max(1, int(value.numel()) // axis)
+    step = max(1, _SAFE_REDUCTION_CHUNK // rows)
+    if int(value.numel()) <= _SAFE_REDUCTION_CHUNK:
+        return torch.sum(value, dim=dim)
+    total = None
+    for start in range(0, axis, step):
+        selection = [slice(None)] * value.ndim
+        selection[dim] = slice(start, min(start + step, axis))
+        part = torch.sum(value[tuple(selection)], dim=dim)
+        total = part if total is None else total + part
+    return total
+
+
 def vdot(input: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
     # Complex input MUST take the explicit sum: torch.vdot returns a silent 0 for
     # complex tensors on torch 1.12.1 (measured: [1+2j, 3-1j] . [2, 1+1j] = 0
@@ -97,11 +138,12 @@ def vdot(input: torch.Tensor, other: torch.Tensor) -> torch.Tensor:
 
     Complex tensors take the explicit sum because some Torch builds return a
     silent zero from ``torch.vdot`` for complex input; a zero here surfaces as a
-    false BiCGStab breakdown far from the cause.
+    false BiCGStab breakdown far from the cause.  The sum is chunked because
+    SWPyTorch's large host reduction is not finite past ~32k elements.
     """
     if torch.is_complex(input):
-        return torch.sum(torch.conj(input.flatten()) * other.flatten())
-    return torch.vdot(input.flatten(), other.flatten())
+        return sum_chunked(torch.conj(input.flatten()) * other.flatten())
+    return sum_chunked(input.flatten() * other.flatten())
 
 
 def norm(input: torch.Tensor, p='fro', dim=None, keepdim=False, out=None, dtype=None) -> torch.Tensor:

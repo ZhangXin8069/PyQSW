@@ -1060,3 +1060,36 @@ fail-closed N/A `backends['kupl']`/`backends['cuda']`。`pyqsw/testing/simple/`
 `test_multigrid_api`（非 strict）、`test_cli_selftest`、`test_api_contract`、
 `test_mg_cache_reuse`（legacy）与 `test_tilelang_optional` 通过，strict/CUDA/KUPL
 显式 skip；本地套件 107 tests OK（1 skipped）；详见 `logs/v20261227233500.txt`。
+
+## 2026-12-28 G2 原生 Legacy-MG 收口（levels>2、CA-GCR、Chebyshev、coarse_assets）
+
+原生 SW Legacy-MG 引擎（`cpp/qsw/src/qsw_host.c`、`qsw_slave.c`、
+`qsw_mg_transfer_ldm.h`、`qsw_abi.h`）现支持动态 transfer `e`、通用齐次多级上下文
+（levels 2..5：递归 V-cycle、通用 33-point coarse apply/BiCGStab、FGMRES 与 CA-GCR
+outer、MR 与 Chebyshev smoother）以及新 ABI
+`applyMultigridBuildTransitionNullVectorsQsw`。outer mode 字位编码
+`FGMRES=1`、`MR=2`、`CHEBYSHEV=4`、`CA_GCR=8`、`mu_post` bits16..23、SW CA-GCR
+`block_dim` bits24..31（0=>默认4）；非法组合与 levels>2 mixed precision fail-closed；
+多 rank levels>2 in-run 构造要求每个 transition 均有 cached assets（或使用 levels=2）。
+随机 L8（Job12079537）与 L16（Job12079909）单 rank levels=3/cached 验证：原生
+FGMRES/MR、CA-GCR、Chebyshev 全部有限真残差收敛（L8 L3 vs L2 diff3.872e-14、
+CA-GCR diff3.765e-10、Chebyshev diff1.568e-8；L16 CA-GCR diff7.731e-10、
+Chebyshev diff2.669e-8）；全局 H5/内存 mapping 缓存复现 uncached 解 diff0。
+
+`pyqsw.qsw.mrhs` 现消费全局 HDF5、ranked slab HDF5 与映射式 `coarse_assets`，
+逐 transition 校验形状/dtype/identity（`legacy_mg_cache_shapes(..., transition=k)`；
+可选 transition identity 字段保持 transition-0 hash 兼容），支持多 rank 全局缓存
+切片，并对篡改/错 transition/畸形资产 fail-closed。Torch 参考差分：L8 Torch
+cached parity levels=3（原生 assets）vs 原生解 maxdiff9.130e-13（relnorm1.743e-15，
+its1，true rel1.454e-9）；L16 Torch uncached parity levels=3 vs 原生 maxdiff
+8.803e-9（relnorm4.217e-12），Torch CA-GCR vs 原生 maxdiff8.191e-9
+（relnorm3.923e-12），Torch cached parity levels=3（原生 assets）vs 原生
+maxdiff1.472e-14（relnorm7.052e-18）；L8 Torch cached vs uncached（Torch-built assets）diff7.510e-9
+（relnorm1.434e-11）。SWPyTorch 大数组兼容修复：SW64 `torch.sum` complex128 在
+32768 元素精确但 49152 元素返回 ~1e40（实部 NaN、`vector_norm`=0），且无 LAPACK 时
+`torch.linalg.inv` 不可用；`pyqsw.cann.sum_chunked`（<=8192 分块、支持 dim）、
+`torch_backend._safe_sum_flat` 与分块64+有限性校验 Faddeev `inverse()` 修复
+L8/L16 的 vdot/norm 与 Clover inverse。本地完整套件 111 tests OK（1 skipped）。
+远程 SW 生产库 1,614,911 B sha
+`63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`；详见
+`logs/v20261228022300.txt`。

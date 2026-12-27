@@ -62,6 +62,8 @@ _SIGNATURES = {
     "applyCloverMultigridMultiRhsQsw": (_LL,) * 6 + (_I, _I),
     "applyCloverMultigridPreconditionerEndQsw": (_LL,) * 2,
     "applyMultigridBuildTransitionStencilQsw": (_LL,) * 9 + (_I,) * 11,
+    "applyMultigridBuildTransitionNullVectorsQsw": (
+        (_LL,) * 6 + (_I,) * 11 + (ctypes.c_ulonglong, ctypes.c_double)),
     "applyMultigridBuildStencilLocalQsw": (_LL,) * 11 + (_I,) * 12,
     "applyMultigridBuildStencilTaggedQsw": (_LL,) * 11 + (_I,) * 10,
     "applyCloverWideMgFgmresQsw": ((_LL,) * 13 + (_I,) * 10 + (_I,) * 2 +
@@ -129,6 +131,7 @@ _STATUS_FUNCTIONS = {
     "applyCloverMultigridMultiRhsQsw",
     "applyCloverMultigridPreconditionerEndQsw",
     "applyMultigridBuildTransitionStencilQsw",
+    "applyMultigridBuildTransitionNullVectorsQsw",
     "applyMultigridBuildStencilLocalQsw",
     "applyMultigridBuildStencilTaggedQsw",
     "applyCloverWideMgFgmresQsw",
@@ -730,6 +733,24 @@ def applyMultigridBuildTransitionStencilQsw(
                   int(Xc), int(Yc), int(Zc), int(Tc), int(batch_size)))
 
 
+def applyMultigridBuildTransitionNullVectorsQsw(
+        blocked_out, sitting, hop_nn, hop_diag, set_ptrs, params,
+        E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+        nv_iters=1, seed=42, nv_tol=1e-2) -> int:
+    """Build child-level Legacy-MG null vectors from a parent coarse stencil."""
+    fn = _load_library().applyMultigridBuildTransitionNullVectorsQsw
+    params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
+    return int(fn(_pointer(blocked_out, "blocked_out"),
+                  _pointer(sitting, "sitting"),
+                  _pointer(hop_nn, "hop_nn"),
+                  _pointer(hop_diag, "hop_diag"),
+                  set_ptrs_ptr, params_ptr, int(E), int(e),
+                  int(Xf), int(Yf), int(Zf), int(Tf),
+                  int(Xc), int(Yc), int(Zc), int(Tc),
+                  int(nv_iters), ctypes.c_ulonglong(int(seed)),
+                  float(nv_tol)))
+
+
 def applyMultigridBuildStencilLocalQsw(
         sitting, hop_nn, hop_diag, null_vectors, gauge, clover_even,
         clover_odd, clover_even_inv, clover_odd_inv, set_ptrs, params,
@@ -1184,6 +1205,7 @@ applyCloverMultigridGroupSolveQcu = applyCloverMultigridGroupSolveQsw
 applyCloverMultigridMultiRhsQcu = applyCloverMultigridMultiRhsQsw
 applyCloverMultigridPreconditionerEndQcu = applyCloverMultigridPreconditionerEndQsw
 applyMultigridBuildTransitionStencilQcu = applyMultigridBuildTransitionStencilQsw
+applyMultigridBuildTransitionNullVectorsQcu = applyMultigridBuildTransitionNullVectorsQsw
 applyMultigridBuildStencilLocalQcu = applyMultigridBuildStencilLocalQsw
 applyMultigridStrictInitQcu = applyMultigridStrictInitQsw
 applyMultigridStrictEndQcu = applyMultigridStrictEndQsw

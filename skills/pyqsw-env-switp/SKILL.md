@@ -1056,3 +1056,25 @@ metadata:
   集体失败传播、LIME 读取）；DCU/NPU TileLang 入口仅作为可选 skip 驱动保留，
   SW 后端仍使用 `pyqsw.einsum`/`pyqsw.qsw`。本地完整套件 107 tests OK（1 skipped）；
   详见 `logs/v20261227233500.txt`。
+
+- **2026-12-28 G2 原生 Legacy-MG 扩展与 SWPyTorch 大数组归约坑**：
+  - `cpp/qsw` 已支持 levels 2..5（动态 transfer `e`、通用多级上下文、递归 V-cycle、
+    通用 coarse apply/BiCGStab、CA-GCR/FGMRES outer、MR/Chebyshev smoother、CA-GCR
+    block_dim bits24..31、`applyMultigridBuildTransitionNullVectorsQsw` ABI）；
+    `mrhs` 支持全局/ranked/mapping `coarse_assets` 与 transition 缓存校验
+    （`legacy_mg_cache_shapes(..., transition=k)`；transition=0 identity 哈希不变）。
+  - **SWPyTorch 1.13 大数组归约坑（必须记住）**：SW64 计算节点 `torch.sum` complex128
+    在 32768 元素精确，但 49152 元素返回 ~1e40 垃圾（实部/虚部 sum 返回 NaN；
+    `torch.linalg.vector_norm` 返回 0.0）；`torch.linalg.inv` 因无 LAPACK 抛
+    RuntimeError，且 `_faddeev_leverrier_inverse` 在 batch>=256 也因大 sum 返回非有限。
+    解决：`pyqsw.cann.sum_chunked`（<=8192 分块，支持 dim）用于 `vdot`/batch 归约；
+    `torch_backend._safe_sum_flat` 用于 `_vdot_compat`/norm；`inverse()` 用 64 矩阵
+    分块 Faddeev 并校验有限性。L8 奇偶场 12*8^4=49152 恰好踩中，Torch Legacy-MG 曾因
+    此 NaN，修复后 Torch cached L3 vs native relnorm 1.743e-15（Job12079537）；L16 Torch
+    cached L3（原生 assets）vs native maxdiff1.472e-14（relnorm7.052e-18）。
+  - 大文件从 SW 下载本地可用 paced screen-log 分块：64KB 子块 base64、每块 sleep
+    0.05、按 `__C${i}__` 标记解析并逐块解码，最后校验全文件 sha（2MB 原始→约19s；
+    1.6MB lib 与25MB L16 解均验证精确）。注意 screen `log off` 复位，同一 screen
+    同时只保留一个 logfile。
+  - G2 证据详见 `logs/v20261228022300.txt`、`docs/{en,zh}/core.md` 与
+    `docs/{en,zh}/synchronization.md`；本地 111 tests OK（1 skipped）。

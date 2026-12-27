@@ -132,23 +132,46 @@ def legacy_mg_geometry(
 
 def legacy_mg_cache_shapes(
         lattice: Sequence[int], mg_grid: Sequence[int],
-        dof: Sequence[int]) -> dict[str, tuple[int, ...]]:
-    """Return the exact per-transition HDF5 dataset shapes."""
+        dof: Sequence[int], *, transition: int = 0) -> dict[str, tuple[int, ...]]:
+    """Return the exact per-transition HDF5 dataset shapes.
+
+    ``transition=0`` is the fine odd-Schur -> first coarse transition (the
+    historical two-level cache).  ``transition>0`` coarsens the odd geometry
+    by ``mg_grid`` that many times and uses the matching ``dof`` pair; this
+    supports levels>2 transition caches whose parent field is already the
+    previous coarse basis.
+    """
     values = tuple(int(value) for value in dof)
     if len(values) < 2 or any(value <= 0 for value in values):
         raise ValueError(f"dof must contain at least two positive levels: {values}")
-    _, coarse = legacy_mg_geometry(lattice, mg_grid)
-    # Level 0 in the dof list describes the field the transition operator
-    # acts on: 12 for a gauge-built root (the odd-Schur spin-color field) and
-    # E_parent for every higher transition (the parent's coarse basis).
-    # ``fine_dof`` is therefore dof[0], not a hardcoded 12 -- the blocked
-    # lonv layout carries E_parent on its ``e`` axis (2026-12-13 levels=3).
-    out_dof = values[1]
-    fine_dof = values[0]
+    level = int(transition)
+    if level < 0:
+        raise ValueError(f"transition must be non-negative, got {transition!r}")
+    grid = _tuple4(mg_grid, "mg_grid")
+    fine, coarse = legacy_mg_geometry(lattice, grid)
+    for _ in range(level):
+        fine = coarse
+        if any(int(fine[axis]) % grid[axis] for axis in range(4)):
+            raise ValueError(
+                f"parent geometry {fine} is not divisible by mg_grid {grid} "
+                f"at transition {level}")
+        coarse = tuple(int(fine[axis]) // grid[axis] for axis in range(4))
+        if any(extent <= 0 for extent in coarse):
+            raise ValueError(
+                f"coarse geometry {coarse} must be positive at transition {level}")
+    if level == 0:
+        fine_dof, out_dof = values[0], values[1]
+    elif len(values) >= level + 2:
+        fine_dof, out_dof = values[level], values[level + 1]
+    elif len(values) == 2:
+        # Per-transition identity (``[E_parent, E_child]``).
+        fine_dof, out_dof = values[0], values[1]
+    else:
+        raise ValueError(
+            f"dof {values} does not describe transition {level}")
     blocked = (
-        out_dof, fine_dof, coarse[0], int(mg_grid[0]),
-        coarse[1], int(mg_grid[1]), coarse[2], int(mg_grid[2]),
-        coarse[3], int(mg_grid[3]),
+        out_dof, fine_dof, coarse[0], grid[0],
+        coarse[1], grid[1], coarse[2], grid[2], coarse[3], grid[3],
     )
     return {
         "lonv": blocked,
@@ -359,6 +382,20 @@ def _normalize_identity(identity: Mapping[str, Any]) -> dict[str, Any]:
         "nv_builder": str(identity.get("nv_builder")
                           or UNSPECIFIED_NULL_VECTOR_BUILDER),
     }
+    transition_raw = identity.get("transition", 0)
+    try:
+        transition = int(transition_raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"Legacy MG cache transition must be an integer, got "
+            f"{transition_raw!r}") from exc
+    if transition < 0:
+        raise ValueError(
+            f"Legacy MG cache transition must be non-negative, got {transition}")
+    # Keep transition-0 manifests byte-compatible with pre-levels>2 caches:
+    # only higher transitions carry the key (and therefore a distinct hash).
+    if transition != 0:
+        result["transition"] = transition
     # Four-direction boundary phase (x, y, z, t).  Old manifests predate the
     # key and were all periodic; a manifest that only carries ``t_boundary``
     # normalises to (1, 1, 1, t), so no hierarchy can be served under a phase
@@ -485,7 +522,8 @@ def build_legacy_mg_cache_manifest(
     path = Path(cache_path)
     normalized = _normalize_identity(identity)
     expected_shapes = legacy_mg_cache_shapes(
-        normalized["lattice"], normalized["mg_grid"], normalized["dof"])
+        normalized["lattice"], normalized["mg_grid"], normalized["dof"],
+        transition=int(normalized.get("transition", 0)))
     records: dict[str, dict[str, Any]] = {}
     if datasets is None:
         import h5py
@@ -640,7 +678,8 @@ def write_legacy_mg_asset_subset(
         raise FileNotFoundError(f"staged Legacy MG cache not found: {path}")
     normalized = _normalize_identity(identity)
     expected_shapes = legacy_mg_cache_shapes(
-        normalized["lattice"], normalized["mg_grid"], normalized["dof"])
+        normalized["lattice"], normalized["mg_grid"], normalized["dof"],
+        transition=int(normalized.get("transition", 0)))
     unknown = sorted(set(datasets).difference(LEGACY_MG_ASSET_NAMES_WITH_LEFT))
     if unknown:
         raise ValueError(f"unknown Legacy MG datasets {unknown}")
@@ -845,7 +884,8 @@ def build_legacy_mg_ranked_cache_manifest(
         for name in declared
     }
     expected = legacy_mg_cache_shapes(
-        normalized["lattice"], normalized["mg_grid"], normalized["dof"])
+        normalized["lattice"], normalized["mg_grid"], normalized["dof"],
+        transition=int(normalized.get("transition", 0)))
     for name in declared:
         if shapes[name] != expected[name]:
             raise ValueError(
@@ -1398,6 +1438,12 @@ def _check_identity(
         raise ValueError(
             f"Legacy MG cache nv_builder {actual['nv_builder']!r} != expected "
             f"{expected['nv_builder']!r}")
+    if int(actual.get("transition", 0)) != int(
+            expected.get("transition", 0)):
+        raise ValueError(
+            f"Legacy MG cache transition "
+            f"{int(actual.get('transition', 0))} != expected "
+            f"{int(expected.get('transition', 0))}")
     # The boundary phase is compared explicitly rather than through the flat
     # manifest field tuple: manifests written before the key existed normalise
     # to fully periodic (or (1, 1, 1, t) when only t_boundary is present), so a
@@ -1452,7 +1498,8 @@ def validate_legacy_mg_cache(
     expected = _check_identity(manifest, expected_identity)
 
     expected_shapes = legacy_mg_cache_shapes(
-        expected["lattice"], expected["mg_grid"], expected["dof"])
+        expected["lattice"], expected["mg_grid"], expected["dof"],
+        transition=int(expected.get("transition", 0)))
     records = manifest.get("assets")
     with h5py.File(path, "r") as handle:
         root_schema = handle.attrs.get("pyqcu_cache_schema")
@@ -1511,7 +1558,8 @@ def _validate_legacy_mg_ranked_cache(
             f"ranked Legacy MG cache root {path} status {root_status!r} != "
             f"manifest status {manifest['status']!r}")
     expected_shapes = legacy_mg_cache_shapes(
-        expected["lattice"], expected["mg_grid"], expected["dof"])
+        expected["lattice"], expected["mg_grid"], expected["dof"],
+        transition=int(expected.get("transition", 0)))
     declared_assets = tuple(manifest.get("assets") or LEGACY_MG_ASSET_NAMES)
     for name in declared_assets:
         declared = tuple(int(value) for value in

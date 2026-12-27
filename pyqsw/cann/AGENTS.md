@@ -49,3 +49,12 @@
 ## 子目录
 
 `qcu/` — 占位 stub（空 `PASS` 文件），暂无实现。
+
+## 2026-12-28 G2 SWPyTorch 大数组复杂归约修复
+
+- SWPyTorch 1.13 在 SW64 上 `torch.sum` complex128 输入约 49k 元素会返回非有限
+  （实测 32768 精确，49152 复数 sum ~1e40，实部/虚部 sum NaN；`torch.linalg.vector_norm`
+  返回 0.0）。新增 `sum_chunked(value, dim=None)`：按 <=8192 元素分块求和再合并
+  （8192 块与 numpy 差 ~1e-13），`vdot` 复数/实数均走该分块归约；批归约
+  `batch_vdot`/`batch_norm2` 使用 `sum_chunked(..., dim=1)`。同时 `torch_backend.inverse()`
+  在无 LAPACK 构建对 `torch.linalg.inv` 结果做有限性校验并回落分块（64）Faddeev-LeVerrier。

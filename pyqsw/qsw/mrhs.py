@@ -364,41 +364,221 @@ class _QswStandaloneAdapter:
 
 def _qsw_legacy_mg_outer_words(
         outer: str, smoother: str, mu_pre: Any,
-        mu_post: Any) -> tuple[int, int]:
+        mu_post: Any, ca_gcr_block_dim: int = 4) -> tuple[int, int]:
     """Encode the SW C Legacy-MG outer-mode word and ``mu_pre`` slot.
 
-    SW's wide-MG engine implements restarted right-preconditioned FGMRES
-    with MR smoothing.  ``outer='bicgstab'`` preserves the historical SW
-    default word (zero -> FGMRES/MR/post20, pre=2), while ``outer='fgmres'``
-    writes the explicit upstream bit layout ``FGMRES|MR|encode_mu_post``.
-    CA-GCR/Chebyshev are not implemented by the SW engine and stay fail-closed.
+    Layout (vv shared with cuda-qcu/kupl):
+      bits 0..7   : FGMRES(1) / MR(2) / Chebyshev(4) / CA-GCR(8) mode bits
+      bits 16..23 : packed ``mu_post + 1`` (0 = unset)
+      bits 24..31 : SW extension: CA-GCR block_dim (0 => CUDA default 4)
+
+    ``outer='bicgstab'`` preserves the historical SW default word (zero ->
+    FGMRES/MR/post20, pre=2) for ``smoother='default'/'mr'``.  CA-GCR
+    (``outer='ca-gcr'``) and the Chebyshev smoother (``smoother='chebyshev'``)
+    are implemented by the generic native kernels; Chebyshev spectral bounds
+    are estimated once per smoothing call from ||A r||/||r|| (CUDA semantics:
+    lambda_max=8*ratio, lambda_min=0.05*lambda_max) and have no free ABI
+    parameters.  Invalid combinations fail closed.
     """
-    outer_name = str(outer).strip().lower()
+    outer_name = str(outer).strip().lower().replace("_", "-")
     smoother_name = str(smoother).strip().lower()
-    if outer_name not in ("bicgstab", "fgmres"):
+    if outer_name in {"cagcr", "gcr"}:
+        outer_name = "ca-gcr"
+    if outer_name not in ("bicgstab", "fgmres", "ca-gcr"):
         raise NotImplementedError(
-            "qsw Legacy-MG supports outer='bicgstab' or 'fgmres' with "
-            "default/MR smoother; got "
-            f"outer={outer!r} smoother={smoother!r}")
-    if smoother_name not in ("", "default", "mr"):
+            "qsw Legacy-MG supports outer='bicgstab', 'fgmres' or 'ca-gcr' "
+            f"(chebyshev is a smoother); got outer={outer!r} "
+            f"smoother={smoother!r}")
+    if smoother_name not in ("", "default", "mr", "chebyshev"):
         raise NotImplementedError(
-            "qsw Legacy-MG supports default/MR smoother only; got "
+            "qsw Legacy-MG supports default/MR/Chebyshev smoother; got "
             f"outer={outer!r} smoother={smoother!r}")
+    try:
+        block_dim = int(ca_gcr_block_dim)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("ca_gcr_block_dim must be an integer in [1, 16]") from exc
+    if block_dim < 1 or block_dim > 16:
+        raise ValueError(
+            f"ca_gcr_block_dim must be in [1, 16], got {block_dim}")
     post = 20 if mu_post is None else int(mu_post)
     if post < 0 or post >= 255:
         raise ValueError(f"mu_post must be in [0, 254], got {post}")
     pre = None if mu_pre is None else int(mu_pre)
     if pre is not None and pre < 0:
         raise ValueError(f"mu_pre must be nonnegative or None, got {pre}")
-    if outer_name == "bicgstab":
+    if outer_name == "bicgstab" and smoother_name in ("", "default", "mr"):
         nu_pre = 2 if pre is None else pre
         if post == 20:
             return 0, nu_pre
         raw = (((post + 1) & 0xFF) << 16) | 1
         return raw, (nu_pre if nu_pre > 0 else -1)
-    raw = 1 | 2 | (((post + 1) & 0xFF) << 16)
+    if outer_name == "bicgstab":
+        # Raw zero/legacy word cannot express Chebyshev; map to the equivalent
+        # explicit FGMRES+Chebyshev word.
+        outer_name = "fgmres"
+    outer_bit = 8 if outer_name == "ca-gcr" else 1
+    smooth_bit = 4 if smoother_name == "chebyshev" else 2
+    raw = outer_bit | smooth_bit | (((post + 1) & 0xFF) << 16)
+    if outer_name == "ca-gcr" and block_dim != 4:
+        raw |= (block_dim & 0xFF) << 24
     nu_pre = 0 if pre is None else pre
     return raw, (nu_pre if nu_pre > 0 else -1)
+
+
+def _load_qsw_coarse_asset(
+        source: Any, *, transition: int, parent_shape: tuple[int, int, int, int],
+        child_shape: tuple[int, int, int, int], e_parent: int, E_child: int,
+        asset_np: Any, owner: Any, gauge_full: np.ndarray,
+        phase: tuple[int, int, int, int], rank: int, size: int) -> dict[str, np.ndarray]:
+    """Load and validate one Legacy-MG 33-tensor cached transition for qsw.
+
+    Accepts an in-memory mapping or a global/ranked HDF5 cache path with
+    sidecar manifest identity validation.  Returns contiguous arrays matching
+    the native SW layouts (``lonv`` flat [E,e,Xf,Yf,Zf,Tf]).
+    """
+    from pathlib import Path as _Path
+    from ..tools import _legacy_mg_cache as _cache
+
+    def _as_arr(value: Any) -> np.ndarray:
+        if _is_torch_tensor(value):
+            return value.detach().cpu().numpy()
+        return np.asarray(value)
+
+    bx = parent_shape[0] // child_shape[0]
+    by = parent_shape[1] // child_shape[1]
+    bz = parent_shape[2] // child_shape[2]
+    bt = parent_shape[3] // child_shape[3]
+    flat_lonv = (int(E_child), int(e_parent), *[int(v) for v in parent_shape])
+    blocked_lonv = (int(E_child), int(e_parent),
+                    int(child_shape[0]), int(bx),
+                    int(child_shape[1]), int(by),
+                    int(child_shape[2]), int(bz),
+                    int(child_shape[3]), int(bt))
+    expected = {
+        "lonv": blocked_lonv,
+        "hnn": (2, 4, int(E_child), int(E_child), *[int(v) for v in child_shape]),
+        "hdg": (2, 2, 6, int(E_child), int(E_child),
+                *[int(v) for v in child_shape]),
+        "sit": (int(E_child), int(E_child), *[int(v) for v in child_shape]),
+    }
+
+    def _validate(values: dict[str, np.ndarray], origin: str) -> dict[str, np.ndarray]:
+        missing = sorted(set(("lonv", "hnn", "hdg", "sit")) - set(values))
+        if missing:
+            raise ValueError(
+                f"Legacy MG {origin} is missing datasets {missing}")
+        out: dict[str, np.ndarray] = {}
+        lonv = np.asarray(values["lonv"])
+        if tuple(lonv.shape) == blocked_lonv:
+            lonv = lonv.reshape(flat_lonv)
+        elif tuple(lonv.shape) != flat_lonv:
+            raise ValueError(
+                f"Legacy MG {origin} lonv shape {tuple(lonv.shape)} != "
+                f"expected {blocked_lonv} (or flat {flat_lonv})")
+        if lonv.dtype not in (np.complex64, np.complex128):
+            raise TypeError(
+                f"Legacy MG {origin} lonv dtype {lonv.dtype} is not complex")
+        out["lonv"] = np.ascontiguousarray(lonv, dtype=asset_np)
+        for name in ("hnn", "hdg", "sit"):
+            arr = np.asarray(values[name])
+            if tuple(arr.shape) != expected[name]:
+                raise ValueError(
+                    f"Legacy MG {origin} {name} shape {tuple(arr.shape)} != "
+                    f"expected {expected[name]}")
+            if arr.dtype not in (np.complex64, np.complex128):
+                raise TypeError(
+                    f"Legacy MG {origin} {name} dtype {arr.dtype} is not complex")
+            out[name] = np.ascontiguousarray(arr, dtype=asset_np)
+        return out
+
+    if isinstance(source, dict):
+        return _validate({name: _as_arr(source[name]) for name in
+                          ("lonv", "hnn", "hdg", "sit") if name in source},
+                         f"asset mapping (transition {transition})")
+    if not isinstance(source, (str, os.PathLike)):
+        raise TypeError(
+            "coarse_assets entries must be HDF5 cache paths or mappings, got "
+            f"{type(source)!r}")
+    path = _Path(source).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f"Legacy MG asset cache not found: {path}")
+    dtype_name = "c64" if np.dtype(asset_np) == np.dtype(np.complex64) else "c128"
+    gauge_raw = np.ascontiguousarray(gauge_full)
+    canonical_hash = _cache.logical_array_sha256(gauge_raw)
+    builder = str(getattr(owner, "nv_builder", "") or _cache.NULL_VECTOR_BUILDER)
+    identity = _cache.legacy_mg_cache_identity(
+        lattice=tuple(int(v) for v in owner.whole_lat_size),
+        dtype=dtype_name,
+        mass=float(owner.mass),
+        csw=float(owner.csw),
+        dof=[int(e_parent), int(E_child)],
+        mg_grid=tuple(int(v) for v in owner.mg_grid),
+        nv_iters=int(owner.nv_iters),
+        seed=int(owner.seed),
+        nv_builder=builder,
+        boundary_phase=[int(v) for v in phase],
+        gauge_canonical_sha256=canonical_hash,
+        gauge_sha256=canonical_hash,
+        transition=int(transition),
+    )
+    ranked = _cache.is_legacy_mg_ranked_cache(path)
+    verify_file = bool(_env_truthy("PYQSW_MG_CACHE_VERIFY_FILE_SHA"))
+    _cache.validate_legacy_mg_cache(
+        path, identity, verify_file_sha256=verify_file,
+        verify_dataset_sha256=True,
+        ranks=([int(rank)] if ranked and size > 1 else None))
+    if ranked:
+        manifest = _cache.read_legacy_mg_ranked_manifest(path)
+        if tuple(int(v) for v in manifest.get("process_grid", ())) != tuple(
+                int(v) for v in owner.grid_size):
+            raise ValueError(
+                f"ranked cache process_grid {manifest.get('process_grid')} != "
+                f"grid_size {tuple(owner.grid_size)}")
+        if tuple(int(v) for v in manifest.get("local_coarse", ())) != tuple(
+                int(v) for v in child_shape):
+            raise ValueError(
+                f"ranked cache local_coarse {manifest.get('local_coarse')} != "
+                f"expected {child_shape}")
+        coordinate = tuple(int(v) for v in np.unravel_index(
+            int(rank), tuple(int(v) for v in owner.grid_size), order="C"))
+        starts = tuple(coordinate[axis] * int(child_shape[axis])
+                       for axis in range(4))
+        raw_assets = _cache.load_legacy_mg_cache_slab(
+            path, asset_np, starts=starts, local_shape=child_shape)
+    else:
+        raw_assets = _cache.load_legacy_mg_cache_slab(path, asset_np)
+        if size > 1:
+            # A global cache read by a multi-rank run: slice each rank's local
+            # coarse hyperslab from the assembled tensors.
+            coordinate = tuple(int(v) for v in np.unravel_index(
+                int(rank), tuple(int(v) for v in owner.grid_size), order="C"))
+            starts = tuple(coordinate[axis] * int(child_shape[axis])
+                           for axis in range(4))
+            sliced: dict[str, np.ndarray] = {}
+            for name, value in raw_assets.items():
+                if name == "lonv":
+                    axes = (2, 4, 6, 8)
+                elif name == "hnn":
+                    axes = (4, 5, 6, 7)
+                elif name == "hdg":
+                    axes = (5, 6, 7, 8)
+                else:
+                    axes = (2, 3, 4, 5)
+                if value.ndim == 10 and name == "lonv":
+                    # local blocked shape uses child extents on coarse axes
+                    selection = [slice(None)] * 10
+                    for axis, h5_axis in enumerate(axes):
+                        selection[h5_axis] = slice(
+                            starts[axis], starts[axis] + child_shape[axis])
+                    sliced[name] = np.ascontiguousarray(value[tuple(selection)])
+                else:
+                    selection = [slice(None)] * value.ndim
+                    for axis, h5_axis in enumerate(axes):
+                        selection[h5_axis] = slice(
+                            starts[axis], starts[axis] + child_shape[axis])
+                    sliced[name] = np.ascontiguousarray(value[tuple(selection)])
+            raw_assets = sliced
+    return _validate(raw_assets, f"cache {path}")
 
 
 class _QswLegacyMgAdapter:
@@ -423,26 +603,63 @@ class _QswLegacyMgAdapter:
             owner.mixed_precision or _env_truthy("PYQSW_MG_FINE64")
             or _env_truthy("PYQCU_MG_COARSE_C64")
             or _env_truthy("PYQCU_MG_FINE64"))
-        if owner.levels != 2:
+        self.num_levels = int(owner.levels)
+        if self.num_levels < 2:
             raise NotImplementedError(
-                "qsw Legacy-MG supports levels=2 only; "
-                f"levels={owner.levels} is fail-closed aligned with KUPL")
-        self.outer_mode_word, self.mu_pre_word = _qsw_legacy_mg_outer_words(
-            owner.outer, owner.smoother, owner.mu_pre, owner.mu_post)
-        mgx, mgy, mgz, mgt = owner.mg_grid
-        if (self.xf % mgx or self.yf % mgy or self.zf % mgz or
-                self.tf % mgt):
+                "qsw Legacy-MG requires levels>=2")
+        if self.mixed and self.num_levels > 2:
+            raise NotImplementedError(
+                "qsw mixed-precision Legacy-MG supports levels=2 only; "
+                f"levels={self.num_levels} is fail-closed")
+        raw_assets = owner.coarse_assets
+        if raw_assets is None:
+            self.asset_sources: list[Any] = []
+        elif isinstance(raw_assets, (str, os.PathLike, dict)):
+            self.asset_sources = [raw_assets]
+        else:
+            self.asset_sources = list(raw_assets)
+        if self.asset_sources and len(self.asset_sources) < self.num_levels - 1:
             raise ValueError(
-                f"mg_grid {owner.mg_grid} does not divide odd-Schur geometry "
-                f"{(self.xf, self.yf, self.zf, self.tf)}")
-        self.xc, self.yc, self.zc, self.tc = (
-            self.xf // mgx, self.yf // mgy, self.zf // mgz, self.tf // mgt)
-        if min(self.xc, self.yc, self.zc, self.tc) < 1:
-            raise ValueError("every coarse Legacy-MG extent must be positive")
+                f"levels={self.num_levels} requires {self.num_levels - 1} "
+                f"coarse_assets transitions, got {len(self.asset_sources)}")
+        if self.num_levels > 2 and int(size) > 1 and len(
+                self.asset_sources) < self.num_levels - 1:
+            raise NotImplementedError(
+                "qsw Legacy-MG levels>2 multi-rank in-run hierarchy "
+                "construction is fail-closed (the transition stencil builder "
+                "is single-rank); supply cached coarse_assets for all "
+                "transitions or use levels=2")
+        self.outer_mode_word, self.mu_pre_word = _qsw_legacy_mg_outer_words(
+            owner.outer, owner.smoother, owner.mu_pre, owner.mu_post,
+            ca_gcr_block_dim=getattr(owner, "ca_gcr_block_dim", 4))
+        self.phase = tuple(int(v) for v in phase)
+        self.rank = int(rank)
+        self.size = int(size)
+        self._gauge_full = np.ascontiguousarray(gauge_np)
+        mgx, mgy, mgz, mgt = (int(v) for v in owner.mg_grid)
+        self.level_shapes: list[tuple[int, int, int, int]] = []
+        parent_shape = (self.xf, self.yf, self.zf, self.tf)
+        for _level in range(1, self.num_levels):
+            if (parent_shape[0] % mgx or parent_shape[1] % mgy or
+                    parent_shape[2] % mgz or parent_shape[3] % mgt):
+                raise ValueError(
+                    f"mg_grid {owner.mg_grid} does not divide Legacy-MG "
+                    f"geometry {parent_shape} at level {_level}")
+            child_shape = (parent_shape[0] // mgx, parent_shape[1] // mgy,
+                           parent_shape[2] // mgz, parent_shape[3] // mgt)
+            if min(child_shape) < 1:
+                raise ValueError(
+                    "every coarse Legacy-MG extent must be positive")
+            self.level_shapes.append(child_shape)
+            parent_shape = child_shape
+        self.xc, self.yc, self.zc, self.tc = self.level_shapes[0]
         self.e = 12
-        self.E = int(owner.dof[1])
+        self.E = int(owner.dof[1]) if len(owner.dof) > 1 else 0
         if self.E <= 0:
             raise ValueError("dof[1] (Legacy-MG null-vector count) must be positive")
+        if len(owner.dof) < self.num_levels:
+            raise ValueError(
+                f"dof must provide {self.num_levels} levels, got {owner.dof}")
         self.sp = np.zeros(101, dtype=np.int64)
         self.sp[define._SET_PTRS_BOUNDARY_PHASE_] = \
             define.encode_boundary_phase(phase)
@@ -486,66 +703,138 @@ class _QswLegacyMgAdapter:
             local_shape, parity=1, data_type=asset_dtid, plan=1,
             max_iter=owner.max_iter, grid=grid, node_rank=rank,
             node_size=size, set_index=2)
-        for key, value in ((define._MG_LEVEL1_E_, self.E),
-                           (define._MG_LEVEL1_X_, self.xc),
-                           (define._MG_LEVEL1_Y_, self.yc),
-                           (define._MG_LEVEL1_Z_, self.zc),
-                           (define._MG_LEVEL1_T_, self.tc)):
-            p_asset[key] = value
-        p_asset[define._MG_LEVEL1_DATA_TYPE_] = asset_dtid
+        for li in range(1, self.num_levels):
+            base = define._MG_LEVEL1_E_ + 8 * (li - 1)
+            p_asset[base + 0] = int(owner.dof[li])
+            shape = self.level_shapes[li - 1]
+            p_asset[base + 1] = int(shape[0])
+            p_asset[base + 2] = int(shape[1])
+            p_asset[base + 3] = int(shape[2])
+            p_asset[base + 4] = int(shape[3])
+            p_asset[base + 6] = asset_dtid
         asset_argv = define.make_argv(
             owner.mass, atol=owner.atol, csw=owner.csw, data_type=asset_dtid)
         _qsw.applyInitQsw(self.sp, p_asset, asset_argv)
-        nv = np.zeros(self.E * self.e * self.xf * self.yf * self.zf * self.tf,
-                      dtype=asset_np)
-        _qsw.applyMultigridBuildNullVectorsQsw(
-            nv, g_asset, cl_asset[0], cl_asset[1], ci_asset[0], ci_asset[1],
-            self.sp, p_asset, self.E, self.e,
-            self.xf, self.yf, self.zf, self.tf,
-            self.xc, self.yc, self.zc, self.tc,
-            nv_iters=owner.nv_iters, seed=owner.seed, nv_tol=owner.nv_tol)
-        nv_view = nv.reshape(self.E, self.e, self.xf, self.yf, self.zf,
-                             self.tf)
-        sit = np.zeros((self.E, self.E, self.xc, self.yc, self.zc, self.tc),
-                       dtype=asset_np)
-        hnn = np.zeros((2, 4, self.E, self.E, self.xc, self.yc, self.zc,
-                        self.tc), dtype=asset_np)
-        hdg = np.zeros((2, 2, 6, self.E, self.E, self.xc, self.yc, self.zc,
-                        self.tc), dtype=asset_np)
-        rc = _qsw.applyMultigridBuildStencilTaggedQsw(
-            sit, hnn, hdg, nv_view, g_asset, cl_asset[0], cl_asset[1],
-            ci_asset[0], ci_asset[1], self.sp, p_asset, self.E, self.e,
-            self.xf, self.yf, self.zf, self.tf,
-            self.xc, self.yc, self.zc, self.tc)
+        self._assets: list[dict[str, np.ndarray]] = []
+        self._asset_refs: list[Any] = [g_asset, cl_asset, ci_asset]
+        prev_sit = prev_hnn = prev_hdg = None
+        try:
+            for li in range(1, self.num_levels):
+                transition = li - 1
+                parent_shape = ((self.xf, self.yf, self.zf, self.tf)
+                                if li == 1 else self.level_shapes[li - 2])
+                child_shape = self.level_shapes[li - 1]
+                e_parent = 12 if li == 1 else int(owner.dof[li - 1])
+                E_child = int(owner.dof[li])
+                if E_child <= 0:
+                    raise ValueError(
+                        f"dof[{li}] (Legacy-MG null-vector count) must be positive")
+                source = (self.asset_sources[transition]
+                          if transition < len(self.asset_sources) else None)
+                if source is not None:
+                    loaded = _load_qsw_coarse_asset(
+                        source, transition=transition,
+                        parent_shape=tuple(int(v) for v in parent_shape),
+                        child_shape=tuple(int(v) for v in child_shape),
+                        e_parent=e_parent, E_child=E_child,
+                        asset_np=asset_np, owner=owner,
+                        gauge_full=self._gauge_full, phase=self.phase,
+                        rank=rank, size=size)
+                    nv = loaded["lonv"]
+                    sit = loaded["sit"]
+                    hnn = loaded["hnn"]
+                    hdg = loaded["hdg"]
+                elif li == 1:
+                    nv = np.zeros(
+                        (E_child, e_parent, *parent_shape), dtype=asset_np)
+                    _qsw.applyMultigridBuildNullVectorsQsw(
+                        nv, g_asset, cl_asset[0], cl_asset[1],
+                        ci_asset[0], ci_asset[1], self.sp, p_asset,
+                        E_child, e_parent, *parent_shape, *child_shape,
+                        nv_iters=owner.nv_iters, seed=owner.seed,
+                        nv_tol=owner.nv_tol)
+                    sit = np.zeros(
+                        (E_child, E_child, *child_shape), dtype=asset_np)
+                    hnn = np.zeros(
+                        (2, 4, E_child, E_child, *child_shape), dtype=asset_np)
+                    hdg = np.zeros(
+                        (2, 2, 6, E_child, E_child, *child_shape),
+                        dtype=asset_np)
+                    rc = _qsw.applyMultigridBuildStencilTaggedQsw(
+                        sit, hnn, hdg, nv, g_asset, cl_asset[0], cl_asset[1],
+                        ci_asset[0], ci_asset[1], self.sp, p_asset,
+                        E_child, e_parent, *parent_shape, *child_shape)
+                    if rc != 0:
+                        raise RuntimeError(
+                            f"Legacy-MG tagged stencil builder failed: {rc}")
+                else:
+                    nv = np.zeros(
+                        (E_child, e_parent, *parent_shape), dtype=asset_np)
+                    rc = _qsw.applyMultigridBuildTransitionNullVectorsQsw(
+                        nv, prev_sit, prev_hnn, prev_hdg, self.sp, p_asset,
+                        E_child, e_parent, *parent_shape, *child_shape,
+                        nv_iters=owner.nv_iters, seed=owner.seed,
+                        nv_tol=owner.nv_tol)
+                    if rc != 0:
+                        raise RuntimeError(
+                            "Legacy-MG transition null-vector builder failed: "
+                            f"{rc}")
+                    sit = np.zeros(
+                        (E_child, E_child, *child_shape), dtype=asset_np)
+                    hnn = np.zeros(
+                        (2, 4, E_child, E_child, *child_shape), dtype=asset_np)
+                    hdg = np.zeros(
+                        (2, 2, 6, E_child, E_child, *child_shape),
+                        dtype=asset_np)
+                    rc = _qsw.applyMultigridBuildTransitionStencilQsw(
+                        sit, hnn, hdg, nv, prev_sit, prev_hnn, prev_hdg,
+                        self.sp, p_asset, E_child, e_parent,
+                        *parent_shape, *child_shape,
+                        batch_size=_env_int("PYQSW_MG_TRANSITION_BATCH", 8, 1, 64))
+                    if rc != 0:
+                        raise RuntimeError(
+                            "Legacy-MG transition stencil builder failed: "
+                            f"{rc}")
+                slot = 30 + 4 * transition
+                self.sp[slot + 0] = nv.ctypes.data
+                self.sp[slot + 1] = hnn.ctypes.data
+                self.sp[slot + 2] = hdg.ctypes.data
+                self.sp[slot + 3] = sit.ctypes.data
+                self._assets.append(
+                    {"lonv": nv, "sit": sit, "hnn": hnn, "hdg": hdg})
+                prev_sit, prev_hnn, prev_hdg = sit, hnn, hdg
+        except Exception:
+            try:
+                _qsw.applyEndQsw(self.sp, p_asset)
+            except Exception:
+                pass
+            raise
         _qsw.applyEndQsw(self.sp, p_asset)
-        if rc != 0:
-            self._env.__exit__(None, None, None)
-            raise RuntimeError(f"Legacy-MG tagged stencil builder failed: {rc}")
-        self.sp[30] = nv.ctypes.data
-        self.sp[31] = hnn.ctypes.data
-        self.sp[32] = hdg.ctypes.data
-        self.sp[33] = sit.ctypes.data
-        self._assets = (nv, sit, hnn, hdg, g_asset, cl_asset, ci_asset)
         self.p_solver = define.make_params(
             local_shape, parity=1, data_type=define._LAT_C128_, plan=1,
             max_iter=owner.max_iter, grid=grid, node_rank=rank,
             node_size=size, set_index=0)
-        self.p_solver[define._MG_NUM_LEVEL_] = 2
-        for key, value in ((define._MG_LEVEL1_E_, self.E),
-                           (define._MG_LEVEL1_X_, self.xc),
-                           (define._MG_LEVEL1_Y_, self.yc),
-                           (define._MG_LEVEL1_Z_, self.zc),
-                           (define._MG_LEVEL1_T_, self.tc)):
-            self.p_solver[key] = value
-        self.p_solver[define._MG_LEVEL1_DATA_TYPE_] = asset_dtid
-        self.p_solver[define._MG_LEVEL1_MAX_ITER_] = int(owner.coarse_max_iter)
-        self.p_solver[define._MG_LEVEL1_NUM_RESTART_] = int(owner.restart)
+        self.p_solver[define._MG_NUM_LEVEL_] = int(self.num_levels)
+        for li in range(1, self.num_levels):
+            base = define._MG_LEVEL1_E_ + 8 * (li - 1)
+            shape = self.level_shapes[li - 1]
+            self.p_solver[base + 0] = int(owner.dof[li])
+            self.p_solver[base + 1] = int(shape[0])
+            self.p_solver[base + 2] = int(shape[1])
+            self.p_solver[base + 3] = int(shape[2])
+            self.p_solver[base + 4] = int(shape[3])
+            self.p_solver[base + 5] = int(owner.coarse_max_iter)
+            self.p_solver[base + 6] = asset_dtid
+            self.p_solver[base + 7] = int(owner.restart)
         self.p_solver[define._MG_USE_OUTER_MODE_] = int(self.outer_mode_word)
         self.p_solver[define._MG_MU_PRE_] = int(self.mu_pre_word)
         solver_argv = define.make_argv(
             owner.mass, atol=owner.atol, csw=owner.csw,
             data_type=define._LAT_C128_)
-        solver_argv[define._MG_LEVEL1_ATOL_] = float(owner.coarse_tol)
+        for li in range(1, self.num_levels):
+            idx = define._MG_LEVEL1_ATOL_ + (li - 1)
+            if idx < len(solver_argv):
+                solver_argv[idx] = float(owner.coarse_tol)
         _qsw.applyInitQsw(self.sp, self.p_solver, solver_argv)
         dummy_out = np.zeros((2, 4, 3, self.xf, self.yf, self.zf, self.tf),
                              dtype=np.complex128)
@@ -657,6 +946,10 @@ class _TorchAdapter:
                       else torch.float32)
         self.u0_tensor = torch.tensor([self.u_0], dtype=real_dtype)
         self.levels = owner.levels
+        if str(owner.smoother).strip().lower() not in ("", "default", "mr"):
+            raise NotImplementedError(
+                "torch backend Legacy-MG supports default/MR smoother only; "
+                f"got smoother={owner.smoother!r}")
         self.mg = None
         if owner.mixed_precision and (
                 owner.solver != "bicgstab" or owner.levels != 1
@@ -692,6 +985,7 @@ class _TorchAdapter:
                 coarse_tol=float(owner.coarse_tol),
                 coarse_max_iter=int(owner.coarse_max_iter),
                 process_grid=list(grid), outer_solver=str(owner.outer),
+                ca_gcr_block_dim=int(getattr(owner, "ca_gcr_block_dim", 4)),
                 boundary_phase=owner.boundary_phase,
                 t_boundary=owner.t_boundary, mu_pre=owner.mu_pre,
                 mu_post=owner.mu_post)
@@ -948,6 +1242,7 @@ class mrhs:
             smoother: str = "default",
             mu_pre: int | None = None,
             mu_post: int | None = None,
+            ca_gcr_block_dim: int = 4,
             support_parity: bool = False,
             mixed_precision: bool = False,
             boundary_phase: Sequence[int] | None = None,
@@ -1184,6 +1479,12 @@ class mrhs:
             raise ValueError("mu_pre must be nonnegative or None")
         if mu_post is not None and int(mu_post) < 0:
             raise ValueError("mu_post must be nonnegative or None")
+        if isinstance(ca_gcr_block_dim, bool) or not isinstance(
+                ca_gcr_block_dim, (int, np.integer)):
+            raise TypeError("ca_gcr_block_dim must be an integer in [1, 16]")
+        if int(ca_gcr_block_dim) < 1 or int(ca_gcr_block_dim) > 16:
+            raise ValueError(
+                f"ca_gcr_block_dim must be in [1, 16], got {ca_gcr_block_dim}")
         if boundary_phase is not None:
             phase = tuple(int(v) for v in boundary_phase)
             if len(phase) != 4 or any(v not in (-1, 1) for v in phase):
@@ -1231,6 +1532,7 @@ class mrhs:
         self.smoother = str(smoother)
         self.mu_pre = None if mu_pre is None else int(mu_pre)
         self.mu_post = None if mu_post is None else int(mu_post)
+        self.ca_gcr_block_dim = int(ca_gcr_block_dim)
         self.support_parity = bool(support_parity)
         self.mixed_precision = bool(mixed_precision)
         self.boundary_phase = phase
@@ -1375,9 +1677,6 @@ class mrhs:
             if not _qsw.available():
                 raise _qsw.QswUnavailable(
                     f"qsw native library unavailable at {_qsw.library_path()}")
-            if self.coarse_assets:
-                raise NotImplementedError(
-                    "coarse_assets are not consumed by the qsw backend")
             rank, size = _mpi_state()
             if self.solver == "multigrid":
                 solver = _QswLegacyMgAdapter(

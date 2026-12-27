@@ -228,7 +228,7 @@ def batch_vdot(a: Any, b: Any, *, comm: Any = None) -> Any:
         raise ValueError(
             "batch_vdot trailing dimensions must match: "
             f"{tuple(a.shape)} vs {tuple(b.shape)}")
-    local = _torch.torch.sum(a_flat.conj() * b_flat, dim=1)
+    local = _torch.sum_chunked(a_flat.conj() * b_flat, dim=1)
     return _allreduce_flat(local, comm=comm)
 
 
@@ -238,7 +238,7 @@ def batch_norm2(a: Any, *, comm: Any = None) -> Any:
         raise ValueError("batch_norm2 input requires a leading batch dimension [B, ...]")
     batch = int(a.shape[0])
     a_flat = a.reshape(batch, -1)
-    local = _torch.torch.sum((a_flat.conj() * a_flat).real, dim=1).to(
+    local = _torch.sum_chunked((a_flat.conj() * a_flat).real, dim=1).to(
         _torch.torch.float64)
     return _allreduce_flat(local, comm=comm)
 

@@ -73,6 +73,16 @@ _MG_MU_PRE_ = 56
 _USE_INITIAL_GUESS_ = 57
 _MG_USE_INIT_GUESS_ = 57
 
+# Legacy-MG outer-mode word bits (mirrors PyQCU/cuda-qcu + kupl define).
+_MG_MODE_FGMRES_ = 1
+_MG_MODE_MR_SMOOTHER_ = 2
+_MG_MODE_CHEBYSHEV_ = 4
+_MG_MODE_CA_GCR_ = 8
+_MG_MODE_CA_GCR_BLOCK_SHIFT_ = 24
+_MG_MODE_MU_POST_SHIFT_ = 16
+_MG_MODE_MU_POST_MASK_ = 0xFF
+_MG_MAX_LEVELS_ = 5
+
 # argv slots
 _MASS_ = 0
 _ATOL_ = 1

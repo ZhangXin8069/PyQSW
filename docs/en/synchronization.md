@@ -1904,3 +1904,24 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > upstream tests: multigrid_api 4P/4S, cli_selftest 25P/2S, api_contract
 > 6P/1S, lime_slab 3P, mpia_worker 3P, mpi_failure 3P x 2 ranks, tilelang 6P,
 > mg_cache_reuse2 11P/5S. Local suite 107 tests OK (1 skipped).
+
+> **2026-12-28 G2 native Legacy-MG extension closure** (`logs/v20261228022300.txt`):
+> native `cpp/qsw` now implements levels 2..5 recursive multi-level transfer/V-cycle
+> (dynamic `e`), generic coarse apply/BiCGStab, FGMRES and CA-GCR outers, MR and
+> Chebyshev smoothers, outer mode bit encoding plus the new transition-null ABI
+> `applyMultigridBuildTransitionNullVectorsQsw`; invalid combinations and mixed
+> precision at levels>2 fail closed, multi-rank levels>2 in-run setup requires
+> cached transitions.  `mrhs`/`_legacy_mg_cache` consume global HDF5, ranked-slab
+> HDF5 and mapping cached assets with per-transition shape/identity validation
+> (`legacy_mg_cache_shapes(..., transition=k)`; transition-0 hash compatibility).
+> SW evidence: L8 Job12079537 native L3 FGMRES/CA-GCR/Chebyshev/cache (diff0)
+> and Torch cached L3 vs native diff9.130e-13 relnorm1.743e-15; L16 Job12079909
+> native L3 FGMRES/CA-GCR diff7.731e-10/Chebyshev diff2.669e-8/cache diff0,
+> local Torch uncached vs native maxdiff8.803e-9 relnorm4.217e-12, Torch CA-GCR
+> vs native maxdiff8.191e-9 relnorm3.923e-12, Torch cached parity with native
+> assets vs native maxdiff1.472e-14 relnorm7.052e-18, L8 Torch cached vs uncached diff
+> 7.510e-9 relnorm1.434e-11.  SWPyTorch large complex128 `torch.sum` >32k bug
+> (49152 -> ~1e40/NaN, vector_norm 0) and no-LAPACK inverse are fixed by chunked
+> reductions (`cann.sum_chunked`, `_safe_sum_flat`) and chunked-64 Faddeev
+> inverse with finite validation.  Local suite 111 tests OK (1 skipped); remote
+> production library sha `63dc2bbe...`.

@@ -322,6 +322,15 @@ QSW_API int applyMultigridBuildStencilTaggedQsw(
     long long clover_odd_inv, long long set_ptrs, long long params,
     int E, int e, int Xf, int Yf, int Zf, int Tf,
     int Xc, int Yc, int Zc, int Tc);
+/* Build child-level null vectors for Legacy-MG levels>=3 using the parent
+ * 33-point coarse operator and block-local CGS2.  Output flat layout
+ * [E][e][Xf][Yf][Zf][Tf]. */
+QSW_API int applyMultigridBuildTransitionNullVectorsQsw(
+    long long blocked_out, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int nv_iters, unsigned long long seed, double nv_tol);
 
 #ifdef __cplusplus
 }
