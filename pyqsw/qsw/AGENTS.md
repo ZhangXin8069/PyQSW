@@ -620,3 +620,10 @@
 - B3 真实 SWPyTorch 2-MPE（Job12032626，wrapper 内 source 环境）：
   MT_FAST/MT_SLOW/MT_BATCH maxdiff0、Galerkin rel2.436953e-7、两 rank SHA
   相同 `dfd1b254…`，PASS；详见 logs/v20261227074200.txt。
+
+- 2026-12-27 A4 contract 批量：tagged builder 默认 `PYQSW_MG_CONTRACT_BATCH`
+  12→33（slave runs 上限33），每 probe 一次 contract 覆盖 33 shifts，null 重读
+  3→1；L16 6-rank 非均匀 contract 0.208→0.179-0.180s、stencil0.800-0.806
+  →0.780-0.790s；L8 2-rank stencil0.151→0.146s；c128 contract0.068→0.057s；
+  数值逐位同基线；生产库 1579946B sha `57025ba4…29dcc`（stab19）。
+

@@ -1022,3 +1022,11 @@ metadata:
   25–35min，已按配额 bkill（Job12033419，v20261227081500.txt）。教训：
   SWPyTorch 实机 L16 成本由全格点单 rank 参考主导；提交前先按 case/方法
   预算，优先改用分块/NumPy/缩减方法子集参考，避免盲目长作业。
+
+- **2026-12-27 A4 builder contract 批量 33**：`PYQSW_MG_CONTRACT_BATCH`
+  默认12→33，33 shifts 一次收缩、null 重读3→1；L16 6-rank 非均匀 contract
+  0.208→0.179-0.180s（-13.6%）、stencil0.800-0.806→0.780-0.790s；L8 2-rank
+  stencil0.151→0.146s；c128 contract0.068→0.057s；内存 schur_batch
+  33*vbytes（L24 6-rank E8 约+149MB/rank，可用 env 回退）。生产库1579946B
+  sha `57025ba4…29dcc`（stab19），Job12034992/12035083/12035159。
+
