@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import math
 import os
+from pathlib import Path
 from time import perf_counter
 from typing import Any, Sequence
 
@@ -224,6 +225,7 @@ def _native_report_row(row: dict[str, Any], *, source_index: int,
         "relative_residual": relative,
         "independent_relative_residual": None,
         "native_full_relative_residual": relative,
+        "native_relative_residual": relative,
         "residual_source": "qsw_native_full_operator_true_residual",
         "converged": bool(converged),
         "preconditioner_gate_events": 0,
@@ -636,7 +638,10 @@ class _TorchAdapter:
             csw=float(owner.csw))
         self.clover = clover
         self._ops: dict[str, Any] = {}
-        self.use_mg = (owner.solver == "multigrid") or owner.support_parity
+        # Upstream torch mrhs uses LegacyMultigrid for all non-mixed paths
+        # (including solver='bicgstab'/levels=1); mixed uses the standalone
+        # reliable-update solver.
+        self.use_mg = not bool(owner.mixed_precision)
         if self.use_mg:
             self.mg = self.tb.LegacyMultigrid(
                 dtype_list=[self.gauge.dtype] * int(owner.levels),
@@ -667,15 +672,64 @@ class _TorchAdapter:
         if key in self._ops:
             return self._ops[key]
         tb = self.tb
+        gauge_dt = self.gauge.to(dtype=dtype)
+        clover_dt = tb.make_clover(
+            gauge_dt, kappa=self.kappa, u_0=self.u_0,
+            csw=float(self.owner.csw),
+            support_parallel=(math.prod(self.grid) > 1), verbose=False)
         op = tb.OperatorTorch(
-            U=self.gauge.to(dtype=dtype),
-            clover_term=self.clover.to(dtype=dtype),
+            U=gauge_dt, clover_term=clover_dt,
             kappa=self.kappa, u_0=self.u_0,
             support_parity=False, parity_only=False, verbose=False,
             boundary_phase=self.owner.boundary_phase,
             t_boundary=self.owner.t_boundary)
         self._ops[key] = op
         return op
+
+    def fused_batch_available(self) -> bool:
+        if os.environ.get("PYQCU_MRHS_FUSED", "1").lower() in (
+                "0", "false", "off", "no"):
+            return False
+        if self.mg is not None:
+            fn = getattr(self.mg, "fused_batch_available", None)
+            return bool(fn()) if fn is not None else False
+        return True
+
+    def _single_row(self, report: dict[str, Any], *, source_index: int,
+                    batch_index: int, seconds: float) -> dict[str, Any]:
+        relative = report.get("full_relative_residual")
+        if relative is None:
+            relative = report.get("native_relative_residual")
+        if relative is None:
+            samples = report.get("iteration_samples")
+            if isinstance(samples, list) and samples:
+                relative = samples[-1].get("relative_residual")
+        if relative is None:
+            history = report.get("convergence_history")
+            if isinstance(history, list) and history:
+                hv = history[-1]
+                if isinstance(hv, (int, float)):
+                    relative = float(hv)
+        if relative is None:
+            relative = report.get("relative_true_residual")
+        return {
+            "source_index": int(source_index),
+            "batch_index": int(batch_index),
+            "seconds": float(seconds),
+            "iterations": report.get("iterations"),
+            "vcycles": report.get("vcycles"),
+            "relative_residual": relative,
+            "independent_relative_residual": report.get(
+                "independent_relative_residual"),
+            "native_full_relative_residual": report.get(
+                "native_full_relative_residual"),
+            "residual_source": report.get("residual_source"),
+            "converged": report.get("converged"),
+            "preconditioner_gate_events": report.get(
+                "preconditioner_gate_events"),
+            "stop_reason": report.get("stop_reason"),
+            "native_residual": report.get("native_residual"),
+        }
 
     def solve_batch(self, sources: list[np.ndarray], *, source_indices: list[int],
                     batch_index: int, tolerance: float) -> list[dict[str, Any]]:
@@ -690,129 +744,98 @@ class _TorchAdapter:
             tensors = [torch.from_numpy(np.ascontiguousarray(s)).to(
                 dtype=dtype) for s in sources]
             outputs = [torch.empty_like(t) for t in tensors]
-            if count > 1 and self.mg.outer_solver == "bicgstab":
+            out_rows = []
+            if count > 1 and self.fused_batch_available():
                 rows = self.mg.solve_batch(
                     tensors, outputs, source_indices=source_indices,
                     batch_index=batch_index, tolerance=float(tolerance))
+                for offset, row in enumerate(rows):
+                    r = dict(row)
+                    if r.get("seconds") is None:
+                        r["seconds"] = None
+                    r["output"] = outputs[offset].detach().cpu().numpy()
+                    out_rows.append(r)
             else:
-                rows = []
                 for i in range(count):
+                    t0 = perf_counter()
                     x = self.mg.solve(tensors[i])
+                    seconds = perf_counter() - t0
                     outputs[i].copy_(x)
                     report = getattr(self.mg, "last_solve_report", None) or {}
-                    rel = report.get("full_relative_residual")
-                    if rel is None:
-                        rel = report.get("native_relative_residual",
-                                         report.get("relative_residual"))
-                    conv = report.get("converged")
-                    if conv is None:
-                        conv = report.get("full_gate_passed", True)
-                    rows.append({
-                        "source_index": int(source_indices[i]),
-                        "batch_index": int(batch_index),
-                        "seconds": None,
-                        "iterations": report.get("iterations"),
-                        "vcycles": report.get("vcycles"),
-                        "relative_residual": rel,
-                        "independent_relative_residual": rel,
-                        "native_full_relative_residual": None,
-                        "residual_source": "torch_full_operator_residual",
-                        "converged": bool(conv),
-                        "preconditioner_gate_events": 0,
-                        "stop_reason": report.get("stop_reason", "converged"),
-                        "native_residual": None,
-                        "fused_multi_rhs_kernel": False,
-                        "native_multi_rhs_kernel": False,
-                        "fused_multi_rhs_scope": None,
-                        "native_multi_rhs_scope": None,
-                        "fused_rhs_width": 0,
-                        "batch_kernel_granularity": "per_source_single_rhs",
-                        "native_group_solver": None,
-                    })
-            elapsed = perf_counter() - started
-            out_rows = []
-            for offset, row in enumerate(rows):
-                row = dict(row)
-                row["output"] = outputs[offset].detach().cpu().numpy()
-                if row.get("seconds") is None:
-                    row["seconds"] = float(elapsed / max(count, 1))
-                row["batch_seconds"] = float(elapsed)
-                fused = count > 1 and self.mg.outer_solver == "bicgstab"
-                row["fused_multi_rhs_kernel"] = bool(fused)
-                row["native_multi_rhs_kernel"] = False
-                row["batch_kernel_granularity"] = (
-                    "batched_torch_operator_krylov" if fused
-                    else "per_source_single_rhs")
-                row["fused_multi_rhs_scope"] = (
-                    "torch_legacy_batch_krylov" if fused else None)
-                row["native_multi_rhs_scope"] = None
-                out_rows.append(row)
+                    row = self._single_row(
+                        report, source_index=source_indices[i],
+                        batch_index=batch_index, seconds=seconds)
+                    row["output"] = outputs[i].detach().cpu().numpy()
+                    out_rows.append(row)
             return out_rows
-        # levels=1 standalone BiCGStab / mixed precision via torch reference.
-        low = (torch.complex64 if self.owner.mixed_precision else dtype)
-        high = dtype
+        # mixed-precision standalone path
         flat_sources = [torch.from_numpy(np.ascontiguousarray(s)).to(
-            dtype=high).reshape(12, *self.local_shape) for s in sources]
-
-        def build_op(dt: Any) -> Any:
-            return self._operator(dt)
-
+            dtype=torch.complex128).reshape(12, *self.local_shape)
+            for s in sources]
         if count > 1:
             batch = torch.stack(flat_sources, dim=0)
             x, report = tb.mixed_bistabcg_batch_torch(
-                batch, build_op, low_dtype=low, high_dtype=high,
-                tol=float(self.owner.atol), if_rtol=True,
-                max_iter=int(self.owner.max_iter), chunk=8, verbose=False)
-            its = report.get("iterations", [0] * count)
-            rels = report.get("relative_true_residuals",
-                              [None] * count)
-            convs = report.get("converged", [True] * count)
-            reasons = report.get("stop_reasons", ["converged"] * count)
-            x_list = [x[i] for i in range(count)]
-        else:
-            x, report = tb.mixed_bistabcg_torch(
-                flat_sources[0], build_op, low_dtype=low, high_dtype=high,
-                tol=float(self.owner.atol), if_rtol=True,
-                max_iter=int(self.owner.max_iter), chunk=8, verbose=False)
-            its = [report.get("iterations", 0)]
-            rels = [report.get("true_residual")]
-            convs = [report.get("converged", True)]
-            reasons = [report.get("stop_reason", "converged")]
-            x_list = [x]
-        elapsed = perf_counter() - started
-        rows = []
-        for offset in range(count):
-            x_full = x_list[offset].reshape(4, 3, *self.local_shape)
-            row: dict[str, Any] = {
-                "source_index": int(source_indices[offset]),
-                "batch_index": int(batch_index),
-                "seconds": float(elapsed / max(count, 1)),
-                "batch_seconds": float(elapsed),
-                "iterations": int(its[offset]) if its[offset] is not None else None,
-                "vcycles": None,
-                "relative_residual": (None if rels[offset] is None
-                                      else float(rels[offset])),
-                "independent_relative_residual": None,
-                "native_full_relative_residual": None,
-                "residual_source": "torch_mixed_bistabcg_true_residual",
-                "converged": bool(convs[offset]),
-                "preconditioner_gate_events": 0,
-                "stop_reason": str(reasons[offset]),
-                "native_residual": None,
-                "fused_multi_rhs_kernel": bool(count > 1),
-                "native_multi_rhs_kernel": False,
-                "fused_multi_rhs_scope": (
-                    "torch_mixed_batch_krylov" if count > 1 else None),
-                "native_multi_rhs_scope": None,
-                "fused_rhs_width": count if count > 1 else 0,
-                "batch_kernel_granularity": (
-                    "batched_torch_operator_krylov" if count > 1
-                    else "per_source_single_rhs"),
-                "native_group_solver": None,
-                "output": x_full.detach().cpu().numpy(),
-            }
-            rows.append(row)
-        return rows
+                batch, self._operator, low_dtype=torch.complex64,
+                high_dtype=torch.complex128, tol=float(self.owner.atol),
+                max_iter=int(self.owner.max_iter), chunk=70, verbose=False)
+            elapsed = perf_counter() - started
+            per_source = elapsed / float(count)
+            rel_list = report["relative_true_residuals"]
+            iter_list = report["iterations"]
+            stop_list = report["stop_reasons"]
+            rows = []
+            for offset in range(count):
+                relative = float(rel_list[offset])
+                row = {
+                    "source_index": int(source_indices[offset]),
+                    "batch_index": int(batch_index),
+                    "seconds": float(per_source),
+                    "batch_seconds": float(elapsed),
+                    "iterations": int(iter_list[offset]),
+                    "vcycles": None,
+                    "relative_residual": relative,
+                    "full_relative_residual": relative,
+                    "independent_relative_residual": relative,
+                    "native_full_relative_residual": None,
+                    "native_relative_residual": None,
+                    "residual_source": "torch_batched_high_precision_true_residual",
+                    "preconditioner_gate_events": 0,
+                    "stop_reason": str(stop_list[offset]),
+                    "native_residual": None,
+                    "converged": bool(relative <= float(tolerance)),
+                    "fused_multi_rhs_kernel": True,
+                    "native_multi_rhs_kernel": False,
+                    "batch_kernel_granularity": "batched_torch_operator_krylov",
+                    "fused_rhs_width": int(count),
+                    "fused_rhs_total": int(count),
+                    "fused_multi_rhs_scope": (
+                        "torch_batched_mixed_standalone_low_c64_high_c128_"
+                        "bicgstab_matvec_vector_ops;reliable_update_batched"),
+                    "native_group_solver": "torch_mixed_bistabcg_batched",
+                }
+                x_full = x[offset].reshape(4, 3, *self.local_shape)
+                row["output"] = x_full.detach().cpu().numpy()
+                rows.append(row)
+            return rows
+        t0 = perf_counter()
+        x, report = tb.mixed_bistabcg_torch(
+            flat_sources[0], self._operator, low_dtype=torch.complex64,
+            high_dtype=torch.complex128, tol=float(self.owner.atol),
+            max_iter=int(self.owner.max_iter), chunk=70, verbose=False)
+        seconds = perf_counter() - t0
+        report = {
+            **report,
+            "backend": "torch",
+            "variant": "mixed_standalone",
+            "stop_reason": ("converged" if report.get("converged")
+                            else "iteration_limit"),
+        }
+        # preserve relative_true_residual for generic report mapping
+        report["full_relative_residual"] = report.get("relative_true_residual")
+        row = self._single_row(report, source_index=source_indices[0],
+                               batch_index=batch_index, seconds=seconds)
+        row["output"] = x.reshape(4, 3, *self.local_shape).detach().cpu().numpy()
+        return [row]
 
     def close(self) -> None:
         if self._closed:
@@ -1432,7 +1455,6 @@ class mrhs:
                 else None),
             "native_rhs_tile": (max(fused_widths) if fused_widths else None),
             "native_group_solver": native_group_solver,
-            "stop_reasons": [row.get("stop_reason") for row in rows],
             "seconds": float(elapsed),
             "sources": [dict(row) for row in rows],
         }
@@ -1442,6 +1464,112 @@ class mrhs:
                 f" mode={mode} mrhs_batch={batch} batches={batch_count} "
                 f"sources={count} seconds={elapsed:.3f}", flush=True)
         return self.local_fermion_out_list_in_SCxyzt
+
+    # ------------------------------------------------------------------
+    # Solver tuning (SW qsw native Legacy-MG; CUDA reference parity)
+    # ------------------------------------------------------------------
+    def tune_solver(self, source: Any, *, repeat: int = 1,
+                    budget: float = 600.0, cache: Any = None,
+                    use_cache: bool = True,
+                    log: Any = None) -> dict[str, Any]:
+        if not self.initialized or self._solver is None:
+            raise RuntimeError("init() must be called before tune_solver()")
+        if (self.solver != "multigrid" or self.backend != "qsw"
+                or not isinstance(self._solver, _QswLegacyMgAdapter)):
+            raise NotImplementedError(
+                "tune_solver requires the native qsw Legacy-MG adapter")
+        from . import define as _define
+        import pyqsw.tools.tune as _tune
+        adapter = self._solver
+        src_np = _as_numpy(source)
+        if src_np.ndim != 6 or src_np.shape[:2] != (4, 3):
+            raise ValueError(
+                "tune_solver source must be [4,3,x,y,z,t], got "
+                f"{src_np.shape}")
+        candidates = [
+            ("fgmres-mu20", {"outer": "fgmres", "mu_post": 20, "mu_pre": 0}),
+            ("fgmres-mu35", {"outer": "fgmres", "mu_post": 35, "mu_pre": 0}),
+            ("fgmres-mu24", {"outer": "fgmres", "mu_post": 24, "mu_pre": 0}),
+            ("fgmres-mu16", {"outer": "fgmres", "mu_post": 16, "mu_pre": 0}),
+            ("fgmres-mu10", {"outer": "fgmres", "mu_post": 10, "mu_pre": 0}),
+            ("fgmres-mu8", {"outer": "fgmres", "mu_post": 8, "mu_pre": 0}),
+            ("fgmres-mu6", {"outer": "fgmres", "mu_post": 6, "mu_pre": 0}),
+            ("fgmres-mu6-pre4",
+             {"outer": "fgmres", "mu_post": 6, "mu_pre": 4}),
+            ("fgmres-mu8-pre4",
+             {"outer": "fgmres", "mu_post": 8, "mu_pre": 4}),
+            ("fgmres-mu0", {"outer": "fgmres", "mu_post": 0, "mu_pre": 0}),
+            ("bicgstab", {"outer": "bicgstab", "mu_post": 0, "mu_pre": 0}),
+        ]
+
+        def _apply(config: dict[str, Any]) -> None:
+            outer = str(config["outer"])
+            mu_post = int(config.get("mu_post", 0))
+            mu_pre = int(config.get("mu_pre", 0))
+            if outer == "bicgstab" and mu_post == 0 and mu_pre == 0:
+                raw = 0
+            else:
+                raw = (((mu_post + 1) & 0xFF) << 16) | 1
+            adapter.p_solver[_define._MG_USE_OUTER_MODE_] = int(raw)
+            adapter.p_solver[_define._MG_MU_PRE_] = (
+                int(mu_pre) if mu_pre > 0 else -1)
+
+        def _measure(config: dict[str, Any]) -> dict[str, Any]:
+            _apply(config)
+            started = perf_counter()
+            rows = adapter.solve_batch(
+                [src_np], source_indices=[0], batch_index=0,
+                tolerance=max(float(self.atol), float(self.acceptance_atol)))
+            seconds = perf_counter() - started
+            row = rows[0]
+            rel = row.get("relative_residual")
+            if row.get("iterations") is None or rel is None:
+                raise RuntimeError(
+                    "tuning candidate produced no native evidence: "
+                    f"{row}")
+            if float(rel) > max(float(self.atol), float(self.acceptance_atol)):
+                raise RuntimeError(
+                    "tuning candidate exceeded acceptance tolerance: "
+                    f"{row}")
+            return {
+                "solve_seconds": float(seconds),
+                "iterations": row.get("iterations"),
+                "relative_residual": rel,
+                "preconditioner_gate_events": row.get(
+                    "preconditioner_gate_events", 0),
+            }
+
+        key = _tune.TuneKey(
+            backend=self.backend,
+            operation="clover-solve",
+            geometry=("lat" + "x".join(str(int(v)) for v in self.whole_lat_size)
+                      + "_grid" + "x".join(str(int(v)) for v in self.grid_size)),
+            dtype=str(self.dtype),
+            device="cpu",
+            aux=("mass=%.10g;csw=%.10g;levels=%d;dof=%s;mg_grid=%s;"
+                 "nv_iters=%d;smoother=%s") % (
+                float(self.mass), float(self.csw), int(self.levels),
+                ",".join(str(int(v)) for v in self.dof),
+                "x".join(str(int(v)) for v in self.mg_grid),
+                int(self.nv_iters), str(self.smoother)),
+        )
+        cache_path = (Path(cache).expanduser() if cache is not None
+                      else _tune.default_cache_path())
+        tune_cache = _tune.TuneCache(cache_path, save_enabled=True)
+        if not use_cache:
+            tune_cache.rows.pop(key.row_id(), None)
+        result = _tune.search(
+            key, candidates, _measure, repeat=int(repeat),
+            budget=float(budget), cache=tune_cache, use_cache=True, log=log)
+        best = dict(result.best_config)
+        _apply(best)
+        self.outer = str(best.get("outer", self.outer))
+        self.mu_pre = int(best.get("mu_pre", 0))
+        self.mu_post = int(best.get("mu_post", 0))
+        payload = result.as_dict()
+        payload["cache_path"] = str(cache_path)
+        self._last_tune_result = payload
+        return payload
 
     # ------------------------------------------------------------------
     # Stage 4: end

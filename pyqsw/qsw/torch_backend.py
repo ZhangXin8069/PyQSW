@@ -80,7 +80,7 @@ def _allreduce_tensor_torch(values):
     if comm is None:
         return values
     try:
-        from mpi4py import MPI
+        from pyqsw._mpi_compat import MPI
     except Exception as exc:
         raise RuntimeError(
             "distributed torch reductions require mpi4py") from exc

@@ -32,3 +32,12 @@
 - 仍在进行/未移植的上游可选资产：`cuda/` 后端、`test.py`/`bench_*.py` 命令行与基准
   脚本；本地保留了核心 48 个模块（含特化表，远端最小测试包暂时排除大表；SW 移植默认
   关闭特化，因此核心默认入口已无需环境变量即可在计算节点走原生快速路径）。
+
+## 2026-12-27 §4.F 接口补齐
+
+- 补齐上游 `pyqcd/einsum` 缺失脚本：`test.py`、`bench_generic.py`、
+  `bench_mixed.py`、`bench_specialized.py`（导入/模块名改为 pyqsw）；
+  `python -m pyqsw.einsum.test --help` 与 `bench_generic --list` 可运行；
+  C4 278/278 保持。
+- 仍未移植：`cuda/` 可选 GPU 后端（SW N/A）与 C ABI `applyPlanQcd`
+  （SW 构建仍 fail-closed；Python 默认规划器路径已与上游等价）。

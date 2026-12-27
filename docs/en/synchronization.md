@@ -1746,3 +1746,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > rerun Job12047196 with MG_TOL=5e-9 gives max true_rel5.289e-9, solve249.853s,
 > prod281.746s, its80x8+66x4 all passing; L32 MG and mixed total times are
 > essentially on par (1.01-1.02x); see logs/v20261227125900.txt.
+
+> 2026-12-27 §4.F top-level PyQCU full API/numerical compatibility layer
+> (`logs/v20261227144300.txt`): added `pyqsw/{cann,api,lattice,tools,smear,
+> solver,torch}`, `production.py` (87 helpers, upstream HDF5 schema), all 103
+> top-level lazy exports resolve; five four-stage facades gained SW
+> `backend='qsw'`; torch 4^4/L8 diffs exact, mrhs Torch four combinations
+> maxdiff0/report keys match; 95 local tests OK (1 skip), C4 278/278; SW random
+> L8/L16 matvec/lap/eigen diffs ~1e-14/1e-15; L16 mrhs mixed mass0.1 PASS;
+> physical L24 Job12050807 top-level production+stout+matvec+mrhs MG 12 sources
+> total72.870s solve51.743s rel<=5.163e-9 all finite; remaining applyPlanQcd C
+> ABI, SWPyTorch torch Stout NaN, tune_solver on-device validation, prior C
+> performance boundaries.

@@ -1081,3 +1081,91 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   per_src20.821s、check10.688s、prod_total281.746s、raw292.435s，48/48 rank
   st0/finite；确认原矩阵 laplace/MG 收敛，生产库不变1588537B sha61159d35；
   详见 logs/v20261227125900.txt。
+
+## 4.F 全功能/全接口/全数值对齐 PyQCD.einsum 与 PyQCU（2026-12-27 用户新增）
+
+- 用户指令：“先将这些缺口补齐[使用随机L8和L16以及物理L24进行快速构建与迭代以及
+  生产实测,要求完美与pyqcd.einsum和pyqcu的全功能和全接口和全数值对齐],并由此更新
+  任务书”。本项列为当前最高优先，逐项关闭 §4.E 与当前缺口报告中的全部条目。
+- 工作分解（均须随机 L8/L16 快速差分 + 物理 L24 生产回归，再按门禁同步文档/日志/
+  skills/任务书）：
+  1. **PyQCU 顶层公共接口补齐**：`pyqsw` 顶层 lazy exports 与上游 `pyqcu` 对齐
+     （`mrhs/MRHS/dirac_mrhs`、`matvec/dirac_matvec/Matvec/DiracMatvec`、
+     `laplace_matvec/LaplaceMatvec`、`laplace_eigen/LaplaceEigen`、
+     `stout_smear/StoutSmear`、`gauss_gauge/GaussGauge`、`production.py` 全布局/
+     源/LIME/HDF5/传播子/perambulator 辅助、`lattice`、`smear`、`solver`、`api`、
+     `tools`）；实现 SW `qsw` native 后端与 torch 参考后端双路径，保持上游签名、
+     校验、四阶段生命周期、返回值与报告/异常契约。
+  2. **原生 SW Laplacian eigensolver 产品化**：新增 `laplace_eigen`/`LaplaceEigen`
+     四阶段门面及 SW native 后端（基于 `applyLaplacianQsw`；支持 n_conv、ncv/tol/
+     spectrum/seed 等上游参数，随机 L8/L16 与 torch 参考逐数值对齐；物理 L24
+     laplace-eigen 生产源由该门面生成，不再用探针专用 Lanczos）。
+  3. **`pyqsw.qsw.mrhs` 全接口**：补 `tune_solver`、完整 report/stop_reason 字段、
+     `mrhs_batch` 多后端语义与上游 `test_mrhs_batch_backends` 差分；qsw Legacy-MG
+     路由补齐 wide-MG FGMRES/批路径或显式等价兼容；混合精度 c64/c128 组合、默认/
+     opt-in 与阈值策略逐项对齐；`coarse_assets` 对齐。
+  4. **原生 C ABI 缺口**：非均匀 coarse 全 RHS fused 与 cuda 语义对齐并做性能权衡；
+     多 rank uniform coarse 原生批路径；Legacy-MG levels>2/outer modes（与上游
+     实际支持边界对齐）；多 rank halo/核内重叠；L16/L32 性能回归与优化；LDM 225024B
+     默认配置保持。
+  5. **`pyqsw.einsum` / `pyqcd.einsum` 全接口**：补齐 `applyPlanQcd` C ABI 与上游
+     缺失模块/符号（对比 `refer/git-rep/PyQCD/pyqcd/einsum` 文件清单与公共 API）；
+     保持 C4 `278/278` 回归与 SW 原生性能优势。
+  6. **`pyqsw.tools` / `api` / `lattice` / `production` / `solver` / `testing`**：
+     从上游公开库逐模块移植纯 Python 层，适配 SW MPI/容器与依赖（mpi4py 缺失时
+     fail-closed/回退），全顶层导出逐个存在性/签名/随机 L8/L16 数值差分验证。
+  7. **验证与交付**：随机 L8（8^3×16）与 L16（16^3×32）单/多 rank 全功能差分
+     （对比 PyQCU torch 参考/torch_backend 与 pyqcd.einsum 参考）；物理 L24 生产
+     场景（含真实 LIME）复测；新增本地测试、Sphinx/docs、skills、日志、任务书索引；
+     form/data/large-file 检查；阶段完成 commit+tag+push（origin/gitlab）。
+- 状态：2026-12-27 13:17 开始，先补齐顶层接口/工具/生产辅助与 mrhs/LAPACK 缺口。
+
+- 2026-12-27 14:43 §4.F 顶层 PyQCU 全接口/全数值兼容层落地（详见
+  logs/v20261227144300.txt）：
+  * 新增 pyqsw/cann、api、lattice、tools（上游全部纯 Python 工具）、
+    production.py（87 辅助，HDF5 schema/format 保持上游 pyqcu 兼容）、smear、
+    solver、torch shim；pyqsw/__init__.py 对齐上游 103 个顶层 lazy exports；
+    全部公共模块导出检查 missing=0（tools 122/api28/lattice24/smear2/solver39/
+    production87/torch.dslash18/torch.smear2/torch.solver29/torch.tools26）；
+  * 五大四阶段门面（gauss_gauge/stout_smear/matvec/laplace_matvec/laplace_eigen）
+    增加 SW native backend='qsw'（别名 sw/qcu），torch 后端保持上游数值；
+    pyqsw._mrhs 顶层默认 torch 与上游一致，qsw.mrhs 默认 qsw；qsw Legacy-MG
+    tune_solver 11-arm 实现（待实机验证）；
+  * pyqsw.qsw.mrhs Torch 路径对齐：非 mixed 走 LegacyMultigrid、mixed 走
+    c64/c128 mixed_bistabcg chunk70、低精度 make_clover 按 dtype 独立；4^4
+    四组合输出 maxdiff=0、迭代相同、report key 一致；
+  * pyqsw.einsum 补齐 test.py/bench_generic.py/bench_mixed.py/
+    bench_specialized.py（pyqcd→pyqsw）；C4 278/278；
+  * 本地 95 tests OK（1 skipped）；SW 随机 L8：matvec diff4.227e-14/
+    lap3.972e-15/eigen eval3.886e-16 vec3.092e-15/prod0；SW 随机 L16：
+    lap7.161e-15/eigen eval1.943e-16 vec2.075e-15；L16 mrhs mixed mass0.1
+    49it rel2.364e-10 finite PASS；物理 L24 Job12050807（48CG，真实 LIME，
+    production.load11.114+stout3.606+matvec0.266+mrhs MG init4.880+solve51.743
+    total72.870s，fused=True，12 源 its50/51 rel1.708e-9..5.163e-9 finite）
+    PASS；SWPyTorch torch Stout NaN、applyPlanQcd C ABI、tune_solver 实机验证
+    列入后续。
+
+- 2026-12-27 14:43 §4.F 顶层 PyQCU 全接口/全数值兼容层落地（详见
+  logs/v20261227144300.txt）：
+  * 新增 pyqsw/cann、api、lattice、tools（上游全部纯 Python 工具）、
+    production.py（87 辅助，HDF5 schema/format 保持上游 pyqcu 兼容）、smear、
+    solver、torch shim；pyqsw/__init__.py 对齐上游 103 个顶层 lazy exports；
+    全部公共模块导出检查 missing=0（tools 122/api28/lattice24/smear2/solver39/
+    production87/torch.dslash18/torch.smear2/torch.solver29/torch.tools26）；
+  * 五大四阶段门面（gauss_gauge/stout_smear/matvec/laplace_matvec/laplace_eigen）
+    增加 SW native backend='qsw'（别名 sw/qcu），torch 后端保持上游数值；
+    pyqsw._mrhs 顶层默认 torch 与上游一致，qsw.mrhs 默认 qsw；qsw Legacy-MG
+    tune_solver 11-arm 实现（待实机验证）；
+  * pyqsw.qsw.mrhs Torch 路径对齐：非 mixed 走 LegacyMultigrid、mixed 走
+    c64/c128 mixed_bistabcg chunk70、低精度 make_clover 按 dtype 独立；4^4
+    四组合输出 maxdiff=0、迭代相同、report key 一致；
+  * pyqsw.einsum 补齐 test.py/bench_generic.py/bench_mixed.py/
+    bench_specialized.py（pyqcd→pyqsw）；C4 278/278；
+  * 本地 95 tests OK（1 skipped）；SW 随机 L8：matvec diff4.227e-14/
+    lap3.972e-15/eigen eval3.886e-16 vec3.092e-15/prod0；SW 随机 L16：
+    lap7.161e-15/eigen eval1.943e-16 vec2.075e-15；L16 mrhs mixed mass0.1
+    49it rel2.364e-10 finite PASS；物理 L24 Job12050807（48CG，真实 LIME，
+    production.load11.114+stout3.606+matvec0.266+mrhs MG init4.880+solve51.743
+    total72.870s，fused=True，12 源 its50/51 rel1.708e-9..5.163e-9 finite）
+    PASS；SWPyTorch torch Stout NaN、applyPlanQcd C ABI、tune_solver 实机验证
+    列入后续。

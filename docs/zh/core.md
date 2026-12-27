@@ -870,3 +870,23 @@ max_true_rel4.934e-9；laplace Job12046764 solve247.384s/per20.615s/total272.145
 max_true_rel4.900e-9。L32 MG 总时长242.2–269.2s 与 mixed 246.6–272.1s 基本
 持平（约1.01–1.02×），与 L24 的 MG 2.15–2.47×优势不同；详见
 `logs/v20261227125900.txt`。
+
+**§4.F 顶层 PyQCU 全接口/全数值兼容层（2026-12-27）：** 新增 `pyqsw/cann`、
+`api`、`lattice`、`tools`（上游纯 Python 工具集）、`production.py`（87 个布局/
+源/LIME/HDF5/传播子/perambulator 辅助，HDF5 format/schema 保持上游兼容）、
+`smear`、`solver`、`torch` 公共 shim，`pyqsw/__init__.py` 对齐上游 103 个懒导出；
+五大四阶段门面 `gauss_gauge`/`stout_smear`/`matvec`/`laplace_matvec`/
+`laplace_eigen` 增加 SW 原生 `backend='qsw'`（sw/qcu 别名），torch 后端保持
+上游数值。本地随机 4^4/L8 torch 门面差分与 production 辅助 diff=0；`mrhs`
+Torch 非 mixed（LegacyMultigrid）与 mixed（mixed_bistabcg chunk70，按 dtype
+独立 make_clover）四组合对照上游输出 maxdiff=0、迭代与 report key 一致；新增
+`pyqsw/testing/test_pyqcu_compat.py`，本地 95 tests OK（1 skipped），C4
+`pyqcd.einsum` 278/278 保持。SW 随机 L8：matvec diff4.227e-14、lap
+3.972e-15、eigen eval3.886e-16/vec3.092e-15、production diff0；随机 L16：
+lap7.161e-15、eigen eval1.943e-16/vec2.075e-15、qsw eigen 32.25s vs torch
+42.25s、mrhs mixed(mass0.1) 49it rel2.364e-10 finite；物理 L24 Job12050807
+（48 核组真实 LIME，顶层 production+qsw stout+matvec+mrhs Legacy-MG 12 源）：
+load11.114+stout3.606、matvec0.266、MG init4.880/solve51.743、total72.870s，
+fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。剩余：
+`applyPlanQcd` C ABI、SWPyTorch 下 torch Stout 参考 NaN、`tune_solver` 实机
+验证与已有 C 性能边界待续；详见 `logs/v20261227144300.txt`。

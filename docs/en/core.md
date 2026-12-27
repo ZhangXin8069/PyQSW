@@ -1117,3 +1117,26 @@ total246.625s, max_true_rel4.934e-9; laplace Job12046764 solve247.384s/
 per20.615s/total272.145s, max_true_rel4.900e-9.  L32 MG total 242.2-269.2s is
 essentially on par with mixed 246.6-272.1s (~1.01-1.02x), unlike L24 where MG
 was 2.15-2.47x faster; see `logs/v20261227125900.txt`.
+
+**§4.F Top-level PyQCU full API/numerical compatibility layer (2026-12-27):**
+added `pyqsw/cann`, `api`, `lattice`, `tools` (full upstream pure-Python tools),
+`production.py` (87 layout/source/LIME/HDF5/propagator/perambulator helpers with
+upstream HDF5 format/schema strings preserved), `smear`, `solver`, and public
+`torch` shims; `pyqsw/__init__.py` now mirrors all 103 upstream lazy exports.
+The five four-stage facades (gauss_gauge/stout_smear/matvec/laplace_matvec/
+laplace_eigen) gained SW native `backend='qsw'` (sw/qcu aliases) while keeping
+upstream torch numerics.  Local random 4^4/L8 torch facade and production helper
+diffs are 0; `mrhs` torch non-mixed (LegacyMultigrid) and mixed (mixed_bistabcg
+chunk70, per-dtype make_clover) across four combinations match upstream output
+maxdiff=0 with identical iterations/report keys; new
+`pyqsw/testing/test_pyqcu_compat.py`; 95 local tests OK (1 skipped); C4
+`pyqcd.einsum` 278/278 retained.  SW random L8: matvec diff4.227e-14, lap
+3.972e-15, eigen eval3.886e-16/vec3.092e-15, production diff0; random L16:
+lap7.161e-15, eigen eval1.943e-16/vec2.075e-15, qsw eigen 32.25s vs torch
+42.25s, mrhs mixed(mass0.1) 49it rel2.364e-10 finite.  Physical L24 Job12050807
+(48 core groups, real LIME, top-level production+qsw stout+matvec+mrhs Legacy-MG
+12 sources): load11.114+stout3.606, matvec0.266, MG init4.880/solve51.743,
+total72.870s, fused=True, its 50/51, rel1.708e-9..5.163e-9, all finite.
+Remaining: `applyPlanQcd` C ABI, SWPyTorch torch Stout reference NaN,
+`tune_solver` on-device validation, and earlier C performance boundaries; see
+`logs/v20261227144300.txt`.

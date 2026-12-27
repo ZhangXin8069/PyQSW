@@ -1530,3 +1530,13 @@
 > Job12047196 true_rel max5.289e-9、solve249.853s、prod281.746s、its80x8+
 > 66x4 全部通过；L32 MG 与 mixed 总时长基本持平（1.01-1.02×）；详见
 > logs/v20261227125900.txt。
+
+> 2026-12-27 §4.F 顶层 PyQCU 全接口/全数值兼容层（`logs/v20261227144300.txt`）：
+> 新增 `pyqsw/{cann,api,lattice,tools,smear,solver,torch}` 与 `production.py`
+> （87 辅助、HDF5 schema 保持上游），顶层 103 lazy exports 全解析；五大四阶段
+> 门面增 SW `backend='qsw'`；torch 4^4/L8 差分 exact、mrhs Torch 四组合 diff0/
+> report 一致；本地 95 tests OK（1 skip）、C4 278/278；SW 随机 L8/L16
+> matvec/lap/eigen diff ~1e-14/1e-15；L16 mrhs mixed mass0.1 PASS；物理 L24
+> Job12050807 顶层 production+stout+matvec+mrhs MG 12 源 total72.870s solve51.743s
+> rel≤5.163e-9 all finite；剩余 applyPlanQcd C ABI、SWPyTorch torch Stout NaN、
+> tune_solver 实机验证及既有 C 性能边界。

@@ -1363,3 +1363,9 @@
 - `v20261227124800.txt` — 非均匀 coarse host/native A/B 收尾（Job12043594，L16 grid(2,1,1,3) T parts(12,12,8) 6 rank B=8）：native 逐 RHS 1.884s/true_rel3.553e-14 vs hostfused 2.152s/3.564e-14，maxdiff3.769e-13；默认保持 native，host fused opt-in。
 
 - `v20261227125900.txt` — L32 48 核组完整矩阵收束：point/wall/laplace-eigen × MG/mixed 共 6 场景；MG prod_total 249.540/242.198/269.178s、solve 217.645/208.052/236.709s；mixed total 254.183/246.625/272.145s、solve 226.216/220.841/247.384s、max_true_rel≤4.934e-9；MG 与 mixed 总时长基本持平（1.01–1.02×）；laplace/MG 原 true_rel max1.214e-8 略高于1e-8，MG_TOL=5e-9 Job12047196 重跑得 max5.289e-9/solve249.853s/prod281.746s 全部通过；生产库不变1588537B sha61159d35。
+
+- 2026-12-27 13:17 — 用户新增“先用随机L8/L16与物理L24补齐 PyQCD.einsum 与 PyQCU 全功能/全接口/全数值缺口并更新任务书”任务（§4.F 最高优先）；开始补齐顶层 API、tools、production、native laplace_eigen、mrhs 全接口与 C ABI/einsum 缺口。
+
+- `v20261227144300.txt` — §4.F 顶层 PyQCU 全接口/全数值兼容层：新增 pyqsw/cann/api/lattice/tools/production/smear/solver/torch shim 与五大四阶段门面 + qsw native backend，顶层 103 lazy exports 对齐；本地 4^4/L8 torch 差分 exact，mrhs torch 四组合 diff0/报告 key 一致，95 tests OK(1 skip)；SW 随机 L8/L16 qsw vs torch matvec/lap/eigen diff ~1e-14/1e-15/1e-15，L16 mrhs mixed mass0.1 PASS 49it/rel2.36e-10；物理 L24 顶层 production+stout+matvec+mrhs Legacy-MG 12 源 Job12050807 total72.870s/solve51.743s rel≤5.163e-9 all finite；剩余 applyPlanQcd C ABI、SWPyTorch torch Stout NaN、tune_solver 实机验证待续。
+
+- `v20261227144300.txt` — §4.F 顶层 PyQCU 全接口/全数值兼容层：新增 pyqsw/cann/api/lattice/tools/production/smear/solver/torch shim 与五大四阶段门面 + qsw native backend，顶层 103 lazy exports 对齐；本地 4^4/L8 torch 差分 exact，mrhs torch 四组合 diff0/报告 key 一致，95 tests OK(1 skip)；SW 随机 L8/L16 qsw vs torch matvec/lap/eigen diff ~1e-14/1e-15/1e-15，L16 mrhs mixed mass0.1 PASS 49it/rel2.36e-10；物理 L24 顶层 production+stout+matvec+mrhs Legacy-MG 12 源 Job12050807 total72.870s/solve51.743s rel≤5.163e-9 all finite；剩余 applyPlanQcd C ABI、SWPyTorch torch Stout NaN、tune_solver 实机验证待续。

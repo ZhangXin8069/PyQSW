@@ -1,0 +1,52 @@
+================================================================================
+时间: 2026-12-27 14:26 (v20261227142600)
+阶段: §4.F 全功能/全接口/全数值缺口补齐——顶层 PyQCU 兼容层与随机 L8/L16 实测
+================================================================================
+- 用户指令：补齐当前实现缺口，用随机 L8/L16 与物理 L24 做快速构建/迭代与生产
+  实测，要求与 pyqcd.einsum、pyqcu 全功能/全接口/全数值对齐，并更新任务书。
+- 已写入任务书 logs/v20261227.txt §4.F（最高优先）及 logs/AGENTS.md。
+- 已实现（本地新代码）：
+  * 新增 `pyqsw/cann`（torch 兼容层）、`pyqsw/api`、`pyqsw/lattice`、
+    `pyqsw/tools`（上游全部纯 Python 工具：_lime/_io/_define/_boundary/_budget/
+    _env/_convert/_bench_plots/_argparse/tune/solver_tune/convert 等）、
+    `pyqsw/production.py`（上游 87 个布局/源/LIME/HDF5/传播子/perambulator 辅助）、
+    `pyqsw/smear`、`pyqsw/solver`（Krylov/Multigrid selector + solver/_mrhs）、
+    `pyqsw/torch/{dslash,smear,solver,tools}` 兼容层。
+  * `pyqsw/__init__.py` 改为上游同款 103 个顶层 lazy exports（MRHS/mrhs/
+    dirac_mrhs、matvec/Matvec/DiracMatvec、laplace_matvec/LaplaceMatvec、
+    laplace_eigen/LaplaceEigen、stout_smear/StoutSmear、gauss_gauge/GaussGauge、
+    全部 production 布局/源/传播子辅助）；全部 103 个名字解析成功。
+  * 五大门面 `_gauss_gauge/_stout_smear/_matvec/_laplace_matvec/_laplace_eigen`
+    从上游适配到 pyqsw，并新增 SW native 后端 `backend='qsw'`（`alias sw/qcu`）：
+    gauss/stout 走 facade_helpers Native 复现；matvec 走原生 Clover make+Dirac；
+    laplace_matvec/laplace_eigen 走 NativeLaplacianSession（applyLaplacianQsw
+    plan=-2）+ 上游 Lanczos 逻辑；torch 后端保持与上游同源码/shim。
+  * `pyqsw.qsw.mrhs` Torch 路径对齐上游：非 mixed（含 solver=bicgstab/levels=1）
+    统一走 LegacyMultigrid（与上游一致），mixed 走 c64/c128 mixed_bistabcg
+    chunk=70；mixed 低精度算子按 dtype 重新 make_clover（避免 c128->c64 cast
+    差异）。本地 4^4 差分：非 mixed/mixed batch1/2/MG batch2 输出 maxdiff 0.0、
+    iterations 相同、report 顶层与 row key 一致。
+  * `pyqsw.einsum` 补齐上游缺失脚本 `test.py`、`bench_generic.py`、
+    `bench_mixed.py`、`bench_specialized.py`（pyqcd→pyqsw）。
+  * 新增本地测试 `pyqsw/testing/test_pyqcu_compat.py`（4 tests）：顶层/module
+    公共导出对齐、随机 L8 torch 门面差、mrhs torch 四组合数值/报告差、
+    production 布局源辅助差；全部 PASS（Ran 4 OK）。原有测试仍 91 OK。
+- SW 随机实测：
+  * 随机 L8（8^3×16，qsw native vs torch）：gauss finite/unitary；matvec
+    maxdiff=4.227e-14 rel=1.605e-15；lap maxdiff=3.972e-15 rel=1.241e-16；
+    laplace_eigen qsw eval=1.444693519458e-1 res=2.151e-7，eval diff3.886e-16，
+    vec diff3.092e-15，qsw 1.506s vs torch 2.326s；production local helper diff0。
+    Stout qsw finite/unit norm；torch 参考在 SWPyTorch 下出现 NaN（已定位
+    complex exp/full_like/3-op einsum；拆解为 real cos/sin + 2-op einsum 后仍
+    NaN，待继续排查 SWPyTorch torch 参考路径；qsw Stout 正常）。
+  * 随机 L16（16^3×32，qsw native vs torch）：gauss/stout/matvec finite；
+    lap maxdiff=7.161e-15 rel=1.225e-16；laplace_eigen qsw eval=1.443091773941e-1
+    res=5.742e-7，eval diff1.943e-16，vec diff2.075e-15，qsw 32.2s vs torch42.2s；
+    mrhs qsw standalone 旧探针 max_iter=200 未收敛触发 fail-closed（将用
+    mixed/max_iter2000 重测）；L16 探针 unitarity 排列索引已修正待重跑。
+- 进行中：物理 L24（48 核组，真实 LIME）顶层 production+qsw stout+matvec+
+  mrhs Legacy-MG 12 源生产实测 Job12050807 已提交运行。
+- 待补：torch Stout SWPyTorch NaN 排查；L16 探针重跑；L24 结果收集；einsum
+  `applyPlanQcd` C ABI（上游纯 Python 默认规划路径已 278/278 等价，C 旧入口仍
+  fail-closed）；`mrhs.tune_solver` SW 实现；Legacy-MG levels>2/outer 限制；
+  非均匀 coarse fused 优化；文档/任务书/skills/commit 收尾。

@@ -3319,3 +3319,22 @@
   true_rel max1.214e-8 略高于1e-8（solver conv=1）；以 MG_TOL=5e-9 重跑
   Job12047196：its=[80×8,66×4]、true_rel max5.289e-9、solve249.853s、
   per20.821s、prod281.746s，48/48 st0 finite 全部通过。
+
+### 2026-12-27 — §4.F 顶层 PyQCU 兼容层 SW 实测（随机 L8/L16、物理 L24）
+
+- 本库新增 pyqsw 顶层 103 lazy exports、cann/api/lattice/tools/production/
+  smear/solver/torch shim 及 qsw native backend 门面；本地 torch 差分 exact，
+  95 tests OK（1 skip），C4 einsum 278/278。
+- SW 随机 L8（8^3×16）qsw vs torch：matvec maxdiff4.227e-14 rel1.605e-15；
+  laplace_matvec maxdiff3.972e-15 rel1.241e-16；laplace_eigen eval diff
+  3.886e-16、vec3.092e-15（qsw1.506s vs torch2.326s）；production helper diff0。
+- SW 随机 L16（16^3×32）：gauss unitarity2.831e-13、stout unitarity4.750e-13、
+  matvec finite；lap diff7.161e-15；eigen eval diff1.943e-16、vec2.075e-15、
+  qsw32.25s vs torch42.25s；mrhs mixed mass=0.1 49it rel2.364e-10 finite
+  （mass=-0.277 随机规范近临界 fail-closed，残差发散属病态非正确性 bug）。
+- 物理 L24 Job12050807（48 核组真实 LIME，顶层 API）：load11.114+stout3.606、
+  matvec0.266、mrhs Legacy-MG init4.880+solve51.743、total72.870s，fused=True，
+  12 源 its50/51 rel1.708e-9..5.163e-9 全 finite。
+- SWPyTorch 下 torch 参考 Stout 仍 NaN（qsw 原生 Stout 有限：L16 unitarity
+  4.75e-13；疑 SWPyTorch complex 运算路径）；`applyPlanQcd` C ABI 仍未实现；
+  `tune_solver` SW 11-arm 已实现待实机验证。

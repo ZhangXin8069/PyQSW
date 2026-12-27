@@ -698,3 +698,17 @@
   1.214e-8 略高于1e-8；MG_TOL=5e-9 重跑 Job12047196 得 true_rel max
   5.289e-9、solve249.853s、prod281.746s、its80x8+66x4 全部通过；详见
   `logs/v20261227125900.txt`。
+
+## 2026-12-27 §4.F PyQCU 顶层兼容层与 SW 门面
+
+- 顶层 `pyqsw` 现导出 103 个 PyQCU 兼容 lazy exports；新增 `pyqsw/cann`、
+  `api`、`lattice`、`tools`、`production.py`、`smear`、`solver`、`torch` shim；
+  五大四阶段门面（gauss_gauge/stout_smear/matvec/laplace_matvec/laplace_eigen）
+  支持 SW native `backend='qsw'` 与 torch 参考后端，新增 `pyqsw.qsw.facade_helpers`。
+- `pyqsw.qsw.mrhs` Torch 非 mixed 走 LegacyMultigrid、mixed 走 mixed_bistabcg
+  (chunk70) 与上游数值/报告对齐（4^4 四组合 maxdiff0）；新增 SW qsw
+  Legacy-MG `tune_solver` 11-arm 候选 sweep（待实机验证）；qsw native row
+  增加 native_relative_residual 字段。
+- 随机 L8/L16 与物理 L24 顶层 API 生产实测见 `logs/v20261227144300.txt`
+  （L24 Job12050807：total72.870s/solve51.743s/12源 rel≤5.163e-9）；本地
+  新增 `pyqsw/testing/test_pyqcu_compat.py`，全套 95 tests OK（1 skipped）。

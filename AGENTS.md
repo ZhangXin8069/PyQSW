@@ -79,3 +79,11 @@ git ls-files -s -- refer/git-rep
 - Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。
 - 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；理由与包装器见 `skills/form/scripts/form-audit.sh`。
 <!-- form-skill:end -->
+
+## 2026-12-27 §4.F 顶层 PyQCU 兼容层补充
+
+- `pyqsw/` 顶层现为 PyQCU 兼容 103 lazy exports，并含 `production.py` 与
+  `cann/`、`api/`、`lattice/`、`smear/`、`solver/`、`torch/`、`tools/`、`qsw/`；
+  五大四阶段门面支持 `backend='qsw'` SW 原生后端与 `torch` 参考后端。
+- 测试入口补充 `pyqsw.testing.test_pyqcu_compat`（随机 torch 差分/公共导出/
+  production/mrhs 兼容测试）；完整本地套件当前 95 tests OK（1 skipped）。
