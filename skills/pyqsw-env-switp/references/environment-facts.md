@@ -3448,3 +3448,14 @@
   数值通过，但 L32 E4 grid(4,2,2,3) null15.064s（基线14.852s）、prod +0.94%，
   且 true_rel 因8-lane顺序略变；生产 E4 下 8 个 lane 一半空闲、v8 带宽翻倍
   抵消收益。已恢复库 sha a5a3c1a8 与原门禁；详见 logs/v20261227191500.txt。
+
+### 2026-12-28 — 新任务书 logs/v20261228.txt 与永久监控切换
+
+- 当前活动任务书：`logs/v20261228.txt`（历史 `logs/v20261227.txt` 归档）；§4 全部
+  未闭合项/缺口【必须全部完成】，§5 仅保留已明确 N/A/弃用项。
+- 监控：旧 20261227 监控已按用户“暂停监控器”指令停止（含独立守护 PID18585）；
+  现重新派发 100s 会话级 Monitor `bg9s1n9iz` 与独立 OS 守护
+  `data/tmp/self_monitor_20261228.sh`（PID 文件 `data/tmp/self_monitor_20261228.pid`，
+  PID 43006、PPID 1，心跳 `data/tmp/self_monitor_20261228.log`，输出
+  `继续推进.任务书为[logs/20261228.txt]`）。
+- SW 队列空，生产库 sha `a5a3c1a8…`；screen `1997.sw`/`75946.sw` keepalive 正常。

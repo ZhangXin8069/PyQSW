@@ -1382,3 +1382,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   twine check PASS 并上传 PyPI（JSON 200、clean install 0.2.0 OK）；RTD 英文
   构建36984535/中文36984536 success at 68915b9，en/zh 标题 0.2.0 且 10+10 页
   HTTP 200；本地 103 tests OK（1 skipped）。
+
+- 2026-12-27 23:05：新任务书 `logs/v20261228.txt` 已建立并接替为当前唯一活动任务书；
+  本文件归档保留 2026-12-27 完整历史，不再主动追加。新任务书 §4 将全部未闭合项和
+  缺口列为【必须全部完成】，§5 保留已明确 N/A/弃用项；监控切换为 100 s 会话级
+  Monitor `bg9s1n9iz` + 独立守护 PID 43006（`data/tmp/self_monitor_20261228.sh`，
+  PPID 1），旧 20261227 监控已按用户指令暂停。

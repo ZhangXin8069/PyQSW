@@ -1882,3 +1882,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 15.064s vs baseline14.852s; prod181.671s vs179.981s +0.94%; half of the 8
 > lanes idle and doubled vector bandwidth); restored production library sha
 > `a5a3c1a8...` and original guard, not adopted.
+> 2026-12-28 new taskbook: active taskbook moved to `logs/v20261228.txt`
+> (`logs/v20261227.txt` archived); every open gap in section 4 is marked
+> [must complete] (local reference workflow, native Legacy-MG levels>2/CA-GCR/
+> Chebyshev/coarse_assets, nonuniform fused coarse/mixed performance/L32 null,
+> full L48 matrix, real SWPyTorch L16 B1/B3/B5, einsum C performance boundary,
+> private module/test-harness closure, LDM KPI audit); section 5 retains only
+> explicitly N/A/deprecated items (strict-MG, CUDA/KUPL, etc.). Monitoring was
+> re-dispatched for the new taskbook (100s session monitor + independent daemon
+> PID 43006).

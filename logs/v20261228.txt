@@ -1,0 +1,322 @@
+# PyQSW 任务书（2026-12-28）—— 未闭合项与缺口全量收束【必须全部完成】
+
+状态：执行中（当前唯一活动任务书；承接 `logs/v20261227.txt` 历史记录与已完成门禁）
+创建时间：2026-12-28
+用户最新指令：将这些未闭合项和缺口明确写入新任务书[必须全部完成]，同时整理并完善并更新任务书
+`logs/v20261228.txt` 以及所有此次相关的文档与日志与代码注释与 skills，并派发（如已派发则跳过）
+针对本 agent 自身的 100 s 轮询永久监控器：`继续推进.任务书为[logs/v20261228.txt]`。
+用户再次强调（本轮追加）：**这些未闭合项和缺口必须全部完成**；仅在 `logs/v20261227.txt`
+中明确为 N/A/弃用（strict-MG、CUDA/KUPL 等）且本节 §5 再次列出的项目不投入，其余 §4
+全部条目均为【必须完成】验收项，不得以“可选优化/待配额”无限延期，须逐项记录
+完成证据、负结果（若有）与关闭判据。
+
+## 1. 总目标、方法论与优先级
+
+- 总目标：将用户自有项目 `PyQCU`（多 rank，主要参考 `cuda-qcu`，`kupl-qcu`/`torch-qcu`
+  作为 L8 数值平替参考）、`PyQCD`（尤其 `pyqcd.einsum`，单 rank）和本地保密参考
+  `refer/BlendingSystem` 逐功能移植到神威 `switp`；`pyqsw.einsum` 与 `pyqsw.qsw`（`cpp/qsw`）
+  使用 SW 原生从核/LDM/DMA 实现；`pyqsw.einsum` 应显著快于同等环境 `opt_einsum`，
+  `pyqsw.qsw` 应显著快于同等环境 `torch-qsw`。
+- 方法论（硬性）：**逐一功能地抄/移植，逐一数值地比对**；不以单点性能或随机测试否定算法；
+  每个 API/内核必须核对：layout、dtype（c64/c128）、boundary phase、单 rank/多 rank、
+  与参考 max/rel diff、真残差定义与门限、迭代数、finite/fail-closed、SW Job ID/日志。
+- 当前阶段中心：**0.2.0 发布后的缺口全量收束**。先 L8/L16 快速差分，再 L24 回归，
+  最后按配额执行 L32/L48 生产验证；§4 中每个【必须完成】项必须走到关闭判据，不允许
+  静默跳过。
+- L8/L16 基准约定：
+  - L8：默认 `8^3×16`（c64/c128 按被测 dtype；小格点 `4^3×8` 做内核单测）；
+  - L16：默认 `16^3×32`（集成、MG 层级、多 RHS、混合精度、多 rank 验证）；
+  - 参考：本地 `refer/git-rep/PyQCU`（只读）中的 torch/cuda/kupl 参考与 ABI 测试；
+    `torch-qsw` 参考位于 `pyqsw/qsw/torch_backend.py`；测试脚本放 `data/tmp/`（不入库）。
+
+## 2. 硬性工程与安全约束（继承并保持）
+
+- **参考子库只读**：`refer/git-rep/PyQCU`、`refer/git-rep/PyQCD` 保持上游固定提交；
+  不修改、不提交子库工作树；实验补丁/裁剪构建在 `data/` 下的独立工作树进行。
+- **保密边界（硬性）**：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外全部为
+  保密本地资料，禁止入库、上传、推送，禁止写入 `docs/`、`logs/`、`skills/` 等公开产物；
+  禁止 `git add -f` 或修改忽略规则绕过。`refer/sw-docs` 与 `skills/sw-docs` 同样保密，
+  经验只以去敏技术事实写入 `skills/pyqsw-env-switp`。
+- **SW 凭据**：严禁记录真实登录 id/IP/password；仅使用占位符 `switp-login-id`、
+  `switp-host`、`switp-password`；不得主动搜集凭据。
+- **form 约定**：继承 `~/PyQCU/skills` + `~/configure/skills` + `skills/form/SKILL.md`；
+  顶层目录/根入口白名单；Python snake_case/大驼峰/完整领域缩写；Bash 小写下划线；
+  Git 标签仅作版本引用，不进入路径/对象/标识符；`AGENTS.md` 为唯一 agent 指令名。
+- **数据与临时产物**：运行时临时脚本/产物放 `data/tmp/`（本地忽略）；`data/cache/**`
+  零例外；不把临时产物写入 `logs/`、`docs/` 或仓库其他路径；日志用紧凑时间戳
+  `logs/vYYYYMMDD[HH[MM[SS]]].txt`，同名追加 `-2`、`-3`；`logs/AGENTS.md` 为唯一索引。
+- **LDM 最大容量硬性要求**：SW 从核硬件 LDM 256 KiB；代码默认必须充分使用硬件最大运行
+  安全容量 `QSW_LDM_POOL_BYTES = 225024 B`（219.75 KiB，静态 251656 B、动态余量约 10 KiB），
+  禁止默认缩回 96 KiB；每个内核按全池动态布局/大 tile/双缓冲利用；改 LDM 尺寸必须用
+  `ldmreport` 验证 ≤256 KiB 并记录实际占用/有效 payload。
+- **编译/环境**：SW 构建/运行前清空残留实验变量（`PYQSW_*`、`PYQCU_*`、`MG_*`、
+  `KUPL_*`、`PROD_*` 等）；登录节点 x86_64 不可直接运行 SW python，SW python 仅通过
+  `bsub` 在计算节点运行；SWPyTorch 作业必须使用 compute-node wrapper 在作业内重新 source
+  `setenv-swpython`/`setenv-swpytorch` 并 export `PYTHONPATH`/`SWDNN=OFF`/`SWT_BLACKLIST`
+  （直接继承交互 screen shell 环境会触发 8GB cross malloc error，见 skills 记录）；
+  `PYQSW_USE_MPI4PY=1` 可在 `sw_64` 显式启用真实 mpi4py（默认改用 `_mpi_compat` fallback，
+  避免 torch 后导入 mpi4py 的 SIGSEGV）。
+- **算力节约（硬性）**：开发者算力额度有限；提交前后 `bjobs -a` 检查、及时 `bkill`
+  非必要作业，禁止并发长作业；优先本地检查与 L8/L16 小作业（单节点短作业），L32/L48
+  仅在对齐/配额/阶段验收确需时提交；记录资源/Job ID/耗时预算；单源近临界随机规范
+  负例（如 L16 mass=-0.277）不盲目跑满 max_iter。
+- **Git 交付**：只暂存本任务文件，禁止 `git add -A`/`git add .`；不自动 force push、
+  不改写已推送标签；单文件 >10,000,000 B 禁止提交；较大阶段性目标完成执行
+  **commit + tag + push~tag**，推送 `origin`（Gitee）与 `gitlab`；tag message 格式沿用
+  `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`；对外发布 PyPI/RTD 必须用户
+  明确授权（0.2.0 已在此前授权下发布，后续新版本仍需单独授权）。
+- **测试与审计入口**：
+  - 本地：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（当前 103 tests，1 skipped）；
+  - 形式/边界：`git diff --check`、`bash skills/form/scripts/form-audit.sh --root "$PWD" --strict`、
+    `"$HOME/configure/skills/form/scripts/form-data-tracking-check.sh" --root "$PWD" --quiet`、
+    大文件检查、`sphinx -W`（docs 改动时）、`git submodule status` /
+    `git ls-files -s -- refer/git-rep`；
+  - 打包：`python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`
+    （`dist/` 不入库；不得自动发布）；
+  - C4 einsum 回归：`PYQCD_EINSUM_PROFILE=0 python3 data/tmp/l8_einsum_parity.py`
+    （需禁用家目录 profile.csv 污染）；
+  - 上游契约测试适配脚本位置：`data/tmp/up_tests/`（本地忽略，不入库）。
+- **SW screen 保活**：`1997.sw`、`75946.sw` 必须保持 Attached，20 s 间隔（<30 s）
+  keepalive，防止 600 s SSH 超时；默认接入 `~screen接管:[1997.sw,75946.sw]`。
+- **永久监控器**：不得有意停止；会话级 100 s Monitor 到期立即重派；同时保持独立永久
+  OS 守护进程（`nohup ... sleep 100`，PPID 1），二者均指向当前任务书
+  `logs/v20261228.txt`（见 §7 实际 ID/PID）。
+
+## 3. 当前状态基线（截至 2026-12-28 创建）
+
+### 3.1 发布与仓库
+- 发行版：**PyQSW `0.2.0` 已发布**；发布提交
+  `68915b92630d85114763197e1cc90e4d4c15bb7e`，附注里程碑标签 **`stab44`**
+  （tag 对象 `86d7eaecfc399a5a77097cf6ca71e84ce02d1063`，follow stab43）；
+  当前 `main` 为发布台账/修正提交 `eff6932`（此前 `7bc7ba2`）。
+- PyPI：`pyqsw==0.2.0` sdist 1,569,223 B，sha256
+  `9697f6505998993a41e3708d5194c06334906397770ed4267b34e85f92d15f66`；
+  `https://pypi.org/pypi/pyqsw/0.2.0/json` HTTP 200；干净安装/导入/CLI 复验通过。
+- Read the Docs：英文 `pyqsw`（构建 36984535→最新 36984595）、中文 `pyqsw-zh`
+  （构建 36984536→最新 36984596）均成功；`en/latest`、`zh-cn/latest` 标题 0.2.0，
+  各 10 页共 20 页 HTTP 200。
+- 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`（0.2.0）、`docs/{en,zh}/conf.py`
+  （0.2/0.2.0）、`docs/{en,zh}/{overview,install,quickstart,auxiliary,core}.md`、
+  `README.md`、`README.zh-CN.md`、`AGENTS.md`；`pyqsw/einsum/_version.py`
+  `__native_version__ = "0.1.0"` 按原生 ABI 约定保持不动。
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1588636 B，
+  sha256 `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`
+  （含 v8 Gy/Gz 扩展 + batch fused Schur + L32 验证）；`eigen_l32_t0_n0.npy`
+  （1.6MB）保留，`laplace_boxes_l32` 已清理；SW 队列无活跃作业。
+- 本地测试：**103 tests OK（1 skipped）**；form/data/large-file/Sphinx `-W` 通过。
+- SW 随机门面最新复测：L8 Job12063853（STOUT 8.892e-16、MATVEC 4.227e-14、
+  LAP 3.972e-15、EIG eval3.886e-16/vec3.092e-15、PROD0）；L16 Job12064007
+  （unitarity 2.831e-13/4.750e-13、LAP7.161e-15、EIG qsw32.23s vs torch42.21s、
+  eval diff1.943e-16/vec2.075e-15）；末尾 mrhs mass=-0.277 近临界阶段按配额 bkill。
+- SW 已闭合：PyQCU 顶层 103 lazy exports/公共模块 `__all__`/签名与上游一致；
+  torch MPI 1/2/4 rank 非 strict 6 项通过；Legacy-MG cache legacy 11/11 通过；
+  L24/L32 48CG point/wall/laplace × MG/mixed 全矩阵通过；L32 laplace/MG v8
+  Job12061681（its=[80×8,66×4]、true_rel max5.289e-9、solve148.932s/prod179.981s）
+  通过。
+
+### 3.2 监控与屏幕
+- 上一任务书 `logs/v20261227.txt` 的监控已按用户“暂停监控器”指令停止；现按本任务书
+  重新派发 100 s 永久监控（见 §7）。
+- screen `1997.sw`、`75946.sw` 保持 Attached 与 20 s keepalive；独立守护旧 PID 18585
+  已退出，新守护 PID 43006（PPID 1）运行中。
+
+## 4. 未闭合项与缺口清单【全部必须完成】
+
+> 以下每条均为【必须完成】。完成判据包括：代码/测试/文档/日志/skills/任务书更新、
+> L8/L16 数值差分（或明确 N/A 证据）、SW 计算节点实测 Job 记录、commit/tag/push；
+> 不得以“后续”“可选”搁置；若某项实验证明负收益，必须记录负结果、回退并明确关闭
+> 该子项（但探索/验证工作必须完成）。
+
+### G1. 本地参考 `refer/BlendingSystem` 工作流移植与接入【必须完成】
+- 目标：在严格遵守保密边界（不把 `refer/` 任何本地内容入库/上传/写入公开 docs/logs/skills）
+  前提下，把本地参考工作流的入口/配置/运行/数值对比接入 PyQSW 可执行路径。
+- 子项：
+  1. 梳理 `refer/BlendingSystem` 对外功能与 PyQSW/PyQCU 接口的映射（本地私有实现或
+     `refer/` 下独立工作流，公开仓库仅保留占位/说明/去敏测试入口）；
+  2. 完成可运行的移植入口（配置加载、执行/调用、结果输出、与 PyQCU/PyQCD 参考数值对比）；
+  3. 添加去敏 smoke/回归测试（不依赖泄密数据；缺失保密输入时 fail-closed/SKIP 并说明）；
+  4. 更新公开 docs/skills 的去敏说明与同步矩阵状态，禁止复制保密正文。
+- 关闭判据：本地可复现运行记录 + 数值对比/误差证据 + 保密审计（refer 未被 staged/上传）
+  + 文档/日志/skills/注释同步。
+
+### G2. 原生 `cpp/qsw` Legacy-MG 扩展能力补齐【必须完成】
+- **G2.1 Legacy-MG levels>2 递归层级**：当前 qsw native 对 `levels>2` fail-closed
+  （上游 KUPL 同样拒绝，但 PyQCU Torch 支持多级；按用户要求补齐）：
+  - 实现通用 coarse-to-coarser restrict/prolong 与递归 V-cycle/FGMRES（解除
+    `QswMgTransferArgs` 只固定 fine e=12 的限制）；
+  - L8/L16 与 Torch LegacyMultigrid 多级（levels=3）数值差分（max/rel/true_res/its）；
+  - 更新 ABI 头文件/ctypes/文档中的支持范围与 fail-closed 口径。
+- **G2.2 CA-GCR / Chebyshev outer 模式**：当前 qsw facade 仅支持 bicgstab/fgmres，
+  CA-GCR/Chebyshev fail-closed；按 cuda-qcu/PyQCU 契约补齐：
+  - 在 C 原生内核/ABI 与云端 facade/adapter 实现或映射对应 outer 编码与配置；
+  - 与 Torch `ca_gcr` 及上游 CUDA 算法语义核对，L8/L16 数值差分（真残差/解差/迭代记录）；
+  - 明确 `chebyshev` 的算法参数/边界与 fail-closed 非法组合。
+- **G2.3 native `coarse_assets` 缓存消费**：qsw adapter 当前显式拒绝 `coarse_assets`；
+  补齐 33-tensor HDF5（全局/ranked）cached assets 加载、manifest/identity 校验、复用
+  与错误拒绝，并与 Torch cached/un-cached 路径做 L8/L16 数值差分；更新 docs/skills。
+- 关闭判据：三项均在 L8/L16 数值通过，记录生产库/ABI 版本与 Job；对应上游公开契约
+  测试或新增本地回归通过；文档/注释/技能同步。
+
+### G3. 原生多 RHS / MG 高级组合与性能缺口【必须完成】
+- **G3.1 非均匀 coarse 全 RHS fused allgatherv**：当前非均匀 coarse 默认逐 RHS
+  原生 solver，host replicated 全 RHS fused 为 opt-in；实现完整全 RHS fused
+  allgatherv/coarse 原生批量（覆盖 6-rank 非均匀等），与逐 RHS 路径做 L16/L24/L32
+  A/B（数值 maxdiff0/真残差/its 一致），按收益决定默认/回退并记录负结果。
+- **G3.2 混合精度/非均匀大规模 batch 进一步优化**：针对 L16/L24/L32 mixed multi-RHS、
+  non-uniform batch、多 rank 场景继续做 kernel/通信/workspace 优化；每次 A/B 记录
+  solve/all-in/per-source、LDM/DMA KPI、真残差/its/finite；不破坏 maxdiff0/fail-closed。
+- **G3.3 L32 setup null 优化**：当前 L32 非均匀 grid(4,2,2,3) E=4 `null` ~14.8–15.1s，
+  已记录解除 Gy/Gz 门禁的 v8 8-lane 负结果（E=4 半空/带宽翻倍）；进一步探索 E=8、
+  4-lane 专用布局或其他 setup 优化，目标在不改变 its/true_rel 前提下降低 null 耗时；
+  L32 全 12 源验证；负结果回退并记录。
+- 关闭判据：三项均完成实现/评估/L8-L16-L24 差分与记录；性能优化须有可复现 Job 数据
+  和默认路径决策；不允许只写方案不落地。
+
+### G4. L48 全矩阵生产验证【必须完成】
+- 当前仅完成 L48 单源 point 的单节点/跨节点实测；需完成 L48 生产矩阵：
+  - 场景覆盖 point/wall/laplace、MG/mixed（按配额分批）、多源/12 源、单节点与跨节点；
+  - 处理 L48 Clover/Ht 内存边界（`share_size`/`Ht` 限制、cross-node 分片）；
+  - 记录每场景 Job ID/资源/加载/stout/clover/solve/per-source/true_rel/finite/
+    与 AC9R stab88 对比；所有 rank st=0/finite，真残差门限达标；负结果/预算记录。
+- 关闭判据：L48 全矩阵通过并归档日志/文档/任务书/技能，配额使用按硬性节约规则。
+
+### G5. 真实 SWPyTorch `torch-qsw` L16 标准规模多进程对比【必须完成】
+- **G5.1 B5 compact parity L16 标准规模**：当前 L16 全格点单 rank 参考耗时 >8min
+  导致 Job12033419 被 bkill；优化参考策略（分布式/分块/NumPy CPU 参考等，避免单 rank
+  全格点长时间）后完成真实 2-MPE L16 compact parity 全方法对比，maxdiff/rel/finite
+  通过，记录 Job/耗时。
+- **G5.2 B1 LegacyMultigrid L16 标准规模**：完成真实多进程 L16 LegacyMultigrid
+  （init/solve/真残差/rank 对称）实测；必要时先优化初始化/null/stencil 以适配配额；
+  记录与 torch-qsw 同环境对比证据。
+- **G5.3 B3 build_stencil/build_stencil_mt L16 标准规模**：完成 2-MPE 真实 L16 coarse8^4
+  （256 probes）验证（可先批量/probe 优化以适配配额），记录 MT_FAST/SLOW/BATCH
+  maxdiff/Galerkin/SHA/耗时。
+- 关闭判据：三项均有真实 SWPyTorch 多进程 Job PASS + 数据记录；环境统一使用
+  compute-node wrapper（见 §2），避免 8GB malloc/SWPyTorch 兼容问题；文档/技能更新。
+
+### G6. `pyqsw.einsum` C 原生性能边界【必须完成】
+- 当前功能/规划/数值对齐已闭合（C4 278/278、`applyPlanQcd` C++ greedy planner 全 PASS），
+  但仍有“既有 C 性能边界”；要求：
+  - 在 SW 计算节点针对代表性 einsum 表达式/形状做 `pyqsw.einsum` SW native 与
+    `opt_einsum` 同环境 A/B（固定 dtype/几何/线程/种子/重复次数）；
+  - 优化 C 内核/批处理/DMA/SIMD/规划器 dispatch 的剩余瓶颈，使 SW 原生后端在目标
+    场景显著快于 `opt_einsum`；保持数值等价与 C4 278/278；
+  - 记录性能 KPI、边界例外的原因/回退策略与文档/skills/代码注释。
+- 关闭判据：A/B 数据证明目标场景显著超越 `opt_einsum`（或逐项记录已解决的边界），
+  全部 C4/数值回归通过，文档/技能/日志同步。
+
+### G7. PyQCU 公共/私有接口与上游测试 harness 收口【必须完成】
+- **G7.1 私有模块路径兼容**：补齐上游非 strict 私有模块路径 shim/实现兼容
+  （`pyqsw/torch/solver/_bistabcg.py`、`_ca_gcr.py`、`_cacg.py`、`_krylov_drivers.py`、
+  `_lanczos.py`、`_laplacian_eigen_mpi.py`、`_legacy_batch.py`、`_mixed_bistabcg.py`、
+  `_mixed_mg.py`、`_mr.py`、`_multishift_cg.py`、`_two_stage.py`；
+  `pyqsw/torch/dslash/_adapter.py`、`_clover.py`、`_operator.py`、`_wilson.py` 等；
+  strict 相关 `_multigrid_core.py`/`_strict_galerkin.py` 按 N/A 保留 fail-closed 但
+  明确模块可导入行为）；添加私有导入契约测试，确保公共接口身份/签名不变。
+- **G7.2 私有 hook/上游契约一致性**：修复 `LegacyMultigrid` 对上游客私有模块
+  `tools.give_null_vecs`/`local_orthogonalize`/`dslash.operator` monkeypatch 的 hook
+  语义（使上游 `test_multigrid_api` 非 strict 用例可运行通过）；统一 CLI
+  `--version`/`collect`/self-test 与上游契约（明确保留本地 legacy 精确版本或升级
+  测试/文档的最终统一方案，消除未解释差异）；N/A backend 状态字段按 fail-closed 明确。
+- **G7.3 上游测试 fixture/harness 最小移植**：在不泄露保密内容前提下，补齐
+  `pyqsw.testing.simple`/worker 等最小运行 fixture，使上游
+  `test_lime_slab`、`test_torch_mpi_failure`、`test_torch_mpi_worker` 等适配可执行；
+  对 `test_mg_cache_reuse` strict N/A 部分、`test_tilelang_optional` DCU/NPU 部分、
+  CUDA/KUPL 测试明确 SKIP/N/A 并记录，不允许隐藏失败。
+- 关闭判据：新增/适配的上游公开与私有契约测试在本地（及必要的 MPI/worker 场景）
+  PASS，N/A 项显式记录；文档/测试说明/技能同步。
+
+### G8. SW LDM/资源利用 KPI 审计与补齐【必须完成】
+- 逐内核审计默认 LDM 使用是否达到最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；
+  用 `ldmreport` 验证静态/动态 ≤256 KiB，记录有效 payload、DMA calls/tile、
+  spawn/join、带宽/GFLOPS/核组活跃率 KPI；对未充分利用的内核给出优化实现或明确
+  硬件/算法约束理由，纳入 L8/L16/L24/L32 基准日志与 docs/skills。
+- 关闭判据：审计表+KPI 实测+必要优化与回归通过；硬性 LDM 最大容量要求保持并记录。
+
+## 5. 明确 N/A / 已弃用（不计入 §4 必须完成项）
+
+以下按 2026-12-26/27 用户明确指令标为 N/A/deprecated，不再移植/不对齐/不投入生产：
+- Strict-MG / strict Galerkin / local-windowed strict builder /
+  `BatchedLocalSchur` / `build_stencil_local`（历史参考冻结保留，接口 fail-closed）；
+- CUDA / KUPL / DCU / NPU 后端（`pyqsw.cuda`/`pyqsw.kupl` 不提供；
+  `MultiGpuMultigrid`/`verify_multi_gpu_mg`/CUDA QcuSession/tuning/TileLang GPU 路径
+  fail-closed/N/A）；
+- `pyqsw.einsum` CUDA/KUPL kernel 后端（SW 使用 `cpp/einsum` 原生与 NumPy 回落）；
+- 上游 `pyqcu.test` 的 CUDA/KUPL/QUDA 驱动与本地保密数据发布路径。
+
+> 注：非 §5 的其他所有未闭合项/缺口都在 §4，均标【必须完成】，不得以降级为 N/A
+> 的方式逃避，除非用户另行明确指示。
+
+## 6. 验收门禁、KPI 与交付
+
+- **单项关闭门禁**：L8 数值差分（layout/dtype/phase/finite/真残差/its/max-rel 证据）
+  + L16 集成/多 rank/多源/混合路径 + 本地回归 + 文档/同步矩阵/日志/代码注释/skills；
+  任一缺失不得标完成；必须给出代码 commit、测试输出、SW Job ID/日志与关闭结论。
+- **阶段门禁**：§4 各项全部关闭 → L24 回归 → 配额允许后 L32/L48 生产验证；
+  AC9R stab88 对比口径保持（记录 Job/资源/耗时/真残差/每源耗时）。
+- **KPI**：
+  - 行为/数值同步率：已通过项/目标项（cuda-qcu ABI/API、torch-qcu solver/tools/
+    dslash、kupl/torch 差分覆盖）；
+  - 数值证据完整率：带 L8/L16 参考 diff/残差/Job ID 的项比例；
+  - SW 效率：LDM 利用/有效带宽、核组使用率、L24/L32/L48 每源 solve 与总耗时；
+  - 每轮日志记录 KPI 变化与阻塞。
+- **交付**：较大阶段完成执行 commit + tag + push~tag（只暂存本任务文件；本地测试/
+  Sphinx/form/data/大文件检查通过；推送 origin+gitlab；对外发布 PyPI/RTD 仍需用户
+  明确授权）；最小中间改动至少提交 taskbook/日志/文档并 push。
+
+## 7. 工作方式、监控器与 screen 保活
+
+1. 每轮先读取 `logs/v20261228.txt` 与最近日志；检查 SW screen 保活、监控器
+   （会话 Monitor、独立守护 PID）、`bjobs -a` 队列与残留环境变量。
+2. 选择 §4 中最高优先未闭合项，小步实现并本地测试：`unittest`（103 tests 基准）、
+   `git diff --check`、form audit、data-tracking、大文件检查、docs 改动跑 `sphinx -W`。
+3. SW 改动：远端构建（作业内 source SWPython/SWPyTorch 环境，按经验复用 host/slave.o）；
+   计算节点通过 `bsub` 小作业验证，记录 Job ID/耗时/预算；禁止并发长跑。
+4. 记录：新建/更新紧凑时间戳日志、`logs/AGENTS.md`、本任务书 §9/状态、同步矩阵
+   与文档/skills/代码注释；每项完成必须有可复查证据。
+5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
+   禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
+6. **监控器（100 s 会话级 + 独立永久守护）**：
+   - 会话级 Monitor 任务：`bg9s1n9iz`（command: `while true; do sleep 100; echo
+     "继续推进.任务书为[logs/20261228.txt]"; done`；30 分钟到期后必须立即重派并更新本项）；
+   - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
+     PID 文件 `data/tmp/self_monitor_20261228.pid`，当前 PID **43006**，PPID 1；心跳日志
+     `data/tmp/self_monitor_20261228.log`，每 100 s 追加
+     `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 守护 PID 18585 已停止；
+   - 二者均不得有意停止；若会话级到期立即重派；独立守护需持续存活。
+7. **SW screen 保活**：`1997.sw`、`75946.sw` 保持 Attached，20 s keepalive；不得停止。
+
+## 8. 关键文件与索引
+
+- 本任务书：`logs/v20261228.txt`；日志索引：`logs/AGENTS.md`；上一任务书归档：
+  `logs/v20261227.txt`；发布记录：`logs/v20261227200400.txt`。
+- 包：`pyqsw/`（`einsum/`、`qsw/`、`api/`、`cann/`、`dslash/`、`lattice/`、`smear/`、
+  `solver/`、`tools/`、`torch/`、`production.py`、`_mrhs.py` 等）；
+  原生：`cpp/einsum/`、`cpp/qsw/`；测试：`pyqsw/testing/`；
+  文档：`docs/en/`、`docs/zh/`；技能：`skills/`；
+  远程 SW 测试根：`/home/export/online1/mdt00/shisuan/switp/pyqsw_sw_test_20261223`；
+  本地临时探针：`data/tmp/`（忽略）。
+- 生产库基线：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1588636 B sha
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`。
+
+## 9. 当前执行队列（下一轮起按序推进，全部必须完成）
+
+0. **G7 公共/私有接口与测试 harness 收口**（本地优先、无配额）：
+   G7.1 私有模块路径 shim/实现与导入测试；G7.2 LegacyMultigrid hook/CLI 契约统一；
+   G7.3 上游测试 minimal fixtures/harness（lime slab、torch MPI worker/failure）。
+1. **G2 原生 qsw Legacy-MG 扩展**：G2.1 levels>2 递归层级、G2.2 CA-GCR/Chebyshev outer、
+   G2.3 coarse_assets 缓存消费；L8/L16 差分 → SW 构建/小作业 → 生产库更新。
+2. **G3 多 RHS/MG 高级组合与性能**：G3.1 非均匀 coarse 全 RHS fused allgatherv、
+   G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup 优化；L8/L16/L24/L32 A/B。
+3. **G6 `pyqsw.einsum` C 性能边界**：目标场景 SW native vs opt_einsum A/B 与内核优化，
+   保持 C4 278/278。
+4. **G8 SW LDM/资源利用 KPI 审计**：全内核 LDM/ldmreport/KPI 补齐与必要优化。
+5. **G5 真实 SWPyTorch L16 标准规模对比**：B5/B1/B3 优化参考/预算后实机 2-MPE。
+6. **G4 L48 全矩阵生产验证**：单节点/跨节点、多源、MG/mixed，按配额分批。
+7. **G1 本地参考 `refer/BlendingSystem` 工作流**：保密边界内入口/运行/数值对比/去敏测试。
+
+## 10. 交接与历史
+
+- `logs/v20261227.txt` 保留 2026-12-27 完整历史（§4.F 补齐、接口收尾、L32 v8 验证、
+  0.2.0 发布、负结果与 SW 回归），不再主动追加；末尾保留指向本文件的交接指针。
+- 本任务书继承全部硬性约束；§4 全部条目【必须完成】，§5 N/A 项不投入。

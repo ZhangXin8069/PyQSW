@@ -1317,3 +1317,8 @@ Job12062490 kept 48/48 st=0/finite and identical `its=[80x8,66x4]`, but
 while the padded 8n vector doubles bandwidth, cancelling SIMD gains. Restored
 the production library sha `a5a3c1a8...` and original guard; not adopted;
 see `logs/v20261227191500.txt`.
+**Taskbook update (2026-12-28):** the active taskbook moved to
+`logs/v20261228.txt`; all remaining gaps in section 4 are marked [must complete],
+while section 5 retains only explicit N/A/deprecated items; monitoring was
+re-dispatched for the new taskbook (100s session monitor + independent daemon
+PID 43006).

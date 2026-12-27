@@ -1029,3 +1029,20 @@ metadata:
   stencil0.151→0.146s；c128 contract0.068→0.057s；内存 schur_batch
   33*vbytes（L24 6-rank E8 约+149MB/rank，可用 env 回退）。生产库1579946B
   sha `57025ba4…29dcc`（stab19），Job12034992/12035083/12035159。
+
+### 2026-12-28 — 新任务书 logs/v20261228.txt 与缺口【必须全部完成】
+
+- 活动任务书切换为 `logs/v20261228.txt`；`logs/v20261227.txt` 归档并保留完整历史。
+- 新任务书 §4 将全部未闭合项/缺口标为【必须全部完成】：本地参考
+  `refer/BlendingSystem` 工作流；native Legacy-MG levels>2 / CA-GCR/Chebyshev /
+  coarse_assets；非均匀 coarse 全 RHS fused、混合/非均匀大规模 batch、L32 null
+  setup；L48 全矩阵；真实 SWPyTorch L16 B1/B3/B5；`pyqsw.einsum` C 性能边界；
+  私有模块与上游测试 harness 收口；LDM/KPI 审计。§5 仅保留明确 N/A/弃用项
+  （strict-MG、CUDA/KUPL 等）。
+- 监控重新派发：会话级 100s Monitor `bg9s1n9iz`（任务书
+  `logs/v20261228.txt`，30m 到期立即重派）+ 独立 OS 守护
+  `data/tmp/self_monitor_20261228.sh`（PID 文件
+  `data/tmp/self_monitor_20261228.pid`，当前 PID 43006、PPID 1，心跳日志
+  `data/tmp/self_monitor_20261228.log`，每 100s 输出
+  `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 守护 PID 18585 已停止。
+- SW screen `1997.sw`、`75946.sw` 保持 Attached 与 20s keepalive。

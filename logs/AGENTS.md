@@ -1402,3 +1402,7 @@
 - `v20261227194000.txt` — §4.F 收尾后 SW 随机 L8/L16 顶层门面回归：L8 Job12063853（GAUSS finite、STOUT8.892e-16、MATVEC4.227e-14、LAP3.972e-15、EIG eval3.886e-16/vec3.092e-15、PROD0）与 L16 Job12064007（GAUSS unitarity2.831e-13、STOUT4.750e-13、MATVEC finite、LAP7.161e-15、EIG qsw32.23s vs torch42.21s eval diff1.943e-16/vec2.075e-15）均与 §4.F 基线一致无回归；L16 mrhs mass=-0.277 近临界阶段按配额 bkill；源码/生产库未改。
 
 - `v20261227200400.txt` — PyQSW 0.2.0 发布：用户指令暂停监控器并 push~tag并发布；停止 session monitor 与独立守护 PID18585；版本同步 0.1.0→0.2.0；提交 68915b9 + 附注标签 stab44（follow stab43）推送 origin/gitlab + GitHub 镜像；sdist 1,569,223B sha 9697f650…；twine PASS 并上传 PyPI（JSON 200/clean install 0.2.0）；RTD en/zh 构建 36984535/36984536 success at 68915b9，2×10 页 HTTP 200；本地 103 tests OK。
+
+- `logs/v20261228.txt` — 当前活动任务书（2026-12-28）：§4 全部未闭合项/缺口标【必须全部完成】（G1 BlendingSystem 工作流、G2 native Legacy-MG levels>2/CA-GCR/Chebyshev/coarse_assets、G3 非均匀 fused/混合性能/L32 null、G4 L48 全矩阵、G5 真实 SWPyTorch L16 B1/B3/B5、G6 einsum C 性能边界、G7 私有模块与测试 harness、G8 LDM KPI 审计）；§5 strict-MG/CUDA/KUPL 等 N/A 保留；监控重派 100s Monitor bg9s1n9iz + 独立守护 PID43006；旧 20261227 任务书归档。
+
+- `v20261227230300.txt` — 建立新任务书 logs/v20261228.txt（缺口全量收束【必须全部完成】）；旧任务书交接；监控重派 Monitor bg9s1n9iz + 独立守护 self_monitor_20261228.sh PID43006（PPID1）；docs/core/synchronization/AGENTS/skills/torch_backend 注释/AGENTS 同步；0.2.0 发布基线保持。

@@ -1,0 +1,54 @@
+================================================================================
+时间: 2026-12-27 23:03 (v20261227230300；对应新任务书 logs/v20261228.txt)
+阶段: 建立 PyQSW 任务书 logs/v20261228.txt（缺口全量收束【必须全部完成】）
+      与永久监控重派、全相关文档/日志/代码注释/skills 同步
+================================================================================
+- 触发：用户指令“将这些未闭合项和缺口明确写入新任务书[必须全部完成]，同时整理并
+  完善并更新任务书[logs/v20261228.txt]以及所有此次相关的文档与日志与代码注释与
+  skills，并派发[如已派发则跳过]针对本agent自身的100s轮询永久监控器：
+  继续推进.任务书为[logs/v20261228.txt]”；随后再次强调【必须全部完成】。
+
+- 新任务书 logs/v20261228.txt：
+  * 承接 logs/v20261227.txt（旧任务书追加交接指针并归档保留完整历史）；
+  * §4 未闭合项/缺口全部标为【必须全部完成】：
+    G1 本地参考 refer/BlendingSystem 工作流移植与接入（保密边界内）；
+    G2 原生 cpp/qsw Legacy-MG 扩展：G2.1 levels>2 递归层级、G2.2 CA-GCR/Chebyshev
+       outer、G2.3 native coarse_assets 33-tensor cache 消费；
+    G3 多 RHS/MG：G3.1 非均匀 coarse 全 RHS fused allgatherv、G3.2 混合/非均匀
+       大规模 batch 优化、G3.3 L32 null setup 优化（E=8/4-lane/其他）；
+    G4 L48 全矩阵生产验证（单节点/跨节点，point/wall/laplace，MG/mixed，多源）；
+    G5 真实 SWPyTorch L16 标准规模多进程对比 B5 compact parity/B1 LegacyMultigrid/
+       B3 build_stencil/build_stencil_mt；
+    G6 pyqsw.einsum SW native C 性能边界（vs opt_einsum A/B 与优化，C4 278/278）；
+    G7 公共/私有接口与上游测试 harness 收口（G7.1 私有模块路径兼容、
+       G7.2 LegacyMultigrid hook/CLI 契约统一、G7.3 minimal fixtures/harness）；
+    G8 SW LDM/资源利用 KPI 审计与补齐（225024B 安全池/ldmreport/KPI）。
+  * §5 明确 N/A/弃用（不计入必须完成）：strict-MG/strict Galerkin/local-windowed
+    strict builder/BatchedLocalSchur/build_stencil_local；CUDA/KUPL/DCU/NPU 后端与
+    CUDA 专用 tuning/TileLang GPU；pyqsw.einsum CUDA/KUPL 后端（SW 用 cpp/einsum）；
+    上游 CUDA/KUPL/QUDA 测试驱动与本地保密数据发布路径。
+  * §6 验收门禁/KPI/交付；§7 监控/screen；§8 关键文件；§9 当前执行队列（G7→G2→
+    G3→G6→G8→G5→G4→G1）；§10 交接历史。
+
+- 监控重派（旧 20261227 监控已按用户前序指令暂停，已确认会话级与独立守护均退出）：
+  * 会话级 100s Monitor 任务：`bg9s1n9iz`（command `while true; do sleep 100;
+    echo "继续推进.任务书为[logs/20261228.txt]"; done`，30m 到期须立即重派）；
+  * 独立 OS 守护：`data/tmp/self_monitor_20261228.sh`，PID 文件
+    `data/tmp/self_monitor_20261228.pid`，当前 PID 43006、PPID 1；心跳日志
+    `data/tmp/self_monitor_20261228.log`（已有 22:59:10 首次心跳），每 100s 追加
+    `继续推进.任务书为[logs/20261228.txt]`。
+  * 旧守护 PID 18585 已停止；screen 1997.sw/75946.sw 保持 Attached 与 20s keepalive。
+
+- 同步更新：
+  * `logs/v20261227.txt` 末尾加 20261228 交接指针；
+  * `logs/AGENTS.md` 增加本日志与 20261228 任务书条目；
+  * `docs/en/synchronization.md`、`docs/zh/synchronization.md`、
+    `docs/en/core.md`、`docs/zh/core.md` 增加 2026-12-28 新任务书/缺口状态指针；
+  * `AGENTS.md` 追加 2026-12-28 任务书与监控说明；
+  * `skills/pyqsw-env-switp/SKILL.md` 与
+    `references/environment-facts.md` 增加 2026-12-28 任务书、缺口清单与监控切换记录；
+  * 代码注释：`pyqsw/qsw/torch_backend.py` 顶部同步状态与 5125 行对齐说明、
+    `pyqsw/qsw/AGENTS.md` 活动任务书指针更新为 `logs/v20261228.txt`。
+- 当前发布基线保持：PyQSW 0.2.0（PyPI/双语 RTD 已发布，发布提交 68915b9、附注标签
+  stab44、main eff6932）；本地 103 tests OK（1 skipped）；SW 生产库 sha a5a3c1a8…；
+  SW 队列无活跃作业。

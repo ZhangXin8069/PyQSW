@@ -198,3 +198,12 @@ git ls-files -s -- refer/git-rep
   vs 基线14.852s、prod_total181.671s vs179.981s +0.94%、true_rel略变），已
   恢复生产库 sha `a5a3c1a8…` 与原门禁，不纳入代码；详见
   `logs/v20261227191500.txt`。
+
+- 2026-12-28 新任务书：活动任务书迁移至 `logs/v20261228.txt`（`logs/v20261227.txt`
+  归档）；§4 未闭合项/缺口全部标记【必须全部完成】（本地参考工作流、native
+  Legacy-MG levels>2/CA-GCR/Chebyshev/coarse_assets、非均匀 coarse fused/混合性能/
+  L32 null、L48 全矩阵、真实 SWPyTorch L16 B1/B3/B5、einsum C 性能边界、私有模块
+  与测试 harness、LDM KPI 审计）；§5 仅保留明确 N/A/弃用项。监控重新派发：
+  会话级 100s Monitor `bg9s1n9iz` + 独立守护 `data/tmp/self_monitor_20261228.sh`
+  （PID 43006，PPID 1，日志 `data/tmp/self_monitor_20261228.log`，输出
+  `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 监控已按用户指令暂停。

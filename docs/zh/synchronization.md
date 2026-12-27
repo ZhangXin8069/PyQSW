@@ -1650,3 +1650,9 @@
 > `null_schur_solve_round_v8_c64` Gy=Gz=1 门禁对 L32 E4 无收益（null15.064s
 > vs 基线14.852s；prod181.671s vs179.981s +0.94%；8 lanes 空闲一半/带宽翻倍），
 > 已恢复生产库 sha `a5a3c1a8…` 与原门禁，不纳入代码。
+> 2026-12-28 新任务书：当前活动任务书迁移至 `logs/v20261228.txt`（`logs/v20261227.txt`
+> 归档）；§4 未闭合项/缺口全部标记【必须全部完成】（本地参考工作流、native
+> Legacy-MG levels>2/CA-GCR/Chebyshev/coarse_assets、非均匀 coarse fused/混合性能/
+> L32 null、L48 全矩阵、真实 SWPyTorch L16 B1/B3/B5、einsum C 性能边界、私有模块
+> 与测试 harness、LDM KPI 审计）；§5 仅保留已明确 N/A/弃用项（strict-MG、CUDA/KUPL
+> 等）。监控已按新任务书重新派发（100s 会话级 + 独立守护 PID 43006）。
