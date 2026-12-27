@@ -3548,3 +3548,14 @@
   strided23.89 GB/s, 116.85 GFLOPS; L24 Job11896528 dslash spawns974/243it,
   p1/p2/mpi 0.444/0.311/1.547 s (per spawn 0.456/0.319/1.588 ms), ~13.4 GB/s/rank
   (56% strided); L24/L32 production KPI; no C changes; library sha 8ab0377d....
+
+- G1 local reference workflow port (2026-12-28): local-only ignored adapter
+  (inside confidential reference boundary, never staged/uploaded) loads
+  workflow config defaults, dry-run planning, CPU smoke and numerically
+  cross-checks orthonormal Gram/perambulator contraction/round-trip with
+  `pyqsw.einsum`; detailed metrics only in ignored
+  `data/tmp/blending_pyqsw_port_record.json`.  Public de-sensitized test:
+  `pyqsw.testing.test_pyqcu_compat.TestPyqcuPublicCompatibility.test_local_reference_workflow_optional_contract`,
+  plugin via env `PYQSW_LOCAL_WORKFLOW_PLUGIN`, fail-closed SKIP when unset or
+  absent.  Local suite 112 tests OK (2 skipped); no C changes; library sha
+  8ab0377d....

@@ -1416,3 +1416,5 @@
 - `v20261228030200.txt` — G6 pyqsw.einsum SW native vs opt_einsum 代表性 A/B（Job12082004，单 rank，13 例，seed20261228/dp/交错中位数，3/5 rounds）：全部正确 diff≤2.05e-12 且比值>1；GEMM/chain/batch/outer/elementwise/reduction 2.30–178.25×（f64 256³178.25×、c128 128³14.42×、chain3 15.53×、bmm16.14×），trace/diag/transpose 小算子1.15–1.27×（<1ms 开销边界记录）；历史生产 GEMM 45–1141× 保持；C4 278/278 PASS；无 C 代码改动。
 
 - `v20261228030800.txt` — G8 SW LDM/资源利用 KPI 审计：远程 ldmreport qsw_ldm_pool225024B/private225088B≤256KiB（swld251656B）；逐项审计 active LDM 内核（dslash tiled/batch/mr/halo、Clover make/apply、Stout、Gauss、MG transfer/ortho/coarse/wide/tagged/v8/SoA）池占用/动态 tile/回退/几何约束；汇总 DMA 28.54/43.61/23.89GB/s、116.85GFLOPS、L24 Job11896528 spawns974/p1/p2/MPI占比及 L24/L32 生产 KPI；无 C 代码改动，生产库 sha8ab0377d…。
+
+- `v20261228031100.txt` — G1 本地参考工作流端口接入与去敏回归：本地保密 adapter（忽略不入库）配置加载/dry-run/CPU smoke 与 pyqsw.einsum 独立 Gram/perambulator 数值交叉校验 PASS（误差记录仅存 data/tmp/blending_pyqsw_port_record.json）；公开新增可选测试 test_local_reference_workflow_optional_contract（env PYQSW_LOCAL_WORKFLOW_PLUGIN 缺失 SKIP）；本地完整套件 112 tests OK（2 skipped）；保密审计通过无 refer staged/上传；无 C 改动，生产库 sha8ab0377d…。

@@ -1000,6 +1000,40 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             max(np.linalg.norm(source_flat), np.finfo(float).tiny))
         self.assertAlmostEqual(independent, native, delta=2e-5 * max(native, 1e-3) + 1e-7)
 
+    def test_local_reference_workflow_optional_contract(self):
+        import importlib.util
+        import os
+        from pathlib import Path
+
+        plugin = os.environ.get("PYQSW_LOCAL_WORKFLOW_PLUGIN")
+        if not plugin:
+            self.skipTest(
+                "local confidential reference workflow plugin not configured "
+                "(set PYQSW_LOCAL_WORKFLOW_PLUGIN; public tree ships no "
+                "confidential assets)")
+        path = Path(plugin).expanduser()
+        if not path.is_file():
+            self.skipTest(
+                "configured local workflow plugin path is absent; fail-closed "
+                "skip without confidential inputs")
+        spec = importlib.util.spec_from_file_location(
+            "pyqsw_local_reference_workflow", str(path))
+        self.assertIsNotNone(spec)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        smoke = getattr(module, "smoke", None)
+        self.assertTrue(callable(smoke))
+        result = smoke()
+        self.assertEqual(result.get("status"), "PASS")
+        metrics = result.get("metrics", {})
+        self.assertTrue(bool(metrics.get("finite")))
+        self.assertLess(float(metrics["eig_ortho_error"]), 1e-8)
+        self.assertLess(float(metrics["eig_gram_vs_numpy_diff"]), 1e-8)
+        self.assertLess(
+            float(metrics["pyqsw_einsum_contraction_diff"]), 1e-12)
+        self.assertLessEqual(
+            float(metrics["perambulator_roundtrip_error"]), 1e-12)
+
 
 if __name__ == "__main__":
     unittest.main()

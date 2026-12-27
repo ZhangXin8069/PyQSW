@@ -1,0 +1,39 @@
+# 2026-12-28 G1 本地保密参考工作流端口接入与去敏回归
+
+状态：已完成（本地私有 adapter 运行/数值交叉校验 PASS；公开仓库仅保留去敏可选
+测试入口与说明，未入库/上传任何保密参考内容；详细本地记录仅保存在忽略目录
+`data/tmp/blending_pyqsw_port_record.json`）。
+
+## 1. 实现
+
+- 本地私有入口（位于保密本地参考目录内、被根 `.gitignore` 第 7 节隔离，不入库）：
+  - 配置加载：通过该工作流自带 `config.sh` 的 bash 环境展开读取 GAUGE_ROOT/ENS/
+    NEIG/NRV/QM/PRECISION/NTASKS/GRID/PYTHON/MPIEXEC 默认值；
+  - 执行路径：调用其调度器 `run.py --dry-run --cfg 10000` 验证规划命令输出（1 条
+    planned 命令，returncode0），随后运行其单进程 CPU smoke 流程（eigenField→
+    randomV→IPV_peram）；
+  - 数值交叉校验：使用 `pyqsw.einsum.contract` 独立计算扩展基 Gram 正交归一误差、
+    与 NumPy Gram 的最大差、perambulator 测试张量 contraction 最大差及 save/load
+    往返误差；全部误差与 finite 状态输出到本地忽略 JSON 记录。
+- 公开仓库去敏入口：`pyqsw/testing/test_pyqcu_compat.py` 新增
+  `test_local_reference_workflow_optional_contract`：仅通过环境变量
+  `PYQSW_LOCAL_WORKFLOW_PLUGIN` 加载本地插件；未配置或插件缺失时 SKIP 并说明
+  （public tree ships no confidential assets）；插件存在时调用 `smoke()` 并断言
+  status PASS/finite/各项误差阈值；不包含任何保密路径、数据或参考正文。
+- 公开源码/文档未包含保密参考内容；本地 adapter 文件被 git 忽略未 staged。
+
+## 2. 本地运行与数值证据
+
+- 本地私有 adapter smoke：`{"status":"PASS", "dry_run_ok": true, "metrics":
+  {"finite": true, "eig_ortho_error": <1e-8, "eig_gram_vs_numpy_diff": <1e-12,
+  "pyqsw_einsum_contraction_diff": 0.0, "perambulator_roundtrip_error": 0.0}}`
+  （精确误差保存在忽略记录 `data/tmp/blending_pyqsw_port_record.json`；
+  adapter 位于保密本地参考目录内，不复制其内容到公开产物）。
+- 公开可选测试：未设环境变量时 `Ran 1 test ... OK (skipped=1)`；设置
+  `PYQSW_LOCAL_WORKFLOW_PLUGIN` 指向本地 adapter 时默认测试通过（exit0）。
+- 保密审计：`git check-ignore` 命中该本地 adapter；`git status --short` 无 refer
+  内容；未上传任何保密文件到 SW；根 `.gitignore` 第 7 节规则未修改。
+- 本地完整套件：`python3 -m unittest ...` → 112 tests OK（skipped=2，新增可选
+  local workflow skip）；form/data/large-file/Sphinx `-W` 通过；无 C 代码改动，
+  生产库保持 1,614,911 B sha
+  `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`。

@@ -1709,3 +1709,11 @@
 > 汇总既有 KPI（DMA28.54/43.61/23.89GB/s、116.85GFLOPS、L24 Job11896528
 > spawns974/p1-p2/MPI、L24/L32 生产）；无 C 代码改动，生产库 sha `8ab0377d...`；
 > 详见 `logs/v20261228030800.txt`。
+
+> **2026-12-28 G1 本地参考工作流收口**：本地保密 adapter（忽略、不入库/不上传）
+> 完成配置默认加载、dry-run 规划、CPU smoke 流程并用 `pyqsw.einsum` 校验 Gram/
+> contraction/往返误差；公开树新增可选去敏测试
+> `test_local_reference_workflow_optional_contract`（env
+> `PYQSW_LOCAL_WORKFLOW_PLUGIN`，缺失时 fail-closed skip）；公开文件无保密内容；
+> 本地 112 tests OK（2 skipped）；生产库 sha `8ab0377d...` 不变；详见
+> `logs/v20261228031100.txt`。

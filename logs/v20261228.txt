@@ -66,7 +66,7 @@
   `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`；对外发布 PyPI/RTD 必须用户
   明确授权（0.2.0 已在此前授权下发布，后续新版本仍需单独授权）。
 - **测试与审计入口**：
-  - 本地：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（当前 111 tests，1 skipped）；
+  - 本地：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（当前 112 tests，2 skipped）；
   - 形式/边界：`git diff --check`、`bash skills/form/scripts/form-audit.sh --root "$PWD" --strict`、
     `"$HOME/configure/skills/form/scripts/form-data-tracking-check.sh" --root "$PWD" --quiet`、
     大文件检查、`sphinx -W`（docs 改动时）、`git submodule status` /
@@ -106,7 +106,7 @@
   含 levels>2/CA-GCR/Chebyshev/coarse_assets + v8）；`eigen_l32_t0_n0.npy`（1.6MB）保留；
   G2 测试临时 assets/solution 在 `pyqsw_sw/`，SW 队列无活跃作业（2026-12-28 02:27
   查询 `No match record found!`）。
-- 本地测试：**111 tests OK（1 skipped）**；form/data/large-file/Sphinx `-W` 通过。
+- 本地测试：**112 tests OK（2 skipped，含可选本地工作流插件 skip）**；form/data/large-file/Sphinx `-W` 通过。
 - SW 随机门面最新复测：L8 Job12063853（STOUT 8.892e-16、MATVEC 4.227e-14、
   LAP 3.972e-15、EIG eval3.886e-16/vec3.092e-15、PROD0）；L16 Job12064007
   （unitarity 2.831e-13/4.750e-13、LAP7.161e-15、EIG qsw32.23s vs torch42.21s、
@@ -132,7 +132,7 @@
 > 不得以“后续”“可选”搁置；若某项实验证明负收益，必须记录负结果、回退并明确关闭
 > 该子项（但探索/验证工作必须完成）。
 
-### G1. 本地参考 `refer/BlendingSystem` 工作流移植与接入【必须完成】
+### G1. 本地参考 `refer/BlendingSystem` 工作流移植与接入【已完成，2026-12-28，`logs/v20261228031100.txt`】
 - 目标：在严格遵守保密边界（不把 `refer/` 任何本地内容入库/上传/写入公开 docs/logs/skills）
   前提下，把本地参考工作流的入口/配置/运行/数值对比接入 PyQSW 可执行路径。
 - 子项：
@@ -280,7 +280,7 @@
 
 1. 每轮先读取 `logs/v20261228.txt` 与最近日志；检查 SW screen 保活、监控器
    （会话 Monitor、独立守护 PID）、`bjobs -a` 队列与残留环境变量。
-2. 选择 §4 中最高优先未闭合项，小步实现并本地测试：`unittest`（111 tests 基准）、
+2. 选择 §4 中最高优先未闭合项，小步实现并本地测试：`unittest`（112 tests 基准）、
    `git diff --check`、form audit、data-tracking、大文件检查、docs 改动跑 `sphinx -W`。
 3. SW 改动：远端构建（作业内 source SWPython/SWPyTorch 环境，按经验复用 host/slave.o）；
    计算节点通过 `bsub` 小作业验证，记录 Job ID/耗时/预算；禁止并发长跑。
@@ -356,7 +356,13 @@
    KPI 与 spawn/join/p1/mpi/p2 实测；无 C 代码改动，生产库 sha8ab0377d…。
 5. **G5 真实 SWPyTorch L16 标准规模对比**：B5/B1/B3 优化参考/预算后实机 2-MPE。
 6. **G4 L48 全矩阵生产验证**：单节点/跨节点、多源、MG/mixed，按配额分批。
-7. **G1 本地参考 `refer/BlendingSystem` 工作流**：保密边界内入口/运行/数值对比/去敏测试。
+7. ~~**G1 本地参考 `refer/BlendingSystem` 工作流**~~【已完成，2026-12-28，
+   `logs/v20261228031100.txt`】：本地私有 adapter（保密目录/忽略不入库）完成配置加载、
+   dry-run 规划与 CPU smoke 执行，并用 `pyqsw.einsum` 独立数值交叉校验 Gram 正交
+   归一/perambulator contraction/往返误差；公开新增可选去敏测试
+   `test_local_reference_workflow_optional_contract`（env `PYQSW_LOCAL_WORKFLOW_PLUGIN`
+   缺失时 SKIP/fail-closed）；本地完整套件 112 tests OK（2 skipped）；保密审计无
+   refer 内容 staged/上传；docs/skills 去敏同步。
 
 ## 10. 交接与历史
 

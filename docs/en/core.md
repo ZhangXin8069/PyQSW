@@ -1438,3 +1438,19 @@ prod_total158.790 s with 48/48 active core groups.  Fixed-footprint kernels are
 limited by array geometry and strided bandwidth rather than spare LDM capacity;
 no C code changes; production library sha `8ab0377d...`; details
 `logs/v20261228030800.txt`.
+
+## 2026-12-28 G1 local reference workflow port and de-sensitized test entry
+
+A local-only adapter (kept outside version control within the confidential local
+reference boundary) loads the workflow's own configuration defaults, exercises
+its dry-run planning path, runs its single-process CPU smoke workflow, and
+independently cross-checks orthonormal Gram, perambulator contraction and
+save/load round-trip errors with `pyqsw.einsum.contract`; the detailed local
+record stays under ignored `data/tmp/`.  The public tree contains no
+confidential content: `pyqsw/testing/test_pyqcu_compat.py` adds
+`test_local_reference_workflow_optional_contract`, which loads an optional
+local plugin via `PYQSW_LOCAL_WORKFLOW_PLUGIN` and skips fail-closed with an
+explanation when unconfigured/absent (public tree ships no confidential assets),
+or validates `smoke()` PASS/finite/error thresholds when configured.  Local
+suite 112 tests OK (2 skipped); no C changes; production library unchanged
+(sha `8ab0377d...`); details `logs/v20261228031100.txt`.

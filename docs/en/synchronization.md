@@ -1952,3 +1952,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > Recorded existing KPIs (DMA 28.54/43.61/23.89 GB/s, 116.85 GFLOPS, L24
 > Job11896528 spawns974/p1-p2/MPI, L24/L32 production).  No C changes;
 > production library sha `8ab0377d...`; see `logs/v20261228030800.txt`.
+
+> **2026-12-28 G1 local reference workflow closure**: local-only confidential
+> adapter (ignored, never uploaded) loads config defaults, dry-run planning,
+> CPU smoke workflow and cross-checks Gram/contraction/roundtrip with
+> `pyqsw.einsum`; public tree adds optional de-sensitized test
+> `test_local_reference_workflow_optional_contract` (env
+> `PYQSW_LOCAL_WORKFLOW_PLUGIN`, fail-closed skip when absent); no confidential
+> content in public files; local suite 112 tests OK (2 skipped); production
+> library unchanged sha `8ab0377d...`; see `logs/v20261228031100.txt`.

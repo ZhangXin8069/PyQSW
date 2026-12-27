@@ -1136,3 +1136,15 @@ v8/SoA 实验路径动态检查 `POOL_SAFE`；Clover apply 动态满池 site 分
 L32 48CG grid(4,2,2,3) prod_total158.790s、48/48核组 active。固定 footprint 内核
 受阵列几何与 strided 带宽限制而非剩余 LDM 容量；无 C 代码改动，生产库 sha
 `8ab0377d...`；详见 `logs/v20261228030800.txt`。
+
+## 2026-12-28 G1 本地参考工作流端口与去敏测试入口
+
+本地私有 adapter（位于保密本地参考边界内、git 忽略不入库）完成配置默认值加载、
+dry-run 规划执行、单进程 CPU smoke 流程，并用 `pyqsw.einsum.contract` 独立校验
+扩展基 Gram 正交归一、perambulator contraction 与 save/load 往返误差；详细本地
+记录仅保存在忽略 `data/tmp/`。公开仓库不含保密内容：`pyqsw/testing/test_pyqcu_compat.py`
+新增 `test_local_reference_workflow_optional_contract`，通过环境变量
+`PYQSW_LOCAL_WORKFLOW_PLUGIN` 加载可选本地插件；未配置/缺失时 fail-closed SKIP
+并说明（公开树不带保密输入），配置时断言 `smoke()` PASS/finite/误差阈值。本地
+112 tests OK（2 skipped）；无 C 改动，生产库 sha `8ab0377d...` 不变；详见
+`logs/v20261228031100.txt`。
