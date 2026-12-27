@@ -1,0 +1,23 @@
+================================================================================
+时间: 2026-12-27 17:23 (v20261227172300)
+阶段: §4.F 上游 mrhs batch 后端契约测试移植（pyqcu test_mrhs_batch_backends）
+================================================================================
+- 来源：上游 `PyQCU/pyqcu/testing/python/test_mrhs_batch_backends.py` 对 torch /
+  kupl 后端比较 batch vs single；pyqsw 适配 torch 后端（kupl N/A，SW qsw 由
+  SW Job12039348/12055290 等已覆盖）。
+- 新增测试 `pyqsw/testing/test_pyqcu_compat.py::
+  test_mrhs_batch_backends_matches_upstream_contract`：
+  * LAT=(4,4,4,8), MASS=0.05, CSW=1.0, KAPPA=1/(2M+8), gauge seed17 sigma0.15,
+    sources seed18 2 个随机 complex128 场；
+  * standalone: solver=bicgstab, levels=1, outer=fgmres；
+  * mg: solver=multigrid, levels=2, dof=(12,12), outer=fgmres,
+    smoother=mr, mu_pre=0, mu_post=20, coarse_max_iter=8,
+    coarse_tol_factor=1e5, min_size=2, mg_grid=(2,2,2,2), restart=5；
+  * 断言：fused_multi_rhs_kernel=True、native_multi_rhs_kernel=False、
+    mode=mrhs_shared_setup、2 源、独立 Clover 全算子相对残差 <=5e-6、
+    batch vs single 相对差 <=2e-4 (mg)/2e-5 (standalone)、每源
+    converged=True 且 relative_residual <=1e-6。
+- 结果：standalone 与 mg 均 PASS（验证输出：standalone rel ~9.33e-7/9.74e-7，
+  diff ~2.27e-16/2.18e-16；mg rel ~2.03e-7/1.25e-7，diff ~2.40e-6/1.38e-6）；
+  本地完整套件 `Ran 99 tests OK (skipped=1)`。
+- 文档同步：AGENTS/docs/skills/任务书/日志索引更新。

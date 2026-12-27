@@ -1830,6 +1830,12 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > check) and rewrote `pyqsw/__main__.py` (`--selftest [--json] [--lattice]`,
 > `collect()` dependencies/backends, legacy `--version`/`--json` preserved);
 > fixed SWPyTorch-without-LAPACK `torch.linalg.det` via explicit 3x3 cofactor
-> determinant in lattice/torch_backend. Local 98 tests OK (1 skip); SW
+> determinant in lattice/torch_backend. Local 99 tests OK (1 skip); SW
 > Job12057405 (torch FAIL/qsw PASS) -> Job12057891 (torch PASS its87
 > rel1.234e-6 5.301s, qsw PASS its14 rel3.816e-7 0.269s, overall PASS).
+
+> 2026-12-27 17:23 Upstream mrhs batch-backend contract test port
+> (`logs/v20261227172300.txt`): `test_pyqcu_compat` adds the torch batch-vs-
+> single contract (outer=fgmres, smoother=mr, mu_pre0/mu_post20, standalone
+> and levels2 MG); independent residual/difference/report checks PASS; local
+> 99 tests OK (1 skip).

@@ -1387,3 +1387,5 @@
 - `v20261227164100.txt` — L32 wall/MG v8 全 12 源生产验证 Job12056638：setup load7.730+0.746/stout3.562/clover1.253/null14.803/stencil1.346s；its=[63,63,60,60,60,63,63,63,62,60,62,62] 与基线一致、conv全1、true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%）、per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%）、raw169.722s，48/48 st0 finite；对 mixed wall（246.625/220.841s）1.553×/1.748×；库 sha a5a3c1a8…。
 
 - `v20261227171200.txt` — §4.F PyQCU CLI/self-test 接口补齐：新增 `pyqsw/_selftest.py`（torch/qsw 层、独立残差、lattice/MPI/rank 契约）并重写 `pyqsw/__main__.py`（`--selftest`、`collect()`、qsw/einsum 后端状态、保留 legacy `--json`/`--version`）；修复 SWPyTorch 无 LAPACK 的 `check_su3` det（显式 3×3 余子式）；本地 98 tests OK（1 skip）；SW Job12057405→12057891 复测 PASS（torch its87 true_res1.234e-6；qsw its14 true_res3.816e-7；overall PASS）。
+
+- `v20261227172300.txt` — 上游 `test_mrhs_batch_backends` torch 契约测试移植：`test_mrhs_batch_backends_matches_upstream_contract`（outer=fgmres/smoother=mr/mu_pre0/mu_post20，standalone/MG batch vs single 独立残差/相对差/报告字段全 PASS）；本地完整套件 99 tests OK（1 skipped）。

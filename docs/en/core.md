@@ -1200,7 +1200,7 @@ match upstream `--selftest [--json] [--lattice]` and `collect()` (dependencies,
 MPI, qsw/einsum backend status) while preserving legacy `--version`/`--json`
 preview fields. Fixed SWPyTorch-without-LAPACK `torch.linalg.det` failures by
 using an explicit 3x3 cofactor determinant in `lattice.check_su3` and
-`torch_backend.check_su3_torch`. Local 98 tests OK (1 skip); SW Job12057405
+`torch_backend.check_su3_torch`. Local 99 tests OK (1 skip); SW Job12057405
 (torch FAIL/qsw PASS) -> Job12057891 (torch PASS its87 rel1.234e-6 5.301s;
 qsw PASS its14 rel3.816e-7 0.269s; overall PASS). See
 `logs/v20261227171200.txt`.
@@ -1211,3 +1211,12 @@ the 17 functions from `pyqsw.torch.dslash` (`give_clover*`, `add_I`, `cut_I`,
 `give_hopping_*`, `give_wilson*`, `hopping`, `inverse`, `make_clover`,
 `operator`, `sitting`); `.dslash` is included in the public module-surface
 test in `test_pyqcu_compat`.
+
+**Upstream mrhs batch-backend contract test port (2026-12-27):** Ported the
+upstream `test_mrhs_batch_backends.py` torch contract into
+`test_pyqcu_compat.py` ((4,4,4,8), mass0.05/csw1, standalone levels1
+outer=fgmres and levels2 MG outer=fgmres/smoother=mr/mu_pre0/mu_post20/
+dof(12,12)/coarse_max_iter8/coarse_tol_factor1e5), checking batch-vs-single
+independent Clover residual <=5e-6, relative difference <=2e-4(MG)/2e-5
+(standalone), report fused/native/mode and per-source convergence fields.
+Both modes PASS; local full suite 99 tests OK (1 skipped).

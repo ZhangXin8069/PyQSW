@@ -223,6 +223,84 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
         self.assertEqual(mpi.returncode, 0, mpi.stderr)
         self.assertEqual(mpi.stdout.splitlines(), ["(2, 1)", "0"])
 
+    def test_mrhs_batch_backends_matches_upstream_contract(self):
+        """Adapted upstream test_mrhs_batch_backends (torch backend)."""
+        import math
+        from pyqsw import dslash as dslash_mod
+        from pyqsw import lattice as lattice_mod
+        torch = self.torch
+        lat = (4, 4, 4, 8)
+        mass, csw = 0.05, 1.0
+        kappa = 1.0 / (2.0 * mass + 8.0)
+        gauge = torch.zeros((3, 3, 4, *lat), dtype=torch.complex128)
+        lattice_mod.generate_gauge_field(
+            gauge, sigma=0.15, seed=17, verbose=False)
+        generator = torch.Generator().manual_seed(18)
+        sources = [
+            torch.randn((4, 3, *lat), dtype=torch.complex128,
+                        generator=generator)
+            for _ in range(2)
+        ]
+
+        def solve(gauge_in, srcs, mode, batch):
+            outputs = [torch.zeros_like(source) for source in srcs]
+            kwargs = dict(
+                local_fermion_out_list_in_SCxyzt=outputs,
+                local_fermion_in_list_in_SCxyzt=srcs,
+                local_gauge_in_CCDxyzt=gauge_in,
+                whole_lat_size=lat, grid_size=(1, 1, 1, 1),
+                qcu_verbose=0, mrhs_verbose=0, mrhs_batch=batch,
+                backend="torch", mass=mass, csw=csw, atol=1e-6,
+                max_iter=500, min_size=2, mg_grid=(2, 2, 2, 2),
+                restart=5, seed=42)
+            if mode == "mg":
+                kwargs.update(
+                    solver="multigrid", levels=2, dof=(12, 12),
+                    outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
+                    coarse_max_iter=8, coarse_tol_factor=1e5)
+            else:
+                kwargs.update(
+                    solver="bicgstab", levels=1, outer="fgmres")
+            solver = self.py.mrhs().give(**kwargs)
+            solver.init(); solver.run(); report = solver.last_report
+            solutions = [output.clone() for output in outputs]
+            solver.end()
+            return solutions, report
+
+        def rel_diff(left, right):
+            diff = left - right
+            den = max(math.sqrt(float(
+                (right.real ** 2 + right.imag ** 2).sum())), 1e-300)
+            return math.sqrt(float(
+                (diff.real ** 2 + diff.imag ** 2).sum())) / den
+
+        for mode in ("standalone", "mg"):
+            batched, report = solve(gauge, sources, mode, 2)
+            self.assertIs(report["fused_multi_rhs_kernel"], True)
+            self.assertIs(report["native_multi_rhs_kernel"], False)
+            self.assertEqual(report["mode"], "mrhs_shared_setup")
+            self.assertEqual(len(report["sources"]), 2)
+            for index, source in enumerate(sources):
+                single, _ = solve(gauge, [source], mode, 1)
+                solution = batched[index]
+                self.assertTrue(bool(torch.isfinite(solution).all()))
+                clover = dslash_mod.make_clover(
+                    gauge, kappa=kappa, u_0=1.0, csw=csw)
+                operator = dslash_mod.operator(
+                    U=gauge, clover_term=clover, kappa=kappa, u_0=1.0,
+                    boundary_phase=(1, 1, 1, 1), verbose=False)
+                residual = operator.matvec(solution) - source
+                den = max(math.sqrt(float(
+                    (source.real ** 2 + source.imag ** 2).sum())), 1e-300)
+                relative = math.sqrt(float(
+                    (residual.real ** 2 + residual.imag ** 2).sum())) / den
+                self.assertLessEqual(relative, 5e-6)
+                diff = rel_diff(solution, single[0])
+                self.assertLessEqual(diff, 2e-4 if mode == "mg" else 2e-5)
+                row = report["sources"][index]
+                self.assertIs(row["converged"], True)
+                self.assertLessEqual(row["relative_residual"], 1e-6)
+
     def test_production_helpers_match_upstream(self):
         lat = (4, 4, 4, 4)
         rng = np.random.default_rng(11)

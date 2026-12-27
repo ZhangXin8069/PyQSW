@@ -1275,3 +1275,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 17:15 PyQCU 公共模块收尾：新增 `pyqsw/dslash/__init__.py`
   （镜像上游 `pyqcu.dslash` 导出 17 个函数），`test_pyqcu_compat` 模块表面
   检查加入 `.dslash`；本地测试保持 98 tests OK（1 skipped）。
+
+- 2026-12-27 17:23 §4.F 上游 mrhs batch 后端契约测试移植：在
+  `test_pyqcu_compat.py` 新增 `test_mrhs_batch_backends_matches_upstream_contract`
+  （上游 `test_mrhs_batch_backends.py` torch 适配，standalone levels1 outer=fgmres
+  与 levels2 MG outer=fgmres/smoother=mr/mu_pre0/mu_post20/dof(12,12)），
+  batch vs single 独立残差≤5e-6、diff≤2e-4/2e-5、报告字段/逐源收敛全 PASS；
+  本地完整套件 99 tests OK（1 skipped）；详见 logs/v20261227172300.txt。

@@ -121,9 +121,14 @@ git ls-files -s -- refer/git-rep
 - CLI/self-test 接口补齐：`pyqsw/_selftest.py`（torch/qsw 层独立残差）与
   `pyqsw/__main__.py --selftest [--json] [--lattice]` 对齐 PyQCU，并保留
   既有 `--version/--json` 字段；修复 SWPyTorch 无 LAPACK 时 `check_su3` 的
-  `torch.linalg.det`（显式 3×3 余子式）；本地 98 tests OK（1 skipped）；
+  `torch.linalg.det`（显式 3×3 余子式）；本地 99 tests OK（1 skipped）；
   SW Job12057891 两层 PASS（torch its87 rel1.234e-6；qsw its14
   rel3.816e-7）；详见 `logs/v20261227171200.txt`。
 
 - 新增 `pyqsw/dslash` 兼容门面（与上游 `pyqcu.dslash` 一致从
   `pyqsw.torch.dslash` 导出 17 个函数），并加入兼容层公共模块测试。
+
+- 移植上游 `test_mrhs_batch_backends` torch 契约测试
+  （`test_mrhs_batch_backends_matches_upstream_contract`：outer=fgmres/
+  smoother=mr/mu_pre0/mu_post20，batch vs single 独立残差与报告字段）；
+  完整本地套件 99 tests OK（1 skipped）。

@@ -1606,6 +1606,12 @@
 > native 库路径校验），重写 `pyqsw/__main__.py`（`--selftest [--json]
 > [--lattice]`、`collect()` 依赖/backend 状态、兼容旧 `--version/--json`）；
 > 修复 SWPyTorch 无 LAPACK 时 `torch.linalg.det` 报错（lattice/torch_backend
-> 显式 3×3 余子式）。本地 98 tests OK（1 skip）；SW Job12057405 修复前
+> 显式 3×3 余子式）。本地 99 tests OK（1 skip）；SW Job12057405 修复前
 > torch FAIL/qsw PASS；Job12057891 复测 torch PASS（its87/rel1.234e-6/
 > 5.301s）与 qsw PASS（its14/rel3.816e-7/0.269s），overall PASS。
+
+> 2026-12-27 17:23 上游 mrhs batch 后端契约测试移植
+> （`logs/v20261227172300.txt`）：`test_pyqcu_compat` 新增 torch batch vs
+> single 契约（outer=fgmres、smoother=mr、mu_pre0/mu_post20、standalone/
+> levels2 MG），独立残差/相对差/报告字段全部 PASS；本地 99 tests OK
+> （1 skip）。

@@ -943,7 +943,7 @@ BiCGStab，独立全场残差，缺库/多 rank 报 SKIP，`/proc/self/maps` 路
 `--selftest [--json] [--lattice]`、`collect()`（依赖/MPI/qsw/einsum backend
 状态）并保留既有 `--version`/`--json` 预览字段。SWPyTorch 无 LAPACK 时
 `torch.linalg.det` 报错，已在 `lattice.check_su3` 与
-`torch_backend.check_su3_torch` 改为显式 3×3 余子式。本地 98 tests OK
+`torch_backend.check_su3_torch` 改为显式 3×3 余子式。本地 99 tests OK
 （1 skip）；SW Job12057405（修复前 torch FAIL/qsw PASS）→ Job12057891
 （torch PASS its87 rel1.234e-6 5.301s；qsw PASS its14 rel3.816e-7 0.269s；
 overall PASS）。详见 `logs/v20261227171200.txt`。
@@ -953,3 +953,11 @@ overall PASS）。详见 `logs/v20261227171200.txt`。
 （`give_clover*`、`add_I`、`cut_I`、`give_hopping_*`、`give_wilson*`、
 `hopping`、`inverse`、`make_clover`、`operator`、`sitting`），并在
 `test_pyqcu_compat` 公共模块表面测试中加入 `.dslash`。
+
+**上游 mrhs batch 后端契约测试移植（2026-12-27）：** 在
+`test_pyqcu_compat.py` 移植上游 `test_mrhs_batch_backends.py` 的 torch 契约
+（(4,4,4,8), mass0.05/csw1, standalone levels1 outer=fgmres 与 levels2 MG
+outer=fgmres/smoother=mr/mu_pre0/mu_post20/dof(12,12)/coarse_max_iter8/
+coarse_tol_factor1e5），校验 batch vs single 独立 Clover 残差≤5e-6、
+相对差≤2e-4(MG)/2e-5(standalone)、报告 fused/native/mode 与逐源收敛字段；
+两个模式均 PASS；本地完整套件 99 tests OK（1 skipped）。
