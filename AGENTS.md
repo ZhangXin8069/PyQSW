@@ -124,3 +124,6 @@ git ls-files -s -- refer/git-rep
   `torch.linalg.det`（显式 3×3 余子式）；本地 98 tests OK（1 skipped）；
   SW Job12057891 两层 PASS（torch its87 rel1.234e-6；qsw its14
   rel3.816e-7）；详见 `logs/v20261227171200.txt`。
+
+- 新增 `pyqsw/dslash` 兼容门面（与上游 `pyqcu.dslash` 一致从
+  `pyqsw.torch.dslash` 导出 17 个函数），并加入兼容层公共模块测试。

@@ -37,8 +37,8 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
     def test_top_level_and_public_module_surfaces(self):
         modules = [
             "", ".api", ".lattice", ".smear", ".solver", ".tools",
-            ".production", ".torch", ".torch.dslash", ".torch.smear",
-            ".torch.solver", ".torch.tools",
+            ".production", ".dslash", ".torch", ".torch.dslash",
+            ".torch.smear", ".torch.solver", ".torch.tools",
         ]
         for suffix in modules:
             up_mod = importlib.import_module("pyqcu" + suffix)

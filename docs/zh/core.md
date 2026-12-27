@@ -947,3 +947,9 @@ BiCGStab，独立全场残差，缺库/多 rank 报 SKIP，`/proc/self/maps` 路
 （1 skip）；SW Job12057405（修复前 torch FAIL/qsw PASS）→ Job12057891
 （torch PASS its87 rel1.234e-6 5.301s；qsw PASS its14 rel3.816e-7 0.269s；
 overall PASS）。详见 `logs/v20261227171200.txt`。
+
+**pyqsw.dslash 兼容门面（2026-12-27）：** 新增 `pyqsw/dslash/__init__.py`，
+与上游 `pyqcu.dslash` 一致从 `pyqsw.torch.dslash` 导出 17 个函数
+（`give_clover*`、`add_I`、`cut_I`、`give_hopping_*`、`give_wilson*`、
+`hopping`、`inverse`、`make_clover`、`operator`、`sitting`），并在
+`test_pyqcu_compat` 公共模块表面测试中加入 `.dslash`。

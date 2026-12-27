@@ -1204,3 +1204,10 @@ using an explicit 3x3 cofactor determinant in `lattice.check_su3` and
 (torch FAIL/qsw PASS) -> Job12057891 (torch PASS its87 rel1.234e-6 5.301s;
 qsw PASS its14 rel3.816e-7 0.269s; overall PASS). See
 `logs/v20261227171200.txt`.
+
+**pyqsw.dslash compatibility facade (2026-12-27):** Added
+`pyqsw/dslash/__init__.py` mirroring upstream `pyqcu.dslash` and re-exporting
+the 17 functions from `pyqsw.torch.dslash` (`give_clover*`, `add_I`, `cut_I`,
+`give_hopping_*`, `give_wilson*`, `hopping`, `inverse`, `make_clover`,
+`operator`, `sitting`); `.dslash` is included in the public module-surface
+test in `test_pyqcu_compat`.

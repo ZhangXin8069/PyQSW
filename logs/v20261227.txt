@@ -1271,3 +1271,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   torch_backend.py（sha bca6818b…）后 Job12057891 复测：torch PASS
   (its87/rel1.234e-6/5.301s)、qsw PASS(its14/rel3.816e-7/0.269s)、overall
   PASS；文档 auxiliary/overview/README 待收尾同步提交。
+
+- 2026-12-27 17:15 PyQCU 公共模块收尾：新增 `pyqsw/dslash/__init__.py`
+  （镜像上游 `pyqcu.dslash` 导出 17 个函数），`test_pyqcu_compat` 模块表面
+  检查加入 `.dslash`；本地测试保持 98 tests OK（1 skipped）。
