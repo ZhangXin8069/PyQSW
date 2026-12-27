@@ -1337,3 +1337,5 @@
 - `v20261227101700.txt` — 补齐 §4.E-2 Legacy-MG MultiRhs/wide-MG batch 任意 n_rhs+rhs_tile 分块：mixed_coarse 按 tile 打包调用 wide batch、直接入口 n_rhs>16 新增分块 wrapper（默认 tile4，env `PYQSW_MG_MRHS_TILE`）；L8 单 rank B=18（tile0/8/1、batch default/env8）与 L16 单 rank B=17（tile8/4、batch default/env8）全部 vs_single≈2e-14/maxdiff0/true_rel通过；生产库 1588202B sha367ce02d（host 2e552537，qsw.py 51ad0db9）；Jobs12038278/12038576（12038413 探针 bug）。
 
 - `v20261227104000.txt` — 补齐 §4.E-1 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 四阶段门面 + 报告面（qsw 原生 standalone/mixed/MG 与 torch backend 路由、严格校验、引用保留/列表替换、mrhs_batch 分组、report scope/tile/granularity/stop_reasons；本地 88 tests OK）；SW L8/L16 单 rank 与 L8 2/4-rank 全部 PASS（Jobs12039348/12039398/12039448/12039502）。
+
+- `v20261227105500.txt` — 补齐 §4.E-2/3 plain multi-RHS warm-start 批量化（初值 odd 块、初始收敛 0 迭代冻结、generic serial 初值修复、mixed 仍 cold 路由）+ 上游 env 别名（PYQCU_CLOVER_BISTABCG_MIXED/PYQCU_MG_FINE64/PYQCU_MG_COARSE_C64）；L8/L16 单 rank B=18 generic vs batch warm maxdiff0/its 降低/零迭代/alias 全部 PASS（Jobs12040100/12040412）；生产库 1588533B sha43568ff3（host afe8c283）。

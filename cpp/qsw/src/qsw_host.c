@@ -4382,8 +4382,7 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
                              b.dims[2] > 0 && b.dims[3] > 0 &&
                              (b.dims[3] & 1) == 0);
         if (batch_on && b.dtype == QSW_LAT_C64 && batch_geom_ok &&
-            n_rhs > 1 &&
-            p[QSW_USE_INITIAL_GUESS] == 0) {
+            n_rhs > 1) {
             int bst = clover_mrhs_c64_plain_batch_impl(
                 &b, fermion_out_batch, fermion_in_batch, iterations_out,
                 relative_out, gauge, clover_ee, clover_oo, clover_ee_inv,
@@ -4409,7 +4408,6 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
         }
     }
     if (b.dtype == QSW_LAT_C128 && n_rhs > 1 &&
-        p[QSW_USE_INITIAL_GUESS] == 0 &&
         b.dims[0] > 0 && b.dims[1] > 0 && b.dims[2] > 0 &&
         b.dims[3] > 0 && (b.dims[3] & 1) == 0) {
         /* Default-on for eligible c128 plain multi-RHS (single-rank or any
@@ -4454,6 +4452,13 @@ QSW_API int applyCloverBistabCgMultiRhsQsw(long long fermion_out_batch,
         status = vec_copy(b.dtype, nvec,
                           (char *)tmp_in + vec_bytes, in_o);
         if (status != QSW_STATUS_OK) goto done;
+        if (p[QSW_USE_INITIAL_GUESS] != 0) {
+            const char *guess_odd = out_ptr +
+                (size_t)(n_rhs + rhs) * vec_bytes;
+            status = vec_copy(b.dtype, nvec,
+                              (char *)tmp_out + vec_bytes, guess_odd);
+            if (status != QSW_STATUS_OK) goto done;
+        }
         status = applyCloverBistabCgQsw(
             (long long)(intptr_t)tmp_out, (long long)(intptr_t)tmp_in,
             gauge, clover_ee, clover_oo, clover_ee_inv, clover_oo_inv,
@@ -4609,12 +4614,29 @@ typedef struct {
 } QswMixedCache;
 static QswMixedCache g_mixed_cache;
 
-static int mixed_env_on(void)
+static int env_flag_on(const char *name)
 {
-    const char *e = getenv("PYQSW_CLOVER_MIXED");
+    const char *e = getenv(name);
     if (e == 0 || e[0] == 0) return 0;
     if (e[0] == '0' && e[1] == 0) return 0;
     return 1;
+}
+
+static int mixed_env_on(void)
+{
+    /* PYQCU_CLOVER_BISTABCG_MIXED is accepted as an upstream-compatible
+     * alias of the PyQSW mixed-precision opt-in flag. */
+    return env_flag_on("PYQSW_CLOVER_MIXED") ||
+           env_flag_on("PYQCU_CLOVER_BISTABCG_MIXED");
+}
+
+static int mg_fine64_env_on(void)
+{
+    /* c64 fine mirror / mixed coarse Legacy-MG flag; accept the upstream
+     * PyQCU names as aliases of PYQSW_MG_FINE64. */
+    return env_flag_on("PYQSW_MG_FINE64") ||
+           env_flag_on("PYQCU_MG_FINE64") ||
+           env_flag_on("PYQCU_MG_COARSE_C64");
 }
 
 static void mixed_cache_clear(void)
@@ -5558,7 +5580,7 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
                                  int *iters_out,
                                  const unsigned char *active_in,
                                  int compact_mode, int planar_io,
-                                 int planar_stride)
+                                 int planar_stride, int use_initial_guess)
 {
     int64_t len = b64->half_sites * 12;
     size_t vec_bytes = (size_t)len * 8u;
@@ -5573,6 +5595,7 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     qsw_acc rho_prev[16], alpha_s[16], omega_s[16], beta_b[16];
     qsw_acc rho[16], den[16], neg_alpha[16], neg_omega[16];
     qsw_acc ts[16], tt[16];
+    qsw_acc init_r2[16];
     double eps = (double)FLT_EPSILON;
     if (len <= 0 || n_rhs <= 0 || n_rhs > 16 || max_iter <= 0 ||
         atol <= 0.0 || rhs_batch == 0 || out_batch == 0 ||
@@ -5614,6 +5637,18 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     tv = base + 8 * batch_bytes;
     if (!((compact_mode == 3 || compact_mode == 4) && active_in == 0))
         memset(out_batch, 0, batch_bytes * 2u);
+    if (use_initial_guess) {
+        for (r = 0; r < n_rhs; ++r) {
+            const char *guess;
+            if (planar_io)
+                guess = (const char *)out_batch +
+                        (size_t)(planar_n + r) * vec_bytes;
+            else
+                guess = (const char *)out_batch +
+                        (size_t)r * 2u * vec_bytes + vec_bytes;
+            memcpy((char *)x_o + (size_t)r * vec_bytes, guess, vec_bytes);
+        }
+    }
     /* Prepare b__o and rhs_sym per RHS (prepare uses one full-compact RHS). */
     for (r = 0; r < n_rhs; ++r) {
         unsigned char act = active_in ? active_in[r] : 1;
@@ -5650,8 +5685,24 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
     status = spawn_clover_apply_batch(b64, 0, oo_sm, b__o, 0, rhs_sym,
                                       0.0, n_rhs, len, compact_mode);
     if (status != QSW_STATUS_OK) goto done;
-    memcpy(rv, rhs_sym, batch_bytes);
-    memcpy(r_tilde, rhs_sym, batch_bytes);
+    if (use_initial_guess) {
+        status = clover_mrhs_msym_apply_c64(
+            b64, ee_sm, oo_sm, x_o, rv, b__o, n_rhs, len, compact_mode);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            status = vec_add_scaled(
+                QSW_LAT_C64, len,
+                (char *)rv + (size_t)r * vec_bytes,
+                (char *)rhs_sym + (size_t)r * vec_bytes,
+                (char *)rv + (size_t)r * vec_bytes,
+                qc_make(-1.0, 0.0));
+            if (status != QSW_STATUS_OK) goto done;
+        }
+        memcpy(r_tilde, rv, batch_bytes);
+    } else {
+        memcpy(rv, rhs_sym, batch_bytes);
+        memcpy(r_tilde, rhs_sym, batch_bytes);
+    }
     status = dot_batch_op(QSW_LAT_C64, n_rhs, len, len, len,
                           rhs_sym, rhs_sym, rho);
     if (status != QSW_STATUS_OK) goto done;
@@ -5659,10 +5710,25 @@ static int clover_mrhs_c64_solve(const QswBase *b64,
         double tol;
         if (done[r]) continue;
         bnorm2[r] = rho[r].re > 0.0 ? rho[r].re : 0.0;
-        if (!(bnorm2[r] > 0.0)) { done[r] = 1; continue; }
+        if (!(bnorm2[r] > 0.0)) {
+            if (use_initial_guess)
+                memset((char *)x_o + (size_t)r * vec_bytes, 0, vec_bytes);
+            done[r] = 1;
+            continue;
+        }
         tol = 4.0 * eps;
         if (atol > tol) tol = atol;
         tol2[r] = tol * tol * bnorm2[r];
+    }
+    if (use_initial_guess) {
+        status = dot_batch_op(QSW_LAT_C64, n_rhs, len, len, len,
+                              rv, rv, init_r2);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r]) continue;
+            if (qc_finite(init_r2[r]) && init_r2[r].re <= tol2[r])
+                done[r] = 1;
+        }
     }
     for (iter = 0; iter < max_iter; ++iter) {
         int any = 0;
@@ -5828,6 +5894,7 @@ static int clover_mrhs_c64_plain_batch_impl(
     void *ce = 0, *co = 0, *chk = 0, *diff = 0;
     int iters[16];
     int tile, r0, r, status = QSW_STATUS_OK, max_iters = 0;
+    int use_guess = ((const int32_t *)(intptr_t)params)[QSW_USE_INITIAL_GUESS] != 0;
     int32_t *it_out = (int32_t *)(intptr_t)iterations_out;
     double *rel_out = (double *)(intptr_t)relative_out;
     const char *in_b = (const char *)(intptr_t)fermion_in_batch;
@@ -5869,7 +5936,7 @@ static int clover_mrhs_c64_plain_batch_impl(
         for (r = 0; r < B; ++r) iters[r] = 0;
         status = clover_mrhs_c64_solve(b, ce, co, max_iter, atol, B,
                                        in_b + off, out_b + off, iters, 0,
-                                       3, 1, n_rhs);
+                                       3, 1, n_rhs, use_guess);
         if (status != QSW_STATUS_OK) goto done;
         for (r = 0; r < B; ++r) {
             int rg = r0 + r;
@@ -5989,7 +6056,7 @@ static int clover_mrhs_c128_solve(const QswBase *b128,
                                  int *iters_out,
                                  const unsigned char *active_in,
                                  int compact_mode, int planar_io,
-                                 int planar_stride)
+                                 int planar_stride, int use_initial_guess)
 {
     int64_t len = b128->half_sites * 12;
     size_t vec_bytes = (size_t)len * 16u;
@@ -6004,6 +6071,7 @@ static int clover_mrhs_c128_solve(const QswBase *b128,
     qsw_acc rho_prev[16], alpha_s[16], omega_s[16], beta_b[16];
     qsw_acc rho[16], den[16], neg_alpha[16], neg_omega[16];
     qsw_acc ts[16], tt[16];
+    qsw_acc init_r2[16];
     double eps = (double)DBL_EPSILON;
     if (len <= 0 || n_rhs <= 0 || n_rhs > 16 || max_iter <= 0 ||
         atol <= 0.0 || rhs_batch == 0 || out_batch == 0 ||
@@ -6048,6 +6116,18 @@ static int clover_mrhs_c128_solve(const QswBase *b128,
     rhs_sym = pvec;
     if (!(compact_mode == 3 && active_in == 0))
         memset(out_batch, 0, batch_bytes * 2u);
+    if (use_initial_guess) {
+        for (r = 0; r < n_rhs; ++r) {
+            const char *guess;
+            if (planar_io)
+                guess = (const char *)out_batch +
+                        (size_t)(planar_n + r) * vec_bytes;
+            else
+                guess = (const char *)out_batch +
+                        (size_t)r * 2u * vec_bytes + vec_bytes;
+            memcpy((char *)x_o + (size_t)r * vec_bytes, guess, vec_bytes);
+        }
+    }
     /* Prepare b__o and rhs_sym per RHS (prepare uses one full-compact RHS). */
     for (r = 0; r < n_rhs; ++r) {
         unsigned char act = active_in ? active_in[r] : 1;
@@ -6084,8 +6164,24 @@ static int clover_mrhs_c128_solve(const QswBase *b128,
     status = spawn_clover_apply_batch(b128, 0, oo_sm, b__o, 0, rhs_sym,
                                       0.0, n_rhs, len, compact_mode);
     if (status != QSW_STATUS_OK) goto done;
-    memcpy(rv, rhs_sym, batch_bytes);
-    memcpy(r_tilde, rhs_sym, batch_bytes);
+    if (use_initial_guess) {
+        status = clover_mrhs_msym_apply_c128(
+            b128, ee_sm, oo_sm, x_o, rv, tmp, n_rhs, len, compact_mode);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            status = vec_add_scaled(
+                QSW_LAT_C128, len,
+                (char *)rv + (size_t)r * vec_bytes,
+                (char *)rhs_sym + (size_t)r * vec_bytes,
+                (char *)rv + (size_t)r * vec_bytes,
+                qc_make(-1.0, 0.0));
+            if (status != QSW_STATUS_OK) goto done;
+        }
+        memcpy(r_tilde, rv, batch_bytes);
+    } else {
+        memcpy(rv, rhs_sym, batch_bytes);
+        memcpy(r_tilde, rhs_sym, batch_bytes);
+    }
     status = dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
                           rhs_sym, rhs_sym, rho);
     if (status != QSW_STATUS_OK) goto done;
@@ -6093,10 +6189,25 @@ static int clover_mrhs_c128_solve(const QswBase *b128,
         double tol;
         if (done[r]) continue;
         bnorm2[r] = rho[r].re > 0.0 ? rho[r].re : 0.0;
-        if (!(bnorm2[r] > 0.0)) { done[r] = 1; continue; }
+        if (!(bnorm2[r] > 0.0)) {
+            if (use_initial_guess)
+                memset((char *)x_o + (size_t)r * vec_bytes, 0, vec_bytes);
+            done[r] = 1;
+            continue;
+        }
         tol = 4.0 * eps;
         if (atol > tol) tol = atol;
         tol2[r] = tol * tol * bnorm2[r];
+    }
+    if (use_initial_guess) {
+        status = dot_batch_op(QSW_LAT_C128, n_rhs, len, len, len,
+                              rv, rv, init_r2);
+        if (status != QSW_STATUS_OK) goto done;
+        for (r = 0; r < n_rhs; ++r) {
+            if (done[r]) continue;
+            if (qc_finite(init_r2[r]) && init_r2[r].re <= tol2[r])
+                done[r] = 1;
+        }
     }
     for (iter = 0; iter < max_iter; ++iter) {
         int any = 0;
@@ -6267,6 +6378,7 @@ static int clover_mrhs_c128_plain_batch_impl(
     void *ce = 0, *co = 0, *chk = 0, *diff = 0;
     int iters[16];
     int tile, r0, r, status = QSW_STATUS_OK, max_iters = 0;
+    int use_guess = ((const int32_t *)(intptr_t)params)[QSW_USE_INITIAL_GUESS] != 0;
     int32_t *it_out = (int32_t *)(intptr_t)iterations_out;
     double *rel_out = (double *)(intptr_t)relative_out;
     const char *in_b = (const char *)(intptr_t)fermion_in_batch;
@@ -6308,7 +6420,7 @@ static int clover_mrhs_c128_plain_batch_impl(
         for (r = 0; r < B; ++r) iters[r] = 0;
         status = clover_mrhs_c128_solve(b, ce, co, max_iter, atol, B,
                                         in_b + off, out_b + off, iters, 0,
-                                        3, 1, n_rhs);
+                                        3, 1, n_rhs, use_guess);
         if (status != QSW_STATUS_OK) goto done;
         for (r = 0; r < B; ++r) {
             int rg = r0 + r;
@@ -6852,12 +6964,14 @@ static int clover_mrhs_mixed_impl(
                         status = clover_mrhs_c64_solve(
                             &b64, g_mixed_cache.cei_sm, g_mixed_cache.coi_sm,
                             max_iter, round == 0 ? first_atol : corr_atol,
-                            B, rhs64, out64, iters_b, active, 2, 0, 0);
+                            B, rhs64, out64, iters_b, active, 2, 0, 0,
+                            0);
                     else
                         status = clover_mrhs_c64_solve(
                             &b64, g_mixed_cache.cei_rm, g_mixed_cache.coi_rm,
                             max_iter, round == 0 ? first_atol : corr_atol,
-                            B, rhs64, out64, iters_b, active, 4, 0, 0);
+                            B, rhs64, out64, iters_b, active, 4, 0, 0,
+                            0);
                 }
                 if (status != QSW_STATUS_OK) goto tile_done;
                 for (r = 0; r < B; ++r) {
@@ -11705,17 +11819,17 @@ static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
     }
     fine_type = p[QSW_DATA_TYPE];
     cdtype = p[QSW_MG_LEVEL1_E + 6];
-    if (cdtype == 0) cdtype = fine_type;
+    if (cdtype == 0)
+        cdtype = (fine_type == QSW_LAT_C128 && mg_fine64_env_on())
+                     ? QSW_LAT_C64 : fine_type;
     if (cdtype != fine_type) {
         if (fine_type == QSW_LAT_C128 && cdtype == QSW_LAT_C64) {
-            fdtype = getenv("PYQSW_MG_FINE64") != 0 &&
-                     getenv("PYQSW_MG_FINE64")[0] != '\0' &&
-                     getenv("PYQSW_MG_FINE64")[0] != '0';
+            fdtype = mg_fine64_env_on();
             if (!fdtype) {
                 fprintf(stderr,
                         "PYQSW::CLOVER_MULTIGRID:\n "
                         "mixed coarse c64 Legacy-MG requires "
-                        "PYQSW_MG_FINE64=1\n");
+                        "PYQSW_MG_FINE64=1 (or PYQCU_MG_COARSE_C64=1)\n");
                 return QSW_STATUS_UNSUPPORTED;
             }
             a->mixed_coarse = 1;
@@ -11727,8 +11841,7 @@ static int legacy_mg_prepare(const int32_t *p, const int64_t *s,
             return QSW_STATUS_UNSUPPORTED;
         }
     } else if (fine_type == QSW_LAT_C128) {
-        const char *e = getenv("PYQSW_MG_FINE64");
-        if (e != 0 && e[0] != '\0' && e[0] != '0') {
+        if (mg_fine64_env_on()) {
             fprintf(stderr,
                     "PYQSW::CLOVER_MULTIGRID:\n "
                     "PYQSW_MG_FINE64=1 requires coarse dtype c64 "
@@ -15197,12 +15310,8 @@ QSW_API int applyCloverWideMgFgmresQsw(
     status = resolve_clover_state(p, s, &b, 0);
     if (status != QSW_STATUS_OK) return status;
     b.gauge = (const void *)(intptr_t)gauge;
-    {
-        const char *fine64_env = getenv("PYQSW_MG_FINE64");
-        if (dtype == QSW_LAT_C128 && fine64_env != 0 &&
-            fine64_env[0] != '\0' && fine64_env[0] != '0')
-            mix64 = 1;
-    }
+    if (dtype == QSW_LAT_C128 && mg_fine64_env_on())
+        mix64 = 1;
     if ((dtype == QSW_LAT_C64 || mix64) && b.half_sites > 0) {
         const void *ce_p = (const void *)(intptr_t)clover_ee;
         const void *co_p = (const void *)(intptr_t)clover_oo;
@@ -15758,11 +15867,7 @@ static int clover_wide_mg_fgmres_batch_tile(
     *allocated_bytes = 0;
     dtype = p[QSW_DATA_TYPE];
     if (dtype != QSW_LAT_C128) return QSW_STATUS_UNSUPPORTED;
-    {
-        const char *e64 = getenv("PYQSW_MG_FINE64");
-        if (e64 == 0 || e64[0] == '\0' || e64[0] == '0')
-            return QSW_STATUS_UNSUPPORTED;
-    }
+    if (!mg_fine64_env_on()) return QSW_STATUS_UNSUPPORTED;
     if (p[QSW_USE_INITIAL_GUESS] != 0) return QSW_STATUS_UNSUPPORTED;
     parity = p[QSW_PARITY];
     if (parity != 0 && parity != 1) return QSW_STATUS_INVALID;

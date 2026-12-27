@@ -749,3 +749,19 @@ SW 实测：L8 单 rank standalone B=4 run0.43s true_rel5.47e-9、替换列表�
 standalone B=4 run6.73s true_rel6.66e-9；L8 2/4-rank batch 与单源 maxdiff0
 （Jobs12039348/12039398/12039448/12039502）。本地 88 tests OK。详见
 `logs/v20261227104000.txt`。
+
+**multi-RHS warm start 批量化与上游环境变量别名（2026-12-27，§4.E-2/§4.E-3）：**
+`applyCloverBistabCgMultiRhsQsw` 的 plain c64/c128 共享批路径支持
+`_USE_INITIAL_GUESS_` warm start：从 planar 输出缓冲 odd 块读取每个 RHS 初值，
+用共享批 msym apply 计算 `r = rhs_sym - M_sym x_o`，逐 RHS 复现单源初始收敛
+判据（初始残差已满足容差时直接 0 迭代冻结，`bnorm2==0` 清空初值）；随后沿用
+lockstep BiCGStab、重构与 fail-closed 全场真残差验收，按 `rhs_tile` 分块。
+generic serial 回退补齐初值 odd 块拷贝；mixed c128 仍保持 cold-start 路由，
+warm 请求走 plain c128 批处理；Legacy-MG fused 保持 cold-start fail-closed
+（与 cuda-qcu fused 语义一致，plain warm 批量为功能超集）。新增上游兼容
+env 别名：`PYQCU_CLOVER_BISTABCG_MIXED` ≡ `PYQSW_CLOVER_MIXED`；
+`PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64` ≡ `PYQSW_MG_FINE64`（Legacy-MG level1
+dtype 未设时可由混合 env 推断 c64 coarse）。L8/L16 单 rank n_rhs=18：
+warm vs generic maxdiff0、its 相同，c64 cold8→warm5/c128 9→7（L8）与
+7→5/10→7（L16），零迭代初值全 0 迭代，env alias 与 PYQSW 输出 maxdiff0；
+生产库 1588533 B sha `43568ff3…`。详见 `logs/v20261227105500.txt`。

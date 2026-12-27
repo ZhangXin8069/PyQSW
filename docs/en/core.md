@@ -976,3 +976,22 @@ single-rank standalone B=4 run0.43s true_rel5.47e-9, list-replaced single run
 standalone B=4 run6.73s true_rel6.66e-9; L8 2/4-rank batch vs single maxdiff0
 (Jobs12039348/12039398/12039448/12039502).  Local 88 tests OK.  See
 `logs/v20261227104000.txt`.
+
+**Batched multi-RHS warm start and upstream env aliases (2026-12-27,
+4.E-2/4.E-3):** `applyCloverBistabCgMultiRhsQsw` plain c64/c128 shared batch
+paths honor `_USE_INITIAL_GUESS_`: each RHS loads the odd block of the planar
+output buffer, a shared batch msym apply forms `r = rhs_sym - M_sym x_o`, and
+the single-source initial-convergence rule freezes converged RHS with zero
+iterations (`bnorm2==0` clears the guess); lockstep BiCGStab, reconstruction
+and fail-closed full true-residual checks then run per `rhs_tile` chunk.  The
+generic serial fallback now copies the initial odd block; mixed c128 remains
+cold-start routed (warm requests use plain c128 batch) and Legacy-MG fused
+stays cold-start fail-closed (matching cuda-qcu fused semantics; plain warm
+batch is a functional superset).  Upstream-compatible aliases are accepted:
+`PYQCU_CLOVER_BISTABCG_MIXED` for `PYQSW_CLOVER_MIXED` and
+`PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64` for `PYQSW_MG_FINE64` (Legacy-MG
+level1 dtype may be inferred as c64 coarse from the mixed env).  L8/L16
+single-rank n_rhs=18: warm vs generic maxdiff0 and identical iterations, c64
+cold8->warm5 / c128 9->7 (L8) and 7->5 / 10->7 (L16), zero-iteration initial
+guesses all 0 iterations, env alias maxdiff0; production library 1588533 B sha
+`43568ff3…`.  See `logs/v20261227105500.txt`.

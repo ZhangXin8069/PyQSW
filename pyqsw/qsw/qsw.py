@@ -686,13 +686,14 @@ def applyCloverMultigridMultiRhsQsw(
         set_ptrs, params, n_rhs, rhs_tile) -> int:
     """Multi-RHS Legacy-MG solve on persistent state.
 
-    c128 only (status 3 for non-c128).  Mixed c64-coarse
-    ``PYQSW_MG_FINE64=1`` hierarchies use the fused batch wide-MG engine for
-    arbitrary n_rhs in tiles of at most ``rhs_tile`` (when positive and smaller
-    than n_rhs, otherwise all n_rhs; capped at 16) RHS, repacking each tile to
-    contiguous ``[B][2][vec]`` and verifying per-RHS true residuals after
-    unpacking.  Homogeneous c128 solves each RHS through the same two-level
-    wide-MG engine.
+    c128 only (status 3 for non-c128).  Mixed c64-coarse hierarchies (opt-in
+    ``PYQSW_MG_FINE64=1``; upstream-compatible aliases ``PYQCU_MG_FINE64=1``
+    and ``PYQCU_MG_COARSE_C64=1`` are accepted) use the fused batch wide-MG
+    engine for arbitrary n_rhs in tiles of at most ``rhs_tile`` (when positive
+    and smaller than n_rhs, otherwise all n_rhs; capped at 16) RHS, repacking
+    each tile to contiguous ``[B][2][vec]`` and verifying per-RHS true
+    residuals after unpacking.  Homogeneous c128 solves each RHS through the
+    same two-level wide-MG engine.
     """
     fn = _load_library().applyCloverMultigridMultiRhsQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)
@@ -1027,10 +1028,14 @@ def applyCloverBistabCgMultiRhsQsw(fermion_out_batch, fermion_in_batch,
     at 16, with one packed block-diagonal inverse and workspace reused across
     tiles while preserving the planar layout and per-RHS iteration/residual
     arrays. ``PYQSW_MRHS_C64_BATCH=0`` / ``PYQSW_MRHS_C128_BATCH=0`` force the
-    generic serial fallback. Mixed c128 (opt-in ``PYQSW_CLOVER_MIXED=1``) also
-    accepts arbitrary ``n_rhs`` (default tile 4, cap 8). Warm start, dense
-    Clover matrices and unsupported geometries keep the fail-closed serial
-    path with compact inverse/workspace caching.
+    generic serial fallback. Mixed c128 (opt-in ``PYQSW_CLOVER_MIXED=1`` or
+    upstream alias ``PYQCU_CLOVER_BISTABCG_MIXED=1``) also accepts arbitrary
+    ``n_rhs`` (default tile 4, cap 8). Plain c64/c128 warm start
+    (``_USE_INITIAL_GUESS_``) reads the initial odd block from the planar
+    output buffer and skips converged RHS with zero iterations in the same
+    lockstep tiles; dense Clover matrices and unsupported geometries keep the
+    fail-closed serial path with compact inverse/workspace caching (whose warm
+    start also preserves and honours the caller's initial odd guess).
     """
     if int(n_rhs) <= 0:
         raise ValueError(f"n_rhs must be positive, got {n_rhs}")

@@ -1,0 +1,42 @@
+================================================================================
+时间: 2026-12-27 10:55 (v20261227105500)
+阶段: 补齐 §4.E-2/§4.E-3——plain multi-RHS warm start 批量化 + 上游混合精度环境变量别名
+================================================================================
+- 改动（仅 `cpp/qsw/src/qsw_host.c`；另同步 facade/qsw.py 说明与 mixed 别名检测）：
+  * `clover_mrhs_c64_solve`/`clover_mrhs_c128_solve` 新增 `use_initial_guess`：
+    从 planar 输出缓冲 odd 块读取每个 RHS 初值 `x_o`，用共享批 msym apply 计算
+    `r = rhs_sym - M_sym x_o`，逐 RHS 复现单源初始收敛判据（`||r||²<=tol²`
+    直接 0 迭代冻结；`bnorm2==0` 清空 x_o）；随后进入原有 lockstep BiCGStab、
+    重构与 fail-closed 全场真残差验收。
+  * `applyCloverBistabCgMultiRhsQsw` plain c64/c128 快速分支不再排除
+    `_USE_INITIAL_GUESS_`，按 `rhs_tile` 分块 warm start（mixed c128 仍保持
+    cold-start 条件；warm 请求走 plain c128 批处理）。generic serial 回退循环
+    修复为在调用单源 solver 前把 planar 输出 odd 块拷入临时输出（此前未拷贝，
+    会用到未初始化初值），保证 generic 与 batch warm 语义一致。
+  * 上游兼容别名：`PYQCU_CLOVER_BISTABCG_MIXED` 等价 `PYQSW_CLOVER_MIXED`；
+    `PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64` 等价 `PYQSW_MG_FINE64`；并在
+    Legacy-MG level1 dtype 未显式设置时由混合 env 推断 c64 coarse；facade
+    standalone 也识别 PYQCU mixed 别名。
+- 实测（临时库 `libpyqsw_qsw_warm.so` 1588533B sha256
+  `43568ff3a20b2ab3026f8a927357a3e168bd8865f48a20f9032e4beedcc3d347`，host
+  源 sha `afe8c28383202b8747490994351a091ffff1ba249319fc1a5f684ccacaff5b84`；
+  已切换生产库）：
+  * Job12040100 L8 8^3×16 单 rank n_rhs=18：c64 cold its=8→warm its=5，
+    generic vs batch warm maxdiff0、its 相同、true_rel3.686e-7；零迭代初值
+    （cold 解作初值）generic/batch its 全 0、maxdiff0。c128 cold9→warm7，
+    maxdiff0、its 相同、true_rel7.684e-9；零迭代 its 全0、maxdiff0。
+    env 别名 `PYQCU_CLOVER_BISTABCG_MIXED=1` 与 `PYQSW_CLOVER_MIXED=1` 输出
+    maxdiff0、its[11,11] 相同、rel4.59e-10/5.09e-10。
+  * Job12040412 L16 16^3×32 单 rank n_rhs=18：c64 cold7→warm5、maxdiff0、
+    true_rel3.708e-7；零迭代 its0/maxdiff0/true_rel2.878e-7；c128 cold10→warm7、
+    maxdiff0、true_rel7.544e-9；零迭代 its0/maxdiff0/true_rel7.486e-9；
+    env alias maxdiff0/its[11,11]/rel2.88e-10,2.50e-10，ALL=True。
+  * 首次 Job12040034 因探针在 applyEndQsw 后调用 Dirac 真残差被 C 合法拒绝
+    status1，修正探针状态生命周期后通过（非 C 问题）。
+- 生产库 **1588533 B** sha256
+  `43568ff3a20b2ab3026f8a927357a3e168bd8865f48a20f9032e4beedcc3d347`
+  （`qsw_host.c` afe8c283…f5b84、`qsw.py` fca23e08…e6a5、`mrhs.py` ae023a43…16d6）；
+  远端临时构建/probe/日志待清理。
+- 语义对齐说明：cuda-qcu `run_clover_bistabcg_multi_rhs` 明确只支持 cold start
+  （warm 返回错误）；pyqsw 在保持该 cold/mixed 路由的同时提供 warm-start
+  批量与 serial 一致实现（超集）；Legacy-MG fused 仍 cold-start fail-closed。

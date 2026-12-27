@@ -668,3 +668,12 @@
 - 测试：本地新增 4 tests（88 tests OK）；SW L8 单 rank standalone/mixed/MG、
   L16 单 rank standalone、L8 2/4-rank batch vs single maxdiff0 全 PASS
   （Jobs12039348/12039398/12039448/12039502）；详见 logs/v20261227104000.txt。
+
+## 2026-12-27 更新（§4.E-2/3 warm start + env 别名同步）
+
+- `applyCloverBistabCgMultiRhsQsw` plain c64/c128 支持 warm-start 批量与
+  零迭代冻结，generic serial 初值拷贝修复；`PYQCU_CLOVER_BISTABCG_MIXED` 等
+  上游 env 别名支持；facade standalone 也识别 PYQCU mixed 别名；qsw.py
+  docstring 已同步。
+- L8/L16 单 rank B=18 warm generic vs batch maxdiff0/its 降低/零迭代/alias
+  全部 PASS（Jobs12040100/12040412）；生产库 1588533B sha `43568ff3…`。

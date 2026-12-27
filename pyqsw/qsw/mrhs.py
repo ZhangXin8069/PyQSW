@@ -1312,8 +1312,9 @@ class mrhs:
                 solver = _QswStandaloneAdapter(
                     self, gauge_np, local_shape, grid, rank, size,
                     self._pinned_phase(),
-                    bool(self.mixed_precision or _env_truthy(
-                        "PYQSW_CLOVER_MIXED")))
+                    bool(self.mixed_precision
+                         or _env_truthy("PYQSW_CLOVER_MIXED")
+                         or _env_truthy("PYQCU_CLOVER_BISTABCG_MIXED")))
             mode = ("native_legacy_mg" if self.solver == "multigrid"
                     else "native_standalone")
         else:

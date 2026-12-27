@@ -1686,3 +1686,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > single-rank standalone PASS (Job12039398), L8 2-rank grid(2,1,1,1)/4-rank
 > grid(2,2,1,1) batch vs single maxdiff0 (Jobs12039448/12039502); local 88
 > tests OK.  See `logs/v20261227104000.txt`.
+
+> 2026-12-27 4.E-2/3 batched warm start and env aliases
+> (Jobs12040100/12040412): plain c64/c128 multi-RHS reads the odd initial
+> guess block, freezes initial-converged RHS at zero iterations, fixes the
+> generic serial guess copy, and warms per rhs_tile chunk (mixed stays cold,
+> MG fused cold fail-closed); upstream aliases `PYQCU_CLOVER_BISTABCG_MIXED`/
+> `PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64` accepted.  L8/L16 single-rank B=18
+> maxdiff0, fewer iterations, zero-iteration initial guesses and env-alias
+> maxdiff0 all PASS; production library 1588533 B sha `43568ff3…` (host
+> `afe8c283…`, qsw.py `fca23e08…`, mrhs.py `ae023a43…`); see
+> `logs/v20261227105500.txt`.

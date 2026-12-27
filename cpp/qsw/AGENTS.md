@@ -1196,3 +1196,18 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   约1.8–2×（记录待优化）。Jobs12038278/12038576；生产库1588202B sha
   `367ce02d…`（host `2e552537…`、qsw.py `51ad0db9…`）；详见
   `logs/v20261227101700.txt`。
+
+## 2026-12-27 — §4.E-2/3 plain multi-RHS warm start 批量化 + 上游 env 别名
+
+- `clover_mrhs_c64_solve`/`clover_mrhs_c128_solve` 新增 `use_initial_guess`：
+  从 planar 输出 odd 块取初值、共享批 msym 计算 `r=rhs_sym-M_sym x_o`、逐 RHS
+  初始收敛 0 迭代冻结/`bnorm2==0` 清 x_o，按 rhs_tile 分块；plain 快速分支
+  不再排除 warm（mixed c128 仍 cold，warm 走 plain c128 批）；generic serial
+  回退修复为调用前拷贝 planar 输出 odd 块到临时输出。
+- env 别名 `PYQCU_CLOVER_BISTABCG_MIXED`、`PYQCU_MG_FINE64`、
+  `PYQCU_MG_COARSE_C64`（`env_flag_on`/`mixed_env_on`/`mg_fine64_env_on`，
+  level1 dtype 未设时混合 env 推断 c64 coarse）。
+- 实测：L8/L16 单 rank B=18 generic vs batch warm maxdiff0、its 相同；
+  L8 c64 8→5/c1289→7，L16 c64 7→5/c12810→7，零迭代初值 its 全0，alias
+  maxdiff0（Jobs12040100/12040412）；生产库 1588533B sha `43568ff3…`
+  （host `afe8c283…`）；详见 `logs/v20261227105500.txt`。

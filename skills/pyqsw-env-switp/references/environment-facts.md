@@ -3221,3 +3221,15 @@
   standalone B4 init6.07s/run6.73s true_rel max6.66e-9、替换单源3.49s；
   L8 2-rank/4-rank batch vs single maxdiff0（Jobs12039348/12039398/12039448/
   12039502）。本地 88 tests OK。
+
+### 2026-12-27 — plain multi-RHS warm start 批量化与 env 别名实测
+
+- 临时库 `libpyqsw_qsw_warm.so`（1588533B sha `43568ff3…`，host `afe8c283…`）
+  验证后切生产库。探针 `probe_mrhs_warm.py`（L8/L16，n_rhs=18，初值=cold 解
+  +1e-3 扰动；零迭代初值=cold 解 + relaxed atol 意图但实际同 atol 也 0 迭代）：
+  L8 Job12040100 c64 cold8→warm5/c1289→7，L16 Job12040412 c64 7→5/c12810→7，
+  generic vs batch warm maxdiff0、its 相同、true_rel c64~3.7e-7/c128~7.6e-9；
+  零迭代初值 both its0/maxdiff0；`PYQCU_CLOVER_BISTABCG_MIXED=1` 与
+  `PYQSW_CLOVER_MIXED=1` 输出 maxdiff0、its[11,11]。
+- 探针注意：Dirac 真残差需在 `applyInitQsw` 后、`applyEndQsw` 前调用，否则 C
+  fail-closed status1（Job12040034）。

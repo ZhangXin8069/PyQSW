@@ -1474,3 +1474,12 @@
 > 2-rank grid(2,1,1,1)/4-rank grid(2,2,1,1) batch vs single maxdiff0
 > （Jobs12039448/12039502）；本地 88 tests OK。详见
 > `logs/v20261227104000.txt`。
+
+> 2026-12-27 §4.E-2/3 warm start 批量化 + env 别名（Jobs12040100/12040412）：
+> plain c64/c128 multi-RHS 支持初值 odd 块/初始收敛 0 迭代冻结/generic serial
+> 初值拷贝修复，按 rhs_tile 分块 warm（mixed 仍 cold，MG fused cold
+> fail-closed）；`PYQCU_CLOVER_BISTABCG_MIXED`/`PYQCU_MG_FINE64`/
+> `PYQCU_MG_COARSE_C64` 兼容别名。L8/L16 单 rank B=18 maxdiff0、its 降低、
+> 零迭代全0、alias maxdiff0 全 PASS；生产库 1588533B sha `43568ff3…`（host
+> `afe8c283…`、qsw.py `fca23e08…`、mrhs.py `ae023a43…`）；详见
+> `logs/v20261227105500.txt`。
