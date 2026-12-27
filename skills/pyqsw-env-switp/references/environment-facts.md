@@ -3205,3 +3205,19 @@
   wide batch 比逐源单源慢约 1.8–2×，已记录待后续优化。
 - 探针注意：`mrhs` 的 `_MG_MU_PRE_` 在远端旧 define.py 可能缺失，直接写
   `p[56]=mu_pre`；比较首个 tile 用 `first_out is None` 而非 `tile==0`。
+
+### 2026-12-27 — §4.E-1 `pyqsw.qsw.mrhs` 高层门面实测与上传经验
+
+- 新门面 `pyqsw/qsw/mrhs.py`（需同步 `pyqsw/qsw/__init__.py` 与
+  `define.py` 到远端 pyqsw_sw；`__init__.py` 覆盖时用 `sw_upload_fast.py`：
+  4-chunk 的 slow_gz 曾出现旧 `.b64` 未清导致输出两份拼接/大小 16933B，
+  清理 `.b64` 后 fast uploader 校验 sha 通过）。
+- SW 探针 `probe_mrhs_facade_sw.py`（L8/L16 单 rank）与
+  `probe_mrhs_facade_mpi.py`（L8 2/4-rank）注意源列表必须是 list（ndarray 批
+  会被 facade 正确 TypeError 拒绝）。
+- 实测：L8 单 rank standalone c128 batch4 init2.34s/run0.43s、its[9,9,9,9]、
+  true_rel max5.47e-9；替换列表单源0.23s；mixed B2 0.57s rel3.88e-10；
+  MG mixed c128/c64 E4 B2 init0.88s/run0.43s its2 rel1.22e-14；L16 单 rank
+  standalone B4 init6.07s/run6.73s true_rel max6.66e-9、替换单源3.49s；
+  L8 2-rank/4-rank batch vs single maxdiff0（Jobs12039348/12039398/12039448/
+  12039502）。本地 88 tests OK。

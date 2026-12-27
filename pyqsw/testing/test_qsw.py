@@ -4399,5 +4399,200 @@ class TestLegacyMgCacheTools(unittest.TestCase):
                         np.abs(assembled[name] - up_asm[name]))), 0.0)
 
 
+
+class TestQswMrhsFacadeValidation(unittest.TestCase):
+    def _inputs(self, dtype=np.complex128, nsrc=2, shape=(4, 4, 4, 8),
+                noncontiguous=False):
+        x, y, z, t = shape
+        g = np.zeros((3, 3, 4, x, y, z, t), dtype=dtype)
+        eye = np.eye(3, dtype=dtype).reshape(3, 3, 1, 1, 1, 1)
+        for d in range(4):
+            g[:, :, d] = eye
+        rng = np.random.default_rng(3)
+        srcs = []
+        outs = []
+        for _ in range(nsrc):
+            src = (rng.standard_normal((4, 3, x, y, z, t)) +
+                   1j * rng.standard_normal((4, 3, x, y, z, t))).astype(dtype)
+            if noncontiguous:
+                src = src.transpose(3, 4, 5, 0, 1, 2).transpose(2, 1, 0, 5, 4, 3)
+            srcs.append(src)
+            outs.append(np.zeros_like(src))
+        return outs, g, srcs
+
+    def test_give_validation_and_stage_order(self):
+        from pyqsw.qsw.mrhs import MRHS, dirac_mrhs, mrhs
+        self.assertIs(MRHS, mrhs)
+        self.assertIs(dirac_mrhs, mrhs)
+        outs, g, srcs = self._inputs(nsrc=4)
+        shape = (4, 4, 4, 8)
+        with self.assertRaises(RuntimeError):
+            mrhs().init()
+        m_empty = mrhs()
+        m_empty.end()
+        self.assertFalse(m_empty.initialized)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1), backend="qsw")
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs[:-1])
+        with self.assertRaises(TypeError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        mrhs_batch=True)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=0)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=5)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (2, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        backend="cuda")
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        solver="bicgstab", levels=2)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        solver="multigrid", levels=1)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g[:-1], shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs)
+        bad_src = [source[..., :-1] for source in srcs]
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=bad_src)
+        bad_dtype = [source.astype(np.complex64) for source in srcs]
+        with self.assertRaises(TypeError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=bad_dtype)
+        nc_outs, _, nc_srcs = self._inputs(nsrc=4, noncontiguous=True)
+        with self.assertRaises(ValueError):
+            mrhs().give(nc_outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=nc_srcs)
+        with self.assertRaises(ValueError):
+            mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        boundary_phase=(1, 1, 0, 1))
+        m = mrhs().give(outs, g, shape, (1, 1, 1, 1),
+                        local_fermion_in_list_in_SCxyzt=srcs,
+                        mrhs_batch=2, solver="bicgstab", levels=1,
+                        marker="kept")
+        self.assertIs(m.local_fermion_in_list_in_SCxyzt, srcs)
+        self.assertIs(m.local_fermion_out_list_in_SCxyzt, outs)
+        self.assertIs(m.local_gauge_in_CCDxyzt, g)
+        self.assertEqual(m.marker, "kept")
+        with self.assertRaises(RuntimeError):
+            m.run()
+        m.end()
+        self.assertIs(m.local_fermion_in_list_in_SCxyzt, srcs)
+        self.assertFalse(m.initialized)
+
+
+class TestQswMrhsFacadeTorch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import torch  # noqa: F401
+        except Exception as exc:  # pragma: no cover - torch optional locally
+            raise unittest.SkipTest(f"torch unavailable: {exc}")
+
+    def _problem(self, dtype=np.complex128, nsrc=2):
+        shape = (4, 4, 4, 8)
+        x, y, z, t = shape
+        g = np.zeros((3, 3, 4, x, y, z, t), dtype=dtype)
+        eye = np.eye(3, dtype=dtype).reshape(3, 3, 1, 1, 1, 1)
+        for d in range(4):
+            g[:, :, d] = eye
+        rng = np.random.default_rng(5)
+        srcs = [
+            (rng.standard_normal((4, 3, x, y, z, t)) +
+             1j * rng.standard_normal((4, 3, x, y, z, t))).astype(dtype)
+            for _ in range(nsrc)
+        ]
+        outs = [np.zeros_like(s) for s in srcs]
+        return outs, g, srcs, shape
+
+    def test_torch_backend_levels1_batch_and_reference_semantics(self):
+        from pyqsw.qsw.mrhs import MRHS
+        outs, g, srcs, shape = self._problem()
+        m = MRHS().give(
+            outs, g, shape, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=2,
+            backend="torch", solver="bicgstab", levels=1, mass=0.1,
+            csw=0.0, atol=1e-2, max_iter=20)
+        with self.assertRaises(RuntimeError):
+            m.run()
+        m.init()
+        self.assertTrue(m.initialized)
+        result = m.run()
+        self.assertIs(result, outs)
+        report = m.last_report
+        self.assertEqual(report["backend"], "torch")
+        self.assertEqual(report["mode"], "mrhs_shared_setup")
+        self.assertEqual(report["mrhs_batch"], 2)
+        self.assertEqual(report["batch_count"], 1)
+        self.assertEqual(report["source_count"], 2)
+        self.assertEqual(len(report["sources"]), 2)
+        self.assertEqual(
+            [row["source_index"] for row in report["sources"]], [0, 1])
+        for out in outs:
+            self.assertTrue(bool(np.all(np.isfinite(out))))
+            self.assertGreater(float(np.linalg.norm(out)), 0.0)
+        self.assertGreater(m.last_run_seconds, 0.0)
+        # Replace the input/output list attributes between init and end.
+        new_srcs = [srcs[0].copy()]
+        new_outs = [np.zeros_like(srcs[0])]
+        m.local_fermion_in_list_in_SCxyzt = new_srcs
+        m.local_fermion_out_list_in_SCxyzt = new_outs
+        m.mrhs_batch = 1
+        m.run()
+        self.assertEqual(m.last_report["mode"], "single_source_fallback")
+        self.assertTrue(bool(np.all(np.isfinite(new_outs[0]))))
+        m.end()
+        self.assertFalse(m.initialized)
+        self.assertIs(m.local_fermion_in_list_in_SCxyzt, new_srcs)
+        self.assertIs(m.local_fermion_out_list_in_SCxyzt, new_outs)
+        with self.assertRaises(RuntimeError):
+            m.init()
+
+    def test_torch_backend_mixed_precision_dtype_validation(self):
+        from pyqsw.qsw.mrhs import MRHS
+        outs, g, srcs, shape = self._problem(dtype=np.complex64, nsrc=1)
+        m = MRHS().give(
+            outs, g, shape, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=1,
+            backend="torch", solver="bicgstab", levels=1,
+            mixed_precision=True)
+        with self.assertRaises(ValueError):
+            m.init()
+
+    def test_torch_backend_legacy_mg_tiny(self):
+        from pyqsw.qsw.mrhs import MRHS
+        outs, g, srcs, shape = self._problem(nsrc=2)
+        m = MRHS().give(
+            outs, g, shape, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=2,
+            backend="torch", solver="multigrid", levels=2, dof=(12, 2),
+            mg_grid=(2, 2, 2, 2), restart=2, min_size=4, mass=0.1,
+            csw=0.0, atol=1e-2, max_iter=5)
+        m.init()
+        m.run()
+        report = m.last_report
+        self.assertEqual(report["backend"], "torch")
+        self.assertTrue(report["fused_multi_rhs_kernel"])
+        self.assertEqual(
+            report["batch_kernel_granularity"],
+            "batched_torch_operator_krylov")
+        for out in outs:
+            self.assertTrue(bool(np.all(np.isfinite(out))))
+        m.end()
+
 if __name__ == "__main__":
     unittest.main()

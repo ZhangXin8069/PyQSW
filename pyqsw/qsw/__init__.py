@@ -6,6 +6,7 @@ slave array.  The torch-backed reference is available separately in
 :mod:`pyqsw.qsw.torch_backend` for performance comparison.
 """
 from . import define
+from .mrhs import MRHS, dirac_mrhs, mrhs
 from .qsw import (
     QswNativeError,
     QswUnavailable,
@@ -138,6 +139,9 @@ from .qsw import (
 
 __all__ = [
     "define",
+    "mrhs",
+    "MRHS",
+    "dirac_mrhs",
     "QswNativeError",
     "QswUnavailable",
     "available",

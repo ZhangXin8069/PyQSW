@@ -1,0 +1,60 @@
+================================================================================
+时间: 2026-12-27 10:40 (v20261227104000)
+阶段: 补齐 cuda-qcu 缺口 §4.E-1——pyqsw.qsw.mrhs 四阶段高层门面 + 报告面
+================================================================================
+- 用户指令：“补齐与cuda-qcu的缺口,将此任务加入任务书”（§4.E-1/§4.E-4）。
+- 新增 `pyqsw/qsw/mrhs.py` 并在 `pyqsw/qsw/__init__.py` 延迟导出（callable class
+  `mrhs`/`MRHS`/`dirac_mrhs`，用法 `from pyqsw.qsw import mrhs` 或
+  `from pyqsw.qsw.mrhs import MRHS`）：
+  * give/init/run/end 四阶段：give 严格校验（列表非空且等长、mrhs_batch 范围、
+    whole_lat_size/grid_size、gauge `[3,3,4,X,Y,Z,T]`/fermion `[4,3,X,Y,Z,T]`
+    形状、dtype/device/连续性、solver/levels/outer/dof/mg_grid/阈值/边界相位），
+    只保存张量列表引用不复制；init 只建一次 solver；run 每次重新读取当前列表属性
+    并原地写回 callers 的 output（输入不改）；end 仅释放内部资源不清空 caller 数据。
+  * `mrhs_batch` 分组：batch=1 走 `mode=single_source_fallback`；batch>1 走
+    `mode=mrhs_shared_setup`、`batch_grouping=shared_qcu_session_per_group`，
+    每组一次共享 setup/batch 调用（尾部短组允许）。
+  * 后端：`backend="qsw"`（默认，SW 原生 `cpp/qsw`）映射 standalone c64/c128
+    Clover BiCGStab、混合精度（`PYQSW_CLOVER_MIXED=1` 临时环境）、Legacy-MG
+    levels=2（c128 同精度或 c128+c64 混合 fine64 mirror，自动调用 null/stencil
+    构建与 persistent preconditioner Init/End，支持 `mrhs_batch` 批量经
+    `applyCloverMultigridMultiRhsQsw` 分块）；`backend="torch"` 映射
+    `pyqsw.qsw.torch_backend`（levels=1 经 `mixed_bistabcg[_batch]_torch`，
+    levels=2 经 `LegacyMultigrid` 及 `solve_batch`）；CUDA/KUPL backend 显式
+    fail-closed（N/A 无对应硬件）。torch backend 当前 levels>2/support_parity
+    等不可实现组合 fail-closed；qsw backend `coarse_assets` 显式 NotImplemented。
+  * 报告面：`last_report` 含 backend/mode/mrhs_batch/batch_count/batch_sizes/
+    source_count/batch_grouping/fused_multi_rhs_kernel/native_multi_rhs_kernel/
+    batch_kernel_granularity/fused_multi_rhs_scope/native_multi_rhs_scope/
+    native_rhs_tile/native_group_solver/stop_reasons/seconds/sources；
+    每源 row 含 source_index/batch_index/seconds/iterations/relative_residual/
+    converged/stop_reason/residual_source/fused_rhs_width 等；`last_run_seconds`。
+  * 注释/文档明确 CUDA 专用 `QcuSession`/`Krylov` GPU 运行时类为 N/A，
+    SW 侧以 facade 内部持久 adapter/session 状态 + 上述报告字段对应。
+- 本地验证：`test_qsw.py` 新增 4 tests（give/validation/stage-order/fail-closed、
+  torch levels=1 batch + list 替换 + end 保留引用、mixed dtype fail-closed、
+  torch Legacy-MG tiny batch）；全套 **88 tests OK（1 skipped）**。
+- SW 计算节点实测（生产库 1588202B sha `367ce02d…` 未改；远端同步
+  `mrhs.py` sha `c27ba16e…`、`__init__.py` `f5ed5b4b…`、`define.py` `459719b9…`）：
+  * Job12039348 L8 8^3×16 单 rank：standalone c128 batch=4 init2.34s/run0.43s、
+    its[9,9,9,9]、rel4.36e-9/3.77e-9/3.17e-9/5.47e-9、独立真残差 max
+    5.470e-9、输入未被修改、report 字段全部正确；init 后替换列表/改
+    mrhs_batch=1 单源 0.23s、mode=single_source_fallback、its9、true_rel
+    4.359e-9、end 保留列表引用；mixed_precision=True c128 B=2 0.57s、its[11,11]、
+    rel2.37e-10/3.88e-10；Legacy-MG mixed c128/c64 E4 B=2 init0.88s/run0.43s、
+    its[2,2]、rel1.22e-14、scope=`qsw_legacy_mg_mixed_fused_multi_rhs`、
+    tile2、granularity=fused_multi_rhs_kernel，全部 ok=True。
+  * Job12039398 L16 16^3×32 单 rank：standalone B=4 init6.07s/run6.73s、
+    its[10,9,9,10]、rel 2.76e-9..6.66e-9、独立 true_rel max6.661e-9；
+    替换后单源 3.49s、its10、true_rel2.757e-9，全部 ok=True。
+  * Job12039448 L8 2-rank grid(2,1,1,1) local(4,8,8,16)：batch B=2 与
+    mrhs_batch=1 单源输出 maxdiff=0、finite、its[9,9]、rel3.26e-9/1.97e-9，
+    report 字段 batch/single 区分正确，ok=True。
+  * Job12039502 L8 4-rank grid(2,2,1,1) local(4,4,8,16)：maxdiff=0、its[10,9]、
+    rel2.40e-9/2.43e-9，ok=True。
+    （Job12039299 为探针首版把 ndarray 批误作为源列表传入，被 facade 正确
+    TypeError 拒绝；修正探针后通过。）
+- 后续 §4.E 待办：C ABI warm-start/active mask 审计与混合精度 env 兼容别名
+  （PYQCU_CLOVER_BISTABCG_MIXED/PYQCU_MG_FINE64 等）、nonuniform coarse 全 RHS
+  fused 评估、51 ABI 行为审计、coarse_assets HDF5 接入（当前 qsw backend
+  fail-closed）、facade session/report 持续完善。

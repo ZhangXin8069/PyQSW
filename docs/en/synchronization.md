@@ -1676,3 +1676,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > (performance follow-up).  Production library 1588202 B sha `367ce02d…`
 > (host `2e552537…`, qsw.py `51ad0db9…`); see
 > `logs/v20261227101700.txt`.
+
+> 2026-12-27 4.E-1/4.E-4: new `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` high-level
+> facade (`pyqsw/qsw/mrhs.py`) with give/init/run/end, strict validation and
+> reference retention, list replacement, `mrhs_batch` grouping, qsw native
+> standalone/mixed/MG and torch backend routing, and full report scope/tile/
+> granularity/stop_reasons fields; CUDA/KUPL backends and qsw `coarse_assets`
+> fail closed.  SW: L8 single-rank standalone/mixed/MG PASS (Job12039348), L16
+> single-rank standalone PASS (Job12039398), L8 2-rank grid(2,1,1,1)/4-rank
+> grid(2,2,1,1) batch vs single maxdiff0 (Jobs12039448/12039502); local 88
+> tests OK.  See `logs/v20261227104000.txt`.

@@ -649,3 +649,22 @@
   1.7e-14、maxdiff0 全部通过（Jobs12038278/12038576）；L16 batch 单 rank 慢
   约1.8–2×记录待优化。生产库 1588202B sha `367ce02d…`；详见
   logs/v20261227101700.txt。
+
+## 2026-12-27 更新（§4.E-1 `pyqsw.qsw.mrhs` 高层门面与报告面）
+
+- 新增 `pyqsw/qsw/mrhs.py`；`pyqsw/qsw/__init__.py` 导出 callable class
+  `mrhs`/`MRHS`/`dirac_mrhs`（`from pyqsw.qsw import mrhs` 或
+  `from pyqsw.qsw.mrhs import MRHS`）。
+- give/init/run/end：严格校验、仅存列表引用、run 重读属性并原地写 output、
+  end 不清 caller 数据；`mrhs_batch` 1→single_source_fallback，>1→
+  mrhs_shared_setup 分组；backend qsw（默认）映射 standalone c64/c128、
+  mixed_precision（临时 `PYQSW_CLOVER_MIXED=1`）、Legacy-MG levels=2（自动
+  null/stencil/persistent preconditioner）；backend torch 映射
+  mixed_bistabcg[_batch]_torch / LegacyMultigrid；CUDA/KUPL 与 coarse_assets
+  fail-closed。
+- `last_report` 含 mode/batch/sizes/grouping/fused/native/scope/tile/
+  granularity/native_group_solver/stop_reasons/seconds/sources；CUDA
+  QcuSession/Krylov 标 N/A。
+- 测试：本地新增 4 tests（88 tests OK）；SW L8 单 rank standalone/mixed/MG、
+  L16 单 rank standalone、L8 2/4-rank batch vs single maxdiff0 全 PASS
+  （Jobs12039348/12039398/12039448/12039502）；详见 logs/v20261227104000.txt。

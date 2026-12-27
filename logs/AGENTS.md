@@ -1335,3 +1335,5 @@
 - `v20261227095353.txt` — 补齐 §4.E-2 plain/mixed multi-RHS `rhs_tile` 分块与任意 n_rhs：plain c64/c128 chunk lockstep（逆矩阵一次打包、全局 planar stride 直读写）、mixed c128 取消 n_rhs<=16；L8 单 rank 与 2/4-rank、L16 单 rank B=18/20 全部 maxdiff0/its 相同/真残差通过；生产库 1579956B sha62cb57ab（host87e15591，qsw.py3d9971e0）；Jobs12037444/12037572/12037616/12037651。
 
 - `v20261227101700.txt` — 补齐 §4.E-2 Legacy-MG MultiRhs/wide-MG batch 任意 n_rhs+rhs_tile 分块：mixed_coarse 按 tile 打包调用 wide batch、直接入口 n_rhs>16 新增分块 wrapper（默认 tile4，env `PYQSW_MG_MRHS_TILE`）；L8 单 rank B=18（tile0/8/1、batch default/env8）与 L16 单 rank B=17（tile8/4、batch default/env8）全部 vs_single≈2e-14/maxdiff0/true_rel通过；生产库 1588202B sha367ce02d（host 2e552537，qsw.py 51ad0db9）；Jobs12038278/12038576（12038413 探针 bug）。
+
+- `v20261227104000.txt` — 补齐 §4.E-1 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 四阶段门面 + 报告面（qsw 原生 standalone/mixed/MG 与 torch backend 路由、严格校验、引用保留/列表替换、mrhs_batch 分组、report scope/tile/granularity/stop_reasons；本地 88 tests OK）；SW L8/L16 单 rank 与 L8 2/4-rank 全部 PASS（Jobs12039348/12039398/12039448/12039502）。

@@ -69,3 +69,7 @@ the local reference workflow are still under development.
   cache writer, manifest builder, slab/patch loader and validator (including
   `pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab` and
   `assemble_legacy_mg_cache`).
+
+- `pyqsw.qsw.mrhs` — high-level four-stage multi-RHS facade (`mrhs`/`MRHS`/
+  `dirac_mrhs`: give/init/run/end, `mrhs_batch` grouping, qsw native and
+  torch_backend routing, `last_report` report surface).

@@ -55,3 +55,7 @@ c64/c128 Clover 多 RHS 的默认共享批 lockstep 路径（单 rank 及任意 
   读写、manifest 构建、slab/patch 加载与校验
   （`pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab`、
   `assemble_legacy_mg_cache` 等）。
+
+- `pyqsw.qsw.mrhs` — 高层四阶段多 RHS 门面（`mrhs`/`MRHS`/`dirac_mrhs`，
+  give/init/run/end、`mrhs_batch` 分组、qsw 原生与 torch_backend 路由、
+  `last_report` 报告面）。

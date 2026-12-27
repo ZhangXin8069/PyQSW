@@ -1464,3 +1464,13 @@
 > conv 全 1，全部通过；L16 batch 较单源参考慢约 1.8–2×（性能待续）。生产库
 > 1588202 B sha `367ce02d…`（host `2e552537…`、qsw.py `51ad0db9…`）；详见
 > `logs/v20261227101700.txt`。
+
+> 2026-12-27 §4.E-1/§4.E-4：新增 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 高层门面
+> （`pyqsw/qsw/mrhs.py`）：give/init/run/end、严格校验与引用保留、列表替换、
+> `mrhs_batch` 分组、qsw 原生 standalone/mixed/MG 与 torch backend 路由、
+> report scope/tile/granularity/stop_reasons 完整字段；CUDA/KUPL backend 及
+> qsw `coarse_assets` 显式 fail-closed。SW：L8 单 rank standalone/mixed/MG
+> 全 PASS（Jobs12039348）、L16 单 rank standalone PASS（Job12039398）、L8
+> 2-rank grid(2,1,1,1)/4-rank grid(2,2,1,1) batch vs single maxdiff0
+> （Jobs12039448/12039502）；本地 88 tests OK。详见
+> `logs/v20261227104000.txt`。

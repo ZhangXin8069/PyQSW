@@ -723,3 +723,29 @@ vs_single≈2.1e-14、true_rel≈1.7e-14、maxdiff0）与 L16 单 rank B=17
 vs_single≈2.1e-14、true_rel≈1.7e-14、maxdiff0）全部通过；L16 单 rank batch
 较逐源单源参考 21.16s 慢约 1.8–2×，作为后续性能优化记录。生产库 1588202 B
 sha `367ce02d…`。详见 `logs/v20261227101700.txt`。
+
+**高层多 RHS 门面 `pyqsw.qsw.mrhs`（2026-12-27，§4.E-1/§4.E-4）：**
+新增 `pyqsw/qsw/mrhs.py` 并从 `pyqsw.qsw` 导出可调用类 `mrhs`/`MRHS`/
+`dirac_mrhs`（`from pyqsw.qsw import mrhs` 或 `from pyqsw.qsw.mrhs import MRHS`），
+提供 give/init/run/end 四阶段：give 严格校验 rank-local 输出/输入列表、gauge
+`[3,3,4,X,Y,Z,T]`、whole_lattice/grid、`mrhs_batch`、dtype/连续性、solver/levels/
+dof/mg_grid/阈值/边界相位，并只保存调用者张量列表引用（不复制）；run 每次重新
+读取列表属性并原地写回 output（不改输入）；end 释放内部资源而不清空调用者对象。
+`mrhs_batch=1` 走 `single_source_fallback`，`mrhs_batch>1` 走
+`mrhs_shared_setup` 共享 setup 分组（组内一次批量调用、允许短语尾组）。
+`backend="qsw"`（默认）映射 SW 原生 standalone c64/c128（含 `mixed_precision=True`
+临时开启 `PYQSW_CLOVER_MIXED`）及 levels=2 Legacy-MG（c128 同精度或 c128+c64
+混合，自动构建 null/stencil 并管理 persistent preconditioner，`mrhs_batch`
+批量经 `applyCloverMultigridMultiRhsQsw`）；`backend="torch"` 映射
+`torch_backend` 的 `mixed_bistabcg[_batch]_torch` 与 `LegacyMultigrid`；
+CUDA/KUPL backend 显式 fail-closed（N/A）。`last_report` 提供 backend/mode/
+batch_count/sizes/batch_grouping/fused_multi_rhs_kernel/native_multi_rhs_kernel/
+batch_kernel_granularity/fused_multi_rhs_scope/native_multi_rhs_scope/
+native_rhs_tile/native_group_solver/stop_reasons/seconds/sources 与逐源行
+（iterations/relative_residual/converged/stop_reason 等）；CUDA 专用 QcuSession/
+Krylov GPU 运行时类标 N/A，由 facade 持久 adapter/session 状态对应。
+SW 实测：L8 单 rank standalone B=4 run0.43s true_rel5.47e-9、替换列表单源
+0.23s、mixed B=2 rel3.88e-10、MG mixed B=2 its2 rel1.22e-14；L16 单 rank
+standalone B=4 run6.73s true_rel6.66e-9；L8 2/4-rank batch 与单源 maxdiff0
+（Jobs12039348/12039398/12039448/12039502）。本地 88 tests OK。详见
+`logs/v20261227104000.txt`。

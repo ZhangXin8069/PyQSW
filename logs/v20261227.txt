@@ -421,6 +421,17 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
      （仅低层 `applyCloverBistabCgMultiRhsQsw` / `applyCloverMultigridMultiRhsQsw`）。
      计划新增 `pyqsw/qsw/mrhs.py`（及导出），映射 SW native qsw 与 torch_backend，
      支持 SolverControl/mixed_precision/levels/分批与 fail-closed 校验，补单元/上游差分。
+     - **2026-12-27 已完成（主功能+报告面）**：新增 `pyqsw/qsw/mrhs.py` 并导出
+       `mrhs`/`MRHS`/`dirac_mrhs`：give/init/run/end、引用保留/列表替换、严格校验、
+       `mrhs_batch` 分组、qsw 原生 standalone/mixed/MG(levels=2) 与 torch_backend
+       路由、report scope/tile/granularity/stop_reasons；CUDA/KUPL 与 qsw
+       coarse_assets 显式 fail-closed。本地 88 tests OK；SW L8 单 rank
+       standalone/mixed/MG、L16 单 rank standalone、L8 2/4-rank batch vs single
+       maxdiff0（Jobs12039348/12039398/12039448/12039502；详见
+       logs/v20261227104000.txt）。
+     - 待续：上游差分测试补充、coarse_assets HDF5 接入（当前 fail-closed）、
+       levels>2/support_parity 等组合与上游 `test_mrhs_batch_backends` 更多字段
+       逐项比对。
   2. **C ABI multi-RHS 参数与规模缺口**：plain `applyCloverBistabCgMultiRhsQsw`
      `rhs_tile` 仍忽略、`n_rhs>16` 回退逐 RHS 串行、warm start 不走 batch；
      wide-MG batch `n_rhs>16` 直接 invalid；非均匀 coarse 默认逐 RHS 原生 solver
@@ -458,6 +469,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
      `native_multi_rhs_scope`/`native_rhs_tile`/`batch_kernel_granularity`/
      `stop_reasons`/reports 等高层控制面未对齐；需在 pyqsw facade 中实现对应
      会话状态、分组持久化与报告字段（不可实现项显式 fail-closed/N/A 并说明）。
+     - **2026-12-27 部分完成**：facade 持久 adapter/session 生命周期、
+       group 批量持久化、`last_report`/`last_run_seconds` 与 scope/tile/
+       granularity/stop_reasons/sources 字段已实现（L8/L16/2/4-rank 实测）；
+       CUDA 专用 QcuSession/Krylov GPU 运行时类标 N/A（SW 由内部 adapter 对应），
+       其余控制面（stop_reason 枚举细化、tune/coarse_assets）待续。
   5. **ABI 行为面审计**：51/51 符号虽已导出，但逐项核对 cuda-qcu 语义：
      unsupported/非支持组合、outer modes、levels>2、warm start、残差口径、
      fail-closed 消息/状态码；将确实属于 cuda-qcu 全功能的缺口补齐，不把
@@ -562,12 +578,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 
 0. **补齐与 cuda-qcu 缺口（2026-12-27 用户新增，最高优先，见 §4.E）**：
    已完成 plain/mixed 与 MG/wide-MG multi-RHS 任意 n_rhs + `rhs_tile` 分块
-   （L8 单/2/4-rank、L8/L16 单 rank MG；Jobs12037444/12037572/12037616/
-   12037651/12038278/12038576）；下一步做 Python 高层
-   `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、mrhs_batch
-   分组、SW native/torch backend 路由与严格校验）、warm-start/active mask
-   与 mixed precision 全路径核对、session/report 面及 51 ABI 审计；每项
-   L8/L16 差分 + 文档/日志/skills 同步。
+   及 Python 高层 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、
+   mrhs_batch 分组、qsw 原生/torch backend 路由、report scope/tile/stop_reasons；
+   L8/L16 单 rank、L8 2/4-rank 实测，Jobs12037444/12037572/12037616/12037651/
+   12038278/12038576/12039348/12039398/12039448/12039502）；下一步补
+   warm-start/active mask、mixed precision env 兼容与全路径核对、coarse_assets
+   与 51 ABI 行为审计；每项 L8/L16 差分 + 文档/日志/skills 同步。
 1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
    lockstep 已默认启用（env=0 回退），覆盖单 rank 与任意 4D 多 rank 分片；
    mixed multi-RHS 复用已优化（persistent workspace + row-major compact4/B=1
@@ -882,3 +898,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   true_rel≈1.7e-14/maxdiff0/conv 全 1（Jobs12038278/12038576）；L16 单 rank
   batch 慢于单源参考 21.16s 约 1.8–2× 记录待优化；生产库 1588202B sha
   367ce02d（host 2e552537、qsw.py 51ad0db9）；详见 logs/v20261227101700.txt。
+
+- 2026-12-27 §4.E-1/§4.E-4 `pyqsw.qsw.mrhs` 四阶段高层门面完成：新增
+  `pyqsw/qsw/mrhs.py` 并导出 `mrhs`/`MRHS`/`dirac_mrhs`；严格校验/引用保留/
+  列表替换/`mrhs_batch` 分组、qsw 原生 standalone+mixed+Legacy-MG(levels=2)
+  与 torch_backend 路由、`last_report` scope/tile/granularity/stop_reasons；
+  CUDA/KUPL/coarse_assets 显式 fail-closed。本地 88 tests OK；SW L8 单 rank
+  standalone/mixed/MG、L16 单 rank standalone、L8 2/4-rank batch vs single
+  maxdiff0 全 PASS（Jobs12039348/12039398/12039448/12039502）；详见
+  logs/v20261227104000.txt。

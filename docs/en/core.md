@@ -947,3 +947,32 @@ batch default/env8 = 38.87/37.68 s; same numerics) pass; L16 single-rank batch
 is ~1.8-2x slower than the 21.16 s single-source reference, recorded for later
 optimization.  Production library 1588202 B sha `367ce02d…`.  See
 `logs/v20261227101700.txt`.
+
+**High-level multi-RHS facade `pyqsw.qsw.mrhs` (2026-12-27, 4.E-1/4.E-4):**
+New `pyqsw/qsw/mrhs.py` exported as callable `mrhs`/`MRHS`/`dirac_mrhs` from
+`pyqsw.qsw` (`from pyqsw.qsw import mrhs` or `from pyqsw.qsw.mrhs import MRHS`)
+implements the give/init/run/end lifecycle.  `give` strictly validates the
+rank-local output/input lists, gauge `[3,3,4,X,Y,Z,T]`, whole lattice/grid,
+`mrhs_batch`, dtype/contiguity, solver/levels/dof/mg_grid/thresholds/boundary
+phase, and stores the caller's list references without copying; `run` rereads
+the current attributes and writes outputs in place without modifying inputs;
+`end` releases solver resources without clearing caller objects.
+`mrhs_batch=1` uses `single_source_fallback`; `mrhs_batch>1` uses
+`mrhs_shared_setup` group calls (short tail group allowed).  `backend="qsw"`
+(default) maps SW native standalone c64/c128 (with `mixed_precision=True`
+enabling `PYQSW_CLOVER_MIXED` temporarily) and levels=2 Legacy-MG (homogeneous
+c128 or mixed c128+c64, building null/stencil assets and a persistent
+preconditioner, batch via `applyCloverMultigridMultiRhsQsw`);
+`backend="torch"` maps `torch_backend` `mixed_bistabcg[_batch]_torch` and
+`LegacyMultigrid`; CUDA/KUPL backends fail closed (N/A).  `last_report` exposes
+backend/mode/batch_count/sizes/batch_grouping/fused_multi_rhs_kernel/
+native_multi_rhs_kernel/batch_kernel_granularity/fused_multi_rhs_scope/
+native_multi_rhs_scope/native_rhs_tile/native_group_solver/stop_reasons/
+seconds/sources plus per-source rows (iterations/relative_residual/converged/
+stop_reason); CUDA-specific QcuSession/Krylov GPU runtime classes are N/A and
+represented by the facade's persistent adapter/session state.  SW results: L8
+single-rank standalone B=4 run0.43s true_rel5.47e-9, list-replaced single run
+0.23s, mixed B=2 rel3.88e-10, MG mixed B=2 its2 rel1.22e-14; L16 single-rank
+standalone B=4 run6.73s true_rel6.66e-9; L8 2/4-rank batch vs single maxdiff0
+(Jobs12039348/12039398/12039448/12039502).  Local 88 tests OK.  See
+`logs/v20261227104000.txt`.
