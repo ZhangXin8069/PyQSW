@@ -238,6 +238,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 负结果/回退记录（避免重复）：fused batch msym mode1/3（数值错误）、mode4
   （正确但 z-tile 减半慢3.5–4.5%）；plain c64 site-major compact 缓存（Job12012750
   慢且 maxdiff9.537e-7）；明确不移植 strict/local-windowed strict builder。
+- **L24-stab88 生产实测（2026-12-27，Job12043262，stab25，fresh）**：48CG
+  grid(6,1,1,8)、local(4,24,24,8)、真实 L24x64 LIME，fresh MG E4/block4/
+  nv3/nv_tol0.1/restart20/batch8+4（新 MG_CACHE_DIR），nu_pre1/nu_post28；
+  load2.836/compact0.281、stout1.921、clover0.884、null4.372、stencil0.666s；
+  12 源全收敛 its=48×8+47×4，true_rel1.327e-9..5.578e-9；
+  solve_total33.577s/per_src2.798s/check10.345s/prod_total45.683s≤47.492s
+  （余量1.809s，约1.040× AC9R；per_source≤3.231s），48/48 rank st0/finite；
+  对比 Job11955629 46.433/34.667/2.889s 改善0.75/1.09/0.091s；注意旧
+  mg_cache 即使 MG_CACHE_SAVE=0 也会加载，fresh 需新/空 MG_CACHE_DIR。
 - 最新 profiling：6-rank 非均匀 L16 MG Job12009112：solve its2 rel3.540994e-14
   s0.542；post 0.165–0.167s（phase2 0.130–0.132s 主导）、coarse 0.066–0.067s；
   rank4/5 MPI 首次0.149/0.152s（后续0.061–0.065s）偏高；L16 mixed 阈值扫描
@@ -986,3 +995,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 §4.E 续：torch facade levels=1 support_parity 路由 LegacyMultigrid +
   mixed_precision 组合校验，新增测试，本地 91 tests OK；详见
   logs/v20261227114500.txt。
+
+- 2026-12-27 L24-stab88 生产实测 Job12043262（stab25，fresh 48CG
+  grid(6,1,1,8)）：null4.372/stencil0.666/stout1.921/clover0.884s；12 源
+  its48×8+47×4 全收敛 true_rel1.327e-9..5.578e-9；solve_total33.577s/
+  per_src2.798s/check10.345s/prod_total45.683s≤47.492s（余量1.809s，
+  ~1.040× AC9R；per≤3.231s）；48/48 rank st0 finite；生产库不变1588537B
+  sha61159d35；详见 logs/v20261227114253.txt。

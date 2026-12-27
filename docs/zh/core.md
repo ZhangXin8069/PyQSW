@@ -809,3 +809,15 @@ max_level/dof/support_parity，与上游 torch mrhs 一致）；`mixed_precision
 组合按上游要求校验 `solver='bicgstab'`/`levels=1`/`support_parity=False` 否则
 ValueError fail-closed。新增测试；本地 91 tests OK（1 skipped）；SW 生产库不变
 （1588537 B sha `61159d35…`）。详见 `logs/v20261227114500.txt`。
+
+**L24-stab88 生产实测（2026-12-27，Job12043262，生产库 stab25）：** 48 核组
+grid(6,1,1,8)、local(4,24,24,8)、真实 L24x64 LIME，fresh MG 资产（E4/block4/
+nv3/nv_tol0.1/restart20/batch8+4，新 `MG_CACHE_DIR`），nu_pre1/nu_post28，
+12 point 源。load2.836/compact0.281、Stout1.921、Clover0.884、null4.372、
+stencil0.666s；12 源全部收敛 its=48×8+47×4、true_rel=1.327e-9..5.578e-9；
+solve_total=**33.577s**、per_source=**2.798s**、check=10.345s、
+prod_total=**45.683s**（≤AC9R stab88 47.492s，余量1.809s，快约1.040×；
+per_source ≤3.231s）；48/48 rank st0/finite。历史门禁 Job11955629 46.433s/
+34.667s/2.889s → 本次 -0.75s/-1.09s/-0.091s。注意旧 `mg_cache` 即使
+`MG_CACHE_SAVE=0` 也会自动加载，fresh 测量须使用新/空 `MG_CACHE_DIR`。生产库
+不变 1588537B sha `61159d35…`；详见 `logs/v20261227114253.txt`。

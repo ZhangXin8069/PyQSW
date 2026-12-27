@@ -1353,3 +1353,5 @@
 - `v20261227114000.txt` — mrhs facade 上游差分校验测试（加载参考 pyqcu._mrhs）：有效 give 属性/引用一致 + 15 类非法输入异常类型一致；本地 90 tests OK（1 skipped）；无生产库变更。
 
 - `v20261227114500.txt` — torch facade levels=1 support_parity 路由到 LegacyMultigrid（对齐上游），mixed_precision 组合校验补齐 ValueError；新增测试，本地 91 tests OK（1 skipped）；mrhs.py 同步远端，无生产库变更。
+
+- `v20261227114253.txt` — sw-qsw L24-stab88 生产实测 Job12043262（当前生产库 stab25，48CG grid(6,1,1,8)，fresh MG_CACHE_DIR）：load2.836+compact0.281/stout1.921/clover0.884/null4.372/stencil0.666s；12 源 its 48×8+47×4 全收敛 true_rel1.327e-9..5.578e-9；solve_total33.577s/per_src2.798s/check10.345s/prod_total45.683s≤47.492s（余量1.809s，vs AC9R 1.040×）；48/48 rank st0 finite；首次 Job12043052 因旧 mg_cache 自动加载被 bkill 并重跑，记录 fresh 测量坑。

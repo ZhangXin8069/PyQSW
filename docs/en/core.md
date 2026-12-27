@@ -1047,3 +1047,16 @@ torch mrhs); `mixed_precision=True` validates `solver='bicgstab'`, levels=1
 and `support_parity=False` like upstream, raising ValueError otherwise.  Added
 tests; 91 local tests OK (1 skipped); SW production library unchanged
 (1588537 B sha `61159d35…`).  See `logs/v20261227114500.txt`.
+
+**L24-stab88 production measurement (2026-12-27, Job12043262, stab25):**
+48 core groups on grid(6,1,1,8), local(4,24,24,8), real L24x64 LIME, fresh MG
+assets (E4/block4/nv3/nv_tol0.1/restart20/batch8+4 with a fresh `MG_CACHE_DIR`),
+nu_pre1/nu_post28, 12 point sources.  load2.836/compact0.281, Stout1.921,
+Clover0.884, null4.372, stencil0.666s; all 12 converged with its=48x8+47x4 and
+true_rel=1.327e-9..5.578e-9; solve_total=**33.577s**, per_source=**2.798s**,
+check=10.345s, prod_total=**45.683s** (<= AC9R stab88 47.492s, margin 1.809s,
+~1.040x faster; per_source <=3.231s); 48/48 ranks st0/finite.  Versus prior
+gate Job11955629 46.433s/34.667s/2.889s: -0.75s/-1.09s/-0.091s.  Note stale
+`mg_cache` loads even with `MG_CACHE_SAVE=0`; fresh runs need a new/empty
+`MG_CACHE_DIR`.  Production library unchanged 1588537 B sha `61159d35…`; see
+`logs/v20261227114253.txt`.

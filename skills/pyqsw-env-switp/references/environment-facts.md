@@ -3250,3 +3250,18 @@
 - `nranks==1` 时 uniform coarse 逐 RHS 原生 wide coarse BiCGStab：coarse
   0.148s（80.6×）、总7.51s（2.57×）、rel1.695e-14；L8 B18 Legacy tile0/8/1
   1.55/0.89/2.59s、batch1.11/0.86s 全 PASS。生产库1588537B sha61159d35。
+
+### 2026-12-27 — L24-stab88 生产实测（Job12043262，stab25，fresh）
+
+- 配置：48CG `bsub -N 8 -np 6 -cgsp 64 -share_size 8192`，grid(6,1,1,8)，
+  local(4,24,24,8)，真实 L24x64 LIME，fresh MG（`MG_CACHE_SAVE=0` 且新
+  `MG_CACHE_DIR=pyqsw_sw/probe/mg_cache_stab25_fresh`），E4/block4/nv3/
+  nv_tol0.1/restart20/batch 8+4，nu_pre1/nu_post28，seed42，12 源。
+- 结果：load2.836/compact0.281/stout1.921/clover0.884/null4.372/stencil0.666s；
+  its=[48×8,47×4] conv全1，true_rel1.327e-9..5.578e-9；solve_total33.577s，
+  per_src2.798s，check10.345s，prod_total45.683s（≤47.492s余量1.809s，
+  ~1.040× AC9R；≤3.231s per-source），48/48 rank st0 finite；各 rank
+  prod45.683–45.689s。
+- 重要坑：`probe_qsw_mg_l24_batch.py` 只要 `mg_cache/e4b4_nv3_s1_r*.npz`
+  存在就会加载，即使 `MG_CACHE_SAVE=0`；首次 Job12043052 因此命中旧缓存已
+  bkill，fresh 测量必须用新/空 `MG_CACHE_DIR` 或先清理旧 cache。

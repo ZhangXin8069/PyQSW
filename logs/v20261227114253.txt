@@ -1,0 +1,39 @@
+================================================================================
+时间: 2026-12-27 11:42 (v20261227114253)
+阶段: sw-qsw L24-stab88 生产实测（当前生产库 stab25，fresh MG 资产）
+================================================================================
+- 用户指令：“进行sw-qsw的L24-stab88生产实测”。
+- 配置（Job12043262）：`bsub -q q_sw_expr -shared -akernel -N 8 -np 6
+  -cgsp 64 -share_size 8192`，48 核组，grid(6,1,1,8)，local(4,24,24,8)，
+  c128 API + c64 fine mirror（`PYQSW_MG_FINE64=1`），真实 L24x64 LIME
+  `beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`（在线 lime_data/），
+  Stout 1×0.125 dir_ignore4 quda，mass=-0.277 csw=1.160920226；
+  MG E=4/block4/nv3/nv_tol=0.1/restart20/batch 8+4/fresh（`MG_CACHE_SAVE=0`
+  且使用全新 `MG_CACHE_DIR=pyqsw_sw/probe/mg_cache_stab25_fresh`），
+  nu_pre=1/nu_post=28，max_iter=80/tol=1e-8/coarse_max=8/coarse_tol=1e-16，
+  seed42，12 个 point 源。
+- 结果（48/48 rank st=0、finite=True，rank0）：
+  * LIME load=2.836s、compact=0.281s；Stout=1.921s；Clover p0/p1=0.884s；
+    fresh null=4.372s（nv3/tol0.1）；tagged stencil=0.666s；rhs=0.16s。
+  * 12 源全部收敛：its=[48×8, 47×4]、conv 全 1；
+    true_rel=1.327e-9..5.578e-9（fail-closed 真残差全通过）。
+  * solve_total=**33.577s**、per_source=**2.798s**、check_s=10.345s、
+    prod_total_s=**45.683s**、raw_total_s=56.028s；各 rank 波动
+    prod 45.683–45.689s、solve 33.577–33.585s、per_src 2.798–2.799s。
+- 与 stab88/AC9R L24 基线及历史门禁对比：
+  * AC9R stab88 QCU mixed batch4：total **47.492s**、solve38.771s、
+    per_source **3.231s**；本次 fresh prod_total **45.683s ≤47.492s**
+    （快约 1.040×，余量 1.809s），solve 33.577s（1.155×），
+    per_source 2.798s ≤3.231s（余量 13.4%）。
+  * 对比历史门禁 Job11955629（fresh，restart10）：solve34.667s→33.577s
+    （-1.09s）、per_source2.889→2.798s、prod_total46.433→45.683s（-0.75s）；
+    restart20 估算 45.46s 量级一致（+0.22s 波动）。
+  * 注：SW 48 核组与 AC9R stab88 记录资源/口径不同，按任务书既有 L24 门禁
+    规范对照，不宣称跨硬件绝对等价。
+- 操作坑：首次 Job12043052 虽设 `MG_CACHE_SAVE=0`，但 probe 发现旧
+  `pyqsw_sw/probe/mg_cache/e4b4_nv3_s1_r*.npz` 会自动加载（日志
+  `MG_BATCH_CACHE ...`），已 bkill（EXIT）并用全新 `MG_CACHE_DIR` 重跑
+  Job12043262；此后 fresh 测量必须使用空/新 cache 目录或先删旧缓存。
+- 生产库/源码未变：1588537B sha61159d35、qsw_host.c fe777641、qsw_abi.h
+  9c2a419d、qsw.py fca23e08、mrhs.py 67a09875；远端临时 fresh log/cache/
+  probe 副本清理，队列空。
