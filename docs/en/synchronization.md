@@ -1664,3 +1664,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > iterations and passing true residuals.  Production library 1579956 B sha
 > `62cb57ab…` (host `87e15591…`, qsw.py `3d9971e0…`); see
 > `logs/v20261227095353.txt`.
+
+> 2026-12-27 4.E-2 follow-up: Legacy-MG MultiRhs and wide-MG batch accept
+> arbitrary n_rhs with rhs_tile tiling (Jobs12038278/12038576).  Mixed_coarse
+> MultiRhs packs per-tile planar inputs for the wide batch kernel and writes
+> global iterations/residuals; direct wide batch adds a public tiling wrapper
+> for n_rhs>16 (default tile 4, `PYQSW_MG_MRHS_TILE`, peak per-tile
+> allocated_bytes).  L8 single-rank B=18 and L16 single-rank B=17 match the
+> single-source reference with vs_single≈2e-14, true_rel≈1.7e-14, maxdiff0 and
+> all converged; L16 batch is ~1.8-2x slower than the single-source reference
+> (performance follow-up).  Production library 1588202 B sha `367ce02d…`
+> (host `2e552537…`, qsw.py `51ad0db9…`); see
+> `logs/v20261227101700.txt`.

@@ -101,15 +101,16 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579956 B**，sha256
-  `62cb57ab6c933c6f38fdf41762011c8421eb40bdcdf914699e7698b27073eb0f`
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1588202 B**，sha256
+  `367ce02dec56d18f8367205db2de63b641cbc717ac0477cae31683e90a9d9863`
   （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
   与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用/contract 批量33
-  + plain/mixed multi-RHS `rhs_tile` 自动分块与任意 n_rhs（plain 上限16，
-  mixed 默认4/上限8，单一块级逆打包/workspace 复用）；eligible c64/c128 plain
+  + plain/mixed/MG MultiRhs/wide-MG batch 任意 n_rhs 与 `rhs_tile` 分块
+  （plain 上限16、mixed 默认4/上限8、MG 默认4/`PYQSW_MG_MRHS_TILE` 上限16，
+  单一块级逆打包/workspace 复用）；eligible c64/c128 plain
   multi-RHS 默认 lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0`
   回退 generic）；对应源码 `qsw_host.c`
-  `87e155918d3666fcd9e80bed2095db26b27bc15fc1a587441aa16daf7fb16787`、
+  `2e552537b68269065b0bbd5ba1dec938cefd747c4ec74c21675c5bcbe421f4a4`、
   `qsw_slave.c` `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
@@ -434,10 +435,19 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
        单 rank B=18/20 对照 generic 全部 maxdiff0/its 相同/真残差通过（Jobs
        12037444/12037572/12037616/12037651；生产库 1579956B sha 62cb57ab）；
        详见 logs/v20261227095353.txt。
-     - 待续：`applyCloverMultigridMultiRhsQsw` mixed_coarse 任意 n_rhs+rhs_tile
-       分块、直接 `applyCloverWideMgFgmresBatchQsw` n_rhs>16 wrapper、warm start
-       批量/对齐策略（cuda fused 本身 cold-start only，需核对入口回退语义）、
-       非均匀 coarse 全 RHS fused 与 active mask/收敛冻结审计。
+     - **2026-12-27 已完成（MG/wide-MG 分块）**：`applyCloverMultigridMultiRhsQsw`
+       mixed_coarse 支持任意 n_rhs + rhs_tile 分块；直接
+       `applyCloverWideMgFgmresBatchQsw` n_rhs>16 增加公开 wrapper（默认 tile4、
+       `PYQSW_MG_MRHS_TILE`、上限16、allocated_bytes 为每 tile 峰值）。
+       L8 单 rank B=18（Legacy tile0/8/1=1.72/1.08/2.93s；直接 batch
+       default/env8=1.30/1.05s；alloc78.8/157.5MB）与 L16 单 rank B=17
+       （Legacy tile8/4=41.74/39.41s；batch 38.87/37.68s；alloc1.26/2.52GB）
+       对单源参考 vs_single≈2.1e-14、true_rel≈1.7e-14、maxdiff0、conv全1
+       通过（Jobs12038278/12038576；L16 batch 慢于单源参考21.16s约1.8–2×，
+       记录待优化）；生产库 1588202B sha 367ce02d；详见 logs/v20261227101700.txt。
+     - 待续：warm-start 批量/对齐策略（cuda fused 本身 cold-start only，需核对
+       入口回退语义）、非均匀 coarse 全 RHS fused 与 active mask/收敛冻结审计、
+       L16 单 rank MG batch 性能（~1.8–2× 慢于单源）后续优化。
   3. **混合精度全功能对齐**：cuda-qcu c128+c64 fused multi-RHS（c64 mirror/
      Krylov + c128 reliable-update true-residual batch、tile 分组、Legacy-MG
      mixed coarse）目前 pyqsw 为 `PYQSW_CLOVER_MIXED=1`/`PYQSW_MG_FINE64=1`
@@ -551,13 +561,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 9. 当前执行队列（下一轮监控起按序推进）
 
 0. **补齐与 cuda-qcu 缺口（2026-12-27 用户新增，最高优先，见 §4.E）**：
-   已完成 plain/mixed multi-RHS 任意 n_rhs 与 `rhs_tile` 分块（L8 单/2/4-rank、
-   L16 单 rank，Jobs12037444/12037572/12037616/12037651）；下一步补 MG
-   multi-RHS/wide-MG batch arbitrary n_rhs+rhs_tile 分块与 warm-start 对齐，
-   再做 Python 高层 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、
-   mrhs_batch 分组、SW native/torch backend 路由与严格校验）、mixed precision
-   全路径对齐与 session/report/session 面及 51 ABI 审计；每项 L8/L16 差分 +
-   文档/日志/skills 同步。
+   已完成 plain/mixed 与 MG/wide-MG multi-RHS 任意 n_rhs + `rhs_tile` 分块
+   （L8 单/2/4-rank、L8/L16 单 rank MG；Jobs12037444/12037572/12037616/
+   12037651/12038278/12038576）；下一步做 Python 高层
+   `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、mrhs_batch
+   分组、SW native/torch backend 路由与严格校验）、warm-start/active mask
+   与 mixed precision 全路径核对、session/report 面及 51 ABI 审计；每项
+   L8/L16 差分 + 文档/日志/skills 同步。
 1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
    lockstep 已默认启用（env=0 回退），覆盖单 rank 与任意 4D 多 rank 分片；
    mixed multi-RHS 复用已优化（persistent workspace + row-major compact4/B=1
@@ -863,3 +873,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   B=20 对照 generic 全部 maxdiff0/its 相同/真残差通过（Jobs12037444/12037572/
   12037616/12037651）；生产库 1579956B sha62cb57ab（host87e15591、qsw.py
   3d9971e0）；详见 logs/v20261227095353.txt。
+
+- 2026-12-27 §4.E-2 续：MG MultiRhs / wide-MG batch 任意 n_rhs 与 rhs_tile：
+  `applyCloverMultigridMultiRhsQsw` mixed_coarse 逐 tile 打包调用 wide batch
+  并写回全局 iters/rel；直接 `applyCloverWideMgFgmresBatchQsw` n_rhs>16 新增
+  公开分块 wrapper（默认 tile4、`PYQSW_MG_MRHS_TILE`、上限16、allocated_bytes
+  每 tile 峰值）。L8 单 rank B=18 与 L16 单 rank B=17 全部 vs_single≈2.1e-14/
+  true_rel≈1.7e-14/maxdiff0/conv 全 1（Jobs12038278/12038576）；L16 单 rank
+  batch 慢于单源参考 21.16s 约 1.8–2× 记录待优化；生产库 1588202B sha
+  367ce02d（host 2e552537、qsw.py 51ad0db9）；详见 logs/v20261227101700.txt。

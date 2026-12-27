@@ -930,3 +930,20 @@ grid(2,1,1,1) and 4-rank grid(2,2,1,1) B=18, and L16 single-rank B=20 all match
 generic serial solves with maxdiff0, identical iteration counts and passing
 true residuals (Jobs12037444/12037572/12037616/12037651); production library
 1579956 B sha `62cb57ab…`.  See `logs/v20261227095353.txt`.
+
+**Arbitrary n_rhs and rhs_tile tiling for Legacy-MG / wide-MG multi-RHS
+(2026-12-27, 4.E-2 follow-up):** `applyCloverMultigridMultiRhsQsw` mixed_coarse
+now accepts arbitrary `n_rhs`, packing planar `[2][B]` tiles of at most
+`rhs_tile` (cap 16) into `[B][2]` calls to `applyCloverWideMgFgmresBatchQsw`,
+checking per-tile FGMRES convergence/true residuals and writing global
+`iterations`/`relative`, with scratch sized to the current tile only.  Direct
+`applyCloverWideMgFgmresBatchQsw` keeps the original single-tile kernel for
+`n_rhs<=16` and adds a public tiling wrapper for `n_rhs>16` (default tile 4,
+`PYQSW_MG_MRHS_TILE`, cap 16, reporting peak per-tile `allocated_bytes`).
+L8 single-rank E4 mixed B=18 (Legacy tile0/8/1 = 1.72/1.08/2.93 s; direct
+batch default/env8 = 1.30/1.05 s; vs_single≈2.1e-14, true_rel≈1.7e-14,
+maxdiff0) and L16 single-rank B=17 (Legacy tile8/4 = 41.74/39.41 s; direct
+batch default/env8 = 38.87/37.68 s; same numerics) pass; L16 single-rank batch
+is ~1.8-2x slower than the 21.16 s single-source reference, recorded for later
+optimization.  Production library 1588202 B sha `367ce02d…`.  See
+`logs/v20261227101700.txt`.

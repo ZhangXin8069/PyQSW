@@ -1454,3 +1454,13 @@
 > 对 generic 全部 maxdiff0/its 相同/真残差通过。生产库 1579956 B sha
 > `62cb57ab…`（host `87e15591…`、qsw.py `3d9971e0…`）；详见
 > `logs/v20261227095353.txt`。
+
+> 2026-12-27 §4.E-2 续：Legacy-MG MultiRhs 与 wide-MG batch 支持任意 n_rhs +
+> rhs_tile 分块（Jobs12038278/12038576）：`applyCloverMultigridMultiRhsQsw`
+> mixed_coarse 逐 tile 打包调用 wide batch 并写回全局 iters/残差；直接
+> `applyCloverWideMgFgmresBatchQsw` n_rhs>16 新增分块 wrapper（默认 tile4，
+> `PYQSW_MG_MRHS_TILE`，allocated_bytes 为每 tile 峰值）。L8 单 rank B=18 与
+> L16 单 rank B=17 对单源参考 vs_single≈2e-14、true_rel≈1.7e-14、maxdiff0、
+> conv 全 1，全部通过；L16 batch 较单源参考慢约 1.8–2×（性能待续）。生产库
+> 1588202 B sha `367ce02d…`（host `2e552537…`、qsw.py `51ad0db9…`）；详见
+> `logs/v20261227101700.txt`。

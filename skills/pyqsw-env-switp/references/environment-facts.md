@@ -3188,3 +3188,20 @@
   4176.00/4554.74ms、c128 9498.31→9384.04/9229.54/9421.81ms、mixed
   11113.92/11194.80/10938.53ms。tile1 因逐 RHS 块开销接近 generic；tile8
   在多数场景为最优/接近最优。
+
+### 2026-12-27 — §4.E-2 续：MG MultiRhs/wide-MG batch 分块实测
+
+- 临时库 `libpyqsw_qsw_mgtile.so`（1588202B sha `367ce02d…`，host `2e552537…`）
+  验证后 `\mv -f` 切换生产库。探针 `probe_mg_mrhs_tiling.py`（L8/L16，mixed
+  E=4/c64 fine mirror，参数同 probe_legacy_mg_mixed_align：restart10/tol1e-8/
+  nu_pre2/nu_post20/coarse_max50/coarse_tol1e-4）。
+- L8 单 rank n_rhs=18 Job12038278：setup null0.364/stencil0.207s；Legacy
+  tile0/8/1=1.72/1.08/2.93s、vs_single2.12e-14、true_rel1.7e-14、diff≤4e-13；
+  直接 batch default/env8=1.30/1.05s、alloc 78.8MB/157.5MB（ratio2）、
+  maxdiff0、conv18。
+- L16 单 rank n_rhs=17 Job12038576：setup null6.912/stencil3.114s；单源参考
+  21.16s；Legacy tile8/4=41.74/39.41s；直接 batch default/env8=38.87/37.68s、
+  alloc1.26GB/2.52GB（ratio2）、vs_single2.106e-14、maxdiff0。L16 单 rank
+  wide batch 比逐源单源慢约 1.8–2×，已记录待后续优化。
+- 探针注意：`mrhs` 的 `_MG_MU_PRE_` 在远端旧 define.py 可能缺失，直接写
+  `p[56]=mu_pre`；比较首个 tile 用 `first_out is None` 而非 `tile==0`。

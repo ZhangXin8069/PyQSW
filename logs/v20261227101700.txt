@@ -1,0 +1,47 @@
+================================================================================
+时间: 2026-12-27 10:17 (v20261227101700)
+阶段: 补齐 cuda-qcu 缺口 §4.E-2 续——Legacy-MG MultiRhs / wide-MG batch 任意 n_rhs 与 rhs_tile
+================================================================================
+- 实现（仅 `cpp/qsw/src/qsw_host.c`，无 slave/header 改动）：
+  * `applyCloverMultigridMultiRhsQsw` 的 `mixed_coarse` 融合路径取消 `n_rhs<=16`
+    限制：按 `tile=(rhs_tile>0 && rhs_tile<n_rhs)?rhs_tile:n_rhs`（上限16）
+    分块，当前块 planar `[2][B]` 打包为 `[B][2]` 后调用
+    `applyCloverWideMgFgmresBatchQsw`，逐块校验 `conv/fres`、运行
+    `legacy_mg_full_true_residual` 并写回全局 `iterations`/`relative`；
+    scratch 仅分配 `min(n_rhs,tile)*full_bytes`，大 n_rhs 不再占用
+    `2*n_rhs*full_bytes` 或回退逐 RHS 串行。
+  * 将原 wide-MG batch 实现重命名为内部 `clover_wide_mg_fgmres_batch_tile`；
+    新增公开 `applyCloverWideMgFgmresBatchQsw` wrapper：`n_rhs<=16` 直接调用
+    原单块内核（保持既有 v8/fine64/分配统计不变）；`n_rhs>16` 按连续
+    `[n_rhs][2][vec]` 的 tile（`PYQSW_MG_MRHS_TILE` 默认4、上限16）搬运，
+    写回 per-RHS `iterations/converged/final_true_residual`，并报告每 tile 峰值
+    `allocated_bytes`（env 8 时约为默认 2 倍）。
+  * 更新 `pyqsw/qsw/qsw.py` 两个入口 docstring。
+- 实测（临时库 `1588202B` sha256
+  `367ce02dec56d18f8367205db2de63b641cbc717ac0477cae31683e90a9d9863`，
+  host 源 sha256 `2e552537b68269065b0bbd5ba1dec938cefd747c4ec74c21675c5bcbe421f4a4`；
+  均以单源 `applyCloverWideMgFgmresQsw` 为参考，L8 mixed E=4/c64 fine mirror）：
+  * Job12038278 L8 8^3×16 单 rank n_rhs=18：
+    setup null0.364s/stencil0.207s；单源参考 17/18 RHS 1.70s；
+    Legacy MultiRhs tile0(16+2)/8(8+8+2)/1(逐 RHS)=1.72/1.08/2.93s，
+    its_max=2，rel_max=true_rel≈1.7e-14，vs_single=2.13e-14，tile 间
+    maxdiff≤4.01e-13，全部 ok=True；
+    直接 batch（n_rhs=18）default(tile4) 1.30s / env8 1.05s，conv=18、
+    its=2、vs_single=2.13e-14、true_rel=1.70e-14、fres_max4.37e-12、
+    alloc=78,774,272B vs 157,548,544B（ratio2.00），maxdiff0。
+  * Job12038413 探针首版因 tile 元组无 tile0 触发 first_out 未赋值（脚本 bug，
+    数值未跑完）；修正后 Job12038576 L16 16^3×32 单 rank n_rhs=17：
+    setup null6.912s/stencil3.114s；单源参考 21.16s；
+    Legacy tile8/tile4=41.74/39.41s，its_max=2，vs_single=2.106e-14，
+    true_rel=1.686e-14，diff_tile=0；直接 batch default/env8=38.87/37.68s，
+    conv=17、alloc=1,260,388,352B vs 2,520,776,704B（ratio2.00），maxdiff0，
+    全部 ok=True。
+    * 注：L16 单 rank 的宽 MG batch 多 RHS tile 数值完全正确但耗时约为逐源
+      单源的 1.8–2×；L8 单 rank tile8 则快约 1.6×。该性能特征先记录，后续
+      A5/batch 优化继续处理（不阻塞功能对齐）。
+- 生产库已切换：**1588202 B** sha256
+  `367ce02dec56d18f8367205db2de63b641cbc717ac0477cae31683e90a9d9863`
+  （`qsw_host.c` sha `2e552537…f4a4`、`qsw.py` sha `51ad0db9…a3935`）；
+  远端临时构建/probe/日志待清理。
+- §4.E-2 进度：plain/mixed/MG/wide-MG 任意 n_rhs 与 rhs_tile 分块已完成；
+  待续 warm-start 对齐审计、非均匀 coarse fused 全 RHS、active mask/ABI 审计。

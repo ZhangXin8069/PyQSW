@@ -1177,3 +1177,22 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   Jobs12037444/12037572/12037616/12037651；生产库 1579956B sha
   `62cb57ab…`（host `87e15591…`、qsw.py `3d9971e0…`）；详见
   `logs/v20261227095353.txt`。
+
+## 2026-12-27 — §4.E-2 续：MG MultiRhs / wide-MG batch 任意 n_rhs 与 rhs_tile
+
+- `applyCloverMultigridMultiRhsQsw`：`mixed_coarse` 路径取消 n_rhs<=16，按
+  rhs_tile（上限16）分块，当前块 planar `[2][B]` 打包 `[B][2]` 调
+  `applyCloverWideMgFgmresBatchQsw`，逐块检查 conv/fres 与
+  `legacy_mg_full_true_residual` 并写全局 iters/rel；scratch 仅 min(n_rhs,tile)
+  份 full_bytes。
+- `applyCloverWideMgFgmresBatchQsw` 原实现更名内部
+  `clover_wide_mg_fgmres_batch_tile`；公开 wrapper：n_rhs<=16 保持原单块内核；
+  n_rhs>16 按 `PYQSW_MG_MRHS_TILE`（默认4、上限16）连续 `[n_rhs][2][vec]` tile
+  搬运，allocated_bytes 返回每 tile 峰值。
+- 实测：L8 单 rank B=18 Legacy tile0/8/1=1.72/1.08/2.93s、直接 batch
+  default/env8=1.30/1.05s（alloc 78.8/157.5MB）vs_single2.1e-14/diff0；
+  L16 单 rank B=17 Legacy tile8/4=41.74/39.41s、batch default/env8=
+  38.87/37.68s（alloc1.26/2.52GB）同数值通过；L16 batch 慢于单源参考21.16s
+  约1.8–2×（记录待优化）。Jobs12038278/12038576；生产库1588202B sha
+  `367ce02d…`（host `2e552537…`、qsw.py `51ad0db9…`）；详见
+  `logs/v20261227101700.txt`。

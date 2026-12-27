@@ -687,8 +687,11 @@ def applyCloverMultigridMultiRhsQsw(
     """Multi-RHS Legacy-MG solve on persistent state.
 
     c128 only (status 3 for non-c128).  Mixed c64-coarse
-    ``PYQSW_MG_FINE64=1`` hierarchies use the fused batch wide-MG engine when
-    n_rhs<=16; homogeneous c128 solves each RHS through the same two-level
+    ``PYQSW_MG_FINE64=1`` hierarchies use the fused batch wide-MG engine for
+    arbitrary n_rhs in tiles of at most ``rhs_tile`` (when positive and smaller
+    than n_rhs, otherwise all n_rhs; capped at 16) RHS, repacking each tile to
+    contiguous ``[B][2][vec]`` and verifying per-RHS true residuals after
+    unpacking.  Homogeneous c128 solves each RHS through the same two-level
     wide-MG engine.
     """
     fn = _load_library().applyCloverMultigridMultiRhsQsw
@@ -874,6 +877,9 @@ def applyCloverWideMgFgmresBatchQsw(
     multi-rank fine/coarse blocks; non-uniform coarse blocks solve per RHS
     with the native distributed coarse solver, while uniform coarse blocks
     use the replicated lockstep batch path with per-RHS tolerance stopping.
+    ``n_rhs <= 16`` solves the whole batch in one fused call; larger batches
+    are processed in tiles of at most ``PYQSW_MG_MRHS_TILE`` (default 4, max
+    16) RHS, reporting the peak per-tile ``allocated_bytes``.
     """
     fn = _load_library().applyCloverWideMgFgmresBatchQsw
     params_ptr, set_ptrs_ptr = _table_pointers(params, set_ptrs)

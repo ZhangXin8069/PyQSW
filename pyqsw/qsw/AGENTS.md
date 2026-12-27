@@ -638,3 +638,14 @@
   单 rank B=20 对 generic 全部 maxdiff0/its 相同/真残差通过（Jobs12037444/
   12037572/12037616/12037651）；生产库 1579956B sha `62cb57ab…`；详见
   `logs/v20261227095353.txt`。
+
+## 2026-12-27 更新（§4.E-2 续：MG MultiRhs / wide-MG batch 分块）
+
+- `applyCloverMultigridMultiRhsQsw` mixed_coarse 支持任意 n_rhs/rhs_tile
+  分块；`applyCloverWideMgFgmresBatchQsw` n_rhs>16 新增 wrapper（默认 tile4、
+  env `PYQSW_MG_MRHS_TILE`、allocated_bytes 每 tile 峰值）；qsw.py docstring
+  已同步。
+- L8 单 rank B=18 与 L16 单 rank B=17 对单源参考 vs_single≈2e-14、true_rel≈
+  1.7e-14、maxdiff0 全部通过（Jobs12038278/12038576）；L16 batch 单 rank 慢
+  约1.8–2×记录待优化。生产库 1588202B sha `367ce02d…`；详见
+  logs/v20261227101700.txt。

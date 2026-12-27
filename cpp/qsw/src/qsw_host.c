@@ -12305,81 +12305,97 @@ QSW_API int applyCloverMultigridMultiRhsQsw(
             return 2;
         full_bytes = 2u * half_bytes;
         if ((uint64_t)n_rhs > (uint64_t)SIZE_MAX / full_bytes) return 2;
-        if (a.mixed_coarse && n_rhs <= 16) {
+        if (a.mixed_coarse) {
             int its[16], conv[16];
             double fres[16], rel[16];
             unsigned long long alloc = 0;
             char *rhs_batch, *out_batch;
-            int i;
-            (void)rhs_tile;
-            rhs_batch = (char *)malloc((size_t)n_rhs * full_bytes);
-            out_batch = (char *)malloc((size_t)n_rhs * full_bytes);
+            int i, r0, tile = (rhs_tile > 0 && rhs_tile < n_rhs) ?
+                              rhs_tile : n_rhs;
+            size_t max_b;
+            if (tile > 16) tile = 16;
+            if (tile < 1) tile = 1;
+            max_b = (size_t)(n_rhs < tile ? n_rhs : tile);
+            if (max_b > SIZE_MAX / full_bytes) return 2;
+            rhs_batch = (char *)malloc(max_b * full_bytes);
+            out_batch = (char *)malloc(max_b * full_bytes);
             if (rhs_batch == 0 || out_batch == 0) {
                 free(rhs_batch); free(out_batch);
                 return 2;
             }
-            /* Legacy batch layout is planar [parity][n_rhs][vec]; the fused
-             * wide-MG batch kernel uses contiguous [n_rhs][2][vec], so pack
-             * into scratch and unpack the solution afterwards. */
-            for (i = 0; i < n_rhs; ++i) {
-                char *dst = rhs_batch + (size_t)i * full_bytes;
-                memcpy(dst, in_base + (size_t)i * half_bytes, half_bytes);
-                memcpy(dst + half_bytes,
-                       in_base + (size_t)(n_rhs + i) * half_bytes, half_bytes);
-                its[i] = 0; conv[i] = 0; fres[i] = INFINITY; rel[i] = 0.0;
-            }
             b.gauge = e->gauge;
-            status = applyCloverWideMgFgmresBatchQsw(
-                (long long)(intptr_t)out_batch,
-                (long long)(intptr_t)rhs_batch,
-                (long long)(intptr_t)e->gauge,
-                (long long)(intptr_t)e->clover_ee,
-                (long long)(intptr_t)e->clover_oo,
-                (long long)(intptr_t)e->clover_ee_inv,
-                (long long)(intptr_t)e->clover_oo_inv,
-                s[QSW_SET_PTRS_COARSE_BASE + 0],
-                s[QSW_SET_PTRS_COARSE_BASE + 3],
-                s[QSW_SET_PTRS_COARSE_BASE + 1],
-                s[QSW_SET_PTRS_COARSE_BASE + 2],
-                set_ptrs, (long long)(intptr_t)a.p,
-                a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc, a.Tc,
-                a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
-                a.coarse_max_iter, a.coarse_tol, n_rhs,
-                its, conv, fres, &alloc);
-            if (status != QSW_STATUS_OK) {
-                free(rhs_batch); free(out_batch);
-                return status == QSW_STATUS_MEMORY ? 2 : 1;
-            }
-            for (i = 0; i < n_rhs; ++i) {
-                double rnorm = INFINITY, rel_i = INFINITY;
-                const char *out_i = out_batch + (size_t)i * full_bytes;
-                const char *in_i = rhs_batch + (size_t)i * full_bytes;
-                if (!conv[i] || !isfinite(fres[i])) {
-                    fprintf(stderr,
-                            "PYQSW::CLOVER_MULTIGRID:\n "
-                            "multi-RHS Legacy-MG FGMRES rhs=%d did not converge "
-                            "its=%d fres=%.6e\n", i, its[i], fres[i]);
-                    free(rhs_batch); free(out_batch);
-                    return 1;
+            /* Legacy batch layout is planar [parity][n_rhs][vec]; the fused
+             * wide-MG batch kernel uses contiguous [B][2][vec].  Process
+             * arbitrary n_rhs in tiles of at most tile (<=16) RHS, packing and
+             * unpacking only the current tile; a single packed inverse/asset
+             * cache is reused across tiles and each RHS keeps fail-closed
+             * per-tile FGMRES convergence plus global true-residual checks. */
+            for (r0 = 0; r0 < n_rhs; r0 += tile) {
+                int B = n_rhs - r0 < tile ? n_rhs - r0 : tile;
+                for (i = 0; i < B; ++i) {
+                    int rg = r0 + i;
+                    char *dst = rhs_batch + (size_t)i * full_bytes;
+                    memcpy(dst, in_base + (size_t)rg * half_bytes, half_bytes);
+                    memcpy(dst + half_bytes,
+                           in_base + (size_t)(n_rhs + rg) * half_bytes,
+                           half_bytes);
+                    its[i] = 0; conv[i] = 0; fres[i] = INFINITY; rel[i] = 0.0;
                 }
-                status = legacy_mg_full_true_residual(
-                    &b, a.p, s, (long long)(intptr_t)e->gauge,
+                status = applyCloverWideMgFgmresBatchQsw(
+                    (long long)(intptr_t)out_batch,
+                    (long long)(intptr_t)rhs_batch,
+                    (long long)(intptr_t)e->gauge,
                     (long long)(intptr_t)e->clover_ee,
                     (long long)(intptr_t)e->clover_oo,
                     (long long)(intptr_t)e->clover_ee_inv,
                     (long long)(intptr_t)e->clover_oo_inv,
-                    (long long)(intptr_t)out_i,
-                    (long long)(intptr_t)in_i, &rnorm, &rel_i);
+                    s[QSW_SET_PTRS_COARSE_BASE + 0],
+                    s[QSW_SET_PTRS_COARSE_BASE + 3],
+                    s[QSW_SET_PTRS_COARSE_BASE + 1],
+                    s[QSW_SET_PTRS_COARSE_BASE + 2],
+                    set_ptrs, (long long)(intptr_t)a.p,
+                    a.E, 12, a.Xf, a.Yf, a.Zf, a.Tf, a.Xc, a.Yc, a.Zc,
+                    a.Tc, a.restart, a.max_iter, a.tol, a.nu_pre, a.nu_post,
+                    a.coarse_max_iter, a.coarse_tol, B,
+                    its, conv, fres, &alloc);
                 if (status != QSW_STATUS_OK) {
                     free(rhs_batch); free(out_batch);
-                    return 1;
+                    return status == QSW_STATUS_MEMORY ? 2 : 1;
                 }
-                memcpy(out_base + (size_t)i * half_bytes, out_i, half_bytes);
-                memcpy(out_base + (size_t)(n_rhs + i) * half_bytes,
-                       out_i + half_bytes, half_bytes);
-                itp[i] = its[i];
-                relp[i] = rel_i;
-                if (its[i] > max_it) max_it = its[i];
+                for (i = 0; i < B; ++i) {
+                    int rg = r0 + i;
+                    double rnorm = INFINITY, rel_i = INFINITY;
+                    const char *out_i = out_batch + (size_t)i * full_bytes;
+                    const char *in_i = rhs_batch + (size_t)i * full_bytes;
+                    if (!conv[i] || !isfinite(fres[i])) {
+                        fprintf(stderr,
+                                "PYQSW::CLOVER_MULTIGRID:\n "
+                                "multi-RHS Legacy-MG FGMRES rhs=%d did not "
+                                "converge its=%d fres=%.6e\n",
+                                rg, its[i], fres[i]);
+                        free(rhs_batch); free(out_batch);
+                        return 1;
+                    }
+                    status = legacy_mg_full_true_residual(
+                        &b, a.p, s, (long long)(intptr_t)e->gauge,
+                        (long long)(intptr_t)e->clover_ee,
+                        (long long)(intptr_t)e->clover_oo,
+                        (long long)(intptr_t)e->clover_ee_inv,
+                        (long long)(intptr_t)e->clover_oo_inv,
+                        (long long)(intptr_t)out_i,
+                        (long long)(intptr_t)in_i, &rnorm, &rel_i);
+                    if (status != QSW_STATUS_OK) {
+                        free(rhs_batch); free(out_batch);
+                        return 1;
+                    }
+                    memcpy(out_base + (size_t)rg * half_bytes, out_i,
+                           half_bytes);
+                    memcpy(out_base + (size_t)(n_rhs + rg) * half_bytes,
+                           out_i + half_bytes, half_bytes);
+                    itp[rg] = its[i];
+                    relp[rg] = rel_i;
+                    if (its[i] > max_it) max_it = its[i];
+                }
             }
             free(rhs_batch); free(out_batch);
             g_iterations[a.slot] = max_it;
@@ -15663,7 +15679,7 @@ cleanup:
  * vector updates across all n_rhs vectors so gauge/Clover loads and MPI halo
  * exchanges are amortized.  iterations/converged/final_true_residual are
  * per-RHS arrays of length n_rhs. */
-QSW_API int applyCloverWideMgFgmresBatchQsw(
+static int clover_wide_mg_fgmres_batch_tile(
     long long full_out_batch, long long full_rhs_batch, long long gauge,
     long long clover_ee, long long clover_oo,
     long long clover_ee_inv, long long clover_oo_inv,
@@ -16425,4 +16441,106 @@ cleanup:
     free(H); free(cs); free(sn); free(g); free(y);
     free(mem);
     return status;
+}
+
+/* Public wide-MG FGMRES batch entry.  For n_rhs <= 16 this is one direct
+ * call into the fused tile kernel (preserving all existing v8/fine64 batching
+ * and allocation accounting).  For n_rhs > 16 the contiguous [n_rhs][2][vec]
+ * batch is processed in tiles of at most PYQSW_MG_MRHS_TILE (default 4,
+ * capped at 16) RHS via a temporary chunk buffer, accumulating per-RHS
+ * iterations/converged/final_true_residual in place and reporting peak
+ * per-tile allocated_bytes. */
+QSW_API int applyCloverWideMgFgmresBatchQsw(
+    long long full_out_batch, long long full_rhs_batch, long long gauge,
+    long long clover_ee, long long clover_oo,
+    long long clover_ee_inv, long long clover_oo_inv,
+    long long fine_null_vectors, long long sitting, long long hop_nn,
+    long long hop_diag, long long set_ptrs, long long params,
+    int E, int e, int Xf, int Yf, int Zf, int Tf,
+    int Xc, int Yc, int Zc, int Tc,
+    int restart, int max_iter, double tolerance,
+    int nu_pre, int nu_post, int coarse_max_iter, double coarse_tol,
+    int n_rhs,
+    int *iterations, int *converged, double *final_true_residual,
+    unsigned long long *allocated_bytes)
+{
+    const int32_t *p = (const int32_t *)(intptr_t)params;
+    const int64_t *s = (const int64_t *)(intptr_t)set_ptrs;
+    QswBase b;
+    const char *src_b = (const char *)(intptr_t)full_rhs_batch;
+    char *dst_b = (char *)(intptr_t)full_out_batch;
+    char *in_chunk = 0, *out_chunk = 0;
+    const char *env;
+    size_t fine_n, fine_bytes, rhs_bytes, chunk_bytes;
+    unsigned long long peak_alloc = 0, chunk_alloc = 0;
+    int tile = 4, r0, status;
+    if (restart <= 0 || max_iter <= 0 || !(tolerance > 0.0) ||
+        n_rhs <= 0 || iterations == 0 || converged == 0 ||
+        final_true_residual == 0 || allocated_bytes == 0 ||
+        full_out_batch == 0 || full_rhs_batch == 0 || params == 0 ||
+        set_ptrs == 0) {
+        return QSW_STATUS_INVALID;
+    }
+    if (n_rhs <= 16) {
+        return clover_wide_mg_fgmres_batch_tile(
+            full_out_batch, full_rhs_batch, gauge, clover_ee, clover_oo,
+            clover_ee_inv, clover_oo_inv, fine_null_vectors, sitting,
+            hop_nn, hop_diag, set_ptrs, params,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+            restart, max_iter, tolerance, nu_pre, nu_post,
+            coarse_max_iter, coarse_tol, n_rhs,
+            iterations, converged, final_true_residual, allocated_bytes);
+    }
+    *allocated_bytes = 0;
+    if (e <= 0 || e != 12) return QSW_STATUS_INVALID;
+    status = resolve_clover_state(p, s, &b, 0);
+    if (status != QSW_STATUS_OK) return status;
+    if (b.half_sites <= 0) return QSW_STATUS_INVALID;
+    if ((uint64_t)e > UINT64_MAX / (uint64_t)b.half_sites)
+        return QSW_STATUS_MEMORY;
+    fine_n = (size_t)e * (size_t)b.half_sites;
+    if (fine_n > SIZE_MAX / 32u) return QSW_STATUS_MEMORY;
+    fine_bytes = fine_n * 16u;
+    rhs_bytes = 2u * fine_bytes;
+    if ((uint64_t)n_rhs > (uint64_t)SIZE_MAX / (uint64_t)rhs_bytes)
+        return QSW_STATUS_MEMORY;
+    env = getenv("PYQSW_MG_MRHS_TILE");
+    if (env != 0 && env[0] != 0) {
+        int v = atoi(env);
+        if (v >= 1 && v <= 16) tile = v;
+    }
+    if (tile > n_rhs) tile = n_rhs;
+    if (tile < 1) tile = 1;
+    chunk_bytes = rhs_bytes * (size_t)tile;
+    in_chunk = (char *)malloc(chunk_bytes);
+    out_chunk = (char *)malloc(chunk_bytes);
+    if (in_chunk == 0 || out_chunk == 0) {
+        free(in_chunk); free(out_chunk);
+        return QSW_STATUS_MEMORY;
+    }
+    for (r0 = 0; r0 < n_rhs; r0 += tile) {
+        int B = n_rhs - r0 < tile ? n_rhs - r0 : tile;
+        size_t bytes = (size_t)B * rhs_bytes;
+        memcpy(in_chunk, src_b + (size_t)r0 * rhs_bytes, bytes);
+        status = clover_wide_mg_fgmres_batch_tile(
+            (long long)(intptr_t)out_chunk,
+            (long long)(intptr_t)in_chunk,
+            gauge, clover_ee, clover_oo, clover_ee_inv, clover_oo_inv,
+            fine_null_vectors, sitting, hop_nn, hop_diag, set_ptrs, params,
+            E, e, Xf, Yf, Zf, Tf, Xc, Yc, Zc, Tc,
+            restart, max_iter, tolerance, nu_pre, nu_post,
+            coarse_max_iter, coarse_tol, B,
+            iterations + r0, converged + r0, final_true_residual + r0,
+            &chunk_alloc);
+        if (status != QSW_STATUS_OK) {
+            free(in_chunk); free(out_chunk);
+            *allocated_bytes = peak_alloc;
+            return status;
+        }
+        memcpy(dst_b + (size_t)r0 * rhs_bytes, out_chunk, bytes);
+        if (chunk_alloc > peak_alloc) peak_alloc = chunk_alloc;
+    }
+    free(in_chunk); free(out_chunk);
+    *allocated_bytes = peak_alloc;
+    return QSW_STATUS_OK;
 }

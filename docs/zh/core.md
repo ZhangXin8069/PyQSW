@@ -708,3 +708,18 @@ lockstep；block-diagonal 逆矩阵每次调用只打包一次、持久 workspac
 与 4-rank grid(2,2,1,1) B=18、L16 单 rank B=20 对照 generic 全部 maxdiff0、
 迭代计数相同、真残差通过（Jobs12037444/12037572/12037616/12037651）；生产库
 1579956 B sha `62cb57ab…`。详见 `logs/v20261227095353.txt`。
+
+**Legacy-MG / wide-MG 多 RHS 任意 n_rhs 与 rhs_tile 分块（2026-12-27，§4.E-2 续）：**
+`applyCloverMultigridMultiRhsQsw` 的 `mixed_coarse` 路径现支持任意 `n_rhs`：
+按 `rhs_tile`（上限 16）分块将 planar `[2][B]` 打包为 `[B][2]` 调用
+`applyCloverWideMgFgmresBatchQsw`，逐块做 FGMRES 收敛/真残差验证并写回全局
+`iterations`/`relative`；scratch 仅按当前 tile 分配。直接
+`applyCloverWideMgFgmresBatchQsw` 对 `n_rhs<=16` 保持原单块内核，对
+`n_rhs>16` 增加公开分块 wrapper（默认 tile 4、`PYQSW_MG_MRHS_TILE` 可调、
+上限 16，报告每 tile 峰值 `allocated_bytes`）。L8 单 rank E4 mixed B=18
+（Legacy tile0/8/1 =1.72/1.08/2.93s，直接 batch default/env8=1.30/1.05s，
+vs_single≈2.1e-14、true_rel≈1.7e-14、maxdiff0）与 L16 单 rank B=17
+（Legacy tile8/4=41.74/39.41s，直接 batch default/env8=38.87/37.68s，
+vs_single≈2.1e-14、true_rel≈1.7e-14、maxdiff0）全部通过；L16 单 rank batch
+较逐源单源参考 21.16s 慢约 1.8–2×，作为后续性能优化记录。生产库 1588202 B
+sha `367ce02d…`。详见 `logs/v20261227101700.txt`。

@@ -1333,3 +1333,5 @@
 - `v20261227091900.txt` — L24 真实 gauge 6-rank MG batch smoke（Job12036624，stab19）：stencil3.618–3.620s/rank（tag0.017/fill0.618/apply1.643/contract1.008/demux0.011）、solve2.815–2.819s、st0 finite ranks一致（max_iter2 smoke 未收敛预期）；无错误。
 - `v20261227094500.txt` — 用户新增“补齐与 cuda-qcu 缺口”任务，写入任务书 §4.E 与 §9 第0项：高层 mrhs facade、C ABI rhs_tile/任意 n_rhs/warm batch、混合精度全功能、session/report 与 ABI 审计；无代码改动。
 - `v20261227095353.txt` — 补齐 §4.E-2 plain/mixed multi-RHS `rhs_tile` 分块与任意 n_rhs：plain c64/c128 chunk lockstep（逆矩阵一次打包、全局 planar stride 直读写）、mixed c128 取消 n_rhs<=16；L8 单 rank 与 2/4-rank、L16 单 rank B=18/20 全部 maxdiff0/its 相同/真残差通过；生产库 1579956B sha62cb57ab（host87e15591，qsw.py3d9971e0）；Jobs12037444/12037572/12037616/12037651。
+
+- `v20261227101700.txt` — 补齐 §4.E-2 Legacy-MG MultiRhs/wide-MG batch 任意 n_rhs+rhs_tile 分块：mixed_coarse 按 tile 打包调用 wide batch、直接入口 n_rhs>16 新增分块 wrapper（默认 tile4，env `PYQSW_MG_MRHS_TILE`）；L8 单 rank B=18（tile0/8/1、batch default/env8）与 L16 单 rank B=17（tile8/4、batch default/env8）全部 vs_single≈2e-14/maxdiff0/true_rel通过；生产库 1588202B sha367ce02d（host 2e552537，qsw.py 51ad0db9）；Jobs12038278/12038576（12038413 探针 bug）。
