@@ -1719,3 +1719,30 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `conv[r]/est_done[r]` and coarse batch tol allreduce; facade
 > `coarse_assets` matches upstream native non-consumption (qsw fail-closed,
 > torch passes through); see `logs/v20261227113000.txt`.
+
+> 2026-12-27 L24-stab88 complete-matrix production run (48 core groups,
+> grid(6,1,1,8), real L24 LIME): all 6 scenarios of
+> point/wall/laplace-eigen x MG/mixed passed (48/48 ranks st=0, conv=1,
+> finite=True, true-residual fail-closed); MG prod_total 45.683/46.986/
+> 48.498s (solve 33.577/33.787/37.100s, per_src 2.798/2.816/3.092s;
+> point/MG <=47.492s AC9R baseline); mixed solve 83.754/96.254/103.414s,
+> total 98.452/113.639/119.957s; laplace-eigen used 48-rank 10x0.12 Stout
+> spatial links at t=0 plus a single-rank native Laplacian plain Lanczos
+> (lambda=7.657117468309e-02, true_res=6.608e-7, 310 it).  Production library
+> unchanged 1588537 B sha `61159d35…`; see `logs/v20261227122100.txt`.
+
+> 2026-12-27 L32 48-core-group nonuniform run (grid(4,2,2,3), T parts
+> [24,24,16]): laplace-eigen source from 48-rank 10x0.12 Stout spatial links
+> at t=0 (Job12045620 load8.366/stout10.406/boxes16/unitarity2.890e-10) plus
+> single-rank native Laplacian plain Lanczos (Job12045731
+> lambda=7.155126440142e-02, true_res=8.950e-6, 400 it/401 mv, total56.592s);
+> MG point Job12045361 solve217.645s per18.137s prod249.540s, wall Job12045802
+> solve208.052s per17.338s prod242.198s, laplace Job12046109 solve236.709s
+> per19.726s prod269.178s (48/48 ranks st0 finite conv1; laplace max true_rel
+> 1.214e-8 slightly above 1e-8).  point/mixed Job12046282 solve226.216s
+> per18.851s total254.183s max_true_rel4.748e-9; wall Job12046489 solve220.841s
+> per18.403s total246.625s max_true_rel4.934e-9; laplace Job12046764
+> solve247.384s per20.615s total272.145s max_true_rel4.900e-9; laplace/MG
+> rerun Job12047196 with MG_TOL=5e-9 gives max true_rel5.289e-9, solve249.853s,
+> prod281.746s, its80x8+66x4 all passing; L32 MG and mixed total times are
+> essentially on par (1.01-1.02x); see logs/v20261227125900.txt.

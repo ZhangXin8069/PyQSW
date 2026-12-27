@@ -1355,3 +1355,11 @@
 - `v20261227114500.txt` — torch facade levels=1 support_parity 路由到 LegacyMultigrid（对齐上游），mixed_precision 组合校验补齐 ValueError；新增测试，本地 91 tests OK（1 skipped）；mrhs.py 同步远端，无生产库变更。
 
 - `v20261227114253.txt` — sw-qsw L24-stab88 生产实测 Job12043262（当前生产库 stab25，48CG grid(6,1,1,8)，fresh MG_CACHE_DIR）：load2.836+compact0.281/stout1.921/clover0.884/null4.372/stencil0.666s；12 源 its 48×8+47×4 全收敛 true_rel1.327e-9..5.578e-9；solve_total33.577s/per_src2.798s/check10.345s/prod_total45.683s≤47.492s（余量1.809s，vs AC9R 1.040×）；48/48 rank st0 finite；首次 Job12043052 因旧 mg_cache 自动加载被 bkill 并重跑，记录 fresh 测量坑。
+
+- `v20261227122100.txt` — L24-stab88 完整矩阵生产实测（48CG grid(6,1,1,8)，真实 LIME）：point/wall/laplace-eigen × MG/mixed 共 6 场景全部通过；MG prod_total 45.683/46.986/48.498s、solve 33.577/33.787/37.100s、per_src 2.798/2.816/3.092s；mixed solve 83.754/96.254/103.414s、total 98.452/113.639/119.957s；laplace-eigen 由 48-rank 10×0.12 Stout 提 t=0 空间规范 + 单 rank native Laplacian plain Lanczos 求最低本征对（λ=7.657117468309e-02，true_res=6.608e-7，310 it）；L32 48CG 非均匀 grid(4,2,2,3) tparts[24,24,16] 探针已扩展并提交 Job12045361。
+
+- `v20261227124200.txt` — L32 48 核组非均匀 grid(4,2,2,3) T parts[24,24,16] 实测：eigen Stout boxes Job12045620（load8.366/stout10.406/boxes16/unitarity2.89e-10）+ Lanczos Job12045731（λ7.155126440142e-2，res8.950e-6，400 it）；MG point Job12045361 solve217.645s per18.137s prod249.540s，wall Job12045802 solve208.052s per17.338s prod242.198s，laplace Job12046109 solve236.709s per19.726s prod269.178s（all 48/48 st0 conv1 finite；laplace max_true_rel1.214e-8 略高于1e-8）；point mixed Job12046282 运行中。
+
+- `v20261227124800.txt` — 非均匀 coarse host/native A/B 收尾（Job12043594，L16 grid(2,1,1,3) T parts(12,12,8) 6 rank B=8）：native 逐 RHS 1.884s/true_rel3.553e-14 vs hostfused 2.152s/3.564e-14，maxdiff3.769e-13；默认保持 native，host fused opt-in。
+
+- `v20261227125900.txt` — L32 48 核组完整矩阵收束：point/wall/laplace-eigen × MG/mixed 共 6 场景；MG prod_total 249.540/242.198/269.178s、solve 217.645/208.052/236.709s；mixed total 254.183/246.625/272.145s、solve 226.216/220.841/247.384s、max_true_rel≤4.934e-9；MG 与 mixed 总时长基本持平（1.01–1.02×）；laplace/MG 原 true_rel max1.214e-8 略高于1e-8，MG_TOL=5e-9 Job12047196 重跑得 max5.289e-9/solve249.853s/prod281.746s 全部通过；生产库不变1588537B sha61159d35。

@@ -677,3 +677,24 @@
   docstring 已同步。
 - L8/L16 单 rank B=18 warm generic vs batch maxdiff0/its 降低/零迭代/alias
   全部 PASS（Jobs12040100/12040412）；生产库 1588533B sha `43568ff3…`。
+
+## 2026-12-27 更新（L24-stab88 完整矩阵与 L32 48 核组非均匀实测）
+
+- 按 `PyQCU/refer/runs` 对齐 6 场景（point/wall/laplace-eigen × MG/mixed）在
+  48 核组 L24 真实 LIME 实测全部通过：MG prod_total 45.683/46.986/48.498s、
+  solve 33.577/33.787/37.100s、per_src 2.798/2.816/3.092s；mixed solve
+  83.754/96.254/103.414s、total 98.452/113.639/119.957s；48/48 rank st0
+  conv1 finite。laplace-eigen 源由 10×0.12 Stout 提 t=0 空间规范 + native
+  Laplacian plain Lanczos（λ=7.657117468309e-2，true_res=6.608e-7）构造。
+- L32 48 核组采用轴可分非均匀 grid(4,2,2,3)、T parts[24,24,16]；探针/runner
+  已支持 PROD_TPARTS 与 laplace 源；L32 point/MG Job12045361 solve217.645s
+  per18.137s prod249.540s，wall/MG Job12045802 solve208.052s per17.338s
+  prod242.198s；L32 eigen Job12045620/12045731 λ=7.155126440142e-2、
+  true_res=8.950e-6、400 it；生产库不变 1588537B sha `61159d35…`；详见
+  `logs/v20261227122100.txt` 与后续 L32 实测日志。
+- L32 48 核组 6 场景完整实测：MG prod 249.540/242.198/269.178s（point/wall/
+  laplace），mixed total 254.183/246.625/272.145s（max_true_rel≤4.934e-9）；
+  L32 MG 与 mixed 总时长基本持平（1.01–1.02×）；laplace/MG true_rel max
+  1.214e-8 略高于1e-8；MG_TOL=5e-9 重跑 Job12047196 得 true_rel max
+  5.289e-9、solve249.853s、prod281.746s、its80x8+66x4 全部通过；详见
+  `logs/v20261227125900.txt`。

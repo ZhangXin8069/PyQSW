@@ -821,3 +821,52 @@ per_source ≤3.231s）；48/48 rank st0/finite。历史门禁 Job11955629 46.43
 34.667s/2.889s → 本次 -0.75s/-1.09s/-0.091s。注意旧 `mg_cache` 即使
 `MG_CACHE_SAVE=0` 也会自动加载，fresh 测量须使用新/空 `MG_CACHE_DIR`。生产库
 不变 1588537B sha `61159d35…`；详见 `logs/v20261227114253.txt`。
+
+**L24-stab88 完整测试矩阵生产实测（2026-12-27）：** 按 `refer/git-rep/PyQCU/refer/runs/`
+矩阵对齐 `{point, wall, laplace-eigen} x {multigrid, mixed bistabcg}` 共 6 个场景，
+统一 48 核组 `bsub -N 8 -np 6 -cgsp 64 -share_size 8192`、grid `(6,1,1,8)`、
+local `(4,24,24,8)`、真实 L24x64 LIME、mass=-0.277/csw=1.160920226、Stout
+1x0.125 dir_ignore4；MG fresh E4/block4/nv3/nv_tol0.1/restart20/batch8+4/
+nu_pre1/nu_post28/iter80/tol1e-8/coarse8/1e-16；mixed `PYQSW_CLOVER_MIXED=1`
+n_rhs=12/rhs_tile=8/iter2000/atol5e-9；12 个源（laplace-eigen 由 10x0.12 Stout
+提 t=0 空间规范 + native 3D Laplacian Lanczos 得最低本征向量，按 t_list=[0,16,32]
+x4 spins 构造）。全部 48/48 rank st=0、conv=1、finite=True、独立真残差通过：
+* point/MG：solve 33.577s、per_src 2.798s、prod_total **45.683s**（≤47.492s
+  AC9R 基线，~1.040×），its=48x8+47x4，true_rel≤5.578e-9；
+* wall/MG：solve 33.787s、per_src 2.816s、prod_total **46.986s**，
+  its=49x8+48x4，true_rel≤8.007e-9；
+* laplace-eigen/MG：solve 37.100s、per_src 3.092s、prod_total **48.498s**，
+  its=58x8+48x4，true_rel≤9.955e-9；
+* point/mixed：solve 83.754s、per_src 6.980s、total **98.452s**，
+  its max 1132，true_rel≤4.020e-9；
+* wall/mixed：solve 96.254s、per_src 8.021s、total **113.639s**，
+  its max 1185，true_rel≤4.932e-9；
+* laplace-eigen/mixed：solve 103.414s、per_src 8.618s、total **119.957s**，
+  its max 1359，true_rel≤4.489e-9。
+同场景 MG 总时长相对 mixed 加速约 2.15–2.47×、单源约 2.49–2.79×。生产库不变
+（1588537 B sha `61159d35…`）；详见 `logs/v20261227122100.txt`。
+
+**L32 48 核组非均匀实测（2026-12-27，MG 与 laplace-eigen 源）：** 48 核组无法用
+均匀 4D 网格整除 32^3x64（48 含因子3），采用轴可分非均匀 grid `(4,2,2,3)`、
+空间 local `(8,16,16)`、T parts `[24,24,16]`（Ht 12/12/8，coarse Xc2/Yc4/Zc4/
+Tc3/3/2，global coarse 8^4）；Stout/Clover/Dslash 扩展 ghost halo 对轴可分
+非均匀块成立（切片除 normal 轴外邻居共享同坐标，message 尺寸一致）。laplace-eigen
+按 L24 同约定：Job12045620（48 rank）10x0.12 Stout 提 t=0 空间 link，16 个
+ct=0 rank 写 (8,16,16) 盒，load8.366/stout10.406s、unitarity2.890e-10；
+Job12045731（单 rank `-share_size 8192`）native `applyLaplacianQsw` plain
+Lanczos（32^3 向量，400 it/401 mv）λ0=7.155126440142e-02、true_res=8.950e-6、
+total56.592s。MG 结果（48/48 rank st0/finite、conv 全1）：point/MG Job12045361
+load7.643+compact0.741/stout2.914/clover1.241/null15.075/stencil1.315s，
+its 60–67，true_rel≤5.426e-9，solve217.645s、per_src18.137s、prod_total
+**249.540s**；wall/MG Job12045802 solve208.052s、per_src17.338s、prod_total
+**242.198s**，true_rel≤7.898e-9；laplace/MG Job12046109 solve236.709s、
+per_src19.726s、prod_total **269.178s**，its 76x8+63x4，true_rel max
+1.214e-8（solver conv=1；另以 MG_TOL=5e-9 重跑 Job12047196：its=[80x8,
+66x4]，true_rel max5.289e-9 全部<1e-8，solve249.853s、per20.821s、
+prod281.746s，48/48 st0 finite，确认通过）。混合 BiCGStab（n12/tile8/atol5e-9，全部 finite 且
+独立真残差通过）：point Job12046282 solve226.216s/per18.851s/total254.183s、
+max_true_rel4.748e-9；wall Job12046489 solve220.841s/per18.403s/total246.625s、
+max_true_rel4.934e-9；laplace Job12046764 solve247.384s/per20.615s/total272.145s、
+max_true_rel4.900e-9。L32 MG 总时长242.2–269.2s 与 mixed 246.6–272.1s 基本
+持平（约1.01–1.02×），与 L24 的 MG 2.15–2.47×优势不同；详见
+`logs/v20261227125900.txt`。

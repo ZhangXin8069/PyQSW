@@ -3265,3 +3265,57 @@
 - 重要坑：`probe_qsw_mg_l24_batch.py` 只要 `mg_cache/e4b4_nv3_s1_r*.npz`
   存在就会加载，即使 `MG_CACHE_SAVE=0`；首次 Job12043052 因此命中旧缓存已
   bkill，fresh 测量必须用新/空 `MG_CACHE_DIR` 或先清理旧 cache。
+
+### 2026-12-27 — L24-stab88 完整测试矩阵生产实测（48 核组）
+
+- 矩阵按 `PyQCU/refer/runs` 对齐 `{point, wall, laplace-eigen} × {MG, mixed
+  bistabcg}` 6 场景；48CG `-N 8 -np 6 -cgsp 64 -share_size 8192`，
+  grid(6,1,1,8)、local(4,24,24,8)、真实 LIME、12 源。
+- L24 结果：point/MG prod45.683s/solve33.577s/per2.798s（≤47.492s AC9R）；
+  wall/MG 46.986/33.787/2.816s；laplace/MG 48.498/37.100/3.092s；
+  point/mixed 98.452/83.754/6.980s；wall/mixed 113.639/96.254/8.021s；
+  laplace/mixed 119.957/103.414/8.618s；全部 48/48 st0 conv1 finite。
+- laplace-eigen 源生成：48-rank `grid(6,4,2,1)` 对 LIME 做 10×0.12 Stout
+  (dir_ignore4 quda) 提 t=0 空间 link 到 3D 盒（Job12044893 9.76s），单 rank
+  组装 24^3 规范用 native `applyLaplacianQsw` plan=-2 做 plain 3-term Lanczos
+  (tol/atol1e-6 seed42 max400)，Job12044961 λ=7.657117468309e-2、true_res
+  6.608e-7、310 it、20.60s；按 t_list[0,16,32]×4 spin 构造 12 源。
+- 注意：`np.einsum("ai...,aj...->ij...", g.conj(), g)` 与单位阵比较时 eye 必须
+  显式 6 维 `np.eye(3)[:, :, None, None, None, None]`，否则 numpy 右侧广播
+  错位导致 maxdiff=1.0 假警告。
+
+### 2026-12-27 — L32 48 核组非均匀分解（grid(4,2,2,3), T parts 24/24/16）
+
+- 48 核组无法用均匀网格整除 32^3×64（48 含因子 3）；采用轴可分非均匀
+  grid `(4,2,2,3)`、空间 local `(8,16,16)`、T parts `[24,24,16]`（Ht 12/12/8，
+  coarse Xc2/Yc4/Zc4/Tc 3,3,2，global coarse 8^4）。Stout/Clover/Dslash 扩展
+  ghost halo 对轴可分非均匀块成立：切片除 normal 轴外各轴邻居共享相同坐标，
+  message 大小一致（已由 L32 Stout unitarity 2.890e-10 与 MG 真残差验证）。
+- L32 eigen gauge（Job12045620）：48 rank grid(4,2,2,3) T parts[24,24,16]，
+  仅 ct=0 的 16 个 rank 含 t=0 并写下 3D 盒 (8,16,16)（meta 必须由 rank0
+  按 grid 计算全部 16 个盒条目，不能只记本地 entries）；load8.366/stout10.406/
+  total19.103s、boxes16、unitarity2.890e-10。
+- L32 eigen Lanczos（Job12045731，单 rank `-share_size 8192`）：32^3 向量
+  98304，plain 3-term 需 400 it（j299 尚未收敛、j349 6.675e-5、j399
+  8.950e-6）λ=7.155126440142e-2、true_res8.950e-6、total56.592s；basis
+  401×1.57MB≈630MB。L32 point/MG（Job12045361）：load7.643+compact0.741/
+  stout2.914/clover1.241/null15.075/stencil1.315s；its=[65,65,60,65,65,60,
+  65,65,67,67,67,60]、conv全1、true_rel≤5.426e-9；solve217.645s、per18.137s、
+  check10.338s、prod249.540s（48/48 st0 finite）；L32 wall/MG（Job12045802）
+  solve208.052s、per17.338s、prod242.198s、its63/60/62 混排、true_rel≤7.898e-9。
+
+### 2026-12-27 — L32 48 核组完整矩阵实测（Job12046282/12046489/12046764）
+
+- L32 mixed BiCGStab（n_rhs12/tile8/iter2000/atol5e-9，grid(4,2,2,3)
+  Tparts[24,24,16]）：point Job12046282 load7.514+compact0.740/stout4.893/
+  clover1.286，its 978–1685，solve226.216s per18.851s total254.183s
+  max_true_rel4.748e-9；wall Job12046489 load7.774+compact0.741/stout2.495/
+  clover1.247，its 969–1653，solve220.841s per18.403s total246.625s
+  max_true_rel4.934e-9；laplace Job12046764 load8.035+compact0.743/stout2.392/
+  clover1.262，its 1061–1858，solve247.384s per20.615s total272.145s
+  max_true_rel4.900e-9。
+- L32 48CG 非均匀分解下 MG 总时长 242.2–269.2s 与 mixed 246.6–272.1s 基本
+  持平（约1.01–1.02×），与 L24 MG 2.15–2.47×优势不同；laplace/MG Job12046109
+  true_rel max1.214e-8 略高于1e-8（solver conv=1）；以 MG_TOL=5e-9 重跑
+  Job12047196：its=[80×8,66×4]、true_rel max5.289e-9、solve249.853s、
+  per20.821s、prod281.746s，48/48 st0 finite 全部通过。

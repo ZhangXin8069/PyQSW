@@ -1060,3 +1060,60 @@ gate Job11955629 46.433s/34.667s/2.889s: -0.75s/-1.09s/-0.091s.  Note stale
 `mg_cache` loads even with `MG_CACHE_SAVE=0`; fresh runs need a new/empty
 `MG_CACHE_DIR`.  Production library unchanged 1588537 B sha `61159d35…`; see
 `logs/v20261227114253.txt`.
+
+**L24-stab88 complete test-matrix production run (2026-12-27):** the
+`refer/git-rep/PyQCU/refer/runs/` matrix was mapped to
+`{point, wall, laplace-eigen} x {multigrid, mixed bistabcg}` (6 scenarios) on
+48 core groups (`bsub -N 8 -np 6 -cgsp 64 -share_size 8192`), grid `(6,1,1,8)`,
+local `(4,24,24,8)`, real L24x64 LIME, mass=-0.277/csw=1.160920226, Stout
+1x0.125 dir_ignore4; fresh MG E4/block4/nv3/nv_tol0.1/restart20/batch8+4/
+nu_pre1/nu_post28/iter80/tol1e-8/coarse8/1e-16; mixed
+`PYQSW_CLOVER_MIXED=1` n_rhs=12/rhs_tile=8/iter2000/atol5e-9; 12 sources
+(laplace-eigen generated from 10x0.12 Stout spatial links at t=0 and the
+lowest eigenvector of the native 3D Laplacian Lanczos solve, then t_list
+[0,16,32] x 4 spins).  All 48/48 ranks st=0, conv=1, finite=True and passed
+independent true-residual checks:
+* point/MG: solve 33.577s, per_src 2.798s, prod_total **45.683s** (<=47.492s
+  AC9R baseline, ~1.040x), its=48x8+47x4, true_rel<=5.578e-9;
+* wall/MG: solve 33.787s, per_src 2.816s, prod_total **46.986s**,
+  its=49x8+48x4, true_rel<=8.007e-9;
+* laplace-eigen/MG: solve 37.100s, per_src 3.092s, prod_total **48.498s**,
+  its=58x8+48x4, true_rel<=9.955e-9;
+* point/mixed: solve 83.754s, per_src 6.980s, total **98.452s**,
+  its max 1132, true_rel<=4.020e-9;
+* wall/mixed: solve 96.254s, per_src 8.021s, total **113.639s**,
+  its max 1185, true_rel<=4.932e-9;
+* laplace-eigen/mixed: solve 103.414s, per_src 8.618s, total **119.957s**,
+  its max 1359, true_rel<=4.489e-9.
+MG is ~2.15-2.47x faster than mixed in total time and ~2.49-2.79x per source
+for the same source/scenario.  Production library unchanged (1588537 B sha
+`61159d35…`); see `logs/v20261227122100.txt`.
+
+**L32 48-core-group nonuniform measurement (2026-12-27, MG and
+laplace-eigen source):** 48 core groups cannot divide 32^3x64 uniformly (48
+has a factor 3), so an axis-separable nonuniform grid `(4,2,2,3)` with spatial
+local `(8,16,16)` and T parts `[24,24,16]` (Ht 12/12/8, coarse Xc2/Yc4/Zc4/
+Tc3/3/2, global coarse 8^4) was used; the extended ghost halo for Stout/
+Clover/Dslash supports axis-separable nonuniform blocks (slices exclude the
+normal axis while neighbors share all other-axis coordinates, so message sizes
+match).  The laplace-eigen source followed the same L24 recipe: Job12045620
+(48 ranks) extracted t=0 spatial links from 10x0.12 Stout into 16 boxes
+(8,16,16), load8.366/stout10.406s, unitarity2.890e-10; Job12045731 (single
+rank, `-share_size 8192`) ran native `applyLaplacianQsw` plain Lanczos on the
+32^3 vector (400 it / 401 mv), lambda0=7.155126440142e-02,
+true_res=8.950e-6, total56.592s.  MG results (48/48 ranks st0/finite, all
+conv=1): point/MG Job12045361 load7.643+compact0.741/stout2.914/clover1.241/
+null15.075/stencil1.315s, its 60-67, true_rel<=5.426e-9, solve217.645s,
+per_src18.137s, prod_total **249.540s**; wall/MG Job12045802 solve208.052s,
+per_src17.338s, prod_total **242.198s**, true_rel<=7.898e-9; laplace/MG
+Job12046109 solve236.709s, per_src19.726s, prod_total **269.178s**,
+its 76x8+63x4, max true_rel 1.214e-8 (solver conv=1; slightly above the 1e-8
+acceptance line; a tightened MG_TOL=5e-9 rerun Job12047196 gave
+its=[80x8,66x4], max true_rel 5.289e-9 (<1e-8), solve249.853s, per20.821s,
+prod281.746s, 48/48 st0 finite, confirming convergence).  Mixed BiCGStab (n12/tile8/atol5e-9, all finite and passing
+independent true residuals): point Job12046282 solve226.216s/per18.851s/
+total254.183s, max_true_rel4.748e-9; wall Job12046489 solve220.841s/per18.403s/
+total246.625s, max_true_rel4.934e-9; laplace Job12046764 solve247.384s/
+per20.615s/total272.145s, max_true_rel4.900e-9.  L32 MG total 242.2-269.2s is
+essentially on par with mixed 246.6-272.1s (~1.01-1.02x), unlike L24 where MG
+was 2.15-2.47x faster; see `logs/v20261227125900.txt`.

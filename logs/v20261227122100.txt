@@ -1,0 +1,67 @@
+================================================================================
+时间: 2026-12-27 12:21 (v20261227122100)
+阶段: L24-stab88 完整测试矩阵生产实测（48 核组，真实 L24x64 LIME）
+================================================================================
+- 用户指令：“进行sw-qsw的L24-stab88生产实测[使用完整测试矩阵,见PyQCU/refer/runs，
+  L24完成后进行48核组的L32实测]”。
+- 矩阵来源：`refer/git-rep/PyQCU/refer/runs/` 12 个示例 = {cuda,kupl} x
+  {point, wall, laplace-eigen} x {multigrid, bistabcg(mixed)}；sw-qsw 后端
+  对齐 {point, wall, laplace-eigen} x {multigrid, mixed bistabcg}，共 6 个生产
+  场景。统一生产配置：`bsub -q q_sw_expr -shared -akernel -N 8 -np 6
+  -cgsp 64 -share_size 8192`（48 核组 8 节点），grid `(6,1,1,8)`，
+  local `(4,24,24,8)`，真实 L24 LIME
+  `beta6.20_mu-0.2770_ms-0.2310_L24x64_cfg_9950.lime`，mass=-0.277
+  csw=1.160920226，Stout 1x0.125 dir_ignore4 quda；MG fresh：E=4/block4/
+  nv3/nv_tol0.1/restart20/batch 8+4/nu_pre1/nu_post28/max_iter80/tol1e-8/
+  coarse_max8/coarse_tol1e-16/seed42，`PYQSW_MG_FINE64=1`，每场景全新空
+  `MG_CACHE_DIR`；bistabcg 为 mixed `PYQSW_CLOVER_MIXED=1`，n_rhs=12,
+  rhs_tile=8, max_iter=2000, atol=5e-9；12 个源（point=12 spin-color t=0；
+  wall=12 spin-color t=0；laplace-eigen=4 spins x t_list[0,16,32] 单一最低
+  本征向量）。
+- 结果总表（48/48 rank st=0、conv 全 1、finite=True、独立真残差 fail-closed）：
+  * point / MG（Job12043262，已记 v20261227114253）：
+    solve_total=33.577s, per_src=2.798s, prod_total=45.683s, raw=56.028s；
+    its=[48x8,47x4]；true_rel max 5.578e-9。
+  * wall / MG（Job12044439，fresh）：
+    LIME load=2.715s compact=0.282s；Stout=2.612s Clover=1.400s；null=4.300s；
+    stencil=0.662s；solve_total=33.787s, per_src=2.816s, check=10.020s,
+    prod_total=46.986s, raw=57.007s；its=[49x8,48x4]；
+    true_rel max 8.007e-9。
+  * laplace-eigen / MG（Job12045046，fresh）：
+    LIME load=2.897s compact=0.280s；Stout=1.063s Clover=0.920s；null=4.335s；
+    stencil=0.662s；solve_total=37.100s, per_src=3.092s, check=9.808s,
+    prod_total=48.498s, raw=58.307s；its=[58x8,48x4]；
+    true_rel max 9.955e-9。
+  * point / mixed BiCGStab（Job12044532）：
+    load=2.912s compact=0.281s；Stout=1.068s Clover=0.564s；
+    solve=83.754s, per_src=6.980s, total=98.452s；its max 1132；
+    max_true_rel=4.020e-9。
+  * wall / mixed BiCGStab（Job12044686）：
+    load=3.009s compact=0.279s；Stout=3.175s Clover=0.775s；
+    solve=96.254s, per_src=8.021s, total=113.639s；its max 1185；
+    max_true_rel=4.932e-9。
+  * laplace-eigen / mixed BiCGStab（Job12045219）：
+    load=2.818s compact=0.281s；Stout=1.052s Clover=1.215s；
+    solve=103.414s, per_src=8.618s, total=119.957s；its max 1359；
+    max_true_rel=4.489e-9。
+- 要点：MG 完整矩阵 3 种源均在 45.7-48.5s 总时长、33.6-37.1s 求解、2.80-3.09s/源；
+  mixed BiCGStab 总时长 98.5-120.0s、单源 6.98-8.62s；在相同 48 核组生产场景下
+  MG 相对 mixed BiCGStab 总时长加速约 2.15-2.47x、单源加速约 2.49-2.79x。
+- laplace-eigen 源生成（按 PyQCU refer/sush 10x0.12 Stout 约定）：
+  * Job12044893（48 rank grid(6,4,2,1)，T 不切分）：读 LIME + 10x0.12 Stout
+    dir_ignore4 quda，提取全局 t=0 空间 link 到 48 个 3D 盒；load=4.128s，
+    stout=5.474s，total=9.761s。
+  * Job12044961（单 rank）：组装 3D 规范场，native `applyLaplacianQsw`
+    plan=-2 上 3-term plain Lanczos（tol/atol=1e-6，seed42，max_iter400）；
+    load=0.443s，λ0=7.657117468309e-02，true_res=6.608e-7，310 it/311 matvec，
+    total=20.599s；输出 `pyqsw_sw/probe/eigen_l24_t0_n0.npy` (3,24,24,24)。
+    按 refer/sush 构造 12 源：t_list=[0,16,32] x 4 spins（spin-diagonal，
+    三色同时取同一最低本征向量）。
+- 生产库/源码未变（1588537B sha61159d35）；探针与 runner 更新：
+  `probe_qsw_prod_bench.py`（make_laplace_rhs/t_start 支持）、
+  `probe_qsw_mg_l24_batch.py`、`probe_qsw_mrhs_l24.py`、
+  `probe_l24_laplace_stout_boxes.py`、`probe_l24_laplace_lanczos.py`、
+  `run_l24_matrix_case.sh`；已支持 L32 48 核组非均匀分解（grid(4,2,2,3)，
+  T parts [24,24,16]，coarse Xc2/Yc4/Zc4/Tc 3,3,2）。
+- 下一步：按用户要求在 L24 完成后执行 48 核组 L32 完整矩阵实测（已提交
+  Job12045361 l32_point_mg 开始）。

@@ -1,0 +1,13 @@
+================================================================================
+时间: 2026-12-27 12:48 (v20261227124800)
+阶段: 非均匀 coarse host/native A/B 收尾（Job12043594）
+================================================================================
+- 探针 `probe_nonuniform_host_ab.py`，L16 grid(2,1,1,3) T parts(12,12,8)，
+  6 rank，B=8；比较 `PYQSW_MG_COARSE_HOST_NONUNIFORM=1`（host fused）
+  与默认非均匀逐 RHS 原生 coarse。
+- 结果：native st=0、its=[2,2]、conv=[1,1]、true_rel=3.553e-14、s=1.884s；
+  hostfused st=0、its=[2,2]、conv=[1,1]、true_rel=3.564e-14、s=2.152s；
+  两者输出 maxdiff=3.769e-13。
+- 结论：默认保持非均匀逐 RHS 原生 coarse（快约1.14×、数值一致），host fused
+  路径保留 opt-in；清理远端 `probe_nonuniform_host_ab.py`/`nonuniform_host_ab.log`
+  （后续统一清理）。

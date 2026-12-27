@@ -1504,3 +1504,29 @@
 > allreduce 的 per-RHS 冻结/收敛契约；facade `coarse_assets` 与上游 native
 > 不消费语义一致（qsw fail-closed，torch 透传）；详见
 > `logs/v20261227113000.txt`。
+
+> 2026-12-27 L24-stab88 完整矩阵生产实测（48 核组，grid(6,1,1,8)，真实 L24
+> LIME）：point/wall/laplace-eigen × MG/mixed 共 6 场景全部通过（48/48 rank
+> st=0、conv=1、finite=True、真残差 fail-closed）；MG prod_total 45.683/46.986/
+> 48.498s（solve 33.577/33.787/37.100s、per_src 2.798/2.816/3.092s；point/MG
+> ≤47.492s AC9R 基线）；mixed solve 83.754/96.254/103.414s、total 98.452/
+> 113.639/119.957s；laplace-eigen 由 48-rank 10×0.12 Stout 提 t=0 空间规范 +
+> 单 rank native Laplacian plain Lanczos 求最低本征对（λ=7.657117468309e-02，
+> true_res=6.608e-7，310 it）。生产库不变 1588537B sha `61159d35…`；详见
+> `logs/v20261227122100.txt`。
+
+> 2026-12-27 L32 48 核组非均匀实测（grid(4,2,2,3)，T parts[24,24,16]）：
+> laplace-eigen 源由 48-rank 10×0.12 Stout 提 t=0 空间规范（Job12045620
+> load8.366/stout10.406/boxes16/unitarity2.890e-10）+ 单 rank native
+> Laplacian plain Lanczos（Job12045731 λ=7.155126440142e-02、true_res
+> 8.950e-6、400 it/401 mv、total56.592s）；MG point Job12045361 solve217.645s
+> per18.137s prod249.540s、wall Job12045802 solve208.052s per17.338s
+> prod242.198s、laplace Job12046109 solve236.709s per19.726s prod269.178s
+> （48/48 rank st0 finite conv1；laplace true_rel max1.214e-8 略高于1e-8）。
+> mixed：point Job12046282 solve226.216s per18.851s total254.183s
+> max_true_rel4.748e-9；wall Job12046489 solve220.841s per18.403s total246.625s
+> max_true_rel4.934e-9；laplace Job12046764 solve247.384s per20.615s
+> total272.145s max_true_rel4.900e-9；laplace/MG 以 MG_TOL=5e-9 重跑
+> Job12047196 true_rel max5.289e-9、solve249.853s、prod281.746s、its80x8+
+> 66x4 全部通过；L32 MG 与 mixed 总时长基本持平（1.01-1.02×）；详见
+> logs/v20261227125900.txt。

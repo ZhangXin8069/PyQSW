@@ -1,0 +1,49 @@
+================================================================================
+时间: 2026-12-27 12:42 (v20261227124200)
+阶段: L32 48 核组非均匀分解实测（point/wall/laplace-eigen × MG，mixed 进行中）
+================================================================================
+- 用户L24完整矩阵后要求“L24完成后进行48核组的L32实测”。L24 完整矩阵结果见
+  logs/v20261227122100.txt（6 场景均通过）。
+- L32 48 核组分解：48 = 8 节点 x 6 核组/节点；32^3x64 无法被 48 均匀整除，
+  采用轴可分非均匀 grid `(4,2,2,3)`、空间 local `(8,16,16)`、T parts
+  `[24,24,16]`（local T 24/24/16，Ht12/12/8；coarse factor4 -> Xc2/Yc4/Zc4/
+  Tc3/3/2，global coarse 8^4）。轴可分非均匀块在 Stout/Clover/Dslash 扩展
+  ghost halo 中切片除 normal 轴外各轴邻居共享同坐标，message 尺寸一致；已被
+  L32 Stout unitarity=2.890e-10 与 MG 真残差验证。
+- L32 laplace-eigen 规范/本征生成（与 L24 refer/sush 约定一致）：
+  * Job12045620（48 rank grid(4,2,2,3) T parts [24,24,16]）：读 L32 LIME +
+    10x0.12 Stout dir_ignore4 quda；仅 ct=0 的 16 个 rank 含 t=0 并写 3D 盒
+    (8,16,16)，rank0 依 grid 计算完整 16 盒 meta；load=8.366s、stout=10.406s、
+    boxes=16、unitarity=2.890e-10、total=19.103s。
+  * Job12045731（单 rank，`-n 1 -cgsp 64 -share_size 8192`）：组装 32^3 规范，
+    native `applyLaplacianQsw` plan=-2 做 plain 3-term Lanczos（tol/atol=1e-6，
+    seed42, max_iter400）；load=0.304s；j299 est=3.083e-4、j349 est=6.675e-5、
+    j399 est=8.950e-6（达验收上限1e-4）；λ0=7.155126440142e-02、
+    true_res=8.950e-6、its=400/mv=401、total=56.592s；输出
+    `pyqsw_sw/probe/eigen_l32_t0_n0.npy` (3,32,32,32)。
+- L32 MG 结果（48/48 rank st=0、conv 全1、finite=True）：
+  * point / MG（Job12045361，fresh cache）：load=7.643s compact=0.741s；
+    Stout=2.914s Clover=1.241s；null=15.075s；stencil=1.315s；
+    its=[65,65,60,65,65,60,65,65,67,67,67,60]；
+    true_rel max=5.426e-9；solve_total=217.645s、per_src=18.137s、
+    check=10.338s、prod_total=249.540s、raw=259.878s。
+  * wall / MG（Job12045802，fresh cache）：load=8.899s compact=0.744s；
+    Stout=3.404s Clover=1.252s；null=15.482s；stencil=1.312s；
+    its=[63,63,60,60,60,63,63,63,62,60,62,62]；
+    true_rel max=7.898e-9；solve_total=208.052s、per_src=17.338s、
+    check=11.136s、prod_total=242.198s、raw=253.334s。
+  * laplace-eigen / MG（Job12046109，fresh cache）：load=6.826s compact=0.742s；
+    Stout=4.438s Clover=1.248s；null=14.818s；
+    its=[76x8,63x4]；true_rel max=1.214e-8（8 源<1e-8、4 源≈1e-8，其中
+    max 1.214e-8 略高于 1e-8；全部 solver conv=1/finite）；
+    solve_total=236.709s、per_src=19.726s、check=10.448s、
+    prod_total=269.178s、raw=279.626s；如需严格 ≤1e-8 可收紧 MG_TOL 重跑。
+- L32 mixed BiCGStab（`PYQSW_CLOVER_MIXED=1`，n_rhs12/tile8/iter2000/atol5e-9，
+  grid(4,2,2,3) T parts[24,24,16]）：point/mixed Job12046282 已提交运行中，
+  wall/mixed 与 laplace-eigen/mixed 待后续顺序提交。
+- 生产库/源码未变：1588537B sha61159d35、host fe777641；探针扩展
+  `probe_qsw_prod_bench.py`(make_laplace_rhs/t_start)、
+  `probe_qsw_mg_l24_batch.py`(L32/TPARTS/laplace)、
+  `probe_qsw_mrhs_l24.py`(L32/TPARTS/laplace)、
+  `probe_l24_laplace_stout_boxes.py`(L24/L32 meta 全盒)、
+  `probe_l24_laplace_lanczos.py`(L24/L32)、`run_l24_matrix_case.sh`(l32_*)。

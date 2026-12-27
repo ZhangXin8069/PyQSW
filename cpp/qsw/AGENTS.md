@@ -1222,3 +1222,22 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   L8 B18 Legacy tile0/8/1=1.55/0.89/2.59s、batch1.11/0.86s 全 PASS。
   生产库 1588537B sha `61159d35…`（host `fe777641…`）；详见
   `logs/v20261227112500.txt`。
+
+## 2026-12-27 — L24 完整矩阵与 L32 48 核组非均匀网格实测
+
+- L24 48 核组真实 LIME 的 point/wall/laplace-eigen × MG/mixed 6 场景全部
+  通过，MG prod_total 45.683/46.986/48.498s，mixed total 98.452/113.639/
+  119.957s；48/48 rank st0 conv1 finite；生产库不改（1588537B sha
+  `61159d35…`，host `fe777641…`）。
+- L32 48 核组采用非均匀 grid(4,2,2,3)、T parts [24,24,16]：轴可分非均匀
+  块在 Stout/Clover halo 与 MG coarse 路径可用（Stout unitarity 2.890e-10、
+  point/wall MG 真残差≤7.898e-9）；L32 point/MG solve217.645s prod249.540s、
+  wall/MG solve208.052s prod242.198s；10×0.12 Stout + 单 rank native
+  Laplacian Lanczos 生成 laplace-eigen 源（λ=7.155126440142e-2，
+  true_res=8.950e-6，400 it）。详见 logs/v20261227122100.txt 及后续 L32 日志。
+- L32 48 核组完整矩阵（point/wall/laplace × MG/mixed）实测：MG prod_total
+  249.540/242.198/269.178s，mixed total 254.183/246.625/272.145s
+  （max_true_rel≤4.934e-9）；MG 与 mixed 总时长基本持平；laplace/MG
+  true_rel max 1.214e-8 略高于1e-8；MG_TOL=5e-9 重跑 Job12047196 得
+  max5.289e-9、solve249.853s、prod281.746s 全部通过；详见
+  `logs/v20261227125900.txt`。

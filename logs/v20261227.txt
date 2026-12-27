@@ -1002,3 +1002,82 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   per_src2.798s/check10.345s/prod_total45.683s≤47.492s（余量1.809s，
   ~1.040× AC9R；per≤3.231s）；48/48 rank st0 finite；生产库不变1588537B
   sha61159d35；详见 logs/v20261227114253.txt。
+
+- 2026-12-27 L24-stab88 完整测试矩阵生产实测完成（48 核组 8 节点，
+  `bsub -N 8 -np 6 -cgsp 64 -share_size 8192`，grid(6,1,1,8)，真实 L24 LIME，
+  mass=-0.277/csw=1.160920226，Stout 1×0.125 dir4；MG fresh E4/block4/nv3/
+  nv_tol0.1/restart20/batch8+4/pre1/post28/iter80/tol1e-8/coarse8/1e-16；
+  mixed `PYQSW_CLOVER_MIXED=1` n12 tile8 iter2000 atol5e-9；laplace-eigen
+  t_list[0,16,32]×4 spins 单一最低本征向量）：
+  * point/MG Job12043262：solve33.577s per2.798s prod45.683s（≤47.492 AC9R，
+    1.040×），its48×8+47×4，true_rel≤5.578e-9；
+  * wall/MG Job12044439：load2.715+compact0.282/stout2.612/clover1.400/
+    null4.300/stencil0.662；solve33.787s per2.816s check10.020s
+    prod46.986s，its49×8+48×4，true_rel≤8.007e-9；
+  * laplace-eigen/MG Job12045046：load2.897+compact0.280/stout1.063/
+    clover0.920/null4.335/stencil0.662；solve37.100s per3.092s check9.808s
+    prod48.498s，its58×8+48×4，true_rel≤9.955e-9；
+  * point/mixed Job12044532：load2.912+compact0.281/stout1.068/clover0.564；
+    solve83.754s per6.980s total98.452s，its max1132，true_rel≤4.020e-9；
+  * wall/mixed Job12044686：load3.009+compact0.279/stout3.175/clover0.775；
+    solve96.254s per8.021s total113.639s，its max1185，true_rel≤4.932e-9；
+  * laplace-eigen/mixed Job12045219：load2.818+compact0.281/stout1.052/
+    clover1.215；solve103.414s per8.618s total119.957s，its max1359，
+    true_rel≤4.489e-9；
+  * 全部 48/48 rank st=0、conv=1、finite=True；同场景 MG 较 mixed 总时长
+    2.15–2.47×、单源 2.49–2.79×；
+  * laplace-eigen 源生成：Job12044893（48 rank Stout boxes，load4.128+
+    stout5.474=9.761s）+ Job12044961（单 rank native Laplacian plain Lanczos，
+    λ0=7.657117468309e-02，true_res=6.608e-7，310 it，20.599s）；
+  * 探针已支持 L32 48CG 非均匀 grid(4,2,2,3)/T parts[24,24,16]；详见
+    logs/v20261227122100.txt。
+
+- 2026-12-27 L32 48 核组非均匀实测（grid(4,2,2,3)、T parts[24,24,16]，
+  空间 local(8,16,16)，Ht12/12/8，coarse 2/4/4/3-3-2）：
+  * laplace-eigen 规范/本征：Job12045620（48 rank 10×0.12 Stout 提 t=0
+    空间 link，16 个 ct=0 rank 写 (8,16,16) 盒）load8.366/stout10.406/
+    boxes16/unitarity2.890e-10/total19.103s；Job12045731（单 rank
+    `-n1 -share_size8192` native Laplacian plain Lanczos 使 32^3 向量）
+    λ0=7.155126440142e-02、true_res=8.950e-6、400 it/401 mv、total56.592s
+    （j299 est3.08e-4→j349 6.675e-5→j399 8.950e-6 达验收1e-4）。
+  * point/MG Job12045361：load7.643+compact0.741/stout2.914/clover1.241/
+    null15.075/stencil1.315s；its[65,65,60,65,65,60,65,65,67,67,67,60]，
+    true_rel≤5.426e-9；solve217.645s per18.137s check10.338s prod249.540s。
+  * wall/MG Job12045802：load8.899+compact0.744/stout3.404/clover1.252/
+    null15.482/stencil1.312s；its[63,63,60,60,60,63,63,63,62,60,62,62]，
+    true_rel≤7.898e-9；solve208.052s per17.338s check11.136s prod242.198s。
+  * laplace/MG Job12046109：load6.826+compact0.742/stout4.438/clover1.248/
+    null14.818s；its[76×8,63×4]，solver conv全1/finite，true_rel max
+    1.214e-8（4 源略高于1e-8，记录待收紧tol或验收口径）；solve236.709s
+    per19.726s check10.448s prod269.178s。
+  * 全部 48/48 rank st=0/finite；point/mixed Job12046282 运行中；详见
+    logs/v20261227124200.txt。
+
+- 2026-12-27 非均匀 coarse A/B 收尾 Job12043594（L16 grid(2,1,1,3) Tparts
+  (12,12,8) 6 rank B=8）：默认 native 逐 RHS st0 its[2,2] true_rel3.553e-14
+  s1.884s，hostfused opt-in true_rel3.564e-14 s2.152s，maxdiff3.769e-13；
+  默认保持 native（约快1.14×），详见 logs/v20261227124800.txt。
+
+- 2026-12-27 L32 48 核组完整矩阵实测完成（grid(4,2,2,3) Tparts[24,24,16]，
+  真实 L32 LIME，配置同 L24 矩阵；全部 48 rank st0/finite、conv全1）：
+  * MG：point/MG Job12045361 solve217.645s per18.137s prod249.540s
+    true_rel≤5.426e-9；wall/MG Job12045802 solve208.052s per17.338s
+    prod242.198s true_rel≤7.898e-9；laplace/MG Job12046109 solve236.709s
+    per19.726s prod269.178s its[76×8,63×4] true_rel≤1.214e-8（1 源略高于
+    1e-8，solver conv=1，另提交 MG_TOL=5e-9 Job12047196 确认）。
+  * mixed：point Job12046282 solve226.216s per18.851s total254.183s
+    max_true_rel4.748e-9；wall Job12046489 solve220.841s per18.403s
+    total246.625s max_true_rel4.934e-9；laplace Job12046764 solve247.384s
+    per20.615s total272.145s max_true_rel4.900e-9。
+  * L32 MG 与 mixed 总时长 242.2–269.2 vs 246.6–272.1s 基本持平
+    （1.01–1.02×），与 L24 的 MG 2.15–2.47×优势不同；L32 vs L24 约5.3–5.6×；
+    laplace-eigen 源生成 Job12045620（Stout boxes 19.103s,
+    unitarity2.890e-10）+ Job12045731（Lanczos λ=7.155126440142e-2,
+    true_res8.950e-6, 400 it, 56.592s）；详见 logs/v20261227125900.txt。
+
+- 2026-12-27 L32 laplace/MG 容差确认 Job12047196（MG_TOL=5e-9，fresh）：
+  load9.173+compact0.744/stout1.458/clover1.256/null14.882/stencil1.313s；
+  its=[80×8,66×4]、conv全1、true_rel≤5.289e-9（全部<1e-8）、solve249.853s、
+  per_src20.821s、check10.688s、prod_total281.746s、raw292.435s，48/48 rank
+  st0/finite；确认原矩阵 laplace/MG 收敛，生产库不变1588537B sha61159d35；
+  详见 logs/v20261227125900.txt。
