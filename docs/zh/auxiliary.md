@@ -1,6 +1,6 @@
 # 辅助功能
 
-`0.1.0` 预览版本包含以下辅助内容：
+`0.2.0` 发行版本包含以下辅助内容：
 
 - 可导入的 `pyqsw` 包，提供 `__version__`；
 - `python -m pyqsw` 与 `pyqsw` 控制台脚本，支持 `--version`、`--json` 诊断与 `--selftest` 安装自检（Torch/QSW 层独立真残差、`--lattice` 校验）；

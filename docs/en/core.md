@@ -1,7 +1,8 @@
 # Core Features
 
-PyQSW `0.1.0` is the first preview release of the lattice-QCD port to
-`switp` (Sunway). It includes:
+PyQSW `0.2.0` is the lattice-QCD port to `switp` (Sunway), including the
+PyQCU-compatible public layer (`api`, `cann`, `dslash`, `lattice`, `smear`,
+`solver`, `tools`, `production`, `torch`, `qsw.mrhs`) and the components below:
 
 - **`pyqsw.einsum`** — single-rank `pyqcd.einsum`-compatible planning and
   contraction API (`contract`, `contract_path`, `contract_expression`,

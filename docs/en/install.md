@@ -6,7 +6,7 @@
 pip install pyqsw
 ```
 
-PyQSW `0.1.0` requires Python 3.9 or newer; NumPy is required at runtime for
+PyQSW `0.2.0` requires Python 3.9 or newer; NumPy is required at runtime for
 the numerical APIs.
 
 ## Verify the installation
@@ -20,7 +20,7 @@ python -c "import pyqsw; print(pyqsw.__version__)"
 
 ```bash
 python -m build --sdist
-python -m twine check dist/pyqsw-0.1.0.tar.gz
+python -m twine check dist/pyqsw-0.2.0.tar.gz
 ```
 
 ## Troubleshooting
@@ -28,7 +28,7 @@ python -m twine check dist/pyqsw-0.1.0.tar.gz
 - If `python -m pyqsw` prints an older version, confirm that the interpreter
   matches the environment where `pyqsw` was installed (`python -m pip show
   pyqsw`).
-- `0.1.0` is a preview release: PyQCU/PyQCD coverage is partial (see Core
-  Features), so missing advanced functionality is expected. Native SW backends
-  are built out-of-tree with the provided `make.sh` scripts; without them the
-  pure-Python / NumPy paths remain usable.
+- `0.2.0` ships the PyQCU-compatible public layer and the `pyqsw.qsw` Legacy-MG
+  solver with SW native kernels; Strict-MG and CUDA/KUPL backends are N/A.
+  Native SW backends are built out-of-tree with the provided `make.sh` scripts;
+  without them the pure-Python / NumPy paths remain usable.

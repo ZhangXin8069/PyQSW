@@ -8,7 +8,7 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 `refer/sw-docs/`（仅本地保留、不对外发布）。本库整体形式继承
 `refer/git-rep/PyQCU`。
 
-> **预览版本 `0.1.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
+> **预览版本 `0.2.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
 > `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩与 C++ greedy 规划器），
 > 以及 `pyqsw.qsw` 移植与 `cpp/qsw` 神威 SW 从核后端：Wilson/Clover/Legacy-MG
 > 两级 wide 33-point 求解器（v8 SIMD、fine64/coarse_c64 混合精度、多 RHS

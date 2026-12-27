@@ -24,7 +24,7 @@ are optional and reported by ``python -m pyqsw --json`` and
 first solve.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # Lazy top-level production facade: importing ``pyqsw`` alone stays light
 # (``python -m pyqsw --json`` does not pull Torch or NumPy).  Attributes

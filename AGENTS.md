@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：预览版本 `0.1.0`；包含 `pyqsw.einsum` + `cpp/einsum` 与初版（单 rank/MPI 多 rank）`pyqsw.qsw` + `cpp/qsw` 的 SW 原生内核；其余 PyQCU/PyQCD 入口与本地参考工作流待续；对外发布/上传必须获得用户明确授权。
+- 当前状态：`0.2.0` 发行版；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；Strict-MG/CUDA/KUPL 为 N/A；本地参考工作流待续；对外发布/上传必须获得用户明确授权。
 
 ## 关键约定
 

@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyqsw"
-version = "0.1.0"
+version = "0.2.0"
 description = "PyQSW: lattice-QCD einsum and qsw port to switp (Sunway)."
 readme = "README.md"
 requires-python = ">=3.9"

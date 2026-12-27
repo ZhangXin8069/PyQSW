@@ -18,6 +18,6 @@ pyqsw --version
 
 ## 包含内容
 
-`0.1.0` 预览版本发布 `pyqsw` 包（含 `pyqsw.einsum`、`pyqsw.qsw` 与诊断命令行），
+`0.2.0` 发行版本发布 `pyqsw` 包（含 `pyqsw.einsum`、`pyqsw.qsw` 与诊断命令行），
 源发行包同时包含 `cpp/einsum` 与 `cpp/qsw` 原生 C 源码。测试位于 `pyqsw/testing/`，
 文档源文位于 `docs/en/` 与 `docs/zh/`，二者属于源码仓库，不随源发行包发布。

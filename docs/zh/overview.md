@@ -1,6 +1,6 @@
 # 概括
 
-本文档描述 PyQSW `0.1.0` 发行版本。
+本文档描述 PyQSW `0.2.0` 发行版本。
 
 PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划移植：
 
@@ -12,8 +12,8 @@ PyQSW 是面向 `switp`（神威 SW 计算环境）的格点 QCD 项目，计划
 
 ## 当前状态
 
-`0.1.0` 是首个预览发行版本：提供可导入的 `pyqsw` 包、命令行诊断、不随包发布的
-测试，以及本双语 Read the Docs 站点，并首次包含三个移植组件：
+`0.2.0` 提供可导入的 `pyqsw` 包、带 `--selftest` 的命令行诊断、不随包发布的
+测试、本双语 Read the Docs 站点，以及以下移植组件：
 
 - `pyqsw.einsum` — 与 `pyqcd.einsum` 公共 API 兼容的单 rank 实现；在 SW 计算节点
   由 `cpp/einsum` 的从核 LDM/DMA 分块收缩内核执行；

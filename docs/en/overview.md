@@ -1,6 +1,6 @@
 # Overview
 
-This documentation describes release `0.1.0` of PyQSW.
+This documentation describes release `0.2.0` of PyQSW.
 
 PyQSW is a lattice-QCD project targeting the `switp` (Sunway) computing
 environment. The project will port:
@@ -14,9 +14,9 @@ The overall repository form inherits `refer/git-rep/PyQCU`.
 
 ## Current status
 
-Release `0.1.0` is the first preview release: it provides the importable
-`pyqsw` package, command-line diagnostics, non-shipped tests, and this bilingual
-Read the Docs site, together with three ported components:
+Release `0.2.0` provides the importable `pyqsw` package, command-line
+diagnostics with `--selftest`, non-shipped tests, and this bilingual Read the
+Docs site, together with the ported components:
 
 - `pyqsw.einsum` — a single-rank public API compatible with `pyqcd.einsum`,
   backed on SW compute nodes by `cpp/einsum` (slave-core LDM/DMA tiled

@@ -1,6 +1,6 @@
 # Auxiliary Features
 
-The `0.1.0` preview release includes the following auxiliary pieces:
+The `0.2.0` release includes the following auxiliary pieces:
 
 - an importable `pyqsw` package exposing `__version__`;
 - `python -m pyqsw` and the `pyqsw` console script with `--version`,

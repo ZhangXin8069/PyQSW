@@ -9,7 +9,7 @@ environment. The SW environment development guide is kept in the local
 confidential `refer/sw-docs/` directory and is not published. The overall
 repository form inherits `refer/git-rep/PyQCU`.
 
-> **Preview release `0.1.0`.** PyQSW ships the `pyqsw.einsum` port with its
+> **Preview release `0.2.0`.** PyQSW ships the `pyqsw.einsum` port with its
 > Sunway SW native backend under `cpp/einsum` (slave-core LDM/DMA tiled
 > contraction, C++ greedy planner) and the `pyqsw.qsw` port with its SW
 > slave-core backend under `cpp/qsw`: Wilson/Clover/Legacy-MG 2-level wide

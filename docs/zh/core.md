@@ -1,7 +1,8 @@
 # 核心功能
 
-PyQSW `0.1.0` 是面向 `switp`（神威 SW 计算环境）的格点 QCD 移植首个预览版本，
-当前包含：
+PyQSW `0.2.0` 是面向 `switp`（神威 SW 计算环境）的格点 QCD 移植，包含
+PyQCU 兼容公共层（`api`、`cann`、`dslash`、`lattice`、`smear`、`solver`、
+`tools`、`production`、`torch`、`qsw.mrhs`）以及以下组件：
 
 - **`pyqsw.einsum`** — 与 `pyqcd.einsum` 公共 API 兼容的单 rank 规划与收缩接口
   （`contract`、`contract_path`、`contract_expression`、`PathInfo`、

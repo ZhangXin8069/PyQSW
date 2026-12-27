@@ -20,7 +20,7 @@ The commands print the distribution version, installation location, and the
 
 ## What is included
 
-The `0.1.0` preview release ships the `pyqsw` package with `pyqsw.einsum`,
+The `0.2.0` release ships the `pyqsw` package with `pyqsw.einsum`,
 `pyqsw.qsw`, the diagnostics CLI, and the native C sources under `cpp/einsum`
 and `cpp/qsw` in the source distribution. The test tree under
 `pyqsw/testing/` and the documentation sources under `docs/en/` and
