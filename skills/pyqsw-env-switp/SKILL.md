@@ -1029,4 +1029,3 @@ metadata:
   stencil0.151→0.146s；c128 contract0.068→0.057s；内存 schur_batch
   33*vbytes（L24 6-rank E8 约+149MB/rank，可用 env 回退）。生产库1579946B
   sha `57025ba4…29dcc`（stab19），Job12034992/12035083/12035159。
-

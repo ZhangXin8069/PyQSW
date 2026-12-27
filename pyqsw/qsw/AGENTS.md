@@ -626,4 +626,3 @@
   3→1；L16 6-rank 非均匀 contract 0.208→0.179-0.180s、stencil0.800-0.806
   →0.780-0.790s；L8 2-rank stencil0.151→0.146s；c128 contract0.068→0.057s；
   数值逐位同基线；生产库 1579946B sha `57025ba4…29dcc`（stab19）。
-
