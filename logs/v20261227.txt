@@ -947,3 +947,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   Clover-multiRHS/MG/Legacy-MG/Strict(N/A)/扩展/CUDA(N/A) 并列出未闭合项
   （非均匀默认 fused、levels>2/非FGMRES outer、facade coarse_assets/差分、
   L16 batch 性能）；详见 logs/v20261227110000.txt。
+
+- 2026-12-27 L16 单 rank MG batch 性能诊断（Job12041388，库不变 1588533B）：
+  B=8 E4 mixed tile8 v8 19.22s vs scalar20.54s（its2/rel1.69e-14/maxdiff1.07e-12），
+  排除 v8 原因；batch 慢于单源 1.24s/RHS 疑为 uniform coarse host replicated
+  matvec；详见 logs/v20261227110700.txt。

@@ -1341,3 +1341,5 @@
 - `v20261227105500.txt` — 补齐 §4.E-2/3 plain multi-RHS warm-start 批量化（初值 odd 块、初始收敛 0 迭代冻结、generic serial 初值修复、mixed 仍 cold 路由）+ 上游 env 别名（PYQCU_CLOVER_BISTABCG_MIXED/PYQCU_MG_FINE64/PYQCU_MG_COARSE_C64）；L8/L16 单 rank B=18 generic vs batch warm maxdiff0/its 降低/零迭代/alias 全部 PASS（Jobs12040100/12040412）；生产库 1588533B sha43568ff3（host afe8c283）。
 
 - `v20261227110000.txt` — §4.E-5 ABI 行为面审计：补齐 3 个缺失头文件声明后 header QSW_API 64 == ctypes _SIGNATURES 64；逐组审计 Init/End/Wilson/Clover/multi-RHS/MG/Legacy-MG/Strict(N/A)/扩展/CUDA(N/A) 行为与 fail-closed 口径，列出未闭合项（非均匀默认 fused、levels>2/非FGMRES outer、facade coarse_assets/上游差分、L16 batch 性能）；无二进制变更（1588533B sha43568ff3）。
+
+- `v20261227110700.txt` — L16 单 rank MG batch 性能诊断 Job12041388：B=8 v8 19.22s vs scalar 20.54s（its2、rel≈1.69e-14、maxdiff1.07e-12），确认 batch 慢于单源参考 1.24s/RHS 非 v8 且疑为 host replicated coarse；生产库不变。

@@ -1,0 +1,19 @@
+================================================================================
+时间: 2026-12-27 11:07 (v20261227110700)
+阶段: L16 单 rank MG batch 性能诊断（v8 vs scalar）
+================================================================================
+- 背景：v20261227105500 生产库（1588533B sha43568ff3）在 L16 单 rank 发现
+  wide-MG batch 多 RHS 比逐源单源参考慢约 1.8–2×；本轮用 L16 16^3×32 E4
+  mixed（c128+c64 fine mirror）B=8 复测对比 v8 与标量 batch。
+- Job12041388（单 rank，n_rhs=8，restart10/nu_pre2/nu_post20/coarse_max50/
+  coarse_tol1e-4）：setup null/stencil 9.94s；`applyCloverMultigridMultiRhsQsw`
+  tile8 一次 B=8：
+  * v8（默认）：19.22s（per-RHS 2.40s），its_max=2，rel_max=1.690e-14；
+  * `PYQSW_MG_NO_V8=1` 标量 batch：20.54s（per-RHS 2.57s），its_max=2，
+    rel_max=1.692e-14；
+  * v8 vs scalar maxdiff=1.074e-12（数值等价），v8 略快约 6.4%。
+- 结论：L16 单 rank batch 慢于单源参考（约 1.24s/RHS）不是 v8 造成；
+  可能主要来自 uniform coarse 的 host replicated batch 粗层求解（L16 单 rank
+  coarse E4×(8^3×8?)=16384/rhs，标量 host matvec 开销较大），而单源路径使用原生
+  `applyMultigridACoarseSolveQsw`。保留为后续性能优化项（不阻塞功能对齐）；
+  生产库/源码不变（1588533B sha43568ff3）；远端临时探针/日志清理。

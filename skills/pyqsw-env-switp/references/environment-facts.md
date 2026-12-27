@@ -3233,3 +3233,12 @@
   `PYQSW_CLOVER_MIXED=1` 输出 maxdiff0、its[11,11]。
 - 探针注意：Dirac 真残差需在 `applyInitQsw` 后、`applyEndQsw` 前调用，否则 C
   fail-closed status1（Job12040034）。
+
+### 2026-12-27 — L16 单 rank MG batch 性能诊断（Job12041388）
+
+- 生产库 1588533B：L16 E4 mixed B=8 `applyCloverMultigridMultiRhsQsw` tile8：
+  v8 19.22s vs `PYQSW_MG_NO_V8=1` 标量 20.54s（per-RHS 2.40/2.57s），
+  its2、rel1.690e-14/1.692e-14、maxdiff1.074e-12；v8 略快 ~6.4%。
+  L16 单 rank batch 较单源参考 ~1.24s/RHS 慢约 2× 与 v8 无关，疑为
+  uniform coarse host replicated batch matvec 在 coarse=16384/rhs 下开销大；
+  后续可评估原生逐 RHS coarse 或优化 host matvec。
