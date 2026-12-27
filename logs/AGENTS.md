@@ -1396,3 +1396,5 @@
 - `v20261227183200.txt` — PyQCU torch MPI 分布式契约收尾（shared `_mpi_roll`/自动 MPI halo 上下文/驱动 global 归约）；上游 torch MPI 测试本地 1/2/4 rank 非 strict 6 项全 PASS；本地 103 tests OK（1 skip）；SW Job12061329 selftest PASS。
 
 - `v20261227185000.txt` — L32 48 核组 laplace/MG v8 全 12 源生产复测：Job12061561 Stout boxes（16 boxes/unit2.89e-10）、Job12061617 Lanczos（λ7.155e-2/res8.95e-6/56.296s）、Job12061681 fresh MG_TOL=5e-9（its=[80×8,66×4]、true_rel max5.289e-9、48/48 st=0 finite，solve148.932s/prod179.981s 较基线 -40.4%/-36.1%，对 mixed 1.661×/1.512×）；L32 48 核组矩阵闭合，队列空。
+
+- `v20261227191500.txt` — 负结果：解除 v8 null-builder Gy/Gz 门禁对 L32 E4 无收益（null15.064 vs14.852s、prod181.671 vs179.981s +0.94%），已恢复生产库 a5a3c1a8 与原门禁；L8 Gy/Gz 4-rank 数值通过；源码未改。

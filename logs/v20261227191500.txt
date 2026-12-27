@@ -1,0 +1,39 @@
+================================================================================
+时间: 2026-12-27 19:15 (v20261227191500)
+阶段: 负结果——解除 v8 null-vector builder Gy/Gz 网格门禁
+================================================================================
+- 假设：`null_schur_solve_round_v8_c64` 仍有 `b->grid[1] != 1 ||
+  b->grid[2] != 1` 门禁，导致 L32 非均匀 grid(4,2,2,3) 的 null 构建
+  （E=4, nv_iters=3）回退标量 `null_schur_solve_round_c64`，实测 null
+  14.85s；尝试解除该门禁以在 L32 上启用 v8 8-lane null builder。
+
+- 实验：
+  * 远端仅修改 `qsw_host.c` `null_schur_solve_round_v8_c64` 门禁，保留
+    `spawn_dslash_v8_c64`/`spawn_clover_apply_v8_c64`/`v8_dot_op` 等既有
+    支持任意 Gy/Gz 的 v8 内核；`run_qsw_hostbuild.sh` 重建 host，库
+    1588636B sha256 `d4b5444f...`（备份原库 `a5a3c1a8...`）。
+  * L8 4-rank 功能门禁（`probe_mrhs_mg_mpi_l8.py`）：
+    - Job12062307 grid(2,2,1,1)：ok=True、maxdiff=0.000e+00、its[1,1]、
+      rel 1.02e-7/1.01e-7、finite；
+    - Job12062408 grid(2,1,2,1)：ok=True、maxdiff=0.000e+00、its[1,1]、
+      rel 1.01e-7/1.00e-7、finite。
+    两者均与旧库基线一致，说明数值路径正确。
+  * L32 48 核组 laplace/MG 全 12 源（同 tol5e-9/fresh cache 配置）：
+    Job12062490：
+    - 48/48 `st=0`、`finite=True`、`conv` 全 1、its 同为
+      `[80×8,66×4]`；
+    - `null` 15.064s（旧库基线 14.852s，慢 +0.212s）；
+    - solve_total 148.847s（基线 148.932s，-0.085s，噪声）；
+    - prod_total 181.671s（基线 179.981s，+1.690s，+0.94% 慢）；
+    - true_rel 与基线不同（max 5.183e-9 vs 基线 5.289e-9），系 v8 8-lane
+      求内积/向量更新求和顺序差异，非等价位；
+    - 原因分析：L32 配置 E=4，v8 null builder 固定使用 8 lanes（4 lanes
+      空闲），`.v8` 向量占用 8n 而非 4n，带宽/打包开销抵消 SIMD 收益；
+      对 E=4 无收益且数值轨迹略变化。
+- 结论与回退：保持 `null_schur_solve_round_v8_c64` 原有 Gy=Gz=1 门禁，
+  不将该改动纳入生产；远端已用备份恢复 `libpyqsw_qsw.so`，sha256 确认
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`
+  （1588636B），`qsw_host.c` 门禁恢复原文；本地源码未改（本地 103 tests OK
+  保持）。顺手恢复 screen 提示符并确认 75946 保活继续工作。
+- 备注：L32 上若将 E 提升到 8 或为 E<=4 做 4-lane 专用布局可能有收益，
+  但当前生产 E4 配置无收益，不继续消耗配额。

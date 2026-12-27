@@ -1345,3 +1345,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   -40.4%/-36.1%（1.677×/1.565×），对 mixed laplace 1.661×/1.512×。L32
   point/wall/laplace 全矩阵与 v8 复测闭合；laplace_boxes_l32 已清理、保留
   eigen 1.6MB；队列无活跃作业。
+
+- 2026-12-27 19:15 负结果 v8 null-builder Gy/Gz 门禁解除（详见
+  logs/v20261227191500.txt）：L8 4-rank Gy=2 Job12062307/Gz=2 Job12062408
+  数值通过（ok=True/maxdiff0/its[1,1]/finite）；L32 laplace/MG 全 12 源
+  Job12062490 48/48 st=0 finite、its 保持 `[80×8,66×4]`，但 null15.064s
+  （基线14.852s）、prod_total181.671s（基线179.981s，+0.94%）、true_rel略变
+  （max5.183e-9 vs5.289e-9）；E=4 使 8-lane v8 半空闲/带宽翻倍。已恢复生产
+  库 sha `a5a3c1a8…` 与原门禁，不纳入代码；本地源码未改，103 tests OK。

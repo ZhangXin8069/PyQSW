@@ -1028,3 +1028,13 @@ rank st=0 finite=True；较基线 Job12047196（solve249.853s/prod281.746s）
 -40.4%/-36.1%（1.677×/1.565×），对 mixed laplace 基线（247.384/272.145s）
 1.661×/1.512×。L32 48 核组 point/wall/laplace 全矩阵与 v8 MG 复测闭合；
 `laplace_boxes_l32` 已清理、保留 eigen 资产；详见 `logs/v20261227185000.txt`。
+
+**负结果：v8 null-builder Gy/Gz 门禁解除（2026-12-27）：** 尝试解除
+`null_schur_solve_round_v8_c64` 的 `grid[1]==1 && grid[2]==1` 门禁以加速
+L32 非均匀 grid(4,2,2,3) null 构建（E=4）。L8 4-rank Gy=2 Job12062307 与
+Gz=2 Job12062408 均 ok=True/maxdiff0/its[1,1]/finite；L32 laplace/MG 全 12 源
+Job12062490：48/48 st=0/finite、its 不变 `[80×8,66×4]`，但 `null` 15.064s
+慢于基线 14.852s，prod_total 181.671s 慢于基线 179.981s（+0.94%），且
+true_rel 因 8-lane 求和顺序略变（max5.183e-9 vs 5.289e-9）。原因为 E=4 时
+8-lane v8 有一半空闲、向量带宽翻倍抵消收益。已恢复生产库 sha
+`a5a3c1a8…` 与原门禁，不纳入代码；详见 `logs/v20261227191500.txt`。

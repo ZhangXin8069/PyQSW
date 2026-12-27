@@ -3442,3 +3442,9 @@
   prod179.981s/raw191.195s；相对 tol5e-9 基线 solve249.853/prod281.746s
   -40.4%/-36.1%；对 mixed laplace 1.661×/1.512×。boxes 目录约226MB，
   跑完删除；eigen 资产1.6MB保留。
+
+- 负结果：v8 null-builder 网格门禁（2026-12-27）：解除
+  `null_schur_solve_round_v8_c64` 的 Gy=Gz=1 门禁后 L8 4-rank Gy=2/Gz=2
+  数值通过，但 L32 E4 grid(4,2,2,3) null15.064s（基线14.852s）、prod +0.94%，
+  且 true_rel 因8-lane顺序略变；生产 E4 下 8 个 lane 一半空闲、v8 带宽翻倍
+  抵消收益。已恢复库 sha a5a3c1a8 与原门禁；详见 logs/v20261227191500.txt。

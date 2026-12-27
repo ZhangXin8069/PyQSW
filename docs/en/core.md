@@ -1303,3 +1303,16 @@ vs mixed laplace baseline (247.384/272.145s) 1.661x/1.512x. The L32 48-core
 point/wall/laplace matrix and v8 MG re-validation are now closed;
 `laplace_boxes_l32` cleaned up while keeping the eigen asset; see
 `logs/v20261227185000.txt`.
+
+**Negative result: lifting the v8 null-builder Gy/Gz gate (2026-12-27):**
+Attempted to remove the `grid[1]==1 && grid[2]==1` guard in
+`null_schur_solve_round_v8_c64` to speed up L32 nonuniform grid(4,2,2,3)
+null construction (E=4). L8 4-rank Gy=2 Job12062307 and Gz=2 Job12062408 both
+passed ok=True/maxdiff0/its[1,1]/finite; L32 laplace/MG 12-source
+Job12062490 kept 48/48 st=0/finite and identical `its=[80x8,66x4]`, but
+`null` took 15.064s vs baseline 14.852s, prod_total 181.671s vs 179.981s
+(+0.94%), and true_rel shifted slightly due to 8-lane reduction order
+(max5.183e-9 vs 5.289e-9). Cause: with E=4, half of the 8 v8 lanes are idle
+while the padded 8n vector doubles bandwidth, cancelling SIMD gains. Restored
+the production library sha `a5a3c1a8...` and original guard; not adopted;
+see `logs/v20261227191500.txt`.

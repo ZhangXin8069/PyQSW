@@ -192,3 +192,9 @@ git ls-files -s -- refer/git-rep
   -40.4%/-36.1%，1.677×/1.565×；对 mixed laplace 1.661×/1.512×）；L32 48
   核组 point/wall/laplace 全矩阵与 v8 复测闭合；boxes 已清理、保留 1.6MB
   eigen 资产；队列无活跃作业。
+
+- 负结果（2026-12-27）：解除 `null_schur_solve_round_v8_c64` Gy=Gz=1 门禁
+  在 L32 E=4 上无收益（L8 Gy/Gz 4-rank 数值通过；Job12062490 null15.064s
+  vs 基线14.852s、prod_total181.671s vs179.981s +0.94%、true_rel略变），已
+  恢复生产库 sha `a5a3c1a8…` 与原门禁，不纳入代码；详见
+  `logs/v20261227191500.txt`。

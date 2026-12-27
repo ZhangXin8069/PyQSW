@@ -1877,3 +1877,8 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 249.853/281.746s, -40.4%/-36.1%, 1.677x/1.565x; vs mixed laplace
 > 1.661x/1.512x); L32 48-core point/wall/laplace matrix and v8
 > re-validation closed.
+> 2026-12-27 negative result (`logs/v20261227191500.txt`): lifting the
+> `null_schur_solve_round_v8_c64` Gy=Gz=1 guard gave no L32 E4 gain (null
+> 15.064s vs baseline14.852s; prod181.671s vs179.981s +0.94%; half of the 8
+> lanes idle and doubled vector bandwidth); restored production library sha
+> `a5a3c1a8...` and original guard, not adopted.
