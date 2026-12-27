@@ -1444,4 +1444,3 @@
 > KUPL 无 coarse-to-coarser operator builder，mg_levels>2 被命名 ValueError
 > 拒绝（只验证 ABI wiring）；pyqsw C Legacy-MG levels>2 保持显式 fail-closed
 > 与上游 KUPL 一致；torch LegacyMultigrid 多级保留为 Python 参考。
-

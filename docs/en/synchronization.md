@@ -1652,4 +1652,3 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > builder and refuses mg_levels>2 with a named ValueError (wiring tests only);
 > pyqsw C Legacy-MG keeps explicit fail-closed aligned with upstream KUPL;
 > torch LegacyMultigrid multi-level remains the Python reference.
-
