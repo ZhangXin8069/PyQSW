@@ -1,0 +1,54 @@
+================================================================================
+时间: 2026-12-27 09:53 (v20261227095353)
+阶段: 补齐 cuda-qcu 缺口 §4.E-2——plain/mixed multi-RHS rhs_tile 分块与任意 n_rhs
+================================================================================
+- 用户指令：“补齐与cuda-qcu的缺口,将此任务加入任务书”（任务书 §4.E/§9 第0项）。
+- 本轮实现（仅 `cpp/qsw/src/qsw_host.c`；无 slave/header 改动）：
+  * `applyCloverBistabCgMultiRhsQsw` 的 plain c64/c128 共享批路径取消
+    `n_rhs <= 16` 限制：按 `tile = (rhs_tile > 0 && rhs_tile < n_rhs) ?
+    rhs_tile : n_rhs`（上限 16）自动分块；block-diagonal 逆矩阵只打包一次、
+    每块复用持久 workspace；`clover_mrhs_c64_solve`/`clover_mrhs_c128_solve`
+    新增 `planar_stride` 参数（chunk base 指针 + 全局 n_rhs stride），直接读写
+    全局 planar `[2][n_rhs]` 输入输出，无额外 chunk 拷贝；逐 chunk 执行原有
+    fail-closed 全场真残差验收，`iterations_out`/`relative_out` 按全局 RHS
+    索引写回，`g_iterations` 取各块最大值，`g_true_rel` 保持最后一个 RHS。
+  * mixed c128 路径（`PYQSW_CLOVER_MIXED=1`）取消 `n_rhs <= 16` 限制，
+    继续使用既有 `rhs_tile`（默认 4、上限 8）外层 tile 循环与 `mws_*`
+    workspace 复用，支持任意 n_rhs。
+  * 更新 `pyqsw/qsw/qsw.py` `applyCloverBistabCgMultiRhsQsw` docstring：
+    arbitrary n_rhs、rhs_tile 语义、默认/回退路径说明。
+- 实测（远端临时库 `1579956B` sha256
+  `62cb57ab6c933c6f38fdf41762011c8421eb40bdcdf914699e7698b27073eb0f`，
+  源码 host sha256 `87e155918d3666fcd9e80bed2095db26b27bc15fc1a587441aa16daf7fb16787`；
+  单 rank 与 2/4-rank 对比均以 generic 串行回退（env=0）为参考）：
+  * Job12037444 L8 8^3×16 单 rank n_rhs=20：
+    - c64 generic 468.74ms，batch tile0/8/1 = 321.80/293.55/464.29ms；
+      its 全 7，max_rel=true_rel=2.682e-7，tile 差分 maxdiff0、its 相同。
+    - c128 generic 736.46ms，batch tile0/8/1 = 586.13/517.49/723.49ms；
+      its[9/10...]，max_rel=true_rel=6.993e-9，maxdiff0。
+    - mixed tile0/8/1 = 795.73/715.61/951.62ms，its[11,12,...]，
+      max_rel=true_rel=5.987e-10，tile8/tile1 与 tile0 maxdiff0。
+  * Job12037572 L8 2-rank grid(2,1,1,1) local(4,8,8,16) n_rhs=18：
+    c128 generic 579.8ms → batch tile0/8/1 379.1/360.7/576.1ms
+    （max_rel 7.565e-9，maxdiff0，its 相同）；c64 generic 430.0ms →
+    244.1/234.3/425.4ms（max_rel 2.334e-7，maxdiff0）。
+  * Job12037616 L8 4-rank grid(2,2,1,1) local(4,4,8,16) n_rhs=18：
+    c128 generic 559.5ms → batch tile0/8/1 324.7/318.6/549.4ms
+    （max_rel 7.105e-9，maxdiff0）；c64 generic 422.2ms →
+    205.0/205.6/417.0ms（max_rel 3.547e-7，maxdiff0）。
+  * Job12037651 L16 16^3×32 单 rank n_rhs=20：
+    c64 generic 4576.07ms → batch tile0/8/1 4282.75/4176.00/4554.74ms
+    （its 全 7，max_rel=true_rel=2.857e-7，maxdiff0）；c128 generic
+    9498.31ms → 9384.04/9229.54/9421.81ms（max_rel=true_rel=7.475e-9，
+    maxdiff0）；mixed tile0/8/1 11113.92/11194.80/10938.53ms
+    （its[11,12,...]，max_rel=true_rel=4.648e-10，tile 间 maxdiff0）。
+    （注：Job12037382 为首版探针把 Python wrapper 成功返回值 None 误判为
+    `st==0` 导致 exit1，数值已 maxdiff0；修正判据后 Job12037444 起 ALL=True。）
+- 生产库已切换为本轮构建：**1579956 B** sha256
+  `62cb57ab6c933c6f38fdf41762011c8421eb40bdcdf914699e7698b27073eb0f`
+  （`qsw_host.c` sha256 `87e155918d3666fcd9e80bed2095db26b27bc15fc1a587441aa16daf7fb16787`，
+  `qsw.py` sha256 `3d9971e0c0b381f607129ac5a03afe4e7cf91cacd6b74923aae719f2d3769930`）；
+  远端临时探针/构建日志后续清理。
+- 后续 §4.E 待办：MG multi-RHS/wide-MG batch arbitrary n_rhs + rhs_tile、
+  warm start batch/对齐、混合精度全功能、pyqsw.qsw.mrhs 高层门面与
+  session/report、ABI 行为审计。

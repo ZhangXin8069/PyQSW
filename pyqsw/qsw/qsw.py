@@ -1014,12 +1014,17 @@ def applyCloverBistabCgMultiRhsQsw(fermion_out_batch, fermion_in_batch,
     followed by the parity-1 block. Per-RHS iteration counts (int32) and full
     relative residuals (float64) are written into the caller's arrays.
 
-    Note: eligible c64/c128 plain calls (single-rank or any multi-rank grid
-    split with even T) use the shared row-major batch Clover lockstep path by
-    default; ``PYQSW_MRHS_C64_BATCH=0`` / ``PYQSW_MRHS_C128_BATCH=0`` fall
-    back to the generic path. Other cases currently run serially per RHS with
-    ``rhs_tile`` ignored. Further mixed multi-RHS acceleration is tracked in
-    task book 4.E M1-M3.
+    Eligible c64/c128 plain calls (single-rank or any multi-rank 4D grid split
+    with even T) use the shared row-major batch Clover lockstep path by default
+    and accept arbitrary ``n_rhs``: sources are solved in tiles of at most
+    ``rhs_tile`` RHS (when ``rhs_tile > 0`` and smaller than ``n_rhs``) capped
+    at 16, with one packed block-diagonal inverse and workspace reused across
+    tiles while preserving the planar layout and per-RHS iteration/residual
+    arrays. ``PYQSW_MRHS_C64_BATCH=0`` / ``PYQSW_MRHS_C128_BATCH=0`` force the
+    generic serial fallback. Mixed c128 (opt-in ``PYQSW_CLOVER_MIXED=1``) also
+    accepts arbitrary ``n_rhs`` (default tile 4, cap 8). Warm start, dense
+    Clover matrices and unsupported geometries keep the fail-closed serial
+    path with compact inverse/workspace caching.
     """
     if int(n_rhs) <= 0:
         raise ValueError(f"n_rhs must be positive, got {n_rhs}")

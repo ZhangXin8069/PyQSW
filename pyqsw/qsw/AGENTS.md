@@ -626,3 +626,15 @@
   3→1；L16 6-rank 非均匀 contract 0.208→0.179-0.180s、stencil0.800-0.806
   →0.780-0.790s；L8 2-rank stencil0.151→0.146s；c128 contract0.068→0.057s；
   数值逐位同基线；生产库 1579946B sha `57025ba4…29dcc`（stab19）。
+
+## 2026-12-27 更新（§4.E-2 multi-RHS 任意 n_rhs 与 rhs_tile 分块）
+
+- `applyCloverBistabCgMultiRhsQsw`：plain c64/c128 支持任意 `n_rhs`，按
+  `rhs_tile`（上限16）分块 lockstep，单次 block-diagonal 逆打包 + 持久
+  workspace；全局 planar stride 直读写避免 chunk 拷贝；mixed c128（opt-in
+  `PYQSW_CLOVER_MIXED=1`）取消 `n_rhs<=16`（默认 tile4/上限8）。
+- `qsw.py` docstring 已更新 `n_rhs`/`rhs_tile` 契约与回退路径。
+- L8 单 rank B=20、2-rank grid(2,1,1,1) / 4-rank grid(2,2,1,1) B=18、L16
+  单 rank B=20 对 generic 全部 maxdiff0/its 相同/真残差通过（Jobs12037444/
+  12037572/12037616/12037651）；生产库 1579956B sha `62cb57ab…`；详见
+  `logs/v20261227095353.txt`。

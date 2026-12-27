@@ -101,14 +101,15 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579946 B**，sha256
-  `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1579956 B**，sha256
+  `62cb57ab6c933c6f38fdf41762011c8421eb40bdcdf914699e7698b27073eb0f`
   （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
-  与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用/contract 批量33；
-  eligible c64/c128 plain multi-RHS 默认 lockstep，
-  `PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0` 回退 generic）；
-  对应源码 `qsw_host.c`
-  `456d376dea8962abbee3f1623730c8997a6ac32b9de300c9415848905ab20b06`、
+  与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用/contract 批量33
+  + plain/mixed multi-RHS `rhs_tile` 自动分块与任意 n_rhs（plain 上限16，
+  mixed 默认4/上限8，单一块级逆打包/workspace 复用）；eligible c64/c128 plain
+  multi-RHS 默认 lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0`
+  回退 generic）；对应源码 `qsw_host.c`
+  `87e155918d3666fcd9e80bed2095db26b27bc15fc1a587441aa16daf7fb16787`、
   `qsw_slave.c` `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
@@ -426,6 +427,17 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
      一致。计划实现按 `rhs_tile`/上限自动分块 lockstep、warm start 分块、
      arbitrary n_rhs 自动 tile、混合精度 batch 默认/可选策略对齐，并做 L8/L16
      单/2/4-rank mrhs 差分。
+     - **2026-12-27 已完成（plain/mixed 分块）**：plain c64/c128 与 mixed c128
+       均支持任意 `n_rhs` 并真正按 `rhs_tile` 分块（plain 上限16、mixed 默认4/
+       上限8；全局 planar stride 直读写、逆矩阵/workspace 复用、逐 RHS 真残差
+       验收）；L8 单 rank/2-rank grid(2,1,1,1)/4-rank grid(2,2,1,1) 与 L16
+       单 rank B=18/20 对照 generic 全部 maxdiff0/its 相同/真残差通过（Jobs
+       12037444/12037572/12037616/12037651；生产库 1579956B sha 62cb57ab）；
+       详见 logs/v20261227095353.txt。
+     - 待续：`applyCloverMultigridMultiRhsQsw` mixed_coarse 任意 n_rhs+rhs_tile
+       分块、直接 `applyCloverWideMgFgmresBatchQsw` n_rhs>16 wrapper、warm start
+       批量/对齐策略（cuda fused 本身 cold-start only，需核对入口回退语义）、
+       非均匀 coarse 全 RHS fused 与 active mask/收敛冻结审计。
   3. **混合精度全功能对齐**：cuda-qcu c128+c64 fused multi-RHS（c64 mirror/
      Krylov + c128 reliable-update true-residual batch、tile 分组、Legacy-MG
      mixed coarse）目前 pyqsw 为 `PYQSW_CLOVER_MIXED=1`/`PYQSW_MG_FINE64=1`
@@ -539,10 +551,13 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 ## 9. 当前执行队列（下一轮监控起按序推进）
 
 0. **补齐与 cuda-qcu 缺口（2026-12-27 用户新增，最高优先，见 §4.E）**：
-   先做 Python 高层 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、
-   mrhs_batch 分组、SW native/torch backend 路由与严格校验），再补 C ABI
-   `rhs_tile`/任意 n_rhs 分块/warm-start batch、mixed precision 全路径对齐与
-   session/report 面；每项 L8/L16 差分 + 文档/日志/skills 同步。
+   已完成 plain/mixed multi-RHS 任意 n_rhs 与 `rhs_tile` 分块（L8 单/2/4-rank、
+   L16 单 rank，Jobs12037444/12037572/12037616/12037651）；下一步补 MG
+   multi-RHS/wide-MG batch arbitrary n_rhs+rhs_tile 分块与 warm-start 对齐，
+   再做 Python 高层 `pyqsw.qsw.mrhs`/`MRHS`/`dirac_mrhs` 门面（give/init/run/end、
+   mrhs_batch 分组、SW native/torch backend 路由与严格校验）、mixed precision
+   全路径对齐与 session/report/session 面及 51 ABI 审计；每项 L8/L16 差分 +
+   文档/日志/skills 同步。
 1. **A1 M1–M3 共享批内核**（最高优先）：c64/c128 row-major batch Clover
    lockstep 已默认启用（env=0 回退），覆盖单 rank 与任意 4D 多 rank 分片；
    mixed multi-RHS 复用已优化（persistent workspace + row-major compact4/B=1
@@ -839,3 +854,12 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   Python 高层 mrhs 门面、C ABI rhs_tile/任意 n_rhs/warm batch、混合精度全功能、
   session/report 面与 51 ABI 行为审计；弃用 strict-MG 与 CUDA 专用调优/TileLang
   GPU 维持 N/A；每项 L8/L16 差分+文档/日志/skills 更新。
+
+- 2026-12-27 §4.E-2 plain/mixed multi-RHS `rhs_tile` 分块与任意 n_rhs：
+  `applyCloverBistabCgMultiRhsQsw` plain c64/c128 取消 n_rhs<=16，按 rhs_tile
+  （上限16）分块，单次 block-diagonal 逆打包 + 持久 workspace，全局 planar
+  stride 直读写、逐块真残差验收；mixed c128 取消 n_rhs<=16（默认tile4/上限8）。
+  L8 单 rank B=20 与 2-rank grid(2,1,1,1)/4-rank grid(2,2,1,1) B=18、L16 单 rank
+  B=20 对照 generic 全部 maxdiff0/its 相同/真残差通过（Jobs12037444/12037572/
+  12037616/12037651）；生产库 1579956B sha62cb57ab（host87e15591、qsw.py
+  3d9971e0）；详见 logs/v20261227095353.txt。

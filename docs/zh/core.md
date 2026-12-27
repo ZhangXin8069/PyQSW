@@ -695,3 +695,16 @@ rel2.436953e-7、两 rank stencil SHA 相同，PASS（Job12032626）。详见
 （-13.6%）、stencil 0.800-0.806→0.780-0.790s；L8 2-rank stencil 0.151→0.146s；
 c128 contract 0.068→0.057s；数值逐位同基线；生产库 1579946B sha
 `57025ba4…29dcc`。详见 `logs/v20261227084700.txt`。
+
+**Multi-RHS 任意 n_rhs 与 rhs_tile 分块（2026-12-27，§4.E-2）：**
+`applyCloverBistabCgMultiRhsQsw` 的 c64/c128 plain 共享批路径支持任意 `n_rhs`：
+按 `rhs_tile`（正且小于 `n_rhs` 时生效，否则取 `n_rhs`，统一上限 16）分块
+lockstep；block-diagonal 逆矩阵每次调用只打包一次、持久 workspace 分块复用；
+`clover_mrhs_c64_solve`/`clover_mrhs_c128_solve` 新增全局 planar stride 参数，
+直接读写 `[2][n_rhs]` 输入输出而无需额外 chunk 拷贝；逐块沿用 fail-closed 全场
+真残差验收并按全局 RHS 写回 `iterations_out`/`relative_out`。mixed c128
+（`PYQSW_CLOVER_MIXED=1`）取消 `n_rhs<=16` 限制，继续按 `rhs_tile`（默认 4、
+上限 8）分块并复用 `mws_*` workspace。L8 单 rank B=20、L8 2-rank grid(2,1,1,1)
+与 4-rank grid(2,2,1,1) B=18、L16 单 rank B=20 对照 generic 全部 maxdiff0、
+迭代计数相同、真残差通过（Jobs12037444/12037572/12037616/12037651）；生产库
+1579956 B sha `62cb57ab…`。详见 `logs/v20261227095353.txt`。

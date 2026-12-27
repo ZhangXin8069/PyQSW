@@ -1652,3 +1652,15 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > builder and refuses mg_levels>2 with a named ValueError (wiring tests only);
 > pyqsw C Legacy-MG keeps explicit fail-closed aligned with upstream KUPL;
 > torch LegacyMultigrid multi-level remains the Python reference.
+
+> 2026-12-27 4.E-2 plain/mixed multi-RHS arbitrary n_rhs and rhs_tile tiling
+> (Jobs12037444/12037572/12037616/12037651): plain c64/c128 accept arbitrary
+> `n_rhs` with lockstep tiles of at most `rhs_tile` (cap 16), one packed
+> block-diagonal inverse plus persistent workspace, global planar-stride direct
+> I/O (no chunk copies) and per-tile fail-closed true residuals; mixed c128
+> lifts the `n_rhs<=16` cap (default tile 4, cap 8) with `mws_*` reuse.  L8
+> single-rank B=20, 2-rank grid(2,1,1,1) and 4-rank grid(2,2,1,1) B=18, and L16
+> single-rank B=20 all match generic serial solves with maxdiff0, identical
+> iterations and passing true residuals.  Production library 1579956 B sha
+> `62cb57ab…` (host `87e15591…`, qsw.py `3d9971e0…`); see
+> `logs/v20261227095353.txt`.

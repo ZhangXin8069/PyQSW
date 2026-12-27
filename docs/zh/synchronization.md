@@ -1444,3 +1444,13 @@
 > KUPL 无 coarse-to-coarser operator builder，mg_levels>2 被命名 ValueError
 > 拒绝（只验证 ABI wiring）；pyqsw C Legacy-MG levels>2 保持显式 fail-closed
 > 与上游 KUPL 一致；torch LegacyMultigrid 多级保留为 Python 参考。
+
+> 2026-12-27 §4.E-2 plain/mixed multi-RHS 任意 n_rhs 与 rhs_tile 分块
+> （Jobs12037444/12037572/12037616/12037651）：plain c64/c128 支持任意 n_rhs，
+> 按 `rhs_tile`（上限16）分块 lockstep，block-diagonal 逆一次打包 + 持久
+> workspace，全局 planar stride 直读写（无 chunk 拷贝），逐块真残差 fail-closed；
+> mixed c128 取消 `n_rhs<=16`（默认 tile4/上限8）沿用 `mws_*`。L8 单 rank
+> B=20、2-rank grid(2,1,1,1) 与 4-rank grid(2,2,1,1) B=18、L16 单 rank B=20
+> 对 generic 全部 maxdiff0/its 相同/真残差通过。生产库 1579956 B sha
+> `62cb57ab…`（host `87e15591…`、qsw.py `3d9971e0…`）；详见
+> `logs/v20261227095353.txt`。

@@ -1158,3 +1158,22 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   （host `456d376dea8962abbee3f1623730c8997a6ac32b9de300c9415848905ab20b06`、
   slave `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`）；
   详见 logs/v20261227084700.txt。
+
+## 2026-12-27 — 补齐 cuda-qcu 缺口 §4.E-2：multi-RHS 任意 n_rhs 与 rhs_tile 分块
+
+- `applyCloverBistabCgMultiRhsQsw`：
+  * plain c64/c128 共享批路径取消 `n_rhs <= 16` 限制；按
+    `tile = (rhs_tile > 0 && rhs_tile < n_rhs) ? rhs_tile : n_rhs`（上限 16）
+    分块，block-diagonal Clover 逆每次调用只打包一次，各块复用同一 workspace；
+  * `clover_mrhs_c64_solve`/`clover_mrhs_c128_solve` 新增 `planar_stride` 参数：
+    chunk 传全局 n_rhs 作为 even→odd 平面跨度，直接读写全局 `[2][n_rhs]`，
+    不分配 chunk 拷贝缓冲；`iters_out`/真残差验收逐块完成并按全局 RHS 写回，
+    `g_iterations` 取块最大值，`g_true_rel` 保持最后一个 RHS；
+  * mixed c128（`PYQSW_CLOVER_MIXED=1`）取消 `n_rhs <= 16`，沿用 `rhs_tile`
+    （默认 4、上限 8）tile 循环和 `mws_*` 复用。warm start/dense Clover/
+    其他几何仍 fail-closed 逐 RHS 串行回退。
+- 实测：L8 单 rank B=20、2-rank grid(2,1,1,1) / 4-rank grid(2,2,1,1) B=18、
+  L16 单 rank B=20 对照 generic（env=0）maxdiff0、its 相同、真残差通过；
+  Jobs12037444/12037572/12037616/12037651；生产库 1579956B sha
+  `62cb57ab…`（host `87e15591…`、qsw.py `3d9971e0…`）；详见
+  `logs/v20261227095353.txt`。

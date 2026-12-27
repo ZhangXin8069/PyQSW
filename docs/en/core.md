@@ -914,3 +914,19 @@ env can lower it).  L16 6-rank nonuniform contract 0.208 -> 0.179-0.180 s
 0.146 s; c128 contract 0.068 -> 0.057 s; all numerics bit-identical;
 production library 1579946 B sha `57025ba4…29dcc`.  See
 `logs/v20261227084700.txt`.
+
+**Arbitrary n_rhs and rhs_tile tiling for multi-RHS (2026-12-27, 4.E-2):**
+`applyCloverBistabCgMultiRhsQsw` plain c64/c128 shared batch paths now accept
+arbitrary `n_rhs`: lockstep tiles of at most `rhs_tile` RHS (when positive and
+smaller than `n_rhs`, otherwise `n_rhs`, always capped at 16) with the
+block-diagonal inverse packed once per call and a persistent per-tile
+workspace; `clover_mrhs_c64_solve`/`clover_mrhs_c128_solve` take a global
+planar stride and read/write `[2][n_rhs]` directly without chunk copies, while
+each tile keeps the fail-closed full-operator true-residual check and writes
+global `iterations_out`/`relative_out`.  Mixed c128 (`PYQSW_CLOVER_MIXED=1`)
+lifts the `n_rhs<=16` cap and keeps `rhs_tile` tiling (default 4, cap 8) with
+the persistent `mws_*` workspace.  L8 single-rank B=20, L8 2-rank
+grid(2,1,1,1) and 4-rank grid(2,2,1,1) B=18, and L16 single-rank B=20 all match
+generic serial solves with maxdiff0, identical iteration counts and passing
+true residuals (Jobs12037444/12037572/12037616/12037651); production library
+1579956 B sha `62cb57ab…`.  See `logs/v20261227095353.txt`.

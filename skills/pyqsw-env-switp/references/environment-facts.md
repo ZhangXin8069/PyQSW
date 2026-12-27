@@ -3168,3 +3168,23 @@
   12035083/12035159）。最终生产库 1579946B sha
   `57025ba4aad714220020f1e78fd0987c5bd1a4b28390d34fba2024778329dcc`
   （host456d376d/slavec577b882）。
+
+### 2026-12-27 — §4.E-2 plain/mixed multi-RHS tiling 实测（Jobs12037444/12037572/12037616/12037651）
+
+- `qsw_host.c` 改动仅 host 源码，可只编 `build/qsw_host_mrhs_tile.o` 重链临时库
+  `libpyqsw_qsw_mrhs_tile.so`，通过子 shell `export PYQSW_QSW_LIB=...; bsub ...`
+  提交（不要污染交互 screen shell 环境）；验证后 `\mv -f` 原子替换生产库。
+  正式网 sha：库 1579956B `62cb57ab…`、qsw_host.c `87e15591…`、qsw.py
+  `3d9971e0…`。
+- 探针 `probe_mrhs_tiling.py`（单 rank L8/L16，n_rhs=20，tile 0/8/1）与
+  `probe_mrhs_tiling_mpi.py`（L8 2/4-rank grid(2,1,1,1)/grid(2,2,1,1)，
+  n_rhs=18）；Python wrapper 成功返回 `None` 而非 0，判据须用 `st in (0,None)`。
+- 结果：c64/c128 plain 与 mixed 全部 maxdiff0、its 与 generic 相同、真残差
+  通过；L8 单 rank c64 generic468.74ms→batch tile0/8/1 321.80/293.55/464.29ms，
+  c128 generic736.46→586.13/517.49/723.49ms，mixed tile0/8/1
+  795.73/715.61/951.62ms；L8 2-rank c128 generic579.8→379.1/360.7/576.1ms、
+  c64 430.0→244.1/234.3/425.4ms；4-rank c128 559.5→324.7/318.6/549.4ms、
+  c64 422.2→205.0/205.6/417.0ms；L16 单 rank c64 generic4576.07→4282.75/
+  4176.00/4554.74ms、c128 9498.31→9384.04/9229.54/9421.81ms、mixed
+  11113.92/11194.80/10938.53ms。tile1 因逐 RHS 块开销接近 generic；tile8
+  在多数场景为最优/接近最优。
