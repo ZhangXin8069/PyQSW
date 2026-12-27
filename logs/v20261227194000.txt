@@ -1,0 +1,32 @@
+================================================================================
+时间: 2026-12-27 19:40 (v20261227194000)
+阶段: §4.F 收尾后 SW 随机 L8 门面回归（最新 Python 包）
+================================================================================
+- 目的：在 §4.F 公共接口/数值契约收尾（f9626d5/stab40）与 torch MPI 分布式
+  契约收尾（2cd5c1d/stab41）后，在 SW 计算节点复核顶层 PyQCU 兼容门面
+  qsw vs torch 的随机 L8 数值，确认 `_mpi_compat` sw_64 fallback、共享
+  `_mpi_roll` 上下文/API 类型替换未引入回归。
+
+- 运行环境经验：
+  * 首次 Job12063709（`-share_size 8192`）与 Job12063780（直接继承交互
+    screen shell 环境 export 后 bsub python3）均报
+    `malloc error, please check <<bsub: -cross size>> !!!!!! 8589934592`；
+  * 按 `skills/pyqsw-env-switp/references/environment-facts.md` 既有经验改为
+    compute-node wrapper `run_pyqcu_l8_facade.sh`：在作业内重新 source
+    `setenv-swpython` + `setenv-swpytorch`，导出 PYTHONPATH/SWDNN/SWT_BLACKLIST，
+    `unset PYQCU_PROCESS_GRID`，再执行 probe；提交 `-n 1 -cgsp 64
+    -share_size 2048`，Job12063853 成功。
+
+- Job12063853（`probe_pyqcu_facade_qsw.py`，随机 L8 8^3×16，single rank）：
+  * GAUSS_QSW sec=8.806 finite=True max=0.999963
+  * STOUT_DIFF max=8.892e-16（qsw vs torch，q/t 均 finite，max=0.999981）
+  * MATVEC_DIFF max=4.227e-14 rel=1.605e-15
+  * LAP_DIFF max=3.972e-15 rel=1.241e-16
+  * EIG qsw sec=1.511 eval=1.444693519458e-01 res=2.151e-07；
+    torch sec=2.332 eval=1.444693519458e-01 res=2.151e-07；
+    EIG_EVAL_DIFF 3.886e-16、VEC_DIFF 3.092e-15
+  * PROD_LOCAL_DIFF 0.000e+00；total=41.928s；FACADE_PROBE_DONE。
+  结果与 §4.F 原始 Job12052360 数值逐项一致，无回归。
+
+- 清理与状态：删除远程 pyqcu_l8_scripts.tar 临时包；队列无活跃作业；生产库
+  保持 sha `a5a3c1a8…`；本地 103 tests OK（1 skipped）；本地源码无改动。

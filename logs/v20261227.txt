@@ -1353,3 +1353,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   （基线14.852s）、prod_total181.671s（基线179.981s，+0.94%）、true_rel略变
   （max5.183e-9 vs5.289e-9）；E=4 使 8-lane v8 半空闲/带宽翻倍。已恢复生产
   库 sha `a5a3c1a8…` 与原门禁，不纳入代码；本地源码未改，103 tests OK。
+
+- 2026-12-27 19:40 §4.F 收尾后 SW 随机 L8 顶层门面回归（详见
+  logs/v20261227194000.txt）：Job12063853（compute-node wrapper 内 source
+  SWPyTorch 环境；直接继承交互 shell 环境触发 8GB cross malloc error）PASS：
+  GAUSS finite、STOUT_DIFF 8.892e-16、MATVEC_DIFF 4.227e-14/rel1.605e-15、
+  LAP_DIFF 3.972e-15/rel1.241e-16、EIG eval3.886e-16/vec3.092e-15
+  （qsw1.511s vs torch2.332s）、PROD0、total41.928s；与 Job12052360 逐项一致
+  无回归；生产库/本地源码未变，本地 103 tests OK。
