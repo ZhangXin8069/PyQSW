@@ -1,0 +1,18 @@
+================================================================================
+时间: 2026-12-27 09:19 (v20261227091900)
+阶段: L24 真实 gauge MG batch smoke（stab19 contract33/abatch4 库）
+================================================================================
+- 作业 Job12036624（6 rank 单节点 grid(3,1,1,2)，local(8,24,24,32)，
+  E=4，MG_COARSE_FACTOR=4 -> coarse(2,6,6,4)，mixed c128+c64 fine64，
+  n_rhs=2，restart=2，max_iter=2（smoke 非收敛门槛），nu_pre0/nu_post2，
+  coarse max_iter8 tol1e-16，MG_CACHE_SAVE=0 新鲜资产）：
+  * LIME load7.345–7.485s、compact2.23–2.25s、Stout2.868–3.019s、
+    Clover3.532–3.540s、cast1.152–1.166s；
+  * fresh null（nv3）77.185–77.223s/rank；tagged stencil **3.618–3.620s/rank**：
+    rank0 TAGGED_PROF `tag=0.017 fill=0.618 apply=1.643 contract=1.008
+    demux=0.011 abatch=4 compact=1/1`；
+  * batch wide MG solve 2.815–2.819s（per_src1.408–1.409s），st=0，
+    its[2,2]、conv[0,0]（max_iter=2 smoke 预期未收敛），
+    true_rel=8.506e-2/8.105e-2（各 rank 一致），finite=True，total105.36s。
+- 结论：stab19（contract33/abatch4）在 L24 真实 gauge 6-rank 上 setup/builder/
+  batch solve 全链路无错误、finite、各 rank 一致；无内存错误；无生产库改动。

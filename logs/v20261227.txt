@@ -782,3 +782,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   明确 KUPL 无 coarse-to-coarser operator builder、mg_levels>2 被命名
   ValueError 拒绝（仅验证 ABI wiring）；pyqsw C Legacy-MG levels>2 显式
   fail-closed 与之对齐；torch LegacyMultigrid 多级作为参考保留。
+
+- 2026-12-27 L24 真实 gauge 6-rank MG batch smoke（Job12036624，stab19）：
+  grid(3,1,1,2) E4 block4 n_rhs2 max_iter2；LIME load7.35–7.49s、Stout2.87–3.02s、
+  Clover3.53–3.54s、fresh null77.2s、stencil3.618–3.620s/rank（tag0.017、
+  fill0.618、apply1.643、contract1.008、demux0.011、abatch4）、solve2.815–2.819s、
+  st=0、its[2,2]、true_rel8.506e-2/8.105e-2、finite=True、各 rank 一致（max_iter2
+  smoke 未收敛预期）；无内存错误；详见 logs/v20261227091900.txt。

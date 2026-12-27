@@ -1330,3 +1330,4 @@
 - `v20261227075400.txt` — A4 tagged builder 批量 fill 试验（Job12033085）：fill0.111→0.104、stencil0.799-0.800 与0.800-0.806 基本中性（数值逐位同），已回退；生产库恢复541070f9（host b3544e40/slave96637023）。
 - `v20261227081500.txt` — B5 compact parity L16 标准尝试 Job12033419 因单 rank 全格点参考开销预计总 25–35min 而 bkill（x_p1 dist 238.78/238.81s finite，无 CASE 对比）；临时探针清理，生产库不变，记录后续优化参考策略。
 - `v20261227084700.txt` — A4 builder contract 批量12→33（33 runs 一次收缩）：L16非均匀 contract0.208→0.179-0.180（-13.6%）stencil0.800-0.806→0.780-0.790；L8 2-rank contract0.033→0.028（-15.2%）stencil0.151→0.146；c128 contract0.068→0.057（-16.2%）；数值逐位同基线；生产库1579946B sha57025ba4（host456d376d/slavec577b882）；Jobs12034992/12035083/12035159。
+- `v20261227091900.txt` — L24 真实 gauge 6-rank MG batch smoke（Job12036624，stab19）：stencil3.618–3.620s/rank（tag0.017/fill0.618/apply1.643/contract1.008/demux0.011）、solve2.815–2.819s、st0 finite ranks一致（max_iter2 smoke 未收敛预期）；无错误。
