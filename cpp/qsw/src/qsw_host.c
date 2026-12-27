@@ -1588,14 +1588,15 @@ static int spawn_dslash_soa_c64(const QswBase *b, int32_t parity,
 #endif
 }
 
-/* Multi-RHS QswHostV8 c64 Wilson dslash (8 RHS lanes; production Gy=Gz=1). */
+/* Multi-RHS QswHostV8 c64 Wilson dslash (8 RHS lanes; arbitrary 4D grids,
+ * phase1/p2 compact halo supported for Gy/Gz > 1). */
 static int spawn_dslash_v8_c64(const QswBase *b, int32_t parity,
                                int32_t dagger, void *out, const void *in)
 {
     QswDslashArgs args;
     int status;
-    if (b == 0 || b->dtype != QSW_LAT_C64 || b->grid[1] != 1 ||
-        b->grid[2] != 1 || b->dims[3] <= 0 || (b->dims[3] & 1))
+    if (b == 0 || b->dtype != QSW_LAT_C64 ||
+        b->dims[3] <= 0 || (b->dims[3] & 1))
         return QSW_STATUS_INVALID;
     fill_dslash_args(&args, b, parity, dagger, out, in);
     args.simd_v8 = 1;
@@ -16052,8 +16053,7 @@ static int clover_wide_mg_fgmres_batch_tile(
     /* v8 lanes process up to 8 RHS together; for non-uniform B<=2 the
      * lane padding overhead exceeds the fused transfer/smoother gain, so
      * the scalar batch path is selected there (measured L16 6-rank). */
-    use_v8 = (n_rhs <= 8 && b.grid[1] == 1 && b.grid[2] == 1 &&
-              getenv("PYQSW_MG_NO_V8") == 0 &&
+    use_v8 = (n_rhs <= 8 && getenv("PYQSW_MG_NO_V8") == 0 &&
               !(nonuniform && n_rhs <= 2)) ? 1 : 0;
     csize = sizeof(qsw_c128);
     fine_bytes = (size_t)fine_n * csize;

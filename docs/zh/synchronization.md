@@ -1580,3 +1580,16 @@
 > batch B=2（新 fused batch 路径）vs 单源 B=1 maxdiff=0.000e+00、
 > its[1,1]、rel1.02e-7/1.01e-7、finite=True、ok=True，最终库 sha
 > `b60743fd…`。
+
+> 2026-12-27 16:25 L32 v8 Gy/Gz 扩展 + 备选网格全验证
+> （`logs/v20261227162500.txt`）：`dslash_v8_p1/p2_c64` 补齐 Gy/Gz compact
+> halo，host/slave 解除 Gy=Gz=1 限制；L8 4-rank Gy=2 Job12055964、Gz=2
+> Job12056009 batch vs single maxdiff0/its[1,1]/rel1.01e-7/finite；L32
+> grid(4,2,2,3) 2-iter profile Job12056033 post2.474→1.155s、solve
+> 5.345→4.000s；全生产 point/MG 12 源 Job12056115 its/true_rel 逐项一致
+> （≤5.426e-9）、solve133.706s（-25.8% vs 无 v8 180.158s）、prod166.186s
+> （-21.3% vs 211.077s）、per11.142s、48/48 st0 finite，对 mixed point
+> 1.529×（prod）/1.692×（solve）；库 1588636B sha `a5a3c1a8…`。
+> 备选 grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) 全生产
+> Job12055593 solve156.634s/prod193.671s/48 rank st0 finite/true_rel
+> ≤5.745e-9，v8 后 slower，保留备选。

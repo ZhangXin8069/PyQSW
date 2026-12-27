@@ -1,0 +1,60 @@
+================================================================================
+时间: 2026-12-27 16:25 (v20261227162500)
+阶段: L32 非均匀 MG v8 Gy/Gz 扩展 + grid(16,1,1,3) 备选网格全验证
+================================================================================
+- 用户任务书持续推进（Monitor 自动任务）：在 batch fused Schur 优化基础上
+  继续降低 L32 非均匀 MG post-smoothing 成本并验证备选 grid。
+- 1) 备选网格 grid(16,1,1,3) 完整生产验证（Job12055593，48 核组，
+  Tparts[24,16,24]，local dims (2,32,32,24/16/24)，coarse factors (2,4,4,4)，
+  E=4 block4 nv3/nv_tol0.1/restart20/batch8+4/max_iter80/tol1e-8/
+  coarse_max8/coarse_tol1e-16，fresh cache，fy=1,fz=1 走既有 v8 路径）：
+  * setup：load13.373+compact0.743s（x=2 切片加载较慢）、stout1.673+
+    clover1.458s、null15.457s、stencil1.358s；
+  * its=[65,65,65,65,65,60,65,60,66,66,66,60]、conv全1、true_rel
+    ≤5.745e-9、solve_total156.634s、per_src13.053s、check11.502s、
+    prod_total193.671s、raw205.174s，48/48 rank st0 finite；
+  * 相对 grid(4,2,2,3) 无 v8 优化时（solve180.158/prod211.077）solve -13.1%、
+    prod -8.2%，但加载慢且 v8 优化后可被 grid(4,2,2,3) 反超，故保留为备选。
+- 2) v8 Gy/Gz 任意 4D halo 扩展（解决 grid(4,2,2,3) 不能启用 v8 的根因）：
+  * `cpp/qsw/src/qsw_simd_v8_ldm.h`：
+    - `dslash_v8_p1_c64` 增加 Gy/Gz 低面 compact 6-row pack 与高面 backward
+      hop pack，face layout 与 d=0 一致（y: [x][z][t2]，z: [x][y][t2]）；
+    - `dslash_v8_p2_c64` 移除 `Gy!=1||Gz!=1` 限制，空间 d 循环 gdim=Gx/Gy，
+      y 边界走 recv_fwd/bwd[1] expand+color_hop/add；z 方向 full-z/half-z
+      tile 在 Gz>1 时前向边界 recv_fwd[2] compact+color_hop、后向 recv_bwd[2]
+      compact+add，Gz==1 原路径逐字保留；内部相邻 hop 与 gauge 加载不变；
+  * `cpp/qsw/src/qsw_host.c`：`spawn_dslash_v8_c64` 取消 grid[1]/grid[2]==1
+    检查（host 端原本已按 4 方向分配/交换 halo）；wide-MG batch
+    `use_v8` 取消 Gy=Gz=1 条件（保留 n_rhs<=8、PYQSW_MG_NO_V8、
+    非均匀 B<=2 走 scalar 的既有策略）；注释更新；
+  * `cpp/qsw/src/qsw_slave.c`：`simd_v8` 分发只检查 dtype==c64，取消
+    grid[1]/grid[2]==1 检查；`qsw_simd_v8.h` 辅助未改。
+- 3) v8 实机验证（远端库 1588636B sha
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`）：
+  * L8 4-rank grid(2,2,1,1) Gy=2 Job12055964：mrhs Legacy-MG mixed c64 fine
+    mg_grid(2,2,2,2) 2 随机源；batch B=2 vs 单源 B=1 maxdiff=0.000e+00、
+    its[1,1]、rel1.01e-7/1.01e-7、finite、ok=True；
+  * L8 4-rank grid(2,1,2,1) Gz=2 Job12056009：maxdiff=0.000e+00、
+    its[1,1]、rel1.01e-7/1.00e-7、finite、ok=True；
+  * L32 48 核组 grid(4,2,2,3) 2-iter profile Job12056033：
+    post=1.155s（v8 前2.474s，-53.3%）、pre=0.064s、restrict=0.079s、
+    prolong=0.118s、coarse=0.478s、mat=0.174s、ortho=0.054s；
+    solve_total=4.000s（v8 前5.345s，-25.2%；初始6.033s，-33.7%）；
+    8 源 true_rel 与基线逐项一致，st0 finite；
+  * L32 point/MG 全 12 源生产验证 Job12056115（B=8+4，fresh）：
+    setup load7.189+compact0.745/stout4.184/clover1.295/null14.749/stencil1.343s；
+    its=[65,65,60,65,65,60,65,65,67,67,67,60] 与基线完全一致；
+    conv全1、true_rel=['2.155e-09','4.110e-09','5.426e-09','4.541e-09',
+    '3.739e-09','4.539e-09','3.401e-09','3.330e-09','4.202e-09','3.066e-09',
+    '4.644e-09','5.138e-09'] 与基线逐项完全一致；solve_total=133.706s、
+    per_src=11.142s、check=11.157s、prod_total=166.186s、raw=177.343s；
+    48/48 rank st0 finite；
+    对比 batch fused 无 v8（180.158/211.077）：solve -25.8%（1.347×）、
+    prod -21.3%（1.270×）；对比初始基线（217.645/249.540）：solve -38.6%
+    （1.628×）、prod -33.4%（1.50×）；对比 mixed point（solve226.216/
+    prod254.183）：solve 1.692×、prod 1.529× 优势。
+- 说明：L32 wall/laplace 场景本轮未复跑完整 12 源（配额限制），point/MG
+  12 源与 L8 Gy/Gz 已通过；grid(16,1,1,3) 备选全验证记录保留。
+- 验证/交付：本地 96 tests OK（1 skipped）；Sphinx en/zh -W rc=0；form audit
+  PASS、data 边界 rc=0、大文件闸门 PASS、`git diff --check` clean；已同步
+  AGENTS/docs/skills/任务书/日志索引；commit+tag stab34+push（origin/gitlab）。

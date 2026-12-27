@@ -3365,3 +3365,16 @@
   mixed c64 fine/mg_grid(2,2,2,2)/2 随机源，batch B=2 走新 batch fused
   Schur 路径、单源 B=1 逐源路径，maxdiff=0.000e+00、its[1,1]、
   rel1.02e-7/1.01e-7、finite=True、ok=True（最终库 sha b60743fd…）。
+
+- L32 v8 Gy/Gz 扩展（2026-12-27，Jobs12055964/12056009/12056033/12056115）：
+  `dslash_v8_p1/p2_c64` 补齐 Gy/Gz compact halo，host/slave 解除 Gy=Gz=1；
+  L8 4-rank Gy=2（grid(2,2,1,1)）与 Gz=2（grid(2,1,2,1)）batch vs single
+  maxdiff0/its[1,1]/rel1.01e-7/finite；L32 grid(4,2,2,3) 2-iter profile
+  post2.474→1.155s、solve5.345→4.000s；L32 point/MG 12 源 Job12056115
+  its/true_rel 逐项一致、solve133.706s、per11.142s、prod166.186s（48/48
+  st0 finite，对 mixed point 1.529×/1.692×），库 1588636B sha
+  `a5a3c1a8f66bde75ca62892660b577689c738b050d603a8cb39dc6fabbc19812`。
+- 备选网格 grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) 全生产
+  Job12055593：solve156.634s、prod193.671s、48/48 st0 finite、true_rel
+  ≤5.745e-9；setup load13.373+compact0.743/stout1.673/clover1.458/
+  null15.457/stencil1.358s；v8 后 grid(4,2,2,3)（166.186s）更快，保留备选。

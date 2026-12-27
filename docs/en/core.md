@@ -1161,3 +1161,21 @@ mg_grid(2,2,2,2), 2 random sources) Job12055290: batch B=2 (new fused batch
 path) vs single B=1 maxdiff=0.000e+00, its[1,1], rel1.02e-7/1.01e-7,
 finite=True, ok=True on final library sha `b60743fd...`; see
 `logs/v20261227160000.txt`.
+
+**L32 v8 Gy/Gz extension and MG production optimization (2026-12-27):**
+`cpp/qsw/src/qsw_simd_v8_ldm.h` added Gy/Gz compact halos to `dslash_v8_p1_c64`
+and `dslash_v8_p2_c64` (y face [x][z][t2], z face [x][y][t2], Gz>1 full-z/
+half-z boundary recv compact expand+color_hop/add while preserving Gz=1 paths);
+host `spawn_dslash_v8_c64`/wide-MG `use_v8` and slave dispatch no longer require
+Gy=Gz=1 (still n_rhs<=8, PYQSW_MG_NO_V8, nonuniform B<=2 scalar). L8 4-rank
+Gy=2 Job12055964 and Gz=2 Job12056009: batch B=2 vs single B=1 maxdiff=0,
+its[1,1], rel1.01e-7, finite. L32 grid(4,2,2,3) 2-iter profile Job12056033:
+post2.474->1.155s (-53.3%), solve5.345->4.000s; full L32 point/MG 12-source
+Job12056115 keeps identical iterations/true_rel (<=5.426e-9): solve133.706s
+(-25.8% vs no-v8 180.158s, -38.6% vs initial 217.645s), per11.142s,
+prod166.186s (-21.3% vs 211.077s, -33.4% vs 249.540s), 48/48 st0 finite;
+vs mixed point (prod254.183s/solve226.216s) advantage 1.529x/1.692x; remote
+library 1588636B sha `a5a3c1a8...`. Alternative grid(16,1,1,3)/
+Tparts[24,16,24]/factors(2,4,4,4) full production Job12055593: solve156.634s,
+prod193.671s, its/conv/true_rel (<=5.745e-9) pass, 48/48 st0 finite; now
+slower than v8 grid(4,2,2,3), kept as fallback. See `logs/v20261227162500.txt`.

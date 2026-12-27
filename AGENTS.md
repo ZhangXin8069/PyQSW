@@ -105,3 +105,10 @@ git ls-files -s -- refer/git-rep
 - 多 rank 门禁：L8 4-rank grid(2,2,1,1) qsw Legacy-MG `mrhs` batch B=2 vs
   单源 B=1 maxdiff0/its[1,1]/rel1.0e-7/finite（Job12055290，最终库
   `b60743fd…`）；详见 `logs/v20261227160000.txt`。
+
+- v8 Gy/Gz 任意 4D halo 扩展已完成（`cpp/qsw/src/qsw_simd_v8_ldm.h`,
+  `qsw_host.c`, `qsw_slave.c`）：L8 4-rank Gy=2/Gz=2 Job12055964/12056009
+  batch vs single maxdiff0；L32 point/MG 12 源 Job12056115 solve133.706s/
+  prod166.186s（较无 v8 -25.8%/-21.3%，对 mixed 1.529×）、48/48 st0 finite；
+  库 1588636B sha `a5a3c1a8…`；备选 grid(16,1,1,3) Job12055593
+  solve156.634s/prod193.671s 全通过但较慢；详见 `logs/v20261227162500.txt`。

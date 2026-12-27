@@ -500,7 +500,8 @@ static void dslash_v8_p1_c64(QswDslashArgs *a, int tid)
     const int gs_b = a->dagger ? 1 : -1;
     const int gs_f = -gs_b;
     const int64_t HS = a->half_sites;
-    const int Gx = a->grid[0], Gt = a->grid[3];
+    const int Gx = a->grid[0], Gy = a->grid[1], Gz = a->grid[2];
+    const int Gt = a->grid[3];
     const int64_t Fx = (int64_t)Y * Z * Ht;
     const int64_t Ft = (int64_t)X * Y * Z;
     const int sub3 = ((Z & 1) == 0);
@@ -559,6 +560,110 @@ static void dslash_v8_p1_c64(QswDslashArgs *a, int tid)
                      ldm_out, n, 0, 0, 0, n);
             if (qsw_dma_rows_put((void *)(br + pos), ldm_out,
                                  Fx, 6, n, 64) != 0) {
+                a->error = 1; return;
+            }
+        }
+    }
+    if (Gy > 1) {
+        int sign_y = (a->coord[1] == Gy - 1) ? a->phase[1] : 1;
+        const int64_t Fy = (int64_t)X * Z * Ht;
+        const int line = Z * Ht;
+        int span = span_cap < line ? span_cap : line;
+        int nchunk = (line + span - 1) / span;
+        int64_t task, total = (int64_t)X * nchunk;
+        if (span <= 0) { a->error = 2; return; }
+        for (task = tid; task < total; task += 64) {
+            int x = (int)(task / nchunk);
+            int ch = (int)(task % nchunk);
+            int pos = ch * span;
+            int n = (line - pos < span) ? (line - pos) : span;
+            int64_t low_base = ((int64_t)(x * Y) * Z) * Ht + pos;
+            int64_t face_off = (int64_t)x * line + pos;
+            qsw_v8 *fr = (qsw_v8 *)a->send_fwd[1];
+            if (qsw_dma_rows_get(ldm_src, (const void *)(in_v8 + low_base),
+                                 HS, 12, n, 64) != 0) {
+                a->error = 1; return;
+            }
+            v8_project_compact(ldm_out, ldm_src, n, n, 1, gs_f);
+            if (qsw_dma_rows_put((void *)(fr + face_off), ldm_out,
+                                 Fy, 6, n, 64) != 0) {
+                a->error = 1; return;
+            }
+        }
+        for (task = tid; task < total; task += 64) {
+            int x = (int)(task / nchunk);
+            int ch = (int)(task % nchunk);
+            int pos = ch * span;
+            int n = (line - pos < span) ? (line - pos) : span;
+            int64_t high_base = ((int64_t)(x * Y + (Y - 1)) * Z) * Ht + pos;
+            int64_t face_off = (int64_t)x * line + pos;
+            int64_t go = (int64_t)(source * 36 + 1) * HS + high_base;
+            qsw_v8 *br = (qsw_v8 *)a->send_bwd[1];
+            if (qsw_dma_rows_get(ldm_g, (const void *)(g_b + go),
+                                 4 * HS, 6, n, 8) != 0) {
+                a->error = 1; return;
+            }
+            if (!gauge_recon_ldm_c64(ldm_g, n) &&
+                qsw_dma_rows_get(ldm_g, (const void *)(g_b + go),
+                                 4 * HS, 9, n, 8) != 0) {
+                a->error = 1; return;
+            }
+            if (qsw_dma_rows_get(ldm_src, (const void *)(in_v8 + high_base),
+                                 HS, 12, n, 64) != 0) {
+                a->error = 1; return;
+            }
+            memset(ldm_out, 0, (size_t)(12 * n) * sizeof(qsw_v8));
+            qsw_vh64(ldm_src, n, ldm_g, n, 1, 1, gs_b, sign_y,
+                     ldm_out, n, 0, 0, 0, n);
+            if (qsw_dma_rows_put((void *)(br + face_off), ldm_out,
+                                 Fy, 6, n, 64) != 0) {
+                a->error = 1; return;
+            }
+        }
+    }
+    if (Gz > 1) {
+        int sign_z = (a->coord[2] == Gz - 1) ? a->phase[2] : 1;
+        const int64_t Fz = (int64_t)X * Y * Ht;
+        int nchunk = (Ht + span_cap - 1) / span_cap;
+        int64_t task, total = (int64_t)X * Y * nchunk;
+        for (task = tid; task < total; task += 64) {
+            int xy = (int)(task / nchunk);
+            int ch = (int)(task % nchunk);
+            int pos = ch * span_cap;
+            int n = (Ht - pos < span_cap) ? (Ht - pos) : span_cap;
+            int64_t low_base = ((int64_t)xy * Z) * Ht + pos;
+            int64_t high_base = ((int64_t)xy * Z + (Z - 1)) * Ht + pos;
+            int64_t face_off = (int64_t)xy * Ht + pos;
+            qsw_v8 *fr = (qsw_v8 *)a->send_fwd[2];
+            qsw_v8 *br = (qsw_v8 *)a->send_bwd[2];
+            int64_t go = (int64_t)(source * 36 + 2) * HS + high_base;
+            if (qsw_dma_rows_get(ldm_src, (const void *)(in_v8 + low_base),
+                                 HS, 12, n, 64) != 0) {
+                a->error = 1; return;
+            }
+            v8_project_compact(ldm_out, ldm_src, n, n, 2, gs_f);
+            if (qsw_dma_rows_put((void *)(fr + face_off), ldm_out,
+                                 Fz, 6, n, 64) != 0) {
+                a->error = 1; return;
+            }
+            if (qsw_dma_rows_get(ldm_g, (const void *)(g_b + go),
+                                 4 * HS, 6, n, 8) != 0) {
+                a->error = 1; return;
+            }
+            if (!gauge_recon_ldm_c64(ldm_g, n) &&
+                qsw_dma_rows_get(ldm_g, (const void *)(g_b + go),
+                                 4 * HS, 9, n, 8) != 0) {
+                a->error = 1; return;
+            }
+            if (qsw_dma_rows_get(ldm_src, (const void *)(in_v8 + high_base),
+                                 HS, 12, n, 64) != 0) {
+                a->error = 1; return;
+            }
+            memset(ldm_out, 0, (size_t)(12 * n) * sizeof(qsw_v8));
+            qsw_vh64(ldm_src, n, ldm_g, n, 2, 1, gs_b, sign_z,
+                     ldm_out, n, 0, 0, 0, n);
+            if (qsw_dma_rows_put((void *)(br + face_off), ldm_out,
+                                 Fz, 6, n, 64) != 0) {
                 a->error = 1; return;
             }
         }
@@ -729,7 +834,7 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
     int fuse_ok = (a->dtype == 2 && a->clover != 0 &&
                    (a->clover_fuse == 1 || a->clover_fuse == 3));
     int row_bytes = 1608 + (fuse_ok ? 576 : 0);
-    if (Ht <= 0 || Gy != 1 || Gz != 1) { a->error = 2; return; }
+    if (Ht <= 0) { a->error = 2; return; }
     if (X * Y > 64 && X * Y < 128) {
         int rr = X * Y - 64;
         if (rr > 0 && (64 % rr) == 0) {
@@ -826,7 +931,7 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
         for (d = 0; d < 2; ++d) {
             const int dim = (d == 0) ? X : Y;
             const int cur = (d == 0) ? x : y;
-            const int gdim = (d == 0) ? Gx : 1;
+            const int gdim = (d == 0) ? Gx : Gy;
             int n[2];
             n[0] = x; n[1] = y;
             if (cur + 1 < dim) {
@@ -844,7 +949,9 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
                 V8_SRC(nb_base, span);
                 V8_HOP(d, 0, gs_f, a->phase[d], 0, 0, 0, span);
             } else {
-                int64_t fb = ((int64_t)y * Z + z0) * Ht;
+                int64_t fb = (d == 0)
+                    ? ((int64_t)y * Z + z0) * Ht
+                    : ((int64_t)x * Z + z0) * Ht;
                 const qsw_v8 *fr = (const qsw_v8 *)a->recv_fwd[d];
                 V8_G(target * 36 + d, base_tile, span);
                 if (qsw_dma_rows_get(ldm_src, (const void *)(fr + fb),
@@ -871,7 +978,9 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
                 V8_SRC(nb_base, span);
                 V8_HOP(d, 1, gs_b, a->phase[d], 0, 0, 0, span);
             } else {
-                int64_t fb = ((int64_t)y * Z + z0) * Ht;
+                int64_t fb = (d == 0)
+                    ? ((int64_t)y * Z + z0) * Ht
+                    : ((int64_t)x * Z + z0) * Ht;
                 const qsw_v8 *fr = (const qsw_v8 *)a->recv_bwd[d];
                 if (qsw_dma_rows_get(ldm_src, (const void *)(fr + fb),
                                      face_sites[d], 6, span, 64) != 0) {
@@ -891,14 +1000,44 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
             if (s1 > 0)
                 qsw_vh64(ldm_src, span, ldm_g, span, 2, 0, gs_f, 1,
                          ldm_out, span, Ht, 0, 0, s1);
-            qsw_vh64(ldm_src, span, ldm_g, span, 2, 0, gs_f, a->phase[2],
-                     ldm_out, span, 0, off, off, Ht);
-            V8_G(source * 36 + 2, base_tile, span);
-            if (s1 > 0)
-                qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
-                         ldm_out, span, 0, 0, Ht, s1);
-            qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, a->phase[2],
-                     ldm_out, span, off, off, 0, Ht);
+            if (Gz > 1) {
+                const qsw_v8 *fr = (const qsw_v8 *)a->recv_fwd[2];
+                int64_t fidx = (int64_t)(x * Y + y) * Ht;
+                if (qsw_dma_rows_get(ldm_ext, (const void *)(fr + fidx),
+                                     face_sites[2], 6, Ht, 64) != 0) {
+                    a->error = 1; return;
+                }
+                v8_expand_compact(ldm_ext, ldm_ext, Ht, Ht, 2, gs_f);
+                v8_color_hop(ldm_ext, Ht, ldm_g, span, hp_fwd[2],
+                             ldm_out, span, 0, off, off, Ht);
+            } else {
+                qsw_vh64(ldm_src, span, ldm_g, span, 2, 0, gs_f,
+                         a->phase[2], ldm_out, span, 0, off, off, Ht);
+            }
+            if (Gz > 1) {
+                const qsw_v8 *rb = (const qsw_v8 *)a->recv_bwd[2];
+                int64_t fidx = (int64_t)(x * Y + y) * Ht;
+                int c;
+                V8_G(source * 36 + 2, base_tile, span);
+                if (s1 > 0)
+                    qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
+                             ldm_out, span, 0, 0, Ht, s1);
+                if (qsw_dma_rows_get(ldm_ext, (const void *)(rb + fidx),
+                                     face_sites[2], 6, Ht, 64) != 0) {
+                    a->error = 1; return;
+                }
+                v8_expand_compact(ldm_ext, ldm_ext, Ht, Ht, 2, gs_b);
+                for (c = 0; c < 12; ++c)
+                    v8_add_entries(ldm_out + (int64_t)c * span,
+                                   ldm_ext + (int64_t)c * Ht, Ht);
+            } else {
+                V8_G(source * 36 + 2, base_tile, span);
+                if (s1 > 0)
+                    qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
+                             ldm_out, span, 0, 0, Ht, s1);
+                qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b,
+                         a->phase[2], ldm_out, span, off, off, 0, Ht);
+            }
         } else {
             /* Half-z tile: also load the own source tile once so both z hops
              * reuse it (internal shifted slices) and the time hops can reuse
@@ -909,45 +1048,87 @@ static void dslash_v8_p2_c64(QswDslashArgs *a, int tid)
             if (s1 > 0)
                 qsw_vh64(ldm_src, span, ldm_g, span, 2, 0, gs_f, 1,
                          ldm_out, span, Ht, 0, 0, s1);
-            {
-                int64_t nb_base;
-                int sgn;
-                if (z0 + tile_tz < Z) {
-                    nb_base = (own_xy + z0 + tile_tz) * Ht;
-                    sgn = 1;
-                } else {
-                    nb_base = own_xy * Ht;
-                    sgn = a->phase[2];
-                }
+            if (z0 + tile_tz < Z) {
+                int64_t nb_base = (own_xy + z0 + tile_tz) * Ht;
                 if (qsw_dma_rows_get(ldm_ext,
                                      (const void *)(in_v8 + nb_base),
                                      HS, 12, Ht, 64) != 0) {
                     a->error = 1; return;
                 }
-                qsw_vh64(ldm_ext, Ht, ldm_g, span, 2, 0, gs_f, sgn,
+                qsw_vh64(ldm_ext, Ht, ldm_g, span, 2, 0, gs_f, 1,
                          ldm_out, span, 0, off, off, Ht);
-            }
-            V8_G(source * 36 + 2, base_tile, span);
-            if (s1 > 0)
-                qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
-                         ldm_out, span, 0, 0, Ht, s1);
-            {
-                int nb_z = z0 - 1;
-                int sgn = 1;
-                int64_t nb_base;
-                if (nb_z < 0) {
-                    nb_z = Z - 1;
-                    sgn = a->phase[2];
+            } else if (Gz > 1) {
+                const qsw_v8 *fr = (const qsw_v8 *)a->recv_fwd[2];
+                int64_t fidx = (int64_t)(x * Y + y) * Ht;
+                if (qsw_dma_rows_get(ldm_ext, (const void *)(fr + fidx),
+                                     face_sites[2], 6, Ht, 64) != 0) {
+                    a->error = 1; return;
                 }
-                nb_base = (own_xy + nb_z) * Ht;
-                V8_G(source * 36 + 2, nb_base, Ht);
+                v8_expand_compact(ldm_ext, ldm_ext, Ht, Ht, 2, gs_f);
+                v8_color_hop(ldm_ext, Ht, ldm_g, span, hp_fwd[2],
+                             ldm_out, span, 0, off, off, Ht);
+            } else {
+                int64_t nb_base = own_xy * Ht;
                 if (qsw_dma_rows_get(ldm_ext,
                                      (const void *)(in_v8 + nb_base),
                                      HS, 12, Ht, 64) != 0) {
                     a->error = 1; return;
                 }
-                qsw_vh64(ldm_ext, Ht, ldm_g, Ht, 2, 1, gs_b, sgn,
-                         ldm_out, span, 0, 0, 0, Ht);
+                qsw_vh64(ldm_ext, Ht, ldm_g, span, 2, 0, gs_f,
+                         a->phase[2], ldm_out, span, 0, off, off, Ht);
+            }
+            if (Gz > 1) {
+                if (s1 > 0) {
+                    V8_G(source * 36 + 2, base_tile, span);
+                    qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
+                             ldm_out, span, 0, 0, Ht, s1);
+                }
+                if (z0 > 0) {
+                    int64_t nb_base = (own_xy + z0 - 1) * Ht;
+                    V8_G(source * 36 + 2, nb_base, Ht);
+                    if (qsw_dma_rows_get(ldm_ext,
+                                         (const void *)(in_v8 + nb_base),
+                                         HS, 12, Ht, 64) != 0) {
+                        a->error = 1; return;
+                    }
+                    qsw_vh64(ldm_ext, Ht, ldm_g, Ht, 2, 1, gs_b, 1,
+                             ldm_out, span, 0, 0, 0, Ht);
+                } else {
+                    const qsw_v8 *rb = (const qsw_v8 *)a->recv_bwd[2];
+                    int64_t fidx = (int64_t)(x * Y + y) * Ht;
+                    int c;
+                    if (qsw_dma_rows_get(ldm_ext, (const void *)(rb + fidx),
+                                         face_sites[2], 6, Ht, 64) != 0) {
+                        a->error = 1; return;
+                    }
+                    v8_expand_compact(ldm_ext, ldm_ext, Ht, Ht, 2, gs_b);
+                    for (c = 0; c < 12; ++c)
+                        v8_add_entries(ldm_out + (int64_t)c * span,
+                                       ldm_ext + (int64_t)c * Ht, Ht);
+                }
+            } else {
+                V8_G(source * 36 + 2, base_tile, span);
+                if (s1 > 0)
+                    qsw_vh64(ldm_src, span, ldm_g, span, 2, 1, gs_b, 1,
+                             ldm_out, span, 0, 0, Ht, s1);
+                {
+                    int nb_z = z0 - 1;
+                    int sgn = 1;
+                    int64_t nb_base;
+                    if (nb_z < 0) {
+                        nb_z = Z - 1;
+                        sgn = a->phase[2];
+                    }
+                    nb_base = (own_xy + nb_z) * Ht;
+                    V8_G(source * 36 + 2, nb_base, Ht);
+                    if (qsw_dma_rows_get(ldm_ext,
+                                         (const void *)(in_v8 + nb_base),
+                                         HS, 12, Ht, 64) != 0) {
+                        a->error = 1; return;
+                    }
+                    qsw_vh64(ldm_ext, Ht, ldm_g, Ht, 2, 1, gs_b, sgn,
+                             ldm_out, span, 0, 0, 0, Ht);
+                }
             }
         }
         {

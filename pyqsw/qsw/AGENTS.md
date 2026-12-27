@@ -732,3 +732,15 @@
   facade（mixed c64 fine, mg_grid(2,2,2,2), 2 随机源）Job12055290 batch B=2
   vs 单源 B=1 maxdiff=0、its[1,1]、rel1.02e-7/1.01e-7、finite/ok=True
   （logs/v20261227160000.txt）。
+
+## 2026-12-27 — v8 Gy/Gz 扩展与 L32 MG 生产验证
+
+- `cpp/qsw/src/qsw_simd_v8_ldm.h` 支持任意 Gy/Gz 的 compact phase1/p2 halo，
+  host/slave 解除 Gy=Gz=1 限制；L8 4-rank Gy=2/Gz=2 Job12055964/12056009
+  batch vs single maxdiff0/its[1,1]/rel1e-7；L32 grid(4,2,2,3) post
+  2.474→1.155s、2-iter solve5.345→4.000s；全生产 point/MG 12 源
+  Job12056115 its/true_rel 与基线一致、solve133.706s/per11.142s/
+  prod166.186s（较无 v8 211.077s 1.270×；对 mixed point 1.529×），
+  48/48 st0 finite；库 sha `a5a3c1a8…`。备选 grid(16,1,1,3) 全验证
+  Job12055593 prod193.671s/solve156.634s，保留备选。详见
+  `logs/v20261227162500.txt`。

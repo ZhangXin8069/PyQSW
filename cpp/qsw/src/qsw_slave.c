@@ -1781,7 +1781,7 @@ void qsw_dslash_slave(void *argp)
     any_grid = (a->grid[0] > 1) || (a->grid[1] > 1) ||
                (a->grid[2] > 1) || (a->grid[3] > 1);
     if (a->simd_v8) {
-        if (a->dtype == 2 && a->grid[1] == 1 && a->grid[2] == 1) {
+        if (a->dtype == 2) {
             if (a->halo_phase == 1) dslash_v8_p1_c64(a, tid);
             else if (a->halo_phase == 0 || a->halo_phase == 2)
                 dslash_v8_p2_c64(a, tid);

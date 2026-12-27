@@ -1259,3 +1259,26 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   Job12054965 post2.474s/solve5.345s 同残差。备选 grid(16,1,1,3)/
   factors(2,4,4,4) Job12054767 2-iter solve4.462s（再 -16.2%），待全收敛验证。
   详见 `logs/v20261227155400.txt`。
+
+## 2026-12-27 — v8 Gy/Gz 任意 4D halo 扩展与 L32 v8 生产验证
+
+- `cpp/qsw/src/qsw_simd_v8_ldm.h`：`dslash_v8_p1_c64` 增 Gy/Gz compact 6-row
+  低面 pack/高面 backward hop；`dslash_v8_p2_c64` 解除 `Gy=Gz=1` 限制，
+  d 循环 `gdim=Gx/Gy`，z full-z/half-z tile 在 Gz>1 实现 recv compact
+  expand+color_hop/add（Gz=1 原路径保留）；`qsw_host.c` 取消
+  `spawn_dslash_v8_c64` 与 wide-MG batch `use_v8` 的 Gy/Gz=1 条件
+  （保留 `n_rhs<=8`、`PYQSW_MG_NO_V8`、非均匀 B<=2 scalar 策略）；
+  `qsw_slave.c` simd_v8 分发仅检查 c64。
+- 验证（库 1588636B sha `a5a3c1a8…`）：L8 4-rank Gy=2 Job12055964 与
+  Gz=2 Job12056009 均 batch B=2 vs 单源 B=1 maxdiff0/its[1,1]/
+  rel~1.01e-7/finite；L32 grid(4,2,2,3) 2-iter profile Job12056033
+  post2.474→1.155s（-53.3%）、solve5.345→4.000s；L32 point/MG 12 源
+  Job12056115 setup load7.189+0.745/stout4.184/clover1.295/null14.749/
+  stencil1.343s；its/true_rel 与基线逐项一致（≤5.426e-9）、solve
+  133.706s（较无 v8 180.158s -25.8%，较初版217.645s -38.6%）、
+  per11.142s、prod166.186s（较无 v8 211.077s -21.3%，较初版249.540s
+  -33.4%）、48/48 st0 finite；对 mixed point（prod254.183s）1.529×。
+- 备选 grid(16,1,1,3)/Tparts[24,16,24]/factors(2,4,4,4) 全生产
+  Job12055593：its/conv/true_rel（≤5.745e-9）通过、solve156.634s、
+  prod193.671s、48/48 st0 finite；v8 后 grid(4,2,2,3) 更快，保留备选。
+  详见 `logs/v20261227162500.txt`。

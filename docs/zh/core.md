@@ -908,3 +908,20 @@ grid(2,2,1,1) qsw Legacy-MG mrhs facade（mixed c64 fine, mg_grid(2,2,2,2),
 2 随机源）Job12055290：batch B=2（新 fused batch 路径）vs 单源 B=1
 maxdiff=0.000e+00、its[1,1]、rel1.02e-7/1.01e-7、finite=True、ok=True，
 最终库 sha `b60743fd…`；详见 `logs/v20261227160000.txt`。
+
+**L32 v8 Gy/Gz 扩展与 MG 生产优化（2026-12-27）：** `cpp/qsw/src/qsw_simd_v8_ldm.h`
+为 `dslash_v8_p1_c64`/`dslash_v8_p2_c64` 补齐 Gy/Gz compact halo（y face
+[x][z][t2]、z face [x][y][t2]，Gz>1 full-z/half-z 边界 recv compact
+expand+color_hop/add，Gz=1 原路径保留），host `spawn_dslash_v8_c64` / wide-MG
+`use_v8` 与 slave 分发解除 `Gy=Gz=1` 限制（保留 n_rhs<=8、非均匀 B<=2 scalar）。
+L8 4-rank Gy=2 Job12055964、Gz=2 Job12056009 均 batch B=2 vs single B=1
+maxdiff=0/its[1,1]/rel1.01e-7/finite；L32 grid(4,2,2,3) 2-iter profile
+Job12056033 post2.474→1.155s（-53.3%）、solve5.345→4.000s；L32 point/MG
+全 12 源 Job12056115 its/true_rel 与基线逐项一致（≤5.426e-9）、solve133.706s
+（较无 v8 180.158s -25.8%，较初版217.645s -38.6%）、per11.142s、
+prod166.186s（较无 v8 211.077s -21.3%，较初版249.540s -33.4%），48/48
+st0 finite；对 mixed point（prod254.183s/solve226.216s）优势 1.529×/1.692×；
+远端库 1588636B sha `a5a3c1a8…`。备选网格 grid(16,1,1,3)/Tparts[24,16,24]/
+factors(2,4,4,4) 全生产 Job12055593：solve156.634s、prod193.671s、
+its/conv/true_rel（≤5.745e-9）通过、48/48 st0 finite；v8 后
+grid(4,2,2,3) 更快，备选保留。详见 `logs/v20261227162500.txt`。
