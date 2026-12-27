@@ -1599,7 +1599,7 @@
 > true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%）、
 > per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%）、
 > raw169.722s，48/48 st0 finite；对 mixed wall 1.553×/1.748×；库 sha
-> `a5a3c1a8…`；L32 laplace/MG v8 未复测。
+> `a5a3c1a8…`；L32 laplace/MG v8 复测见后续 Job12061681。
 
 > 2026-12-27 17:12 PyQCU CLI/self-test 接口补齐（`logs/v20261227171200.txt`）：
 > 新增 `pyqsw/_selftest.py`（torch/qsw 层独立残差、lattice/MPI/rank 契约、

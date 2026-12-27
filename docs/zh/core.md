@@ -934,7 +934,7 @@ true_rel 逐项一致（max7.898e-9）；solve126.298s（基线208.052s，-39.3%
 1.647×）、per10.525s、check10.932s、prod158.790s（基线242.198s，-34.4%，
 1.525×）、raw169.722s，48/48 st0 finite；对 mixed wall 基线
 （prod246.625s/solve220.841s）1.553×/1.748×。L32 laplace/MG v8 全 12 源
-尚未复测；详见 `logs/v20261227164100.txt`。
+复测见下段（Job12061681）；详见 `logs/v20261227164100.txt`。
 
 **PyQCU CLI 与安装自检补齐（2026-12-27）：** 新增 `pyqsw/_selftest.py`：
 `torch` 层（CPU 4^4 独立全算子残差）与 `qsw` 层（SW 原生 c64 Gauss/Clover/

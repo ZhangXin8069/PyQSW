@@ -1188,7 +1188,8 @@ conv all 1, true_rel identical item-by-item (max7.898e-9); solve126.298s
 (baseline208.052s, -39.3%, 1.647x), per10.525s, check10.932s, prod158.790s
 (baseline242.198s, -34.4%, 1.525x), raw169.722s, 48/48 st0 finite; vs mixed
 wall baseline (prod246.625s/solve220.841s) 1.553x/1.748x. L32 laplace/MG v8
-full 12-source rerun remains pending; see `logs/v20261227164100.txt`.
+full 12-source rerun is closed in the next section (Job12061681); see
+`logs/v20261227164100.txt`.
 
 **PyQCU CLI and installation self-test completion (2026-12-27):** Added
 `pyqsw/_selftest.py` with a `torch` layer (CPU 4^4 independent full-operator

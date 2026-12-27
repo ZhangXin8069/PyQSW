@@ -1822,7 +1822,7 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > solve126.298s (-39.3% vs 208.052s), per10.525s, check10.932s, prod158.790s
 > (-34.4% vs 242.198s), raw169.722s, 48/48 st0 finite; vs mixed wall
 > 1.553x/1.748x; library sha `a5a3c1a8...`; L32 laplace/MG v8 full rerun
-> remains pending.
+> closed later in Job12061681.
 
 > 2026-12-27 17:12 PyQCU CLI/self-test interface completion
 > (`logs/v20261227171200.txt`): added `pyqsw/_selftest.py` (torch/qsw layers
