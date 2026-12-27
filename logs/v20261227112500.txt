@@ -1,0 +1,28 @@
+================================================================================
+时间: 2026-12-27 11:25 (v20261227112500)
+阶段: L16 单 rank MG batch 性能闭合——单 rank coarse 改用原生逐 RHS 粗层求解
+================================================================================
+- 诊断（Job12041388 / 12041636）：L16 16^3×32 单 rank E4 mixed B=8 宽 MG
+  batch 19.27s 中 coarse=11.93s（占 62%），v8/scalar 差异仅 6.4%；瓶颈为
+  uniform coarse 的 host replicated 标量批量 matvec（MPE 标量 138M flops/
+  matvec + 缓存流）。
+- 负结果（Job12041956，已回退）：把 `coarse_rep_matvec_c64` 改为 RHS 外层
+  提升 c 连续写/frm 缓存局部性，coarse 反而 11.93→16.76s、总 19.27→24.11s
+  （-25% 性能），已从源码回退（当前源码仅保留正向改动）。
+- 正结果（Job12042268 / 12042345）：`applyMultigridACoarseSolveBatchQsw`
+  增加 `nranks == 1` 分支：单 rank uniform coarse 逐 RHS 调用原生 64 从核
+  LDM/DMA宽粗层 BiCGStab `applyMultigridACoarseSolveQsw`（与 multi-rank 路径
+  独立，多 rank 行为不变）。
+  * L16 单 rank B=8（Job12042268）：coarse 11.928→**0.148s（80.6×）**，
+    batch 总 19.27→**7.51s（2.57×）**，its2、rel_max 1.690e-14→1.695e-14
+    （全算子真残差），per-RHS 0.94s（已优于单源参考 1.24s/RHS，约 1.32×）。
+  * L8 单 rank n_rhs=18（Job12042345）：Legacy tile0/8/1=1.55/0.89/2.59s
+    （旧1.72/1.08/2.93s）、直接 batch default/env8=1.11/0.86s
+    （旧1.30/1.05s），vs_single≈2.1e-14、true_rel≈1.71e-14、maxdiff0、
+    conv全部 ok=True。
+- 生产库切换：**1588537 B** sha256
+  `61159d35e0b709eed6fe95122d98e17ffb71c5966f12bfaf86e9f95874db20f1`
+  （`qsw_host.c` sha `fe777641…edf8`）；远端临时构建/probe/日志已清理。
+- 剩余 §4.E 未闭合项：非均匀 coarse 默认逐 RHS 原生（host fused opt-in）、
+  Legacy-MG levels>2/非FGMRES outer fail-closed、facade coarse_assets/上游差分
+  补全。

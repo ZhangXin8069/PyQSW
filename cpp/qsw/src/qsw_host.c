@@ -8088,6 +8088,26 @@ static int applyMultigridACoarseSolveBatchQsw(
     if (cache->rank_vol[myrank] != vol ||
         cache->rank_elems[myrank] != rank_elems)
         return QSW_STATUS_INTERNAL;
+    if (nranks == 1) {
+        /* Single-rank uniform coarse blocks: use the native wide coarse
+         * BiCGStab per RHS (64-slave LDM/DMA kernel) instead of the scalar
+         * host replicated batch matvec, which dominates at larger coarse
+         * volumes (L16 E4: host replicated ~12s vs ~0.15s native per-RHS). */
+        size_t per_rhs = (size_t)E * (size_t)vol * sizeof(qsw_c64);
+        int max_it = 0;
+        for (rr = 0; rr < n_rhs; ++rr) {
+            long long xo = (long long)(intptr_t)(
+                (char *)(intptr_t)x_out_batch + (size_t)rr * per_rhs);
+            long long bi = (long long)(intptr_t)(
+                (char *)(intptr_t)b_in_batch + (size_t)rr * per_rhs);
+            int it_r = applyMultigridACoarseSolveQsw(
+                xo, bi, sitting, hop_nn, hop_diag, set_ptrs, params,
+                max_iter, tol);
+            if (it_r > max_it) max_it = it_r;
+        }
+        if (out_it) *out_it = max_it;
+        return QSW_STATUS_OK;
+    }
     if (nonuniform) {
         const char *he = getenv("PYQSW_MG_COARSE_HOST_NONUNIFORM");
         int host_nonuniform = he != 0 && he[0] != '\0' && he[0] != '0';

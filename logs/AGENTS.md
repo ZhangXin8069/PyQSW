@@ -1343,3 +1343,5 @@
 - `v20261227110000.txt` — §4.E-5 ABI 行为面审计：补齐 3 个缺失头文件声明后 header QSW_API 64 == ctypes _SIGNATURES 64；逐组审计 Init/End/Wilson/Clover/multi-RHS/MG/Legacy-MG/Strict(N/A)/扩展/CUDA(N/A) 行为与 fail-closed 口径，列出未闭合项（非均匀默认 fused、levels>2/非FGMRES outer、facade coarse_assets/上游差分、L16 batch 性能）；无二进制变更（1588533B sha43568ff3）。
 
 - `v20261227110700.txt` — L16 单 rank MG batch 性能诊断 Job12041388：B=8 v8 19.22s vs scalar 20.54s（its2、rel≈1.69e-14、maxdiff1.07e-12），确认 batch 慢于单源参考 1.24s/RHS 非 v8 且疑为 host replicated coarse；生产库不变。
+
+- `v20261227112500.txt` — L16 单 rank MG batch 性能闭合：单 rank uniform coarse 改走原生逐 RHS `applyMultigridACoarseSolveQsw`，coarse 11.93→0.148s（80.6×）、batch 19.27→7.51s（2.57×，per-RHS0.94s 优于单源1.24s）；L8 B=18 全项 PASS；负结果 RHS 外层循环重排 16.76s 已回退；生产库 1588537B sha61159d35（host fe777641）；Jobs12041388/12041636/12041956/12042268/12042345。

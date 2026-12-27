@@ -101,8 +101,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 预览版本：`0.1.0`；`python3 -m build --sdist` 成功，`dist/pyqsw-0.1.0.tar.gz`
   包含 `pyqsw/tools/{__init__.py,_legacy_mg_cache.py}`，`twine check` PASSED；
   未发布 PyPI/RTD（无用户授权）。
-- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1588533 B**，sha256
-  `43568ff3a20b2ab3026f8a927357a3e168bd8865f48a20f9032e4beedcc3d347`
+- 远程 SW 生产库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` **1588537 B**，sha256
+  `61159d35e0b709eed6fe95122d98e17ffb71c5966f12bfaf86e9f95874db20f1`
   （含前述全部功能 + 非均匀 wide-MG fused batch/coarse 早停/逐 RHS 原生 coarse
   与 uniform batch coarse tol 早停 + tagged builder 批量 S 应用/contract 批量33
   + plain/mixed/MG MultiRhs/wide-MG batch 任意 n_rhs 与 `rhs_tile` 分块
@@ -111,7 +111,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   multi-RHS 默认 lockstep，`PYQSW_MRHS_C64_BATCH=0`/`PYQSW_MRHS_C128_BATCH=0`
   回退 generic + plain c64/c128 warm-start 批量/零迭代冻结 + `PYQCU_CLOVER_BISTABCG_MIXED`/
   `PYQCU_MG_FINE64`/`PYQCU_MG_COARSE_C64` 兼容 env 别名）；对应源码 `qsw_host.c`
-  `afe8c28383202b8747490994351a091ffff1ba249319fc1a5f684ccacaff5b84`、
+  `fe777641df9950fe0b2db073a4a85334cf50dfb6b9c4b386cd27fc51d868edf8`、
   `qsw_slave.c` `c577b882f86aa8aaa4af71c5145dbd116345a0bec35e63b327d3c3ad4b445346`、
   `qsw_dslash_batch_ldm.h` `a455e9a21acc9a8fcd4b0b8f877014fc823482419e73a0e7e0f8ed0c42efbc19`、
   `qsw_dslash_batch_ldm_c128.h` `3c17ba3cc1db5604f2adfaeaee99d9b112bf6c6509597cfd1d7f19120b046231`、
@@ -467,9 +467,14 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
        12040100/12040412）；生产库 1588533B sha 43568ff3；详见
        logs/v20261227105500.txt。cuda fused 本身 cold-start only，MG fused
        warm 保持 fail-closed，pyqsw plain warm 批量为功能超集。
+     - **2026-12-27 已完成（L16 单 rank MG batch 性能）**：单 rank uniform
+       coarse 改为原生逐 RHS `applyMultigridACoarseSolveQsw`（多 rank 不变）：
+       L16 B8 coarse 11.93→0.148s（80.6×）、batch 19.27→7.51s（2.57×，per-RHS
+       0.94s 优于单源1.24s）；L8 B18 全 PASS；负结果循环重排16.76s已回退
+       （Jobs12041956/12042268/12042345）；生产库1588537B sha61159d35；详见
+       logs/v20261227112500.txt。
      - 待续：非均匀 coarse 全 RHS fused（当前默认逐 RHS 原生，host replicated
-       全 RHS fused opt-in）与 active mask/收敛冻结逐路径审计、L16 单 rank MG
-       batch 性能优化。
+       全 RHS fused opt-in）与 active mask/收敛冻结逐路径审计。
   3. **混合精度全功能对齐**：cuda-qcu c128+c64 fused multi-RHS（c64 mirror/
      Krylov + c128 reliable-update true-residual batch、tile 分组、Legacy-MG
      mixed coarse）目前 pyqsw 为 `PYQSW_CLOVER_MIXED=1`/`PYQSW_MG_FINE64=1`
@@ -952,3 +957,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   B=8 E4 mixed tile8 v8 19.22s vs scalar20.54s（its2/rel1.69e-14/maxdiff1.07e-12），
   排除 v8 原因；batch 慢于单源 1.24s/RHS 疑为 uniform coarse host replicated
   matvec；详见 logs/v20261227110700.txt。
+
+- 2026-12-27 L16 单 rank MG batch 性能闭合：单 rank uniform coarse 改原生逐 RHS
+  `applyMultigridACoarseSolveQsw`（多 rank 不变），coarse 11.93→0.148s（80.6×）、
+  batch 19.27→7.51s（2.57×）、L8 B18 全 PASS；RHS 外层循环重排负结果16.76s
+  已回退；生产库1588537B sha61159d35（host fe777641）；详见
+  logs/v20261227112500.txt。

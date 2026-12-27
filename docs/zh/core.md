@@ -779,3 +779,13 @@ fused host 路径 opt-in）、Legacy-MG levels>2/非 FGMRES 外循环未实现�
 上游 KUPL 亦拒绝 levels>2）、facade coarse_assets/torch 部分组合 fail-closed、
 L16 单 rank MG batch 性能待优化。无生产库二进制变更（1588533 B sha
 `43568ff3…`）。详见 `logs/v20261227110000.txt`。
+
+**L16 单 rank MG batch 粗层优化（2026-12-27）：** profile 显示 L16 单 rank E4
+mixed B=8 batch 19.27s 中 host replicated coarse 占 11.93s（62%）；将 RHS 提到
+coarse matvec 外层的重排导致 16.76s 退化并已回退。最终在
+`applyMultigridACoarseSolveBatchQsw` 增加 `nranks==1` 分支：单 rank uniform
+coarse 逐 RHS 调用原生 64 从核 LDM/DMA 宽粗层 BiCGStab（多 rank 路径不变）。
+L16 单 rank B=8 coarse 11.93→**0.148s（80.6×）**、batch 19.27→**7.51s
+（2.57×）**、per-RHS 0.94s 优于单源 1.24s；L8 B=18 Legacy tile0/8/1=
+1.55/0.89/2.59s、batch default/env8=1.11/0.86s，true_rel≈1.7e-14、maxdiff0。
+生产库 1588537 B sha `61159d35…`。详见 `logs/v20261227112500.txt`。

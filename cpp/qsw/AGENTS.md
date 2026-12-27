@@ -1211,3 +1211,14 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   L8 c64 8→5/c1289→7，L16 c64 7→5/c12810→7，零迭代初值 its 全0，alias
   maxdiff0（Jobs12040100/12040412）；生产库 1588533B sha `43568ff3…`
   （host `afe8c283…`）；详见 `logs/v20261227105500.txt`。
+
+## 2026-12-27 — L16 单 rank MG batch 粗层改用原生逐 RHS
+
+- 诊断：L16 E4 mixed B=8 batch19.27s 中 host replicated coarse=11.93s；
+  RHS 外层重排 `coarse_rep_matvec_c64` 退化到16.76s，已回退。
+- `applyMultigridACoarseSolveBatchQsw` 增 `nranks==1` 分支：单 rank uniform
+  coarse 逐 RHS 调用原生 `applyMultigridACoarseSolveQsw`（64 从核 LDM/DMA），
+  多 rank 路径不变。L16 B8 coarse 11.93→0.148s、batch19.27→7.51s；
+  L8 B18 Legacy tile0/8/1=1.55/0.89/2.59s、batch1.11/0.86s 全 PASS。
+  生产库 1588537B sha `61159d35…`（host `fe777641…`）；详见
+  `logs/v20261227112500.txt`。

@@ -1491,3 +1491,10 @@
 > 默认逐 RHS 原生、levels>2/非FGMRES outer、facade coarse_assets/上游差分、
 > L16 batch 性能）。无二进制变更（1588533B sha `43568ff3…`）；详见
 > `logs/v20261227110000.txt`。
+
+> 2026-12-27 L16 单 rank MG batch 粗层闭合（Jobs12041388/12041636/12041956/
+> 12042268/12042345）：单 rank uniform coarse 改原生逐 RHS BiCGStab（多 rank
+> 不变），coarse 11.93→0.148s（80.6×）、batch 19.27→7.51s（2.57×，per-RHS
+> 0.94s 优于单源1.24s）；L8 B=18 全 PASS；循环重排负结果16.76s已回退。生产库
+> 1588537B sha `61159d35…`（host `fe777641…`）；详见
+> `logs/v20261227112500.txt`。

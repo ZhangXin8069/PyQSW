@@ -3242,3 +3242,11 @@
   L16 单 rank batch 较单源参考 ~1.24s/RHS 慢约 2× 与 v8 无关，疑为
   uniform coarse host replicated batch matvec 在 coarse=16384/rhs 下开销大；
   后续可评估原生逐 RHS coarse 或优化 host matvec。
+
+### 2026-12-27 — L16 单 rank MG batch 粗层原生切换（Jobs12041636/12041956/12042268/12042345）
+
+- L16 单 rank E4 mixed B=8 profile：coarse 11.928s/总19.27s；RHS 外层 matvec
+  重排负结果 coarse16.761s/总24.11s 已回退。
+- `nranks==1` 时 uniform coarse 逐 RHS 原生 wide coarse BiCGStab：coarse
+  0.148s（80.6×）、总7.51s（2.57×）、rel1.695e-14；L8 B18 Legacy tile0/8/1
+  1.55/0.89/2.59s、batch1.11/0.86s 全 PASS。生产库1588537B sha61159d35。

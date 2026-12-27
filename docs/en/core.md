@@ -1012,3 +1012,14 @@ Legacy-MG levels>2/non-FGMRES outer algorithms not implemented and fail closed
 fail closed, and L16 single-rank MG batch performance remains to optimize.
 No production binary change (1588533 B sha `43568ff3…`).  See
 `logs/v20261227110000.txt`.
+
+**L16 single-rank MG batch coarse optimization (2026-12-27):** profiling showed
+the host replicated coarse solve took 11.93s of 19.27s for L16 E4 mixed B=8;
+reordering `coarse_rep_matvec_c64` by RHS regressed coarse to 16.76s and was
+reverted.  `applyMultigridACoarseSolveBatchQsw` now has an `nranks == 1`
+branch calling the native 64-slave LDM/DMA wide coarse BiCGStab per RHS
+(multi-rank unchanged).  L16 single-rank B=8 coarse 11.93 -> **0.148s
+(80.6x)**, batch 19.27 -> **7.51s (2.57x)**, per-RHS 0.94s beating the
+single-source 1.24s; L8 B=18 Legacy tile0/8/1 = 1.55/0.89/2.59s and batch
+default/env8 = 1.11/0.86s with true_rel≈1.7e-14, maxdiff0.  Production library
+1588537 B sha `61159d35…`.  See `logs/v20261227112500.txt`.

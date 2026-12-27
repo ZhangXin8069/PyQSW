@@ -1706,3 +1706,10 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > default, levels>2/non-FGMRES outer, facade coarse_assets/upstream diffs,
 > L16 batch performance).  No binary change (1588533 B sha `43568ff3…`); see
 > `logs/v20261227110000.txt`.
+
+> 2026-12-27 L16 single-rank MG batch coarse closure (Jobs12041388/12041636/
+> 12041956/12042268/12042345): single-rank uniform coarse uses native per-RHS
+> BiCGStab (multi-rank unchanged), coarse 11.93 -> 0.148s (80.6x), batch
+> 19.27 -> 7.51s (2.57x, per-RHS 0.94s beats single 1.24s); L8 B=18 all PASS;
+> loop-reorder negative result 16.76s reverted.  Production library 1588537 B
+> sha `61159d35…` (host `fe777641…`); see `logs/v20261227112500.txt`.
