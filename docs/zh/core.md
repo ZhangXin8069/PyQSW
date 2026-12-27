@@ -802,3 +802,10 @@ levels=3 tiny 单测，本地 89 tests OK（1 skipped）；SW 生产库不变
 非连续、solver/levels 冲突、非法 backend、边界相位）逐项比较 pyqsw 与上游
 facade：有效属性一致、非法输入均抛同类异常。本地 90 tests OK（1 skipped）；
 无 SW 生产库改动。详见 `logs/v20261227114000.txt`。
+
+**torch facade levels=1 `support_parity`（2026-12-27）：** non-mixed 且
+`support_parity=True`（含 levels=1）现路由到 `LegacyMultigrid`（透传
+max_level/dof/support_parity，与上游 torch mrhs 一致）；`mixed_precision=True`
+组合按上游要求校验 `solver='bicgstab'`/`levels=1`/`support_parity=False` 否则
+ValueError fail-closed。新增测试；本地 91 tests OK（1 skipped）；SW 生产库不变
+（1588537 B sha `61159d35…`）。详见 `logs/v20261227114500.txt`。

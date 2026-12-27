@@ -624,13 +624,20 @@ class _TorchAdapter:
         self.u0_tensor = torch.tensor([self.u_0], dtype=real_dtype)
         self.levels = owner.levels
         self.mg = None
+        if owner.mixed_precision and (
+                owner.solver != "bicgstab" or owner.levels != 1
+                or owner.support_parity):
+            raise ValueError(
+                "mixed_precision standalone BiCGStab requires "
+                "solver='bicgstab' (levels=1) and support_parity=False")
         clover = self.tb.make_clover(
             self.gauge, kappa=self.kappa, u_0=self.u_0,
             support_parallel=(math.prod(grid) > 1), verbose=False,
             csw=float(owner.csw))
         self.clover = clover
         self._ops: dict[str, Any] = {}
-        if owner.solver == "multigrid":
+        self.use_mg = (owner.solver == "multigrid") or owner.support_parity
+        if self.use_mg:
             self.mg = self.tb.LegacyMultigrid(
                 dtype_list=[self.gauge.dtype] * int(owner.levels),
                 device_list=[self.gauge.device] * int(owner.levels),
@@ -653,9 +660,6 @@ class _TorchAdapter:
             if owner.outer != "bicgstab":
                 raise ValueError(
                     "levels=1 torch backend requires outer='bicgstab'")
-            if owner.support_parity:
-                raise NotImplementedError(
-                    "levels=1 torch facade support_parity=True is unsupported")
         self._closed = False
 
     def _operator(self, dtype: Any) -> Any:

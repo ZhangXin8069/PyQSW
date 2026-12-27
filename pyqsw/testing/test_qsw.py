@@ -4649,6 +4649,14 @@ class TestQswMrhsFacadeTorch(unittest.TestCase):
             mixed_precision=True)
         with self.assertRaises(ValueError):
             m.init()
+        outs2, g2, srcs2, shape2 = self._problem(nsrc=1)
+        m2 = MRHS().give(
+            outs2, g2, shape2, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs2, mrhs_batch=1,
+            backend="torch", solver="bicgstab", levels=1,
+            support_parity=True, mixed_precision=True)
+        with self.assertRaises(ValueError):
+            m2.init()
 
     def test_torch_backend_legacy_mg_levels3_tiny(self):
         from pyqsw.qsw.mrhs import MRHS
@@ -4661,6 +4669,23 @@ class TestQswMrhsFacadeTorch(unittest.TestCase):
             min_size=2, mass=0.1, csw=0.0, atol=1e-2, max_iter=3)
         m.init()
         self.assertEqual(m._solver.mg.max_level, 3)
+        m.run()
+        row = m.last_report["sources"][0]
+        self.assertIsNotNone(row["relative_residual"])
+        self.assertTrue(bool(np.all(np.isfinite(outs[0]))))
+        m.end()
+
+    def test_torch_backend_support_parity_levels1(self):
+        from pyqsw.qsw.mrhs import MRHS
+        outs, g, srcs, shape = self._problem(nsrc=1)
+        m = MRHS().give(
+            outs, g, shape, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=srcs, mrhs_batch=1,
+            backend="torch", solver="bicgstab", levels=1,
+            support_parity=True, mass=0.1, csw=0.0, atol=1e-2,
+            max_iter=3, min_size=2, dof=(12, 2))
+        m.init()
+        self.assertIsNotNone(m._solver.mg)
         m.run()
         row = m.last_report["sources"][0]
         self.assertIsNotNone(row["relative_residual"])

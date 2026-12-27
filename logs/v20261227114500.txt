@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-27 11:45 (v20261227114500)
+阶段: §4.E 未闭合项推进——torch facade levels=1 support_parity 支持
+================================================================================
+- 上游对照：上游 torch mrhs 的 solver=bicgstab/levels=1/support_parity=True
+  走 LegacyMultigrid（已实测本地可用）；mixed_precision=True 时上游要求
+  solver=bicgstab、levels=1、support_parity=False，否则 ValueError。
+- 修改 `pyqsw/qsw/mrhs.py` `_TorchAdapter`：non-mixed 且 support_parity=True
+  （含 levels=1）路由到 `LegacyMultigrid`（透传 max_level=levels/dof/
+  support_parity）；非 support_parity levels=1 保持 mixed_bistabcg/普通
+  BiCGStab 路径；补齐 mixed_precision 组合的 ValueError fail-closed 校验。
+- 新增测试 `test_torch_backend_support_parity_levels1` 并扩展 mixed 组合校验；
+  本地全套 **91 tests OK（1 skipped）**；无 SW 生产库变更（1588537B
+  sha61159d35）；mrhs.py 已同步远端。

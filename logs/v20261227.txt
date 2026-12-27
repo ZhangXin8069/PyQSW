@@ -982,3 +982,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 §4.E 续：mrhs facade 上游差分校验测试（有效 give 属性/引用一致 +
   15 类非法输入异常类型一致，本地 90 tests OK）；详见
   logs/v20261227114000.txt。
+
+- 2026-12-27 §4.E 续：torch facade levels=1 support_parity 路由 LegacyMultigrid +
+  mixed_precision 组合校验，新增测试，本地 91 tests OK；详见
+  logs/v20261227114500.txt。

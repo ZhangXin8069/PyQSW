@@ -1351,3 +1351,5 @@
 - `v20261227113500.txt` — torch facade Legacy-MG 移除 levels>2 限制（透传 max_level/dof 给 torch_backend.LegacyMultigrid）、修复 batch=1 逐源 MG report relative_residual/converged；新增 levels=3 tiny 测试，本地 89 tests OK（1 skipped）；无生产库变更。
 
 - `v20261227114000.txt` — mrhs facade 上游差分校验测试（加载参考 pyqcu._mrhs）：有效 give 属性/引用一致 + 15 类非法输入异常类型一致；本地 90 tests OK（1 skipped）；无生产库变更。
+
+- `v20261227114500.txt` — torch facade levels=1 support_parity 路由到 LegacyMultigrid（对齐上游），mixed_precision 组合校验补齐 ValueError；新增测试，本地 91 tests OK（1 skipped）；mrhs.py 同步远端，无生产库变更。

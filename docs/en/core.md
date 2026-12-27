@@ -1039,3 +1039,11 @@ mismatch, gauge/fermion shape/dtype/contiguity, solver/levels conflict,
 invalid backend, boundary phase): valid attributes match and both raise the
 same exception types.  90 local tests OK (1 skipped); no SW library change.
 See `logs/v20261227114000.txt`.
+
+**Torch facade levels=1 `support_parity` (2026-12-27):** non-mixed requests
+with `support_parity=True` (including levels=1) now route through
+`LegacyMultigrid` (forwarding max_level/dof/support_parity, matching upstream
+torch mrhs); `mixed_precision=True` validates `solver='bicgstab'`, levels=1
+and `support_parity=False` like upstream, raising ValueError otherwise.  Added
+tests; 91 local tests OK (1 skipped); SW production library unchanged
+(1588537 B sha `61159d35…`).  See `logs/v20261227114500.txt`.
