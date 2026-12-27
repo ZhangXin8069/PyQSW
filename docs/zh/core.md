@@ -1012,3 +1012,19 @@ scalar fallback 10 次，已加本地回归 `test_torch_krylov_driver_collective
 本地完整套件 103 tests OK（1 skipped）；SW Job12061329 selftest 仍 PASS
 （torch its87 rel1.234304e-6 5.956s；qsw its14 rel3.816238e-7 0.2566s；
 overall PASS/EXIT_CODE=0）。详见 `logs/v20261227183200.txt`。
+
+**L32 laplace/MG v8 全 12 源生产验证（2026-12-27）：** 重新生成 L32 eigen 资产：
+Job12061561（48 rank，grid(4,2,2,3)/Tparts[24,24,16]，真实 L32 LIME，10x0.12
+Stout）load8.274+stout10.459s、boxes=16、unitarity=2.890e-10、total19.072s；
+Job12061617（单 rank Lanczos，32^3）load0.308s、400 it/401 mv、
+λ0=7.155126440142e-02、true_res=8.950e-6、total56.296s，
+`eigen_l32_t0_n0.npy` 1,572,992B（与基线 λ 逐位一致）。随后 Job12061681
+（48 核组，fresh cache，MG_TOL=5e-9，PYQSW_MG_FINE64=1，MG v8）：setup
+load6.381–8.382（rank0 7.076）+compact0.744/stout2.711/clover1.260/
+null14.852（3 it）/stencil1.343s；12 源 `its=[80×8,66×4]`、conv全1、
+true_rel 与 tol5e-9 基线逐项一致（max5.289e-9），rank0 solve_total=148.932s、
+per_src12.411s、check11.214s、prod_total=179.981s、raw191.195s，48/48
+rank st=0 finite=True；较基线 Job12047196（solve249.853s/prod281.746s）
+-40.4%/-36.1%（1.677×/1.565×），对 mixed laplace 基线（247.384/272.145s）
+1.661×/1.512×。L32 48 核组 point/wall/laplace 全矩阵与 v8 MG 复测闭合；
+`laplace_boxes_l32` 已清理、保留 eigen 资产；详见 `logs/v20261227185000.txt`。

@@ -3430,3 +3430,15 @@
   1 iter 6 次 Allreduce，0 时 10 次）。上游 `test_torch_mpi_optimizations`
   非 strict 6 项需在 1/2/4 rank 全 PASS；本地 103 tests OK（1 skip）；SW
   Job12061329 selftest PASS。详见 `logs/v20261227183200.txt`。
+
+- L32 laplace/MG v8 生产复测（2026-12-27）：需重新生成 eigen 资产时用
+  `probe_l24_laplace_stout_boxes.py`（PROD_LAT=L32、PROD_GRID=4,2,2,3、
+  PROD_TPARTS=24,24,16，48 rank 8 节点，load8.274+stout10.459s、16 boxes、
+  unitarity2.890e-10、19.072s）与 `probe_l24_laplace_lanczos.py`（单 rank
+  `-share_size 8192`，400 it/401 mv，λ=7.155126440142e-2，res8.950e-6，
+  56.296s）。随后 `probe_qsw_mg_l24_batch.py` 48 核组 v8 fresh cache
+  MG_TOL=5e-9：12 源 its=[80×8,66×4]、conv全1、true_rel max5.289e-9、
+  48/48 st=0 finite，rank0 solve148.932s/per12.411s/check11.214s/
+  prod179.981s/raw191.195s；相对 tol5e-9 基线 solve249.853/prod281.746s
+  -40.4%/-36.1%；对 mixed laplace 1.661×/1.512×。boxes 目录约226MB，
+  跑完删除；eigen 资产1.6MB保留。

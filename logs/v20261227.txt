@@ -1331,3 +1331,17 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   本地完整套件 103 tests OK（1 skipped）；重传 `torch_backend.py`（sha
   9cf58b9f…）后 SW Job12061329 selftest PASS（torch its87 rel1.234304e-6
   5.956s；qsw its14 rel3.816238e-7 0.2566s；overall PASS/EXIT_CODE=0）。
+
+- 2026-12-27 18:50 L32 48 核组 laplace/MG v8 全 12 源生产复测（详见
+  logs/v20261227185000.txt）：Job12061561 重生成 Stout boxes（48 rank，
+  grid(4,2,2,3)/Tparts[24,24,16]，load8.274+stout10.459s、boxes16、
+  unitarity2.890e-10、total19.072s）；Job12061617 单 rank Lanczos（400 it/
+  401 mv，λ=7.155126440142e-2，res8.950e-6，total56.296s，eigen 1,572,992B）；
+  Job12061681 48 核组 MG v8 fresh cache MG_TOL=5e-9：setup load6.381–8.382+
+  compact0.744/stout2.711/clover1.260/null14.852(3 it)/stencil1.343s；12 源
+  its=[80×8,66×4]、conv全1、true_rel 与基线逐项一致（max5.289e-9）、
+  48/48 st=0 finite，rank0 solve_total148.932s/per12.411s/check11.214s/
+  prod_total179.981s/raw191.195s；较基线 Job12047196 249.853/281.746s
+  -40.4%/-36.1%（1.677×/1.565×），对 mixed laplace 1.661×/1.512×。L32
+  point/wall/laplace 全矩阵与 v8 复测闭合；laplace_boxes_l32 已清理、保留
+  eigen 1.6MB；队列无活跃作业。

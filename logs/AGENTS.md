@@ -1390,8 +1390,9 @@
 
 - `v20261227172300.txt` — 上游 `test_mrhs_batch_backends` torch 契约测试移植：`test_mrhs_batch_backends_matches_upstream_contract`（outer=fgmres/smoother=mr/mu_pre0/mu_post20，standalone/MG batch vs single 独立残差/相对差/报告字段全 PASS）；本地完整套件 99 tests OK（1 skipped）。
 
-- `v20261227180000.txt` — PyQCU 公共接口/数值契约收尾：torch_backend 改用 pyqsw.api 类型、修复 TorchLinearOperator 门面与 torch solver 上游签名/vdot 钩子、新增 _gmres/_laplacian_eigen/_legacy_multigrid shim 与 LegacyMultigrid with 生命周期、mrhs torch 对象身份/动态解析/PYQCU_PROCESS_GRID/close-end、production 残留 pyqcu 导入修复、_selftest aliases；公共 __all__/签名审计与上游一致；适配上游公开契约测试大多 PASS；本地 101 tests OK（1 skipped）。
-
 - `v20261227180000.txt` — PyQCU 公共接口/数值契约收尾 + SW mpi4py 兼容：torch_backend 改用 pyqsw.api 类型、TorchLinearOperator 门面、torch solver 上游签名/vdot、_gmres/_laplacian_eigen/_legacy_multigrid shim、LegacyMultigrid with、mrhs torch 身份/动态解析/PYQCU_PROCESS_GRID/close-end、production 残留 pyqcu 导入修复；SW mpi4py after-torch segfault 由 `_mpi_compat` sw_64 fallback 修复（PYQSW_USE_MPI4PY 覆盖）；SW Job12060208 selftest PASS（torch its87 rel1.234e-6 5.294s；qsw its14 rel3.816e-7 0.317s；overall PASS/EXIT0）；本地 102 tests OK（1 skipped）。
 
 - `v20261227183200.txt` — PyQCU torch MPI 分布式契约收尾：torch_backend 复用 shared `_mpi_roll` 上下文并自动 MPI halo 上下文包装 Hopping/Operator，LegacyMultigrid MPI COMM_WORLD+give_grid_size，归约回退 MPI COMM_WORLD，BiCGStab/CG driver 用 shared norm_many/vdot/vdot_many/norm；上游 torch MPI 测试本地 1/2/4 rank 非 strict 6 项全 PASS；本地 103 tests OK（1 skipped）；SW Job12061329 selftest PASS（overall PASS/EXIT0）。
+- `v20261227183200.txt` — PyQCU torch MPI 分布式契约收尾（shared `_mpi_roll`/自动 MPI halo 上下文/驱动 global 归约）；上游 torch MPI 测试本地 1/2/4 rank 非 strict 6 项全 PASS；本地 103 tests OK（1 skip）；SW Job12061329 selftest PASS。
+
+- `v20261227185000.txt` — L32 48 核组 laplace/MG v8 全 12 源生产复测：Job12061561 Stout boxes（16 boxes/unit2.89e-10）、Job12061617 Lanczos（λ7.155e-2/res8.95e-6/56.296s）、Job12061681 fresh MG_TOL=5e-9（its=[80×8,66×4]、true_rel max5.289e-9、48/48 st=0 finite，solve148.932s/prod179.981s 较基线 -40.4%/-36.1%，对 mixed 1.661×/1.512×）；L32 48 核组矩阵闭合，队列空。

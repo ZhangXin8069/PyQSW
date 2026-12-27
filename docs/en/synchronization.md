@@ -1867,3 +1867,13 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 6 vs scalar 10 collectives regression). Upstream torch MPI tests pass 6
 > non-strict cases on local 1/2/4 ranks; local 103 tests OK (1 skipped); SW
 > Job12061329 selftest PASS (overall PASS/EXIT_CODE=0).
+> 2026-12-27 L32 laplace/MG v8 full 12-source production re-validation
+> (`logs/v20261227185000.txt`): regenerated eigen assets (Job12061561
+> 48-rank Stout boxes load8.274+stout10.459s, boxes16/unitarity2.890e-10;
+> Job12061617 Lanczos 400 it lambda=7.155126440142e-2, res8.950e-6,
+> 56.296s); Job12061681 48 core groups v8 MG_TOL=5e-9 fresh cache: 12
+> sources its=[80x8,66x4], conv all 1, true_rel max5.289e-9 identical to
+> baseline, 48/48 st=0 finite, solve148.932s/prod179.981s (baseline
+> 249.853/281.746s, -40.4%/-36.1%, 1.677x/1.565x; vs mixed laplace
+> 1.661x/1.512x); L32 48-core point/wall/laplace matrix and v8
+> re-validation closed.

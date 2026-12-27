@@ -174,3 +174,21 @@ git ls-files -s -- refer/git-rep
   N/A）；本地完整套件 103 tests OK（1 skipped）；SW Job12061329 selftest
   PASS（torch/qsw/overall PASS，EXIT_CODE=0）；详见
   `logs/v20261227183200.txt`。
+
+- PyQCU torch MPI 分布式契约收尾（2026-12-27，`2cd5c1d`/`stab41`）：
+  `torch_backend` 复用 shared `_mpi_roll` 上下文、自动 MPI halo 上下文包装
+  Hopping/Operator、LegacyMultigrid MPI COMM_WORLD+give_grid_size、归约回退
+  MPI COMM_WORLD、BiCGStab/CG driver 用 shared `norm_many`/`vdot`/`vdot_many`/
+  `norm`；上游 torch MPI 测试本地 1/2/4 rank 非 strict 6 项全 PASS；本地
+  103 tests OK（1 skipped）；SW Job12061329 selftest PASS（overall PASS/
+  EXIT_CODE=0）；详见 `logs/v20261227183200.txt`。
+
+- L32 laplace/MG v8 全 12 源生产复测（2026-12-27，`logs/v20261227185000.txt`）：
+  Job12061561 重生成 48-rank Stout boxes（load8.274+stout10.459s、boxes16、
+  unitarity2.890e-10）；Job12061617 Lanczos（400 it、λ=7.155126440142e-2、
+  res8.950e-6、56.296s）；Job12061681 48 核组 MG_TOL=5e-9 fresh cache v8：
+  12 源 its=[80×8,66×4]、conv全1、true_rel max5.289e-9 与基线逐项一致、
+  48/48 st=0 finite，solve148.932s/prod179.981s（基线249.853/281.746s，
+  -40.4%/-36.1%，1.677×/1.565×；对 mixed laplace 1.661×/1.512×）；L32 48
+  核组 point/wall/laplace 全矩阵与 v8 复测闭合；boxes 已清理、保留 1.6MB
+  eigen 资产；队列无活跃作业。

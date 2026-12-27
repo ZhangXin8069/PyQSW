@@ -1283,3 +1283,22 @@ iteration, scalar fallback 10, covered by new local regression
 local full suite 103 tests OK (1 skipped); SW Job12061329 selftest still PASS
 (torch its87 rel1.234304e-6 5.956s; qsw its14 rel3.816238e-7 0.2566s; overall
 PASS/EXIT_CODE=0). See `logs/v20261227183200.txt`.
+
+**L32 laplace/MG v8 full 12-source production validation (2026-12-27):**
+regenerated the L32 eigen assets: Job12061561 (48 ranks,
+grid(4,2,2,3)/Tparts[24,24,16], real L32 LIME, 10x0.12 Stout) load8.274 +
+stout10.459s, boxes=16, unitarity=2.890e-10, total19.072s; Job12061617
+(single-rank Lanczos, 32^3) load0.308s, 400 it/401 mv,
+lambda0=7.155126440142e-02, true_res=8.950e-6, total56.296s,
+`eigen_l32_t0_n0.npy` 1,572,992B (lambda bitwise identical to baseline).
+Then Job12061681 (48 core groups, fresh cache, MG_TOL=5e-9,
+PYQSW_MG_FINE64=1, MG v8): setup load6.381-8.382 (rank0 7.076)+compact0.744/
+stout2.711/clover1.260/null14.852 (3 it)/stencil1.343s; 12 sources
+`its=[80x8,66x4]`, conv all 1, true_rel identical to the tol5e-9 baseline
+(max5.289e-9), rank0 solve_total=148.932s, per_src12.411s, check11.214s,
+prod_total=179.981s, raw191.195s, 48/48 ranks st=0 finite=True; vs baseline
+Job12047196 (solve249.853s/prod281.746s) -40.4%/-36.1% (1.677x/1.565x), and
+vs mixed laplace baseline (247.384/272.145s) 1.661x/1.512x. The L32 48-core
+point/wall/laplace matrix and v8 MG re-validation are now closed;
+`laplace_boxes_l32` cleaned up while keeping the eigen asset; see
+`logs/v20261227185000.txt`.

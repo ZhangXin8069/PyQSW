@@ -1,0 +1,46 @@
+================================================================================
+时间: 2026-12-27 18:50 (v20261227185000)
+阶段: L32 48 核组 laplace/MG v8 全 12 源生产复测（pending 收尾）
+================================================================================
+- 背景：此前 L32 矩阵 point/wall 已用 v8 复测；laplace/MG 的 eigen 资产在清理中
+  删除导致 pending。本轮重新生成 t=0 空间规范盒与最低本征对，并完成 48 核组
+  v8 全 12 源生产验证，关闭 taskbook 最后一项 L32 pending。
+
+- 步骤与结果：
+  1. 提交脚本 `submit_l32_eigen_stout_regen.sh` / `submit_l32_eigen_lanczos_regen.sh` /
+     `submit_l32_laplace_mg_v8_tol5e9.sh`（原生 qsw，无 SWPyTorch torch 路径依赖）。
+  2. Job12061561（48 rank，grid(4,2,2,3)/Tparts[24,24,16]，真实 L32 LIME，
+     10x0.12 Stout）：
+     `LAP_STOUT_DONE rank=0 load=8.274 stout=10.459 boxes=16`
+     `unitarity=2.890e-10 g3_norm=1.357645e+02 finite=True total=19.072s`；
+     16 个 ct=0 rank 写盒，unitarity 与基线 Job12045620 一致。
+  3. Job12061617（单 rank Lanczos，32^3 向量，`applyLaplacianQsw` plain 3-term）：
+     `LAP_LANCZOS_START load=0.308 boxes=16 unitarity=2.890e-10
+      shape=(3,3,3,32,32,32) nvec=98304`；
+     400 it/401 mv，`LAP_EIGEN_RESULT conv=True lam=7.155126440142e-02
+     res=8.950e-06 norm=9.999999999996e-01 total=56.296s`；
+     `pyqsw_sw/probe/eigen_l32_t0_n0.npy` 1,572,992 B；与基线 Job12045731
+     λ 逐位一致。
+  4. Job12061681（48 核组，48/48 rank 完成，MG v8，`PYQSW_MG_FINE64=1`，
+     MG_TOL=5e-9，新 fresh cache dir）：
+     * setup：`load` 6.381–8.382s（rank0 7.076）、`compact` ~0.735–0.746s；
+       `stout`（rank0 2.711s）、`clover` 1.260s；`null` 14.852s（3 iters，
+       finite=True）；`stencil` 1.343s；cache save 16.227s（saved=False，
+       MG_CACHE_SAVE=0）。
+     * 12 源结果（48 rank 一致）：`its=[80×8, 66×4]`、`conv=全1`、
+       `true_rel=['3.365e-9','5.289e-9','3.946e-9','3.685e-9','1.870e-10',
+       '2.122e-10','1.839e-10','1.987e-10','3.192e-9','3.044e-9','3.623e-9',
+       '3.663e-9']`，max=5.289e-9（<1e-8）；
+       rank0：`solve_total=148.932s`、`per_src=12.411s`、`check_s=11.214s`、
+       `prod_total_s=179.981s`、`raw_total_s=191.195s`，48/48 `st=0`
+       `finite=True`。
+     * 与 tol5e-9 基线 Job12047196 对比：its/true_rel 逐项一致，solve
+       249.853→148.932s（-40.4%，1.677×），prod_total 281.746→179.981s
+       （-36.1%，1.565×）；与 mixed laplace 基线 Job12046764
+       （solve247.384s/prod272.145s）相比 1.661×/1.512×。
+     * 日志：`l32_laplace_mg_v8_tol5e9_job.log`（48×MG_TWOSTAGE_RESULT 全部
+       st=0/finite=True；`MG_BATCH_DONE`）。
+  5. 清理：删除 `laplace_boxes_l32`（~226MB）、上传 tar/b64；保留
+     `eigen_l32_t0_n0.npy`（1.6MB）供后续复测；队列无活跃作业。
+- 本地：无代码改动；本地 103 tests OK（1 skipped）保持；form/data/Sphinx
+  `-W` 通过（文档更新后复跑）。
