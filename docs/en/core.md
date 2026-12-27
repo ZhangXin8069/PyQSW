@@ -1138,3 +1138,19 @@ lap7.161e-15, eigen eval1.943e-16/vec2.075e-15, qsw eigen 32.25s vs torch
 12 sources): load11.114+stout3.606, matvec0.266, MG init4.880/solve51.743,
 total72.870s, fused=True, its 50/51, rel1.708e-9..5.163e-9, all finite.
 SWPyTorch torch Stout reference NaN fixed via a NumPy fallback (L8 qsw-vs-torch maxdiff8.892e-16); `applyPlanQcd` C ABI now ported (C++ greedy planner `swg++ -std=c++17`, SW Job12053064 fixed/random/plan-dispatch/numeric PASS); qsw Legacy-MG facade supports `outer='fgmres'` (SW Job12053656 L8 same-param bicgstab/fgmres maxdiff0/its2/rel5.629e-6, CA-GCR fail-closed), with only earlier C performance boundaries remaining; see `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`/`v20261227152500.txt`.
+
+**L32 nonuniform MG batch fused Schur optimization (2026-12-27):** For L32
+48 core groups grid(4,2,2,3)/Tparts[24,24,16], MG post-smoothing previously
+fell back to the per-RHS scalar path because `dslash_fuse_ok` required
+Gy=Gz=1 (2-iter profile post3.171s/solve6.033s). Added `dslash_batch_fuse_ok`
+using the batch LDM layout (rows=12*B+21+72) to enable the arbitrary-Gy/Gz
+batch fused Schur two-pass path, and populated `gauge_time_cache` in
+`spawn_dslash_batch_c64` while preserving the single-RHS/old fused checks.
+2-iter profile: post3.171->2.491s (-21.4%), solve6.033->5.327s, identical
+true_rel; full L32 point/MG 12-source production Job12054519 keeps identical
+iterations and true_rel (<=5.426e-9), solve217.645->180.158s (-17.2%),
+prod249.540->211.077s (-15.4%, 1.182x), 48/48 st0/finite; mixed point
+prod254.183s so MG now leads 1.204x. Final library 1588580B sha `b60743fd...`
+2-iter smoke Job12054965 solve5.345s same residual; alternative
+grid(16,1,1,3)/factors(2,4,4,4) Job12054767 2-iter solve4.462s (-16.2%)
+awaits full convergence validation. See `logs/v20261227155400.txt`.

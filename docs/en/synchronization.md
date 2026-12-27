@@ -1779,3 +1779,19 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > SW L8 Job12053656: same-parameter bicgstab vs fgmres maxdiff0, its2/2,
 > rel5.629e-6, finite; default fgmres pre0/post20 its2 rel1.102e-5; CA-GCR
 > raises NotImplementedError; total12.284s PASS.
+
+> 2026-12-27 L32 nonuniform MG batch fused Schur optimization
+> (`logs/v20261227155400.txt`): `dslash_fuse_ok`'s Gy=Gz=1 guard forced L32
+> grid(4,2,2,3) post-smoothing onto per-RHS scalar `wide_mg_schur_raw`, while
+> `dslash_batch_p2_c64`/`dslash_halo_phase1_c64` already support arbitrary 4D
+> splits and fused Clover. Added `dslash_batch_fuse_ok` (batch LDM
+> rows=12*B+21+72, tz capacity check) into `wide_mg_schur_batch_raw` preserving
+> the old fuse check, and populated `gauge_time_cache` in
+> `spawn_dslash_batch_c64`. 2-iter profile Job12054043->12054393: post
+> 3.171->2.491s, solve 6.033->5.327s, identical true_rel; full L32 point/MG
+> 12-source production Job12054519: identical iterations/true_rel
+> (<=5.426e-9), solve217.645->180.158s (-17.2%), prod249.540->211.077s
+> (-15.4%, 1.182x), 48/48 st0 finite; vs mixed point 254.183s MG leads 1.204x.
+> Final library 1588580B sha `b60743fd...` smoke Job12054965 post2.474s/
+> solve5.345s same residual; alternative grid(16,1,1,3)/factors(2,4,4,4)
+> Job12054767 2-iter solve4.462s (-16.2%) awaits full convergence validation.

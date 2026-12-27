@@ -716,3 +716,14 @@
 - 随机 L8/L16 与物理 L24 顶层 API 生产实测见 `logs/v20261227144300.txt`
   （L24 Job12050807：total72.870s/solve51.743s/12源 rel≤5.163e-9）；本地
   新增 `pyqsw/testing/test_pyqcu_compat.py`，全套 95 tests OK（1 skipped）。
+
+## 2026-12-27 — L32 nonuniform MG batch fused Schur 优化
+
+- `cpp/qsw/src/qsw_host.c` 新增 `dslash_batch_fuse_ok` 并让
+  `wide_mg_schur_batch_raw` 在 `Gy/Gz>1` 的任意 4D MPI 分块下使用 batch
+  fused Schur 两遍路径（`spawn_dslash_clover_batch_c64`），同时
+  `spawn_dslash_batch_c64` 补 time-gauge cache；旧单 RHS/原 fused 判定保留。
+- L32 48 核组 grid(4,2,2,3) Tparts[24,24,16] 生产 point/MG 12 源 Job12054519：
+  its/true_rel 与基线逐项一致，solve 217.645→180.158s、prod 249.540→
+  211.077s（1.182×），48/48 st0/finite；最终库 sha `b60743fd…` smoke
+  Job12054965 同残差；详见 `logs/v20261227155400.txt`。

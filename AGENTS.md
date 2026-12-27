@@ -95,3 +95,9 @@ git ls-files -s -- refer/git-rep
   L8 同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6 finite；CA-GCR/Chebyshev
   保持 fail-closed），详见 `logs/v20261227152500.txt`；本地 96 tests OK
   （skipped=1）。
+
+- L32 非均匀 MG 批量 fused Schur 优化（`cpp/qsw/src/qsw_host.c`）：
+  `dslash_batch_fuse_ok` 使 Gy/Gz>1 任意 4D 分块启用 batch fused Schur，
+  L32 point/MG 12 源 Job12054519 prod249.540→211.077s（1.182×，solve180.158s，
+  its/true_rel 不变，48/48 st0 finite）；最终库 sha `b60743fd…`；详见
+  `logs/v20261227155400.txt`。

@@ -1203,3 +1203,17 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   levels>2 显式 fail-closed；新增本地单测；SW L8 Job12053656 同参
   bicgstab vs fgmres maxdiff0/its2/rel5.629e-6 finite，fgmres 默认
   pre0/post20 its2/rel1.102e-5，CA-GCR NotImplementedError，total12.284s PASS。
+
+- 2026-12-27 15:54 L32 非均匀 MG 性能优化（详见 logs/v20261227155400.txt）：
+  根因 `wide_mg_schur_batch_raw` 的 batch fused 分支被 `dslash_fuse_ok`
+  的 Gy=Gz=1 限制挡住，L32 grid(4,2,2,3) post-smoothing 退回逐 RHS 标量；实际
+  `dslash_batch_p2_c64`/`dslash_halo_phase1_c64` 已支持任意 4D 分块与 fused
+  Clover。新增 `dslash_batch_fuse_ok`（batch LDM rows=12*B+21+72，225024B
+  容量判定）并保留旧 fuse 条件；`spawn_dslash_batch_c64` 补 time gauge cache。
+  2-iter profile Job12054043→12054393：post3.171→2.491s、solve6.033→5.327s、
+  true_rel 逐项一致；全生产 L32 point/MG 12 源 Job12054519：its/true_rel
+  与基线逐项一致（≤5.426e-9）、solve217.645→180.158s（-17.2%）、
+  prod249.540→211.077s（-15.4%，1.182×）、48/48 st0 finite，较 mixed point
+  254.183s 反超1.204×；最终库 1588580B sha `b60743fd…`（2-iter smoke
+  Job12054965 post2.474s/solve5.345s 同残差）；备选 grid(16,1,1,3)/
+  factors(2,4,4,4) Job12054767 2-iter solve4.462s（-16.2%）待全收敛验证。

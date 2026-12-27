@@ -1241,3 +1241,21 @@ section 布局导致从核 CPE 异常）。`make.sh` 在存在
   true_rel max 1.214e-8 略高于1e-8；MG_TOL=5e-9 重跑 Job12047196 得
   max5.289e-9、solve249.853s、prod281.746s 全部通过；详见
   `logs/v20261227125900.txt`。
+
+## 2026-12-27 — L32 nonuniform MG batch fused Schur 优化
+
+- 根因：`wide_mg_schur_batch_raw` 的 fused batch 分支被 `dslash_fuse_ok` 的
+  `grid[1]==1 && grid[2]==1` 限制挡住；实际 `dslash_batch_p2_c64`/
+  `dslash_halo_phase1_c64` 已支持任意 4D 分块与 fused Clover。
+- 新增 `dslash_batch_fuse_ok`（batch LDM `rows=12*B+21+72` + Z tile 容量判定
+  `rows*tz*Ht*8 <= QSW_LDM_POOL_BYTES`），`wide_mg_schur_batch_raw` 对
+  `n_rhs>1` 合并旧/新条件（单 RHS/原路径保持）；`spawn_dslash_batch_c64` 补
+  `gauge_time_cache`（匹配 `g_time_gauge_owner` 时 phase1 time 面复用）。
+- SW L32 grid(4,2,2,3)/Tparts[24,24,16]：2-iter profile（Job12054043→
+  12054393）post3.171→2.491s、solve6.033→5.327s，true_rel 逐项一致；全生产
+  point/MG 12 源 Job12054519（B=8+4，fresh）its 不变、true_rel 不变、solve
+  217.645→180.158s（-17.2%，1.208×）、prod249.540→211.077s（-15.4%，
+  1.182×）、48/48 st0/finite；最终库 1588580B sha `b60743fd…` 2-iter smoke
+  Job12054965 post2.474s/solve5.345s 同残差。备选 grid(16,1,1,3)/
+  factors(2,4,4,4) Job12054767 2-iter solve4.462s（再 -16.2%），待全收敛验证。
+  详见 `logs/v20261227155400.txt`。

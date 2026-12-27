@@ -3348,3 +3348,15 @@
   Chebyshev/levels>2 显式 fail-closed。SW L8 Job12053656：同参 bicgstab vs
   fgmres maxdiff0/its2/rel5.629e-6 finite，fgmres 默认 pre0/post20 its2
   rel1.102e-5，CA-GCR NotImplementedError，total12.284s PASS。
+
+- L32 nonuniform MG batch fused Schur 优化（2026-12-27，Jobs12054043/12054393/
+  12054519/12054965/12054767）：`wide_mg_schur_batch_raw` 在 Gy/Gz>1 时曾因
+  `dslash_fuse_ok` 退回逐 RHS 标量；新增 `dslash_batch_fuse_ok` 按 batch LDM
+  rows=12*B+21+72 启用任意 4D 分块的 batch fused Schur，并补
+  `spawn_dslash_batch_c64` 的 `gauge_time_cache`。L32 grid(4,2,2,3)
+  Tparts[24,24,16] 2-iter profile post3.171→2.491s、solve6.033→5.327s；
+  全生产 point/MG 12 源 Job12054519 its/true_rel 逐项不变、solve217.645→
+  180.158s、prod249.540→211.077s（1.182×，48/48 st0 finite）；最终库
+  1588580B sha `b60743fd6bcd82ec78e7d218aaa0e1c3eaf610c5258dac61bdf35c8b871491b9`
+  2-iter smoke Job12054965 post2.474s/solve5.345s 同残差。备选 grid(16,1,1,3)/
+  factors(2,4,4,4) Job12054767 2-iter solve4.462s 待全收敛验证。

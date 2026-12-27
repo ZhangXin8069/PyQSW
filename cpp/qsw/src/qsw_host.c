@@ -1083,6 +1083,30 @@ static int dslash_fuse_ok(const QswBase *b, int fuse_mode)
     return 0;
 }
 
+/* Batch multi-RHS counterpart: dslash_batch_p2_c64 and
+ * dslash_halo_phase1_c64 support arbitrary 4D process grids, so the batch
+ * Schur fused two-pass path may use fused Clover for Gy/Gz > 1 too when the
+ * batch LDM layout fits (rows = 12*B + 21 + 72 per coarse z tile). */
+static int dslash_batch_fuse_ok(const QswBase *b, int n_rhs, int fuse_mode)
+{
+    int Ht, Z, tz;
+    int64_t rows;
+    if (b == 0 || b->dtype != QSW_LAT_C64 || !b->mpi_mode) return 0;
+    if (fuse_mode != 1 && fuse_mode != 3) return 0;
+    if (n_rhs <= 1 || n_rhs > 16) return 0;
+    Ht = b->dims[3] / 2;
+    Z = b->dims[2];
+    if (b->dims[3] <= 0 || (b->dims[3] & 1) || Ht <= 0 || Z <= 0)
+        return 0;
+    rows = (int64_t)12 * n_rhs + 21 + 72;
+    for (tz = Z; tz >= 2; --tz) {
+        if ((Z % tz) != 0) continue;
+        if (rows * tz * Ht * 8 <= (int64_t)QSW_LDM_POOL_BYTES)
+            return 1;
+    }
+    return 0;
+}
+
 static int spawn_dslash_clover(const QswBase *b, int32_t parity, int32_t dagger,
                                void *out, const void *in, int fuse_mode,
                                const void *clover, const void *src_vec,
@@ -1101,10 +1125,10 @@ static int spawn_dslash_clover(const QswBase *b, int32_t parity, int32_t dagger,
     return status;
 }
 
-/* Multi-RHS c64 Wilson dslash (production Gy=Gz=1 phase1+phase2 path).
- * Shares each gauge tile across the RHS tile and exchanges all RHS faces in
- * one message per direction.  Falls back through the caller for unsupported
- * geometries/dtypes. */
+/* Multi-RHS c64 Wilson dslash (arbitrary 4D phase1+phase2 path; batch
+ * phase1/p2 kernels support Gy/Gz > 1 and fused Clover via
+ * dslash_batch_fuse_ok).  Shares each gauge tile across the RHS tile and
+ * exchanges all RHS faces in one message per direction. */
 static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
                                   int32_t dagger, void *out, const void *in,
                                   int n_rhs, int64_t stride)
@@ -1124,6 +1148,9 @@ static int spawn_dslash_batch_c64(const QswBase *b, int32_t parity,
     args.clover = g_fuse_clover;
     args.src_vec = g_fuse_src;
     args.clover_scale = g_fuse_scale;
+    if (b->dtype == QSW_LAT_C64 && g_time_gauge_cache != 0 &&
+        b->gauge == g_time_gauge_owner)
+        args.gauge_time_cache = g_time_gauge_cache;
     if (!b->mpi_mode) {
         args.halo_phase = 0;
         if (athread_spawn(qsw_dslash_slave, &args) != 0)
@@ -10705,7 +10732,9 @@ static int wide_mg_schur_batch_raw(const QswBase *b, void *out,
                                  sm_inv_other, sm_inv_target, parity,
                                  tmp0, tmp1, bytes);
     if (sm_clover_target != 0 && sm_inv_other != 0 && sm_inv_target != 0 &&
-        dslash_fuse_ok(b, 1) && dslash_fuse_ok(b, 3)) {
+        ((dslash_fuse_ok(b, 1) && dslash_fuse_ok(b, 3)) ||
+         (n_rhs > 1 && dslash_batch_fuse_ok(b, n_rhs, 1) &&
+          dslash_batch_fuse_ok(b, n_rhs, 3)))) {
         status = spawn_dslash_clover_batch_c64(
             b, other, 0, tmp0, in, n_rhs, len, 1, sm_inv_other, 0, 0.0);
         if (status == QSW_STATUS_OK)

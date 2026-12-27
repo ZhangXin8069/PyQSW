@@ -1558,3 +1558,18 @@
 > CA-GCR/Chebyshev/levels>2 继续 fail-closed；新增本地单测。SW L8 Job12053656：
 > 同参 bicgstab vs fgmres maxdiff0、its2/2、rel5.629e-6、finite；fgmres 默认
 > pre0/post20 its2 rel1.102e-5；CA-GCR 触发 NotImplementedError；总12.284s PASS。
+
+> 2026-12-27 L32 nonuniform MG batch fused Schur 优化（`logs/v20261227155400.txt`）：
+> 根因 `dslash_fuse_ok` 的 Gy=Gz=1 限制使 L32 grid(4,2,2,3) 的 post-smoothing
+> 退回逐 RHS 标量 `wide_mg_schur_raw`；`dslash_batch_p2_c64`/
+> `dslash_halo_phase1_c64` 已支持任意 4D 分块与 fused Clover。
+> `cpp/qsw/src/qsw_host.c` 新增 `dslash_batch_fuse_ok`（batch LDM
+> rows=12*B+21+72、tz 容量判定）并入 `wide_mg_schur_batch_raw`（旧 fuse 条件
+> 保留），`spawn_dslash_batch_c64` 补 `gauge_time_cache`。2-iter profile
+> Job12054043→12054393：post3.171→2.491s、solve6.033→5.327s、true_rel 逐项
+> 一致；L32 point/MG 12 源生产 Job12054519：its 不变、true_rel 不变
+> （≤5.426e-9）、solve217.645→180.158s（-17.2%）、prod249.540→211.077s
+> （-15.4%，1.182×）、48/48 st0 finite，MG 相对 mixed point（254.183s）
+> 1.204×；最终库 1588580B sha `b60743fd…` smoke Job12054965 post2.474s/
+> solve5.345s 同残差；备选 grid(16,1,1,3)/factors(2,4,4,4) Job12054767
+> 2-iter solve4.462s（-16.2%）待全收敛验证。

@@ -888,3 +888,17 @@ lap7.161e-15、eigen eval1.943e-16/vec2.075e-15、qsw eigen 32.25s vs torch
 （48 核组真实 LIME，顶层 production+qsw stout+matvec+mrhs Legacy-MG 12 源）：
 load11.114+stout3.606、matvec0.266、MG init4.880/solve51.743、total72.870s，
 fused=True，its 50/51，rel1.708e-9..5.163e-9，全部 finite。SWPyTorch torch 参考 Stout 已用纯 NumPy fallback 修复（L8 qsw-vs-torch maxdiff8.892e-16）；`applyPlanQcd` C ABI 已补齐（C++ greedy 规划器由 `swg++ -std=c++17` 编译，SW Job12053064 固定/随机/`_native.plan`/数值回归全 PASS）；qsw Legacy-MG facade 支持 `outer='fgmres'`（SW Job12053656 L8 同参 bicgstab/fgmres maxdiff0/its2/rel5.629e-6，CA-GCR fail-closed）；仅余既有 C 性能边界；详见 `logs/v20261227144300.txt`/`v20261227145700.txt`/`v20261227151000.txt`/`v20261227152500.txt`。
+
+**L32 nonuniform MG 批量 fused Schur 优化（2026-12-27）：** L32 48 核组
+grid(4,2,2,3)/Tparts[24,24,16] 的 MG `post` 平滑原被 `dslash_fuse_ok` 的
+Gy=Gz=1 限制挡住而退回逐 RHS 标量路径（2-iter profile post3.171s/solve6.033s）。
+新增 `dslash_batch_fuse_ok` 按 batch LDM 布局（rows=12*B+21+72）启用任意
+Gy/Gz 的 batch fused Schur 两遍路径，并为 `spawn_dslash_batch_c64` 补
+`gauge_time_cache`；单 RHS/旧 fused 条件保持。2-iter profile post3.171→2.491s
+（-21.4%）、solve6.033→5.327s，true_rel 逐项一致；L32 point/MG 全 12 源生产
+Job12054519 its 不变、true_rel 不变（≤5.426e-9）、solve217.645→180.158s
+（-17.2%）、prod249.540→211.077s（-15.4%，1.182×），48/48 st0/finite；
+同场景 mixed point prod254.183s，MG 反超 1.204×。最终库 1588580B sha
+`b60743fd…` 2-iter smoke Job12054965 solve5.345s 同残差；备选
+grid(16,1,1,3)/factors(2,4,4,4) Job12054767 2-iter solve4.462s（-16.2%）待
+全收敛验证。详见 `logs/v20261227155400.txt`。

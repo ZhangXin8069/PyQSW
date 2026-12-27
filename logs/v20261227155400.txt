@@ -1,0 +1,59 @@
+================================================================================
+时间: 2026-12-27 15:54 (v20261227155400)
+阶段: L32 48 核组 nonuniform MG 性能优化——批量 fused Schur + time-gauge cache
+================================================================================
+- 背景：L32 48 核组 grid(4,2,2,3)/Tparts[24,24,16] 下 MG 总时长 242–269s 与
+  mixed 246–272s 基本持平（此前记录），而 L24 grid(6,1,1,8) MG 为 mixed 的
+  2.15–2.47×。Profile Job12054043（2 次外迭代、B=8、新 cache，真实 L32 LIME，
+  `PYQSW_MG_FGMRES_PROF=1`）：
+  * rank35/32 `post=3.171s`（占 `solve_total=6.033s` 的 52.6%）、pre0.217s、
+    coarse0.456s、mat0.261s、restrict0.019s、prolong0.049s、ortho0.057s；
+    48 rank `its=[2×8] conv=0（max_iter=2）true_rel=['1.011e-02','1.339e-02',
+    '1.177e-02','1.307e-02','1.180e-02','1.067e-02','1.239e-02','1.012e-02']`，
+    `solve_total=6.033–6.370s`，st=0 finite。
+- 根因：`wide_mg_schur_batch_raw` 的 fused batch 分支被 `dslash_fuse_ok`
+  限制 `grid[1]==1 && grid[2]==1` 挡住；L32 非均匀网格 Gy=2/Gz=2 退回
+  逐 RHS 标量 `wide_mg_schur_raw`（每 smooth step 每 RHS 4 次 spawn）。
+  实查 `qsw_dslash_batch_ldm.h::dslash_batch_p2_c64` 与
+  `qsw_dslash_halo_phase1.h` 已支持任意 4D 分块与 fused Clover；另
+  `spawn_dslash_batch_c64` 未设置 `gauge_time_cache`（scalar/v8 路径已设置）。
+- 实现（`cpp/qsw/src/qsw_host.c`）：
+  * 新增 `dslash_batch_fuse_ok(b, n_rhs, fuse_mode)`：按 batch LDM 布局
+    `rows=12*B+21+72`、`Z` 轴 tile 整除与 `rows*tz*Ht*8 <= QSW_LDM_POOL_BYTES`
+    (225024B 默认) 判定；n_rhs>1 且 MPI 时允许任意 Gy/Gz 的 batch fused
+    Schur 两遍路径。
+  * `wide_mg_schur_batch_raw` 条件保留旧 `dslash_fuse_ok(1)&&dslash_fuse_ok(3)`
+    并增加 `n_rhs>1 && dslash_batch_fuse_ok(...,1/3)`（原单 RHS/n_rhs 口径不变）。
+  * `spawn_dslash_batch_c64` 在 `g_time_gauge_cache` 匹配 `b->gauge` 时填充
+    `args.gauge_time_cache`，phase1 time 面可复用预重建 gauge。
+- SW 短测复测（Job12054393，同前 2-iter profile，sha18f9da）：
+  * rank35/36 `post=2.491s`（-21.4%）、pre0.209s、coarse0.446s、mat0.259s；
+    `solve_total=5.327s`（-11.7%）；true_rel 8 源与优化前逐项完全一致
+    （'1.011e-02',...），st=0 finite；setup 不变（load7.109+compact0.744、
+    stout2.732/clover1.251、null14.802、stencil1.310s）。
+- L32 point/MG 生产验证（Job12054519，48 核组，B=8+4，12 源，fresh cache，
+  binary sha18f9da）：load7.109+compact0.744、stout2.732/clover1.251、
+  null14.802、stencil1.310s；its=[65,65,60,...] 与基线 Job12045361 完全一致；
+  conv全1、true_rel 逐项与基线一致
+  （2.155e-09/4.110e-09/5.426e-09/4.541e-09/3.739e-09/4.539e-09/
+   3.401e-09/3.330e-09/4.202e-09/3.066e-09/4.644e-09/5.138e-09，≤5.426e-9）；
+  solve_total=180.158s（基线217.645s，-17.2%，1.208×）、per_src15.013s
+  （基线18.137s）、check11.405s、prod_total=211.077s（基线249.540s，-15.4%，
+  1.182×）、raw222.482s（基线259.878s）；48/48 rank st=0/conv1/finite=True。
+  同场景 mixed point Job12046282 prod254.183s/solve226.216s，MG 本轮反超
+  prod 1.204× / solve 1.255×（此前约持平）。
+- 最终库与复测：patch 保留旧 fuse 条件的 `dslash_batch_fuse_ok` 合并条件后
+  重建：`libpyqsw_qsw.so` 1588580 B，sha256
+  `b60743fd6bcd82ec78e7d218aaa0e1c3eaf610c5258dac61bdf35c8b871491b9`
+  （host-only 重链复用 slave.o/hop_span.o）。最终库 L32 2-iter smoke
+  Job12054965：post2.474s、solve_total5.345s、true_rel 与基线/前测逐项一致
+  （1.011e-02..1.012e-02），st=0 finite。生产库此前基线 1588537B sha61159d35。
+- 备选网格实验（未切换生产配置，仅记录）：Job12054767
+  grid(16,1,1,3)/Tparts[24,16,24]/coarse factors(2,4,4,4)/B=8、2 次外迭代
+  profile：solve_total=4.462s（比 grid(4,2,2,3) 的 5.327s 再 -16.2%）、
+  post1.372s（v8 Gy=Gz=1 路径）、pre0.074s、coarse0.881s（coarse per-rank
+  vol 2×）、mat0.172s、true_rel 不同（'9.896e-03'..）finite；需全收敛+完整
+  12 源验证后再决定是否作为备选 grid。
+- 验证/同步：local 96 tests OK（1 skipped）；Sphinx en/zh `-W` rc=0；
+  form audit PASS、data 边界 rc=0、大文件闸门 PASS、`git diff --check` clean；
+  文档/AGENTS/skills/任务书/日志索引已同步。
