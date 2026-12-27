@@ -1713,3 +1713,9 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > 19.27 -> 7.51s (2.57x, per-RHS 0.94s beats single 1.24s); L8 B=18 all PASS;
 > loop-reorder negative result 16.76s reverted.  Production library 1588537 B
 > sha `61159d35…` (host `fe777641…`); see `logs/v20261227112500.txt`.
+
+> 2026-12-27 4.E open-item audit closure (no binary change): verified per-RHS
+> freeze/stop paths in plain `done[r]`, mixed `active[r]`, wide-MG
+> `conv[r]/est_done[r]` and coarse batch tol allreduce; facade
+> `coarse_assets` matches upstream native non-consumption (qsw fail-closed,
+> torch passes through); see `logs/v20261227113000.txt`.

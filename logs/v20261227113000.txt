@@ -1,0 +1,27 @@
+================================================================================
+时间: 2026-12-27 11:30 (v20261227113000)
+阶段: §4.E 未闭合项审计收束——per-RHS active mask/收敛冻结 + facade coarse_assets 口径
+================================================================================
+- active mask / 收敛冻结逐路径审计结论（无新增 C 缺口，部分已有实现需说明）：
+  1. plain c64/c128 lockstep（`clover_mrhs_c64_solve`/`c128_solve`）：
+     `done[r]` 按 RHS 标记收敛；收敛后该 RHS 的 beta/alpha/omega 清零，
+     向量/batch 更新对冻结 RHS 保持 x 不变，其余 RHS 继续迭代；最终逐 RHS
+     重构并执行 fail-closed 全场真残差（已验证 L8/L16 B=18/20 及 warm/0 迭代）。
+  2. mixed c128（`clover_mrhs_mixed_impl`）：`active[r]` 按 RHS 冻结收敛列，
+     c64 sloppy batch 仅对 active 列工作，c128 残差/round 更新复用
+     `rel_valid[r]`；每 RHS 最终 true residual 验收。
+  3. wide-MG batch（`clover_wide_mg_fgmres_batch_qsw`）：`conv[r]`/`est_done[r]`
+     按 RHS 冻结 Arnoldi/重启列（收敛列 V/H/y 清零），`target[r]` 逐 RHS
+     判定；粗层 `applyMultigridACoarseSolveBatchQsw` 每步对本地残差做
+     MPI_Allreduce，全部 RHS 满足 tol 才停止（非均匀/单 rank 原生路径逐 RHS
+     同 tol 契约）。
+  4. 结论：per-RHS 冻结与收敛停止路径齐全，保持 fail-closed 真残差与
+     `iterations_out/relative_out` 全局 RHS 对齐；无新增代码改动。
+- facade `coarse_assets` 口径：上游 native adapter（CUDA/KUPL）同样不消费
+  coarse_assets（仅 Torch Legacy-MG 消费 HDF5 cache）；pyqsw qsw backend 显式
+  NotImplementedError fail-closed、torch backend 原样透传 LegacyMultigrid
+  （其 cached asset 支持既有测试/上游差分），与上游语义一致，不再计为缺口。
+- 未闭合项更新：仅保留非均匀 coarse 默认逐 RHS 原生（host fused opt-in 性能
+  权衡）与 Legacy-MG levels>2/非FGMRES outer 显式 fail-closed（上游 KUPL 参考
+  亦拒绝 levels>2）；facade torch levels>2/support_parity 等不支持组合
+  fail-closed。无生产库变更（1588537B sha61159d35）。

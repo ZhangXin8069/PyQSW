@@ -1498,3 +1498,9 @@
 > 0.94s 优于单源1.24s）；L8 B=18 全 PASS；循环重排负结果16.76s已回退。生产库
 > 1588537B sha `61159d35…`（host `fe777641…`）；详见
 > `logs/v20261227112500.txt`。
+
+> 2026-12-27 §4.E 未闭合项审计收束（无库变更）：逐路径确认 plain `done[r]`、
+> mixed `active[r]`、wide-MG `conv[r]/est_done[r]` 与 coarse batch tol
+> allreduce 的 per-RHS 冻结/收敛契约；facade `coarse_assets` 与上游 native
+> 不消费语义一致（qsw fail-closed，torch 透传）；详见
+> `logs/v20261227113000.txt`。

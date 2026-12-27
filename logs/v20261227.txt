@@ -430,9 +430,10 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
        standalone/mixed/MG、L16 单 rank standalone、L8 2/4-rank batch vs single
        maxdiff0（Jobs12039348/12039398/12039448/12039502；详见
        logs/v20261227104000.txt）。
-     - 待续：上游差分测试补充、coarse_assets HDF5 接入（当前 fail-closed）、
-       levels>2/support_parity 等组合与上游 `test_mrhs_batch_backends` 更多字段
-       逐项比对；standalone facade 已识别 `PYQCU_CLOVER_BISTABCG_MIXED` 别名。
+     - 2026-12-27 口径确认：facade `coarse_assets` 与上游 native adapter 一致
+       不消费（qsw fail-closed，torch 透传 LegacyMultigrid cached assets）；
+       待续仅剩上游差分测试补充、torch levels>2/support_parity 等不支持组合
+       的 `test_mrhs_batch_backends` 更多字段逐项比对。
   2. **C ABI multi-RHS 参数与规模缺口**：plain `applyCloverBistabCgMultiRhsQsw`
      `rhs_tile` 仍忽略、`n_rhs>16` 回退逐 RHS 串行、warm start 不走 batch；
      wide-MG batch `n_rhs>16` 直接 invalid；非均匀 coarse 默认逐 RHS 原生 solver
@@ -473,8 +474,11 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
        0.94s 优于单源1.24s）；L8 B18 全 PASS；负结果循环重排16.76s已回退
        （Jobs12041956/12042268/12042345）；生产库1588537B sha61159d35；详见
        logs/v20261227112500.txt。
+     - **2026-12-27 active mask/收敛冻结审计完成**：plain `done[r]`、mixed
+       `active[r]`、wide-MG `conv[r]/est_done[r]`、coarse batch tol allreduce
+       逐路径齐全，无新增代码缺口（logs/v20261227113000.txt）。
      - 待续：非均匀 coarse 全 RHS fused（当前默认逐 RHS 原生，host replicated
-       全 RHS fused opt-in）与 active mask/收敛冻结逐路径审计。
+       全 RHS fused opt-in 性能权衡）。
   3. **混合精度全功能对齐**：cuda-qcu c128+c64 fused multi-RHS（c64 mirror/
      Krylov + c128 reliable-update true-residual batch、tile 分组、Legacy-MG
      mixed coarse）目前 pyqsw 为 `PYQSW_CLOVER_MIXED=1`/`PYQSW_MG_FINE64=1`
@@ -963,3 +967,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   batch 19.27→7.51s（2.57×）、L8 B18 全 PASS；RHS 外层循环重排负结果16.76s
   已回退；生产库1588537B sha61159d35（host fe777641）；详见
   logs/v20261227112500.txt。
+
+- 2026-12-27 §4.E active mask/收敛冻结与 facade coarse_assets 审计收束（无库
+  变更 1588537B sha61159d35）：plain done/ mixed active/ wide-MG conv/est_done/
+  coarse tol allreduce 路径齐全；coarse_assets 与上游 native 不消费语义一致；
+  详见 logs/v20261227113000.txt。
