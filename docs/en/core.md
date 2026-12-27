@@ -1030,3 +1030,12 @@ longer rejects levels>2 and forwards `max_level`/`dof` to
 `relative_residual`/`converged` from the backend report.  Added a tiny
 levels=3 unit test; 89 local tests OK (1 skipped); production SW library
 unchanged (1588537 B sha `61159d35…`).  See `logs/v20261227113500.txt`.
+
+**Facade upstream differential validation test (2026-12-27):** a new local test
+loads the read-only upstream `pyqcu/_mrhs.py` and compares pyqsw vs upstream
+on valid give (aliases, attributes, retained list references) and 15 invalid
+input classes (missing/empty/mismatched lists, mrhs_batch type/range, grid
+mismatch, gauge/fermion shape/dtype/contiguity, solver/levels conflict,
+invalid backend, boundary phase): valid attributes match and both raise the
+same exception types.  90 local tests OK (1 skipped); no SW library change.
+See `logs/v20261227114000.txt`.

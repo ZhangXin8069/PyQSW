@@ -978,3 +978,7 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
 - 2026-12-27 §4.E 续：torch facade Legacy-MG 支持 levels>2（透传 max_level/dof），
   修复 batch=1 逐源 MG report relative_residual/converged，新增 levels=3 tiny
   单测（89 tests OK）；无 SW 生产库变更；详见 logs/v20261227113500.txt。
+
+- 2026-12-27 §4.E 续：mrhs facade 上游差分校验测试（有效 give 属性/引用一致 +
+  15 类非法输入异常类型一致，本地 90 tests OK）；详见
+  logs/v20261227114000.txt。

@@ -1,0 +1,14 @@
+================================================================================
+时间: 2026-12-27 11:40 (v20261227114000)
+阶段: §4.E 未闭合项推进——mrhs facade 上游差分校验测试
+================================================================================
+- 新增 `TestQswMrhsFacadeValidation.test_validation_matches_upstream_mrhs_facade`：
+  在本地以 torch CPU 直接加载只读上游 `refer/git-rep/PyQCU/pyqcu/_mrhs.py`，
+  对同一组 4^3×8 gauge/source/output 张量与参数比较 pyqsw/upstream facade：
+  * 别名 `MRHS is mrhs` 一致；有效 give 后 backend/solver/levels/mrhs_batch/
+    whole_lat_size/grid_size 与列表引用保存一致；
+  * 15 类非法输入（缺输入列表/空列表/长度不等/mrhs_batch bool/0/超长/grid 不匹配/
+    gauge/fermion 形状/dtype/非连续/solver levels 冲突/非法 backend/边界相位）
+    两者均抛出且异常类型一致。
+- 本地全套 **90 tests OK（1 skipped）**；无 SW 生产库改动（1588537B
+  sha61159d35）。

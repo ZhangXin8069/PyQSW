@@ -4420,6 +4420,83 @@ class TestQswMrhsFacadeValidation(unittest.TestCase):
             outs.append(np.zeros_like(src))
         return outs, g, srcs
 
+    def test_validation_matches_upstream_mrhs_facade(self):
+        import pathlib
+        import sys
+        try:
+            import torch
+        except Exception:
+            self.skipTest("torch unavailable for upstream mrhs comparison")
+        root = pathlib.Path(__file__).resolve().parents[2]
+        up_root = root / "refer" / "git-rep" / "PyQCU"
+        if not (up_root / "pyqcu" / "_mrhs.py").is_file():
+            self.skipTest("upstream PyQCU submodule unavailable")
+        if str(up_root) not in sys.path:
+            sys.path.insert(0, str(up_root))
+        from pyqcu._mrhs import MRHS as UpMRHS
+        from pyqcu._mrhs import mrhs as up_mrhs
+        from pyqsw.qsw.mrhs import MRHS as OurMRHS
+        from pyqsw.qsw.mrhs import mrhs as our_mrhs
+        self.assertIs(UpMRHS, up_mrhs)
+        self.assertIs(OurMRHS, our_mrhs)
+        g = torch.zeros((3, 3, 4, 4, 4, 4, 8), dtype=torch.complex128)
+        src = torch.zeros((4, 3, 4, 4, 4, 8), dtype=torch.complex128)
+        out = torch.zeros_like(src)
+
+        def kwargs():
+            return dict(
+                local_fermion_out_list_in_SCxyzt=[out],
+                local_gauge_in_CCDxyzt=g,
+                whole_lat_size=(4, 4, 4, 8),
+                grid_size=(1, 1, 1, 1),
+                local_fermion_in_list_in_SCxyzt=[src],
+                mrhs_batch=1, backend="torch", solver="bicgstab", levels=1)
+
+        shared = kwargs()
+        ours = our_mrhs().give(**shared)
+        theirs = up_mrhs().give(**shared)
+        for attr in ("backend", "solver", "levels", "mrhs_batch",
+                     "whole_lat_size", "grid_size"):
+            self.assertEqual(getattr(ours, attr), getattr(theirs, attr))
+        self.assertIs(ours.local_fermion_in_list_in_SCxyzt,
+                      theirs.local_fermion_in_list_in_SCxyzt)
+        bad_cases = [
+            dict(local_fermion_in_list_in_SCxyzt=None),
+            dict(local_fermion_in_list_in_SCxyzt=[]),
+            dict(local_fermion_in_list_in_SCxyzt=[src, src]),
+            dict(mrhs_batch=True),
+            dict(mrhs_batch=0),
+            dict(mrhs_batch=2),
+            dict(grid_size=(2, 1, 1, 1)),
+            dict(local_gauge_in_CCDxyzt=g[:-1]),
+            dict(local_fermion_in_list_in_SCxyzt=[src[..., :-1]]),
+            dict(local_fermion_in_list_in_SCxyzt=[src.to(torch.complex64)]),
+            dict(local_fermion_in_list_in_SCxyzt=[src.transpose(3, 4)]),
+            dict(solver="bicgstab", levels=2),
+            dict(solver="multigrid", levels=1),
+            dict(backend="bogus"),
+            dict(boundary_phase=(1, 1, 0, 1)),
+        ]
+        for override in bad_cases:
+            kw = kwargs()
+            kw.update(override)
+            if kw.get("local_fermion_in_list_in_SCxyzt") is []:
+                pass
+            with self.subTest(override=override):
+                exc_our = None
+                exc_up = None
+                try:
+                    our_mrhs().give(**kw)
+                except Exception as exc:
+                    exc_our = exc
+                try:
+                    up_mrhs().give(**kw)
+                except Exception as exc:
+                    exc_up = exc
+                self.assertIsNotNone(exc_our, "pyqsw facade accepted invalid input")
+                self.assertIsNotNone(exc_up, "upstream facade accepted invalid input")
+                self.assertEqual(type(exc_our), type(exc_up))
+
     def test_give_validation_and_stage_order(self):
         from pyqsw.qsw.mrhs import MRHS, dirac_mrhs, mrhs
         self.assertIs(MRHS, mrhs)

@@ -795,3 +795,10 @@ levels>2 拒绝并透传 `max_level`/`dof` 给 `torch_backend.LegacyMultigrid`�
 batch=1 逐源 MG 路径补齐 `relative_residual`/`converged` 报告字段。新增
 levels=3 tiny 单测，本地 89 tests OK（1 skipped）；SW 生产库不变
 （1588537 B sha `61159d35…`）。详见 `logs/v20261227113500.txt`。
+
+**facade 上游差分校验测试（2026-12-27）：** 新增本地测试直接加载只读上游
+`pyqcu/_mrhs.py`，对有效 give 的别名/属性/列表引用与 15 类非法输入（缺失/
+空/不等长列表、mrhs_batch 类型与范围、grid 不匹配、gauge/fermion 形状/dtype/
+非连续、solver/levels 冲突、非法 backend、边界相位）逐项比较 pyqsw 与上游
+facade：有效属性一致、非法输入均抛同类异常。本地 90 tests OK（1 skipped）；
+无 SW 生产库改动。详见 `logs/v20261227114000.txt`。
