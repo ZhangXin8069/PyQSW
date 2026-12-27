@@ -504,8 +504,9 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
    混合批量与新边界回归。
 3. **B1/B3/B5 真实 L16 规模 torch-qsw 对比**：在配额允许时安排 L16-size 真实
    多进程 SWPyTorch 作业；预算估算（基于标准 L8 实测线性外推 16× 格点数）：
-   B5 compact parity L16 16^3×32 每 case local dist ~12.8s×16≈205s、两 case +
-   torch 导入/检查约 7–8 分钟，预计内存约 0.5–1GB/MPE（需 share_size≥8192）；
+   B5 compact parity L16 实测（Job12033419，已按配额 bkill）：x-split local dist
+   238.78/238.81s finite（约 4 分钟/case），但 rank0 全格点 131072 sites 单 rank
+   参考开销 >8 分钟且未结束；预计总作业 25–35 分钟，须先优化参考策略再跑；
    B1 LegacyMultigrid L16 标准 init ~71.6s×16≈19 分钟、solve ~11s×16≈3 分钟，
    总预算约 20–25 分钟（重配额，暂缓）；B3 build_stencil/build_stencil_mt 已补
    真实 2-MPE small 实机 PASS（Job12032626，单 rank 口径；L16 coarse8^4 探针数
@@ -752,3 +753,8 @@ builder / `BatchedLocalSchur` / `build_stencil_local`）不再移植到 pyqsw**�
   stencil0.799-0.800 vs0.800-0.806（中性），数值逐位不变；收益不足以抵消
   slave 改动复杂度，已回退生产源码/库至 stab18 541070f9（host b3544e40），
   详见 logs/v20261227075400.txt。
+
+- 2026-12-27 B5 L16 标准格点尝试（Job12033419）：x_p1 分布式 238.78/238.81s
+  finite，但 rank0 全格点单 rank 参考开销过大（>8min 未完成）且还需 t_p0，
+  预计总 25–35min；按配额约 bkill，未获正确性对比结论；已清理远端探针/日志，
+  生产库不变；后续需优化参考策略（见 logs/v20261227081500.txt）。

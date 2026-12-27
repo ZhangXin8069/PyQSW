@@ -1328,3 +1328,4 @@
 - `v20261227073100.txt` — SWPyTorch 导入期默认张量修复：LegacyMultigrid.__init__ 的 kappa/u_0 torch.Tensor 默认参数改为 None 并在函数内构造；84 tests OK（上游差分通过）；B3 build_stencil 运行期阻塞仍在（v20261227072600）。
 - `v20261227074200.txt` — B3 真实 SWPyTorch 2-MPE build_stencil/build_stencil_mt PASS：wrapper 内 source env 避免直接继承 shell 的 8GB malloc error；apply_stencil 函数式加法修复；MT_FAST/SLOW/BATCH maxdiff0、Galerkin rel2.436953e-7、两 rank SHA 相同（Job12032626）；C 生产库不变。
 - `v20261227075400.txt` — A4 tagged builder 批量 fill 试验（Job12033085）：fill0.111→0.104、stencil0.799-0.800 与0.800-0.806 基本中性（数值逐位同），已回退；生产库恢复541070f9（host b3544e40/slave96637023）。
+- `v20261227081500.txt` — B5 compact parity L16 标准尝试 Job12033419 因单 rank 全格点参考开销预计总 25–35min 而 bkill（x_p1 dist 238.78/238.81s finite，无 CASE 对比）；临时探针清理，生产库不变，记录后续优化参考策略。
