@@ -206,7 +206,7 @@
 - 关闭判据：三项均有真实 SWPyTorch 多进程 Job PASS + 数据记录；环境统一使用
   compute-node wrapper（见 §2），避免 8GB malloc/SWPyTorch 兼容问题；文档/技能更新。
 
-### G6. `pyqsw.einsum` C 原生性能边界【必须完成】
+### G6. `pyqsw.einsum` C 原生性能边界【已完成，2026-12-28，`logs/v20261228030200.txt`】
 - 当前功能/规划/数值对齐已闭合（C4 278/278、`applyPlanQcd` C++ greedy planner 全 PASS），
   但仍有“既有 C 性能边界”；要求：
   - 在 SW 计算节点针对代表性 einsum 表达式/形状做 `pyqsw.einsum` SW native 与
@@ -342,8 +342,12 @@
    allgatherv==hostfused diff0、vs native maxdiff≤1.1e-12、its/true_rel/finite 一致，
    但均慢于逐 RHS 原生（+14.7%/2.00×/2.55×），保留默认逐 RHS；恢复库 sha8ab0377d…；
    G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup 优化待续。
-3. **G6 `pyqsw.einsum` C 性能边界**：目标场景 SW native vs opt_einsum A/B 与内核优化，
-   保持 C4 278/278。
+3. ~~**G6 `pyqsw.einsum` C 性能边界**~~【已完成，2026-12-28，`logs/v20261228030200.txt`】：
+   单 rank SW Job12082004 13 例代表性 A/B（固定 seed/dtype/rounds，交错中位数）
+   全部正确（diff≤2.05e-12）且快于 opt_einsum：目标 GEMM/chain/batch/外积/逐元素/
+   归约 2.30–178.25×（f64 256³ 178.25×、c128 128³ 14.42×、chain3 15.53×、
+   bmm 16.14×）；trace/diag/transpose 小算子 1.15–1.27×（<1ms Python/调度开销
+   边界已记录）；历史生产 GEMM 45–1141× 保持；C4 278/278 PASS；无 C 代码改动。
 4. **G8 SW LDM/资源利用 KPI 审计**：全内核 LDM/ldmreport/KPI 补齐与必要优化。
 5. **G5 真实 SWPyTorch L16 标准规模对比**：B5/B1/B3 优化参考/预算后实机 2-MPE。
 6. **G4 L48 全矩阵生产验证**：单节点/跨节点、多源、MG/mixed，按配额分批。

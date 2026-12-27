@@ -1402,3 +1402,17 @@ native, so the default stays per-RHS native and the experiment patch was reverte
 (restored G2 source sha `4da3ed3d...`; production library 1,614,911 B sha
 `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`);
 `logs/v20261228024200.txt`.
+
+## 2026-12-28 G6 pyqsw.einsum SW A/B and C boundary audit
+
+Single-rank SW compute-node A/B (Job12082004; fixed seed=20261228, dtype f64/c128,
+opt_einsum v3.3.0 dp, interleaved medians 3/5 rounds) over 13 representative
+generic contractions: all correct (max diff 2.05e-12) and faster than opt_einsum
+(ratio>1).  Target GEMM/chain/batch/outer/elementwise/reduction cases: **2.30x–178.25x**
+(f64 256^3 matmul 178.25x; c128 128^3 14.42x; c128 chain3 15.53x; c128 batched
+GEMM 8x64x64 16.14x).  Small single-operator trace/diagonal/transpose at 512^2
+stay 1.15x–1.27x faster, dominated by <1ms Python/planning overhead (boundary
+recorded).  Historical production-size GEMM baselines (Job11783943: f64 45.57x/
+1140.61x, c128 208.78x, bmm 3.67x) unchanged.  C4 parity 278/278 PASS; no C
+code changes were needed; production library unchanged (sha `8ab0377d...`);
+details `logs/v20261228030200.txt`.

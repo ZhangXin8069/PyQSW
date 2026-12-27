@@ -1935,3 +1935,11 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > vs allgatherv 2.221/23.101/36.888s (+14.7%/2.00x/2.55x slower than native), so
 > default stays per-RHS native and patch reverted; restored production library
 > 1,614,911 B sha `8ab0377d...`; see `logs/v20261228024200.txt`.
+
+> **2026-12-28 G6 pyqsw.einsum A/B closure**: Job12082004 single-rank SW
+> 13-case representative A/B (fixed seed/dtypes/dp/interleaved medians) all
+> correct (diff<=2.05e-12) and faster than opt_einsum: target GEMM/chain/batch/
+> outer/elementwise/reduction 2.30x-178.25x; small trace/diagonal/transpose
+> 512^2 cases 1.15x-1.27x (<1ms Python/planning boundary recorded); historical
+> production GEMM 45x-1141x preserved; C4 parity 278/278 PASS; no C changes;
+> production library sha `8ab0377d...`; see `logs/v20261228030200.txt`.

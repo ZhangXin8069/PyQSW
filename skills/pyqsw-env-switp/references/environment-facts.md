@@ -3527,3 +3527,12 @@
   5.452e-13; its=[2x8], true_rel max 3.564e-14/1.024e-13/7.181e-14, finite).
   Negative result; default per-RHS native retained; patch reverted; production
   library 1,614,911 B sha 8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0.
+
+- G6 pyqsw.einsum A/B (Job12082004, single-rank SW, seed20261228, opt_einsum
+  v3.3.0 optimize="dp", interleaved medians 3/5 rounds, data/tmp/probe_g6_ab.py):
+  13/13 correct (max diff 2.05e-12) and ratio>1; f64 256^3 matmul 178.25x,
+  c128 128^3 14.42x, c128 chain3 15.53x, c128 batched gemm 8x64x64 16.14x,
+  c128 hadamard 28.14x, outer 5.85x/21.10x, reductions 4.69x/2.30x, elementwise
+  8.82x; small trace/diag/transpose 512^2 1.15x/1.25x/1.27x (<1ms dispatch
+  boundary); C4 parity 278/278 PASS; no C code changes; production library
+  unchanged 1,614,911 B sha 8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0.

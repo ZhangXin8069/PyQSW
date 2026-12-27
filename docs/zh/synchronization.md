@@ -1694,3 +1694,10 @@
 > 14.448s vs hostfused 2.215/23.071/36.851s vs allgatherv 2.221/23.101/36.888s
 > （比 native 慢+14.7%/2.00×/2.55×），保留默认逐 RHS 原生并回退补丁；恢复生产库
 > 1,614,911 B sha `8ab0377d...`；详见 `logs/v20261228024200.txt`。
+
+> **2026-12-28 G6 pyqsw.einsum A/B 收口**：Job12082004 单 rank SW 13 类代表性
+> A/B（固定 seed/dtype/dp/交错中位数）全部正确（diff≤2.05e-12）且快于
+> opt_einsum：目标 GEMM/链式/批量/外积/逐元素/归约 2.30–178.25×；trace/diag/
+> transpose 512² 小算子 1.15–1.27×（<1ms Python/规划开销边界记录）；历史生产
+> GEMM 45–1141× 保持；C4 278/278 PASS；无 C 代码改动；生产库 sha `8ab0377d...`；
+> 详见 `logs/v20261228030200.txt`。

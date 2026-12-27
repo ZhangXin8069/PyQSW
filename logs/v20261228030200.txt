@@ -1,0 +1,39 @@
+# 2026-12-28 G6 pyqsw.einsum SW native vs opt_einsum A/B 与 C 性能边界核对
+
+状态：G6 完成 SW 计算节点代表性 A/B 核对与 C4 278/278 回归；本轮未发现需修改
+C 内核的性能回退（目标 GEMM/chain/batch 场景显著快于同环境 opt_einsum；小算子
+边界已量化并记录），无代码改动。
+
+## 1. SW A/B（Job12082004，单 rank SWPyTorch Python 3.10）
+
+- 脚本：`data/tmp/probe_g6_ab.py`（本地忽略，不入库）；固定 seed=20261228、
+  dtype f64/c128、opt_einsum v3.3.0 `optimize="dp"`、每例交错计时取中位数
+  （3/5 rounds）、同时校验 maxdiff/相对误差。
+- 结果（ours vs opt，ratio=opt/ours）：
+  - f64 matmul 256: 1.223e-3 vs 2.180e-1 s = **178.25×** diff0 ok
+  - c128 matmul 128: 1.369e-3 vs 1.975e-2 s = **14.42×** diff0 ok
+  - c128 chain3 128: 2.167e-3 vs 3.365e-2 s = **15.53×** diff0 ok
+  - f64 elementwise 512: 8.316e-4 vs 7.338e-3 s = **8.82×** diff0 ok
+  - c128 hadamard 512: 1.014e-3 vs 2.854e-2 s = **28.14×** diff1.83e-15 ok
+  - f64 outer 512: 9.808e-4 vs 5.740e-3 s = **5.85×** diff0 ok
+  - c128 outer 512: 1.122e-3 vs 2.366e-2 s = **21.10×** diff1.99e-15 ok
+  - f64 full reduction 512: 7.892e-4 vs 3.702e-3 s = **4.69×** diff2.05e-12 ok
+  - c128 partial reduction 512: 2.143e-3 vs 4.932e-3 s = **2.30×** diff9.48e-14 ok
+  - c128 batched gemm 8x64x64: 1.072e-3 vs 1.730e-2 s = **16.14×** diff1.59e-14 ok
+  - c128 trace 512: 6.049e-4 vs 6.952e-4 s = **1.15×** diff0 ok
+  - c128 diagonal 512: 4.000e-4 vs 5.017e-4 s = **1.25×** diff0 ok
+  - c128 transpose 512: 4.084e-4 vs 5.178e-4 s = **1.27×** diff0 ok
+  - `G6_AB_DONE all_ok=True`（13/13 correct；全部比值 >1）。
+- 边界说明：trace/diagonal/transpose 等单算子小规模（512²）耗时均 <1ms，主要受
+  Python 调度/计划与 numpy 包装开销支配，SW 原生仍快 1.15–1.27×；大矩阵/链式/
+  批量/外积/逐元素/归约等目标场景显著快于 opt_einsum（2.3–178×）。历史生产尺寸
+  GEMM 基线（Job11783943）保持 f64 256³ 45.57×/512³ 1140.61×、c128 128³ 4.01×/
+  256³ 208.78×、c128 bmm 3.67×；本轮无 C 代码改动，无须回退。
+
+## 2. 回归
+
+- C4 einsum parity：`PYQCD_EINSUM_PROFILE=0 python3 data/tmp/l8_einsum_parity.py`
+  → `EINSUM_PARITY total=278 pass=278 fail=0`。
+- 本地完整套件（见 G2 日志）111 tests OK（1 skipped）；本轮仅新增/更新日志与
+  文档/技能，无代码变更；SW 队列空，生产库维持
+  1,614,911 B sha `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`。
