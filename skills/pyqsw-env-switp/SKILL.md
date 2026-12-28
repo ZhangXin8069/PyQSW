@@ -1086,3 +1086,28 @@ metadata:
   finite 一致；耗时 native 1.936/11.547/14.448s vs allgatherv 2.221/23.101/36.888s
   （慢+14.7%/2.00×/2.55×），保留默认逐 RHS 原生并回退补丁；恢复 G2 源码库 1,614,911B
   sha `8ab0377d…`；详见 `logs/v20261228024200.txt`。
+
+- **2026-12-28 G3 收口（G3.2 tiling 正结果 / G3.3 batch null 负结果）**：
+  - G3.2：`applyCloverWideMgFgmresBatchQsw` 对 `n_rhs<=8` 保持直通单 tile；
+    `n_rhs>8` 走统一分块循环，`n_rhs<=16` 默认 `tile=8`（`>16` 默认4；
+    `PYQSW_MG_MRHS_TILE` 1..16 覆盖）。B=12 拆 8+4，8-RHS 块命中 v8/fused Schur。
+    SW 实测（B12 c64 coarse E4 fine64）：L16 6-rank Job12090394→12090627
+    4.019→3.162s（1.271×，最终库 Job12093850 3.293s），L24 6-rank Job12092238→
+    12092045 26.484→19.315s（1.371×），L32 48-rank grid(4,2,2,3) Job12093200→
+    12093291 9.940→6.734s（1.476×），compare Job12092359/12093400 maxdiff
+    5.47e-12/2.47e-11 rel4.21e-14/3.69e-14；its/conv/true_rel/finite 保持。
+    注意：L32 12-rank grid(4,1,1,3) B12（本地体积大）两次 share_size8192/4096
+    均在 setup 后 SWCH `DST_RQ_INVALID` 挂起并 bkill；48-rank 生产网格正常，
+    大 batch 探针优先用生产网格避免单 rank 本地大体积/通信异常。
+  - G3.3：batch c64 null 内层求解（`PYQSW_NULL_BATCH=1` 复用
+    `wide_mg_schur_batch_raw`+batch vec/dot/MPI）逐位 maxdiff0，但 L32 真实 LIME
+    Job12091553 null14.9144–14.9146 vs14.9023–14.9030s（-0.08%）；`nv_iters=0`
+    Job12091682 仅0.273s 表明14.6s 主导在 E 列 BiCGStab 逐列 S matvec；E=8
+    Job12093488 base13.93–14.08s/batch16.25–16.40s 比 E4 base9.2s 更慢；
+    batch c64 只摊薄 gauge/MPI、不减少逐 RHS 算术，E8/4-lane 无收益；负结果
+    回退 G3.3/debug，最终源码仅含 G3.2 sha `9a6dd30c…`，远程库1,614,911B sha
+    `3eca94ab…`；详见 `logs/v20261228100600.txt`。
+  - screen 断联恢复经验：用户恢复后两屏前台可能是远端 `top`，发送单个 `q` 即回
+    `[switp@...]` 提示符并让 keepalive 闸门恢复；日常命令可用 `stty -echo` +
+    screen logfile + marker 捕获（`sw_screen_cmd.py`），上传用 `sw_upload_gz.py`
+    （chunk256、paced，避免长行/过快导致 shell 进入 `>` 续行）。

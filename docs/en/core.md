@@ -1454,3 +1454,29 @@ explanation when unconfigured/absent (public tree ships no confidential assets),
 or validates `smoke()` PASS/finite/error thresholds when configured.  Local
 suite 112 tests OK (2 skipped); no C changes; production library unchanged
 (sha `8ab0377d...`); details `logs/v20261228031100.txt`.
+
+## 2026-12-28 G3 closure: large-batch tiling (G3.2) and L32 null-setup evaluation (G3.3)
+
+- G3.2: `applyCloverWideMgFgmresBatchQsw` keeps direct single-tile execution for
+  `n_rhs <= 8`, and for `n_rhs > 8` uses the chunk loop with default `tile=8`
+  when `n_rhs <= 16` (`tile=4` for larger batches; `PYQSW_MG_MRHS_TILE` still
+  overrides 1..16).  B=12 therefore runs as 8+4 tiles and the 8-RHS chunk hits
+  the v8/fused Schur path.  SW A/B (B=12, c64 coarse, E=4, `PYQSW_MG_FINE64=1`,
+  all finite/its=[2]x12/conv all1): L16 6-rank Job12090394 vs Job12090627
+  4.019 s -> 3.162 s (1.271x), final library Job12093850 3.293 s; L24 6-rank
+  Job12092238 vs Job12092045 26.484 s -> 19.315 s (1.371x), compare Job12092359
+  maxdiff 5.466942e-12 rel 4.210767e-14; L32 48-rank production grid(4,2,2,3)
+  Job12093200 vs Job12093291 9.940 s -> 6.734 s (1.476x), compare Job12093400
+  maxdiff 2.469821e-11 rel 3.691782e-14.  L32 12-rank B12 attempts with
+  share_size 8192/4096 hung after setup with SWCH DST_RQ_INVALID (Jobs12092438/
+  12092745, killed); the 48-rank production grid completed cleanly.
+- G3.3: candidate batch-c64 null inner solver (`PYQSW_NULL_BATCH=1`) was
+  bit-identical (maxdiff 0) on L16/L32 but L32 real-LIME Job12091553 gave
+  null 14.9144-14.9146 s vs 14.9023-14.9030 s (-0.08%, noise); nv_iters=0
+  Job12091682 was 0.273 s showing 14.6 s is dominated by per-column BiCGStab
+  S matvec; E=8 Job12093488 was 13.93-14.08 s (base) / 16.25-16.40 s (batch)
+  versus E=4 base 9.2 s, also slower.  Batch c64 only amortizes gauge/MPI, not
+  per-RHS arithmetic; E8/4-lane not adopted, G3.3/debug patches reverted.
+  Final source contains only G3.2 sha `9a6dd30c...`; remote library 1,614,911 B
+  sha `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`;
+  local suite 112 tests OK (2 skipped); details `logs/v20261228100600.txt`.

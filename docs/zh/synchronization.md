@@ -1717,3 +1717,16 @@
 > `PYQSW_LOCAL_WORKFLOW_PLUGIN`，缺失时 fail-closed skip）；公开文件无保密内容；
 > 本地 112 tests OK（2 skipped）；生产库 sha `8ab0377d...` 不变；详见
 > `logs/v20261228031100.txt`。
+
+> **2026-12-28 G3 收口（G3.2 正结果 / G3.3 负结果回退）**：G3.2
+> `applyCloverWideMgFgmresBatchQsw` 默认分块（n_rhs<=8 直通；9..16 tile=8；
+> >16 tile=4；env 可覆盖）L16 6-rank 4.019→3.162s（Job12090394/12090627，
+> 最终 Job12093850 3.293s，1.271×），L24 6-rank 26.484→19.315s（Job12092238/
+> 12092045，1.371×；compare Job12092359 maxdiff5.466942e-12 rel4.210767e-14），
+> L32 48-rank grid(4,2,2,3) 9.940→6.734s（Job12093200/12093291，1.476×；
+> compare Job12093400 maxdiff2.469821e-11 rel3.691782e-14），its/conv/true_rel/
+> finite 保持。G3.3 批量 c64 null 求解逐位 maxdiff0，但 L32 真实 LIME
+> null14.9144–14.9146→14.9023–14.9030s（-0.08%），E=8 更慢（base13.93–14.08s/
+> batch16.25–16.40s vs E4 9.2s），nv_iters=0 Job12091682 0.273s 证明内层 S
+> matvec 主导；G3.3/debug 回退。最终源码 sha `9a6dd30c…`，远程库 1,614,911 B
+> sha `3eca94ab…`；本地 112 tests OK（2 skipped）；详见 `logs/v20261228100600.txt`。

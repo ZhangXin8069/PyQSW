@@ -785,3 +785,27 @@
   8.191e-9 relnorm3.923e-12；Torch cached parity L16（原生 assets）vs native
   maxdiff1.472e-14 relnorm7.052e-18）；本地完整套件 111 tests OK（1 skipped）；远程生产库
   1,614,911 B sha `63dc2bbe2d89803a46cdf2ba8c4c96940ace6ede61b96923a8e34b1886855b66`。
+
+## 2026-12-28 G3 收口（G3.2 tiling 正结果 / G3.3 null 负结果回退）
+
+- `cpp/qsw/src/qsw_host.c` `applyCloverWideMgFgmresBatchQsw`：`n_rhs <= 8` 直接
+  `clover_wide_mg_fgmres_batch_tile`；`n_rhs > 8` 经统一分块循环，`n_rhs <= 16`
+  默认 `tile=8`（此前默认 tile4 且 9..16 不 chunk），`n_rhs > 16` 仍默认 tile4；
+  `PYQSW_MG_MRHS_TILE` 1..16 覆盖；B=12 变为 8+4 两个 tile，8-RHS 命中 v8/fused
+  Schur，接口/累积迭代与真残差语义不变。
+- SW A/B（`logs/v20261228100600.txt`）：L16 6-rank Job12090394/12090627
+  base4.019→cand3.162s（1.271×），最终库 Job12093850 3.293s；L24 6-rank
+  Job12092238/12092045 26.484→19.315s（1.371×，compare Job12092359
+  maxdiff5.466942e-12 rel4.210767e-14）；L32 48-rank grid(4,2,2,3) Job12093200/
+  12093291 9.940→6.734s（1.476×，compare Job12093400 maxdiff2.469821e-11
+  rel3.691782e-14）；its/conv/true_rel/finite 保持。L32 12-rank grid(4,1,1,3)
+  B12 两种 share_size 尝试 Job12092438/12092745 均 setup 后 SWCH DST_RQ_INVALID
+  挂起并 bkill，改用 48-rank 生产网格完成验证。
+- G3.3 候选 `null_schur_solve_round_batch_c64`（`PYQSW_NULL_BATCH=1`，batch
+  fused Schur+批量 vec/dot/MPI）L16/L32 逐位 maxdiff0，但 L32 真实 LIME Job12091553
+  base14.9144-14.9146s vs batch14.9023-14.9030s（-0.08%，噪声），E=8 Job12093488
+  base13.93-14.08s/batch16.25-16.40s 对比 E4 base9.2s 更慢，nv_iters=0 Job12091682
+  0.273s 证明 14.6s 在 E 列 BiCGStab 内层 S matvec；批次 c64 只摊薄 gauge/MPI，
+  不减少逐 RHS 算术；E=8/4-lane 不收益，负结果回退 G3.3 与 debug，最终仅保留
+  G3.2。源码 sha `9a6dd30c…`，远程库 1,614,911 B sha `3eca94ab…`；本地完整
+  套件 112 tests OK（2 skipped）。

@@ -1961,3 +1961,18 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > `PYQSW_LOCAL_WORKFLOW_PLUGIN`, fail-closed skip when absent); no confidential
 > content in public files; local suite 112 tests OK (2 skipped); production
 > library unchanged sha `8ab0377d...`; see `logs/v20261228031100.txt`.
+
+> **2026-12-28 G3 closure (G3.2 positive, G3.3 negative/reverted)**: G3.2
+> default tiling in `applyCloverWideMgFgmresBatchQsw` (n_rhs<=8 direct;
+> 9..16 tile=8; >16 tile=4; env override) gives L16 6-rank 4.019->3.162 s
+> (Job12090394/12090627, final Job12093850 3.293 s, 1.271x), L24 6-rank
+> 26.484->19.315 s (Job12092238/12092045, 1.371x; compare Job12092359
+> maxdiff 5.466942e-12 rel 4.210767e-14), L32 48-rank grid(4,2,2,3)
+> 9.940->6.734 s (Job12093200/12093291, 1.476x; compare Job12093400
+> maxdiff 2.469821e-11 rel 3.691782e-14), with its/conv/true_rel/finite preserved.
+> G3.3 batch-c64 null solver was bit-identical but real-LIME L32 null
+> 14.9144-14.9146->14.9023-14.9030 s (-0.08%), E=8 slower (13.93-14.08 s base /
+> 16.25-16.40 s batch vs E4 9.2 s), and nv_iters=0 Job12091682 0.273 s showed
+> inner S matvec dominance; G3.3/debug reverted.  Final source sha `9a6dd30c...`,
+> remote library 1,614,911 B sha `3eca94ab...`; local suite 112 tests OK
+> (2 skipped); see `logs/v20261228100600.txt`.

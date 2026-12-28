@@ -237,3 +237,19 @@ git ls-files -s -- refer/git-rep
   maxdiff1.472e-14 relnorm7.052e-18）；本地完整套件 111 tests OK（1 skipped）；生产库
   1,614,911 B sha `8ab0377d52cc40e46382c24ad95dcfbb9964c247b6c39448d0fa21e8286430a0`；
   队列下一项 G3。
+
+- G3 收口（2026-12-28，`logs/v20261228100600.txt`）：G3.2 在
+  `applyCloverWideMgFgmresBatchQsw` 实现 n_rhs 9..16 默认 tile=8 分块（n_rhs<=8
+  直通；>16 tile=4，`PYQSW_MG_MRHS_TILE` 仍可覆盖），使 B=12 走 8+4 两个 v8/fused
+  tile。SW A/B：L16 6-rank Job12090394/12090627 base4.019→cand3.162s（1.271×），
+  L24 6-rank Job12092238/12092045 26.484→19.315s（1.371×，compare Job12092359
+  maxdiff5.466942e-12 rel4.210767e-14），L32 48-rank grid(4,2,2,3) Job12093200/
+  12093291 9.940→6.734s（1.476×，compare Job12093400 maxdiff2.469821e-11
+  rel3.691782e-14）；its/conv/true_rel/finite 保持。G3.3 批量 c64 null 候选
+  （`PYQSW_NULL_BATCH=1`）L16/L32 逐位 maxdiff0，但 L32 真实 LIME Job12091553
+  null14.9144→14.9023s（-0.08%），E=8 Job12093488 13.93→16.25s 更慢（对比 E4
+  9.2s），nv_iters=0 Job12091682 0.273s 表明内层 S matvec 主导；4-lane/其他
+  setup 无收益，判定负结果并回退 G3.3/debug。最终源码仅含 G3.2 sha
+  `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`；远程库
+  1,614,911 B sha `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`；
+  本地完整套件 112 tests OK（2 skipped）。队列下一项 G5/G4。

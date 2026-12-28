@@ -3559,3 +3559,29 @@
   plugin via env `PYQSW_LOCAL_WORKFLOW_PLUGIN`, fail-closed SKIP when unset or
   absent.  Local suite 112 tests OK (2 skipped); no C changes; library sha
   8ab0377d....
+
+- G3 closure (2026-12-28):
+  - G3.2 batch tiling: `applyCloverWideMgFgmresBatchQsw` n_rhs<=8 direct;
+    n_rhs 9..16 default tile=8 (8+4 for B12; >16 tile=4; env override).
+    Evidence: L16 6-rank Job12090394/12090627 base4.019 -> cand3.162 s
+    (1.271x; final Job12093850 3.293 s); L24 6-rank Job12092238/12092045
+    26.484 -> 19.315 s (1.371x; compare Job12092359 maxdiff5.466942e-12
+    rel4.210767e-14); L32 48-rank grid(4,2,2,3) tparts(24,24,16)
+    Job12093200/12093291 9.940 -> 6.734 s (1.476x; compare Job12093400
+    maxdiff2.469821e-11 rel3.691782e-14).  All st=0, its=[2]x12, conv all1,
+    finite, true_rel 1.024e-13/7.23e-14 (L24/L32).  L32 12-rank grid(4,1,1,3)
+    B12 with share_size 8192/4096 (Jobs12092438/12092745) hung after setup
+    with SWCH DST_RQ_INVALID and was bkill'd; use 48-rank production grid for
+    L32 B12.
+  - G3.3 null: batch-c64 inner solver (`PYQSW_NULL_BATCH=1`) bit-identical
+    (maxdiff0) but real-LIME L32 Job12091553 null 14.9144-14.9146 s ->
+    14.9023-14.9030 s (-0.08%, noise; setup load7.779/stout4.399/clover1.813 s);
+    nv_iters=0 Job12091682 =0.273 s; E=8 Job12093488 base13.93-14.08 s /
+    batch16.25-16.40 s vs E4 9.2 s (12-rank) -> slower.  Batch c64 only
+    amortizes gauge/MPI, not per-RHS arithmetic; reverted G3.3/debug.
+    Final source sha 9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2;
+    remote library 1,614,911 B sha 3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d.
+  - screen recovery: restored sessions may foreground `top`; send `q` to return
+    to `[switp@...]` prompt.  Use `stty -echo`+screen logfile+marker for command
+    capture (`data/tmp/sw_screen_cmd.py`) and `sw_upload_gz.py` chunk256 paced
+    for uploads; avoid fast long lines (shell `>` continuation).

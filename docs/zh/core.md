@@ -1148,3 +1148,27 @@ dry-run 规划执行、单进程 CPU smoke 流程，并用 `pyqsw.einsum.contrac
 并说明（公开树不带保密输入），配置时断言 `smoke()` PASS/finite/误差阈值。本地
 112 tests OK（2 skipped）；无 C 改动，生产库 sha `8ab0377d...` 不变；详见
 `logs/v20261228031100.txt`。
+
+## 2026-12-28 G3 收口：大规模 batch tiling（G3.2）与 L32 null setup 评估（G3.3）
+
+- G3.2：`applyCloverWideMgFgmresBatchQsw` 对 `n_rhs <= 8` 保持直接单 tile；
+  `n_rhs > 8` 经统一分块循环，`n_rhs <= 16` 默认 `tile=8`（`n_rhs > 16` 仍
+  `tile=4`；`PYQSW_MG_MRHS_TILE` 仍可覆盖 1..16）。B=12 变为 8+4 两个 tile，
+  8-RHS 块命中 v8/fused Schur。SW A/B（B=12、c64 coarse E=4、
+  `PYQSW_MG_FINE64=1`，全部 finite/its=[2]×12/conv 全1）：L16 6-rank
+  Job12090394 vs Job12090627 4.019→3.162s（1.271×），最终库 Job12093850
+  3.293s；L24 6-rank Job12092238 vs Job12092045 26.484→19.315s（1.371×，
+  compare Job12092359 maxdiff5.466942e-12 rel4.210767e-14）；L32 48-rank 生产网格
+  grid(4,2,2,3) Job12093200 vs Job12093291 9.940→6.734s（1.476×，compare
+  Job12093400 maxdiff2.469821e-11 rel3.691782e-14）。L32 12-rank grid(4,1,1,3)
+  B12 两种 share_size 尝试 Job12092438/12092745 在 setup 后 SWCH
+  DST_RQ_INVALID 挂起并 bkill；改用 48-rank 生产网格完成验证。
+- G3.3：批量 c64 null 内层求解候选（`PYQSW_NULL_BATCH=1`，复用 batch fused
+  Schur+批量 vec/dot/MPI）L16/L32 逐位 maxdiff0，但 L32 真实 LIME Job12091553
+  null 14.9144–14.9146s vs 14.9023–14.9030s（-0.08%，噪声）；nv_iters=0
+  Job12091682 仅 0.273s，证明 14.6s 主要在 E 列 BiCGStab 内层 S matvec；
+  E=8 Job12093488 base13.93–14.08s/batch16.25–16.40s 对比 E4 base9.2s 更慢。
+  batch c64 只摊薄 gauge/MPI 而不减少每 RHS 算术；E=8/4-lane 不采用，G3.3 与
+  debug 补丁回退；最终源码仅含 G3.2 sha `9a6dd30c…`，远程库 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`；本地
+  112 tests OK（2 skipped）；详见 `logs/v20261228100600.txt`。

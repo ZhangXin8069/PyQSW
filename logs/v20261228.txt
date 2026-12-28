@@ -169,7 +169,7 @@
 > vs native maxdiff L16 3.769e-13/L24 1.099e-12/L32 5.452e-13，its/conv/finite
 > 一致；但耗时均慢于默认逐 RHS 原生（L16 2.221 vs1.936s +14.7%、L24 23.101 vs
 > 11.547s 2.00×、L32 36.888 vs14.448s 2.55×），确认负结果并回退实验补丁；默认
-> 保持逐 RHS 原生，恢复 G2 源码库 1,614,911 B sha8ab0377d…。G3.2/G3.3 待续。
+> 保持逐 RHS 原生，恢复 G2 源码库 1,614,911 B sha8ab0377d…。G3.2/G3.3 后续均已于 2026-12-28 收口（见 `logs/v20261228100600.txt`）。
 - **G3.1 非均匀 coarse 全 RHS fused allgatherv**：当前非均匀 coarse 默认逐 RHS
   原生 solver，host replicated 全 RHS fused 为 opt-in；实现完整全 RHS fused
   allgatherv/coarse 原生批量（覆盖 6-rank 非均匀等），与逐 RHS 路径做 L16/L24/L32
@@ -339,12 +339,23 @@
    complex `torch.sum` bug（32768 精确/49152 ~1e40，real NaN/vector_norm0）与无 LAPACK
    分块 Faddeev inverse；本地 111 tests OK（1 skipped）；生产库 1,614,911 B sha
    `63dc2bbe…`（G3.1 全部回退后重建为 8ab0377d…）；docs/skills/AGENTS 同步。SW 队列空。队列下一项 G3。
-2. **G3 多 RHS/MG 高级组合与性能**（进行中；G3.1 已闭合负结果
-   `logs/v20261228024200.txt`）：~~G3.1 非均匀 coarse 全 RHS fused allgatherv~~
-   【已完成负结果回退】：L16/L24/L32 A/B Job12081114/12081538/12081610，
-   allgatherv==hostfused diff0、vs native maxdiff≤1.1e-12、its/true_rel/finite 一致，
-   但均慢于逐 RHS 原生（+14.7%/2.00×/2.55×），保留默认逐 RHS；恢复库 sha8ab0377d…；
-   G3.2 mixed/nonuniform 大规模 batch 优化、G3.3 L32 null setup 优化待续。
+2. ~~**G3 多 RHS/MG 高级组合与性能**~~【已完成，2026-12-28，`logs/v20261228100600.txt`】：
+   ~~G3.1 非均匀 coarse 全 RHS fused allgatherv~~【负结果回退】L16/L24/L32 A/B
+   Job12081114/12081538/12081610，allgatherv==hostfused diff0、vs native
+   maxdiff≤1.1e-12、its/true_rel/finite 一致，但慢于逐 RHS 原生
+   （+14.7%/2.00×/2.55×），保留默认逐 RHS；~~G3.2 mixed/nonuniform 大规模 batch
+   优化~~【正结果】`applyCloverWideMgFgmresBatchQsw` n_rhs<=8 直通、9..16 默认
+   tile=8（B12 拆8+4命中 v8/fused；>16 tile=4；env 覆盖）：L16 6-rank
+   Job12090394/12090627 4.019→3.162s（1.271×；最终库 Job12093850 3.293s），
+   L24 6-rank Job12092238/12092045 26.484→19.315s（1.371×；compare Job12092359
+   maxdiff5.466942e-12 rel4.210767e-14），L32 48-rank grid(4,2,2,3)
+   Job12093200/12093291 9.940→6.734s（1.476×；compare Job12093400 maxdiff
+   2.469821e-11 rel3.691782e-14），its/conv/true_rel/finite 保持；~~G3.3 L32
+   null setup 优化~~【负结果回退】batch-c64 候选逐位 maxdiff0，但 L32 真实 LIME
+   Job12091553 null14.9144→14.9023s（-0.08%），E=8 Job12093488 base13.93–14.08/
+   batch16.25–16.40s 比 E4 9.2s 慢，nv_iters=0 Job12091682 0.273s 表明内层 S
+   matvec 主导；G3.3/debug 回退，最终源码仅含 G3.2 sha9a6dd30c…，生产库1,614,911B
+   sha3eca94ab…；队列下一项 G5/G4。
 3. ~~**G6 `pyqsw.einsum` C 性能边界**~~【已完成，2026-12-28，`logs/v20261228030200.txt`】：
    单 rank SW Job12082004 13 例代表性 A/B（固定 seed/dtype/rounds，交错中位数）
    全部正确（diff≤2.05e-12）且快于 opt_einsum：目标 GEMM/chain/batch/外积/逐元素/
@@ -380,7 +391,10 @@
   提交暂停，G3.2/G3.3/G5/G4 远程验证等待用户恢复 screen 登录。恢复后需先确认
   `screen -ls` Attached、远端提示符与 keepalive 注入恢复，再执行 G3.2 B12 tiling 补丁
   (`data/tmp/g3_2_b12_tile8.patch`) / L16 6-rank A/B 等。会话级 Monitor 已重派
-  `buqfxq6nw`（`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 均已 30m 到期立即重派）。
+  `bmjd2miqi`（`buqfxq6nw`/`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 均已 30m 到期立即重派）。
+- **2026-12-28 09:00 左右用户恢复 screen**：`1997.sw`/`75946.sw` 前台为远端 `top`，
+  发送 `q` 后恢复 `[switp@...]` 提示符与 keepalive；G3.2/G3.3 实机验证完成（见
+  `logs/v20261228100600.txt`）；G5/G4 继续。
 - 本地候选准备（未改生产源码）：G3.2 `g3_2_b12_tile8.patch`；G3.3 批量 c64 null
   内层求解候选 `g3_3_batch_null.patch`（`PYQSW_NULL_BATCH=1`，clang -fsyntax-only
   通过）与 `probe_g3_3_null.py`；G5.1 分布式 x/t-split 参考探针

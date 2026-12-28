@@ -17888,7 +17888,7 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
     const char *env;
     size_t fine_n, fine_bytes, rhs_bytes, chunk_bytes;
     unsigned long long peak_alloc = 0, chunk_alloc = 0;
-    int tile = 4, r0, status;
+    int tile = (n_rhs <= 16) ? 8 : 4, r0, status;
     if (restart <= 0 || max_iter <= 0 || !(tolerance > 0.0) ||
         n_rhs <= 0 || iterations == 0 || converged == 0 ||
         final_true_residual == 0 || allocated_bytes == 0 ||
@@ -17896,7 +17896,7 @@ QSW_API int applyCloverWideMgFgmresBatchQsw(
         set_ptrs == 0) {
         return QSW_STATUS_INVALID;
     }
-    if (n_rhs <= 16) {
+    if (n_rhs <= 8) {
         return clover_wide_mg_fgmres_batch_tile(
             full_out_batch, full_rhs_batch, gauge, clover_ee, clover_oo,
             clover_ee_inv, clover_oo_inv, fine_null_vectors, sitting,

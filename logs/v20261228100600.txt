@@ -1,0 +1,102 @@
+# 2026-12-28 G3 收口：G3.2 大规模 batch tiling 优化（正结果）与 G3.3 L32 null setup 评估（负结果回退）
+
+状态：G3.2 已实现并完成 L16/L24/L32 实机 A/B（保留并提交）；G3.3 已实现批量 c64
+null 内层求解候选并完成 L16/L32/E8 评估，实机真实 L32 LIME 收益 <0.1%、E8 更慢，
+判定负结果并回退；最终生产库仅保留 G3.2 补丁。SW screen 已于 2026-12-28 09:00
+左右恢复（两屏前台为 top，发送 q 后恢复远端提示符并重新注入 keepalive）；
+监控器恢复运行（会话级 100s Monitor `bmjd2miqi`，独立守护 PID 86371）。
+
+## 1. G3.2 实现（保留）
+
+- 文件：`cpp/qsw/src/qsw_host.c`，函数 `applyCloverWideMgFgmresBatchQsw`：
+  - `n_rhs <= 8` 继续直接调用 `clover_wide_mg_fgmres_batch_tile`（保持单 tile
+    路径与既有行为）；
+  - `n_rhs > 8` 经统一分块循环处理：当 `n_rhs <= 16` 时默认 `tile=8`
+    （此前默认 `tile=4` 且 `n_rhs<=16` 不经过分块循环）；`n_rhs > 16` 时默认
+    `tile=4`；`PYQSW_MG_MRHS_TILE` 仍可覆盖（1..16）。
+  - 效果：B=12 拆为 8+4 两个 tile，8 RHS tile 命中 v8 8-lane 的 fused Schur
+    路径并复用既有 batch 路径；分块内 RHS 偏移/累积迭代数/收敛/final_true_residual
+    保持接口语义不变。
+- 本地补丁：`data/tmp/g3_2_b12_tile8.patch`（仅此 2 行修改）。
+- 本地源码 sha256（G2+G3.2）：`9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`。
+- host 源码 clang `-fsyntax-only`（CRTS stub）通过；C 库最终 host build 尺寸相同
+  1,614,911 B，sha256
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`。
+
+## 2. G3.2 SW 实机 A/B（L16/L24/L32）
+
+统一参数：mass=-0.277, csw=1.160920226, c64 coarse E=4, `PYQSW_MG_FINE64=1`，
+B=12；输出经独立 compare job 对全局 maxdiff/rel 校验。所有场景 `st=0`、
+`its=[2]×12`、`conv` 全 1、finite=True。
+
+- **L16 6-rank grid(2,1,1,3), tparts(12,12,8)**（local ldims 8×16×16×12|8，
+  coarse 4×8×8×3|2；setup null≈1.15s/stencil≈0.79s；Galerkin c64 4.870039e-7）：
+  - baseline G2 库：Job12090394 `A5_NONUNIFORM_AB native ... fres_max=3.625e-11
+    true_rel_max=3.543e-14 s=4.019 finite=True`；
+  - candidate（G3.2）：Job12090627 `fres_max=3.637e-11 true_rel_max=3.553e-14
+    s=3.162 finite=True` → **3.162 vs 4.019s（1.271×，-21.3%）**；
+  - 最终库（仅 G3.2，无 debug/G3.3）：Job12093850 `s=3.293s`（较基线 1.220×），
+    `fres_max=3.637e-11 true_rel_max=3.553e-14`、its/conv 逐项一致。
+- **L24 6-rank grid(2,1,1,3), tparts(24,20,20), B=12**（local 12×24×24×24|20，
+  coarse 6×12×12×6|5；setup null≈7.8s/stencil≈4.7s；Galerkin 6.336460e-7）：
+  - baseline：Job12092238 `s=26.484s`，`true_rel_max=1.024e-13`，
+    `fres_max=2.723e-10`，its/conv 全一致；
+  - candidate：Job12092045 `s=19.315s`，`fres_max=2.724e-10`，
+    `true_rel_max=1.024e-13` → **19.315 vs 26.484s（1.371×，-27.1%）**；
+  - 输出差分 Job12092359（48/12 rank 全局）：`maxdiff=5.466942e-12
+    rel=4.210767e-14 finite=True`。
+- **L32 48-rank 生产网格 grid(4,2,2,3), tparts(24,24,16), B=12**（local
+  8×16×16×24|8，coarse 4×8×8×6|4；setup null≈2.16s/stencil≈1.95s；
+  Galerkin 7.972752e-7；48/48 rank）：
+  - baseline：Job12093200 `s=9.940s`，`true_rel_max=7.231e-14`，
+    `fres_max=2.962e-10`；
+  - candidate：Job12093291 `s=6.734s`，`true_rel_max=7.234e-14`，
+    `fres_max=2.963e-10` → **6.734 vs 9.940s（1.476×，-32.3%）**；
+  - 输出差分 Job12093400：`maxdiff=2.469821e-11 rel=3.691782e-14
+    finite=True`。
+- 备注：L32 12-rank grid(4,1,1,3) 的 B=12 尝试（Job12092438 share_size8192、
+  Job12092745 share_size4096）均在 setup 后触发 SWCH `DST_RQ_INVALID` 挂起并
+  按配额 `bkill`；改用 48-rank 生产网格后正常完成（单 rank 本地体积更小，避免
+  12-rank 大本地 B12 路径的资源/通信异常）。该两作业无有效结果，不纳入数值 A/B。
+
+## 3. G3.3 L32 null setup 优化评估（负结果，已回退）
+
+- 候选实现（`data/tmp/g3_3_batch_null.patch`，仅环境开关 `PYQSW_NULL_BATCH=1`
+  启用）：在 `applyMultigridBuildNullVectorsQsw` 的 c64 Schur 快速路径新增
+  `null_schur_solve_round_batch_c64`，将 E 列 BiCGStab 内层求解按 lockstep 批量
+  走既有 `wide_mg_schur_batch_raw`（batch fused Schur）和批量
+  vec/dot/dot2/MPI allreduce，列间逐位同标量算法；host clang `-fsyntax-only` 通过。
+- 数值结果：所有对照 `maxdiff=0.000000e+00 rel=0.000000e+00 finite=True`
+  （c64 逐位一致）。
+- 计时结果（scalar base vs batch）：
+  - L16 6-rank grid(2,1,1,3) Job12090881：`null_s≈1.078–1.094s` vs
+    `1.078–1.094s`（无收益）；
+  - L32 12-rank grid(4,1,1,3) Job12091061：base `9.234–9.273s` vs
+    batch `9.503–9.552s`（慢约 2.9%）；
+  - L32 48-rank 生产网格随机规范 Job12091437（nv_iters=3, nv_tol=0.1）：
+    base `2.3436–2.3793s` vs batch `2.2459–2.2861s`（约 4% 收益，但基数小）；
+  - L32 48-rank 真实 LIME 规范 Job12091553（grid(4,2,2,3)，tparts(24,24,16)，
+    E=4，nv_iters=3, nv_tol=0.1；setup load7.779/stout4.399/clover1.813s）：
+    base `14.9144–14.9146s` vs batch `14.9023–14.9030s`（仅 -0.08%，等价噪声），
+    与生产 null≈14.85–15.1s 基线同量级；
+  - 固定开销对照 Job12091682（nv_iters=0）：null builder 仅 0.273s，说明 14.6s
+    主要在 E 列 BiCGStab 内层 S matvec；
+  - E=8 探索 Job12093488（L32 12-rank grid(4,1,1,3)，nv_iters=3, nv_tol=0.1）：
+    base `13.93–14.08s`、batch `16.25–16.40s`，均显著慢于 E=4 的 9.2s
+    （E=8 双倍列数且 batch 无算法级 SIMD 收益）；4-lane 专用布局未采用
+    （当前 v8 8-lane E=4 半满历史负结果+实现风险），本项按负结果关闭。
+- 结论：batch c64 只摊薄 gauge/MPI，不减少逐 RHS 浮点/访存主开销；真实 L32
+  LIME 收益 <0.1%，E8 更慢。已回退 G3.3 补丁及调试打印，恢复仅含 G3.2 的最终库；
+  生产 null 默认路径不变（L32 现基线 null≈14.8–15.1s 保持）。L32 全 12 源生产
+  验证沿用/待最终库复核（生产 batch 8+4 均走 n_rhs<=8 direct 路径，G3.2 仅影响
+  n_rhs>8；原有 Job12061681 及后续 G4/G5 前最终库回归保持基线）。
+
+## 4. 最终库与清理
+
+- 远程源码：G2 baseline 反向回退 G3.3+debug，仅保留 G3.2；源 sha
+  `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`
+  与本地一致。
+- 远程库：`pyqsw_sw/cpp/qsw/libpyqsw_qsw.so` 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`。
+- 临时保存的 L24/L32 输出大数组（~1.9G+）已删除；L32 12-rank 异常作业已 kill；
+  SW 队列当前无活跃作业（最终核对 `bjobs -a` 后清理）。
