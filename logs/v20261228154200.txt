@@ -1,0 +1,34 @@
+# 2026-12-28 核对并修正 0.3.0 实测工作簿中 PyQCU stab88 参考数据
+
+状态：完成。用户询问 stab50 工作簿中的 PyQCU stab88 数据是否确认无误；逐行对照
+`refer/git-rep/PyQCU/docs/PyQCU_final_measurements_20261223.xlsx`
+（250,612 B，sha256 `20e881dcefef4b62e68a2b9921128aefe118338eb19aede941c8ac04be611510`）
+发现并修正以下不准确：
+
+1. `10_Baseline_stab88` 原为手工摘录的 30 行且 L48 元数据有误：
+   - L48 QCU 六个 cell 的 `source_count` 实际均为 **4**（`skip_postprocess=True`，
+     temporary compromise），原表误记为 1；
+   - L48 QUDA 的 `source_count` 实际为 wall=4、point=4、laplace-eigen default_mg=2、
+     best_mg=1、mixed_bicgstab=4，原表误全部记为 12；
+   - L24/L32/L48 原数值手工截断到 3 位小数，现全部改为源工作簿精确 float。
+   现改为直接从 PyQCU stab88 工作簿读取全部 `best_mg` + `mixed_bicgstab` 36 行
+   （L24/L32/L48 × backends qcu/quda × point/wall/laplace-eigen × 2 solvers），保留
+   精确 `batch_or_mode/source_count/setup_s/solve_s/total_s/iterations/max_true_residual/
+   compromise_marker`；程序化逐列比对 source workbook：**36/36 行、7 列精确 0 差异**。
+2. `10b_Comparison_vs_stab88`：
+   - 原实现 source 映射未把 `laplace` 映射到 PyQCU 的 `laplace-eigen`，导致 laplace
+     12 行缺失；已修正，现覆盖 18 个 PyQSW production run × 2 ref backend = 36 行；
+   - 原表对 L48（12 源 vs PyQCU 4/1 源）仍计算 total 比值并标错 1-source 注记；现
+     仅在 `source_count` 对齐（L24/L32，12 vs 12，共 24 行）时给出 total 比值，
+     L48 12 行 total 比值留空，仅保留 per-source 比值并明确标记 source_count
+     不一致及临时折中备注；per-source 比值改用精确 `solve/source_count`；
+   - 修正 subtitle/notes：L48 QCU 4 源；QUDA 选中行 wall/point 4 源、laplace
+     best_mg 1 源、laplace mixed 4 源（完整 PyQCU 表另有 laplace default_mg 2）。
+3. `00_README` 与 `11_Evidence_Notes` 同步上述准确口径；其余 LIME、生产行与
+   G1/G2/G3/G5/G6/G8 证据未变。
+
+核对结果：修正后的工作簿
+`docs/PyQSW_final_measurements_20261228.xlsx`（21 runs、15 表、9 图表；baseline
+sheet 36 行精确复制、comparison sheet 36 行；L24/L32 total 比值 aligned=YES，
+L48 aligned=NO/total 留空）。此前 0.3.0 PyPI sdist 不包含 docs/workbook，无需
+重发 PyPI；已 push 修正提交并打附注标签 `stab51`（follow stab50）。

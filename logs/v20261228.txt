@@ -476,3 +476,11 @@
   sdist/twine check 全通过；生产库 sha3eca94ab… 不变；SW 队列空；screen
   `1997.sw`/`75946.sw` 与独立守护 PID86371 存活；会话级 Monitor 当前
   `bu1xy6184`。本收尾日志提交并打附注标签 `stab50`（follow stab49）推送。
+
+- 0.3.0 工作簿 PyQCU stab88 参考数据核对修正（2026-12-28，`logs/v20261228154200.txt`）：用户要求确认；对照
+  PyQCU stab88 源工作簿发现原表 L48 source_count 错误（QCU 应为 4 非 1，QUDA 应为
+  4/2/1 等非 12）且手工截断数值；已改为直接精确复制 36 行 best_mg/mixed_bicgstab
+  （程序化 36/36 行精确 0 差异），修正 comparison sheet source 映射（laplace→
+  laplace-eigen）与 L48 total 比值仅在 source_count 对齐时给出；同步 README/Evidence
+  notes；工作簿修正提交+附注标签 stab51（follow stab50）推送；PyPI 0.3.0 sdist 不含
+  docs/workbook 无需重发。
