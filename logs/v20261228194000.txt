@@ -1,0 +1,88 @@
+# 2026-12-28 sw-qsw Legacy-MG 扩展实测与 default_mg 预设固化
+
+状态：全部完成。18 个真实 SW 原生 Legacy-MG 扩展 run 已完成并归档（详见
+`logs/v20261228192500.txt`）；跨格点通用最优 `default_mg` 参数组已设为
+`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（`qsw` 与 `torch` 后端共同）新默认预设；工作簿、
+双语文档、AGENTS、skills、任务书与日志同步；本地套件、Sphinx、form/data/diff/
+大文件闸门全通过；提交、附注标签与双远端推送完成。
+
+## 1. 扩展实测摘要
+
+- 测试组：`{default_mg, best_mg} × {L24, L32, L48} × {24CG, 48CG, 96CG}`，
+  共 18 个真实 SW 原生 `sw-qsw` 点源 run；L24/L32 为 12 源 batch 8+4，L48 为
+  4 源 batch 4 临时折中（对齐 PyQCU stab88 L48 QCU `source_count=4`，适配配额）。
+  统一协议 E=20、block `4^4`、FGMRES+MR、`tol=5e-9`、`restart=5`、
+  `max_iter=500`、`coarse_max_iter=8`、`coarse_tol=1e-16`、`nv_iters=3`、
+  `nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`；`default_mg` 为
+  `mu_pre=0, mu_post=20`，`best_mg` 为 `mu_pre=0, mu_post=16/8/6`
+  （L24/L32/L48）。全部 run 状态 0、收敛、finite，独立真残差 max `2.799e-9`。
+- L24：`default_mg` vs `best_mg` solve/prod_total 明细见
+  `logs/v20261228192500.txt` 表；两 arm 基本持平（best/default solve
+  0.982–1.021×）。
+- L32：`default_mg` 明显更快（best/default solve 1.281–1.352×，prod
+  1.217–1.274×）。
+- L48：`default_mg` 更快（solve best/default 1.254/1.278/1.384× 对应
+  24/48/96CG，prod 1.148–1.166×）。
+- 结论：跨格点通用最优约为 `default_mg` 参数组（`mu_pre=0`、`mu_post=20`、
+  E=20、block `4^4`、FGMRES+MR、restart=5、coarse_max_iter=8、`coarse_tol=1e-16`、
+  `nv_iters=3`、`nv_tol=0.1`）。L48 24CG best_mg 末班作业 Job12117144
+  solve1324.782s/per331.196s/check7.120s/prod1908.315s/its[61,61,60,60]，
+  max true_rel2.744e-9。
+- 边界：SW wide Legacy-MG 必须 `PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0` 组合
+  不能精确复现）；SW 网格/CG 数不同于 PyQCU 基线；L48 为 4 源临时折中。
+
+## 2. 代码变更
+
+- `pyqsw/qsw/mrhs.py` 与 `pyqsw/_mrhs.py` 的 `give()` 默认签名改为新的
+  `default_mg` 预设：`dof=(12,20)`、`mg_grid=(4,4,4,4)`、`nv_iters=3`、
+  `nv_tol=0.1`、`restart=5`、`coarse_max_iter=8`、`coarse_tol=1e-16`、
+  `coarse_tol_factor=1e9`、`min_size=4`、`outer="fgmres"`、`smoother="mr"`、
+  `mu_pre=0`、`mu_post=20`（默认 solver/levels 为 Legacy-MG levels=2）。
+- `pyqsw/qsw/mrhs.py` 模块 docstring 补充默认预设说明；Torch mixed 独立路径取消
+  `outer != "bicgstab"` 限制以兼容新默认并对齐上游（上游忽略该路径 outer）。
+- `pyqsw/testing/test_pyqcu_compat.py`：上游数值对等测试显式传入 legacy/new
+  配置（避免默认值差异造成假失败），新增
+  `test_mrhs_default_mg_preset_both_facades` 断言默认签名落值。
+- 无 C/C++ 改动；远程生产源码 sha
+  `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`、
+  远程库 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d` 不变。
+
+## 3. 工作簿、文档与技能同步
+
+- 工作簿 `docs/PyQSW_final_measurements_20261228.xlsx` 重建：196,801 B，
+  17 表（新增 `13_Extended_MG_Scaling` 18 行与扩展说明），26 个性能图表
+  （新增 6 个 default_mg/best_mg × CG 标度图）；全部图表数据引用非空校验通过
+  （26/26，0 bad refs），原有 21 行生产与 stab88/LIME/证据表保持。
+- 文档与 README：`docs/en|zh/{core,overview,supplement}.md`、`README.md`、
+  `README.zh-CN.md` 同步新默认预设、扩展实测表/结论与边界；`sphinx-build -W`
+  英/中双语均 rc=0。
+- 记录与技能：`AGENTS.md`、`pyqsw/qsw/AGENTS.md`、
+  `skills/pyqsw-env-switp/SKILL.md`、`skills/pyqsw-env-switp/references/environment-facts.md`、
+  `logs/v20261228.txt`、`logs/AGENTS.md` 同步扩展实测与预设信息；新增
+  `logs/v20261228192500.txt`（扩展实测原始日志）与本文。
+
+## 4. 验证
+
+- 本地完整套件：`python3 -m unittest -q pyqsw.testing.test_placeholder
+  pyqsw.testing.test_einsum pyqsw.testing.test_qsw
+  pyqsw.testing.test_pyqcu_compat` → **Ran 113 tests, OK (skipped=2)**。
+- 新默认预设在本地 Torch 小格点（4×4×4×8，max_iter=5）冒烟通过：defaults
+  `multigrid levels=2 dof=(12,20) mg_grid=(4,4,4,4) fgmres/mr mu_pre0/mu_post20`，
+  run 3.07s，finite=True（非收敛 smoke 仅验证可用性，max_iter=5）。
+- Sphinx `-W` 双语 rc=0；工作簿 17 表 26 图、26/26 引用非空；
+  `git diff --check` rc=0；`form-audit.sh --strict` PASS（2 技能目录一致，豁免
+  10 个已登记本地例外）；`form-data-tracking-check --quiet` rc=0；
+  `form-large-files-check` 通过（已检查 19 文件，上限 10,000,000 B）。
+
+## 5. Git 与 SW 状态
+
+- 提交 `6c167bfe017e7292e99e44542e810f3d32576e8d`
+  “feat(mg): add extended default_mg/best_mg scaling and new default_mg preset”；
+  附注标签 `stab54`（对象 `df4680a853f9870a42d928b51085a9d1d106569a`，
+  follow stab53）已推送 `origin` 与 `gitlab`；GitHub 镜像 API main=6c167bf
+  HTTP 200；本地 `tag-chain.sh --check` PASS（56 managed tags）。
+- 子库保持只读固定提交（PyQCU 404fc2d9…、PyQCD 69aa7d9e…）；PyQCD 工作树既有
+  修改未触碰/未暂存；未暂存 `refer/` 下任何内容。
+- SW 队列无活跃作业；`libpyqsw_qsw.so` 未改；本地 screen `1997.sw`、`75946.sw`
+  保持 Attached；监控器按用户此前指令保持暂停。
