@@ -289,8 +289,8 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`b0gtbbdq7`（command: `while true; do sleep 100; echo
-     "继续推进.任务书为[logs/20261228.txt]"; done`；`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
+   - 会话级 Monitor 任务：`bivetnksz`（command: `while true; do sleep 100; echo
+     "继续推进.任务书为[logs/20261228.txt]"; done`；`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
      `bg9s1n9iz`/`b701xqg0z`/`bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5`
      已按 30m 到期立即重派；30 分钟到期后必须立即重派并更新本项）；
    - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
@@ -377,7 +377,7 @@
   提交暂停，G3.2/G3.3/G5/G4 远程验证等待用户恢复 screen 登录。恢复后需先确认
   `screen -ls` Attached、远端提示符与 keepalive 注入恢复，再执行 G3.2 B12 tiling 补丁
   (`data/tmp/g3_2_b12_tile8.patch`) / L16 6-rank A/B 等。会话级 Monitor 已重派
-  `b0gtbbdq7`（`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 均已 30m 到期立即重派）。
+  `bivetnksz`（`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 均已 30m 到期立即重派）。
 - 本地候选准备（未改生产源码）：G3.2 `g3_2_b12_tile8.patch`；G3.3 批量 c64 null
   内层求解候选 `g3_3_batch_null.patch`（`PYQSW_NULL_BATCH=1`，clang -fsyntax-only
   通过）与 `probe_g3_3_null.py`；G5.1 分布式 x/t-split 参考探针
