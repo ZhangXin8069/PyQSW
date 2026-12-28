@@ -61,3 +61,11 @@ qsw的实测数据不全[例如CG组],性能展示图中图注信息太少[各�
   clean 5-col 10c；0 bad chart refs；本地 115 tests OK（2 skipped）无需改代码；
   Sphinx -W EN/ZH、form/data/diff/large-file 审计通过；提交+附注标签 stab61
   （follow stab60）推送 origin/gitlab。
+- Push/镜像/RTD 验证（2026-12-28）：commit `46ecc89fe2ab80f445a8babad08f357f67c2dfb4`
+  + 附注标签 `stab61`（tag 对象 `6ed55cf9a0d8a87f02f106dadca2276134229b46`，
+  follow stab60）已推送 origin/gitlab；远端 main=46ecc89、tag stab61 对象
+  6ed55cf… 一致；GitHub 镜像 main=46ecc89；RTD en build 37010655 finished
+  at 46ecc89，zh 项目 pyqsw-zh build 37010656 finished at 46ecc89；工作簿
+  sha256 132c39cc980b4043bfdc4d43c8cd105e03c2cd25da54f92762ca5b59325cb1fc。
+  本次 push 验证日志/状态同步提交+附注标签 stab62（follow stab61）推送；
+  代码/0.4.1/接口/C 库未改。

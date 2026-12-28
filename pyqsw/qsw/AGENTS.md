@@ -882,6 +882,10 @@
   config-matched），10d_QSW_Coverage 27 家族显式 CG 缺口，14_Chart_Annotations
   44 行详细图注/配置目录；全簿批次统一 B8+4/B4/B2+2/B12 (tile=8)（无裸 8+4
   等歧义变体；G3.2 用 12-RHS batch 表述）；详见 `logs/v20261228222000.txt`。
+  commit `46ecc89…` + 附注标签 `stab61`（tag 对象 `6ed55cf…`，follow stab60）
+  已推送 origin/gitlab；GitHub 镜像 main=46ecc89；RTD en 37010655 / zh
+  37010656 finished at 46ecc89；push 验证同步提交+附注标签 `stab62`
+  （follow stab61）。
 - 结果（default/best solve）：L24 24/48/96CG 1.349/1.357/1.247×；L32
   1.720/1.878/1.950×；L48 1.010/1.632/1.251×（24CG prod1.306×）。SW-tuned
   best_mg 全部胜出。

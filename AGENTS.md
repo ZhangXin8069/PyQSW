@@ -355,4 +355,8 @@ git ls-files -s -- refer/git-rep
   每图标题含臂配置/批/源数/网格，新增 14_Chart_Annotations 44 行详细图注/
   配置/数据引用目录与 01_Dashboard 可见配置图例；0 bad refs；docs/README/
   AGENTS/skills/任务书同步；代码/0.4.1/C 库源码不变；提交+附注标签 stab61
-  （follow stab60）推送。
+  （commit `46ecc89fe2ab80f445a8babad08f357f67c2dfb4`，tag 对象
+  `6ed55cf9a0d8a87f02f106dadca2276134229b46`，follow stab60）推送
+  origin/gitlab，远端 main/tag 一致、GitHub 镜像 main=46ecc89、RTD en build
+  37010655 / zh build 37010656 finished at 46ecc89；push 验证日志/状态同步
+  提交+附注标签 stab62（follow stab61）推送。

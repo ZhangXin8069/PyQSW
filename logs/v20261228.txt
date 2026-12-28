@@ -666,5 +666,8 @@
   - docs/{en,zh}/supplement.md、overview.md、README*.md、AGENTS.md、
     pyqsw/qsw/AGENTS.md、skills、logs/AGENTS.md、任务书同步；代码/0.4.1/
     远程 C 库源码不变。本地 115 tests OK（2 skipped）、Sphinx -W EN/ZH、
-    form/data/diff/large-file 审计通过；提交+附注标签 stab61（follow stab60）
-    推送 origin/gitlab。
+    form/data/diff/large-file 审计通过；提交+附注标签 stab61（commit 46ecc89…，
+    tag 对象 6ed55cf…，follow stab60）推送 origin/gitlab；远端 main/tag 一致、
+    GitHub 镜像 main=46ecc89、RTD en build37010655 / zh build37010656
+    finished at 46ecc89；push 验证日志/状态同步提交+附注标签 stab62（follow
+    stab61）推送。
