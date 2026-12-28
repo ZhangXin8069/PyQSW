@@ -882,7 +882,7 @@
   config-matched），10d_QSW_Coverage 27 家族显式 CG 缺口，14_Chart_Annotations
   44 行详细图注/配置目录；全簿批次统一 B8+4/B4/B2+2/B12 (tile=8)（无裸 8+4
   等歧义变体；G3.2 用 12-RHS batch 表述）；详见 `logs/v20261228222000.txt`。
-  commit `46ecc89…` + 附注标签 `stab61`（tag 对象 `6ed55cf…`，follow stab60）
+  commit `46ecc89…` + 附注标签 `stab61`（tag 对象 `9e604832…`，follow stab60）
   已推送 origin/gitlab；GitHub 镜像 main=46ecc89；RTD en 37010655 / zh
   37010656 finished at 46ecc89；push 验证同步提交+附注标签 `stab62`
   （follow stab61）。
@@ -899,3 +899,8 @@
   SW 单 rank/2 rank tune 实机 PASS；本地 115 tests OK（2 skipped）；远程
   源码/库未改 sha `9a6dd30c…`/`1,614,911B 3eca94ab…`；0.4.1 已发布 PyPI/RTD
   （`logs/v20261228212500.txt`）。
+- 标签消息修正（2026-12-28，`logs/v20261228223700.txt`）：stab61/stab62 附注消息
+  改为规范 `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`；stab61 新
+  tag 对象 `9e604832…`（commit 46ecc89…），stab62 新 tag 对象 `6405af4d…`
+  （commit 5ab50f9…）；用户授权后 force-with-lease 更新 origin/gitlab；工作簿/
+  代码/C 库不变；sync 提交+附注标签 stab63（follow stab62）。

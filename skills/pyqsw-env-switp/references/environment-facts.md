@@ -3725,3 +3725,12 @@
     14 pages HTTP 200, synchronization 404.  Final closure log commit/tag:
     stab59 (follow stab58).  Note: 0.4.0 remains on PyPI but is superseded by
     0.4.1 (wrong default preset in 0.4.0).
+
+- Tag message format correction (2026-12-28, logs/v20261228223700.txt):
+  stab61/stab62 annotated tag messages were corrected to the canonical format
+  `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`; with explicit user
+  authorization (AskUserQuestion) origin and gitlab tag refs were updated via
+  force-with-lease. New tag objects: stab61 9e604832... (commit 46ecc89...),
+  stab62 6405af4d... (commit 5ab50f9...); peeled commits, workbook sha256
+  132c39cc..., code 0.4.1 and C library unchanged. Sync commit + tag stab63
+  (follow stab62).

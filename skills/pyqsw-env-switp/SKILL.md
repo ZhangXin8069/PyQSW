@@ -1208,7 +1208,7 @@ metadata:
   mg_grid=(4,4,4,4), nv_tol=0.1, coarse_max_iter=8, coarse_tol=1e-16,
   coarse_tol_factor=1e9, outer="fgmres", smoother="mr", mu_pre=1, mu_post=28,
   min_size=4, restart=20`。注意：SW wide MG 必须 `PYQSW_MG_FINE64=1`；SW 网格/CG
-  不同于 PyQCU；工作簿 13_Extended_MG_Scaling 18 行原始表，并整合进 02_Summary_Matrix（36 当前 cell）/03-06/09 明细与 44 图 dashboard（19 表 44 图）；10_Baseline_stab88 全 54 行参考（含 default_mg），10b 72 行全部 36 当前 QSW 行 × qcu/quda 对照（含 CG/role/源数，NOT config-matched），10d_QSW_Coverage 27 家族显式 CG 缺口，14_Chart_Annotations 44 行详细图注/配置目录；全簿批次统一 B8+4/B4/B2+2/B12 (tile=8)（无裸 8+4 等歧义变体）。commit `46ecc89…` + 附注标签 `stab61`（tag 对象 `6ed55cf…`，follow stab60）已推送 origin/gitlab；GitHub 镜像 main=46ecc89；RTD en 37010655 / zh 37010656 finished at 46ecc89；push 验证同步提交+附注标签 `stab62`（follow stab61）。
+  不同于 PyQCU；工作簿 13_Extended_MG_Scaling 18 行原始表，并整合进 02_Summary_Matrix（36 当前 cell）/03-06/09 明细与 44 图 dashboard（19 表 44 图）；10_Baseline_stab88 全 54 行参考（含 default_mg），10b 72 行全部 36 当前 QSW 行 × qcu/quda 对照（含 CG/role/源数，NOT config-matched），10d_QSW_Coverage 27 家族显式 CG 缺口，14_Chart_Annotations 44 行详细图注/配置目录；全簿批次统一 B8+4/B4/B2+2/B12 (tile=8)（无裸 8+4 等歧义变体）。commit `46ecc89…` + 附注标签 `stab61`（tag 对象 `9e604832…`，follow stab60）已推送 origin/gitlab；GitHub 镜像 main=46ecc89；RTD en 37010655 / zh 37010656 finished at 46ecc89；push 验证同步提交+附注标签 `stab62`（follow stab61）。
 
 - **2026-12-28 pyqsw tune 功能检验与修复（`logs/v20261228212000.txt`）**：
   - `pyqsw.tools.tune` 命名/schema 修复：`pyqsw.tune.v1`、
@@ -1252,3 +1252,10 @@ metadata:
   tests OK（2 skipped）、Sphinx -W 双语、form/data/diff/large-file 审计通过；
   收尾日志/状态提交另打附注标签 `stab59`（follow stab58）推送。0.4.0 已被
   0.4.1 修正（其错误的 default_mg 预设不应再使用）。
+
+- **2026-12-28 标签消息格式修正（`logs/v20261228223700.txt`）**：stab61/stab62
+  附注消息改为 `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`；
+  stab61 新 tag 对象 `9e604832…`（commit 46ecc89…）、stab62 新 tag 对象
+  `6405af4d…`（commit 5ab50f9…）；用户授权后 force-with-lease 更新
+  origin/gitlab；工作簿 sha256 132c39cc…、代码 0.4.1、C 库不变；sync 提交+
+  附注标签 stab63（follow stab62）。

@@ -667,7 +667,22 @@
     pyqsw/qsw/AGENTS.md、skills、logs/AGENTS.md、任务书同步；代码/0.4.1/
     远程 C 库源码不变。本地 115 tests OK（2 skipped）、Sphinx -W EN/ZH、
     form/data/diff/large-file 审计通过；提交+附注标签 stab61（commit 46ecc89…，
-    tag 对象 6ed55cf…，follow stab60）推送 origin/gitlab；远端 main/tag 一致、
+    tag 对象 9e604832…，follow stab60）推送 origin/gitlab；远端 main/tag 一致、
     GitHub 镜像 main=46ecc89、RTD en build37010655 / zh build37010656
     finished at 46ecc89；push 验证日志/状态同步提交+附注标签 stab62（follow
     stab61）推送。
+
+
+## 18. 修正 stab61/stab62 附注标签消息格式（2026-12-28，`logs/v20261228223700.txt`）
+
+- 用户指出“最近两次tag-message格式错误”：stab61/stab62 附注消息误带 tag 名前缀且缺少
+  尾部 `[claude code].`；规范为 `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`。
+- 经用户 AskUserQuestion 明确授权（Authorize rewriting stab61–stab62），本地重写两标签
+  附注消息（提交指向不变）：stab61 新 tag 对象 `9e6048325038f8fc6bbb5fdaa2aead7151e019d6`
+  （commit 46ecc89…），stab62 新 tag 对象 `6405af4d314afa72a5899d8e6256b9adb307438d`
+  （commit 5ab50f9…）；force-with-lease 更新 origin/gitlab 的 refs/tags/stab61 与
+  refs/tags/stab62；远端 peeled commit、提交内容、工作簿 sha256 132c39cc…、代码/0.4.1、
+  C 库不变。
+- 同步修正 AGENTS/logs/AGENTS/任务书/pyqsw.qsw AGENTS/SKILL 的 tag 对象散列；本地
+  115 tests OK（2 skipped）、form/data/diff/large-file 审计通过；本 sync 提交+附注标签
+  stab63（follow stab62，规范格式）推送 origin/gitlab。

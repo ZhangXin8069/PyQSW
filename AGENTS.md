@@ -356,7 +356,19 @@ git ls-files -s -- refer/git-rep
   配置/数据引用目录与 01_Dashboard 可见配置图例；0 bad refs；docs/README/
   AGENTS/skills/任务书同步；代码/0.4.1/C 库源码不变；提交+附注标签 stab61
   （commit `46ecc89fe2ab80f445a8babad08f357f67c2dfb4`，tag 对象
-  `6ed55cf9a0d8a87f02f106dadca2276134229b46`，follow stab60）推送
+  `9e6048325038f8fc6bbb5fdaa2aead7151e019d6`，follow stab60）推送
   origin/gitlab，远端 main/tag 一致、GitHub 镜像 main=46ecc89、RTD en build
   37010655 / zh build 37010656 finished at 46ecc89；push 验证日志/状态同步
   提交+附注标签 stab62（follow stab61）推送。
+
+
+- 修正 stab61/stab62 附注标签消息格式（2026-12-28，`logs/v20261228223700.txt`）：
+  按用户反馈将两标签消息修正为规范格式 `follow <prev>, 1. ...; 2. ...; 3. ...;
+  [claude code].`（去掉 tag 名前缀并补 `[claude code].`）。经用户明确授权
+  （AskUserQuestion）force-with-lease 更新 origin/gitlab；stab61 新 tag 对象
+  `9e6048325038f8fc6bbb5fdaa2aead7151e019d6`（commit 46ecc89…），stab62 新 tag
+  对象 `6405af4d314afa72a5899d8e6256b9adb307438d`（commit 5ab50f9…）；远端
+  peeled commit、工作簿 sha256 132c39cc…、代码/0.4.1/C 库不变；同步
+  AGENTS/logs/AGENTS/任务书/pyqsw.qsw AGENTS/SKILL 的 tag 对象散列；本地
+  115 tests OK（2 skipped）、form/data/diff/large-file 审计通过；sync 提交+
+  附注标签 stab63（follow stab62）推送。
