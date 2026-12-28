@@ -827,3 +827,39 @@
   MT_SLOW46.27–46.42s、MT_BATCH20.03–20.14s、maxdiff0/Galerkin0/
   SHA751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b、
   双 rank PASS。
+
+## 2026-12-28 G4 L48 全矩阵生产验证
+
+- 真实 SW L48 LIME 12 源全矩阵（`logs/v20261228150100.txt`）：
+  - Legacy-MG 48CG（8 节点×6CG，grid(6,1,1,8)，local(8,48,48,12)，Ht6，
+    coarse factors 4,4,4,2 → lcoarse(2,12,12,3)）：point Job12100462
+    setup load35.785/compact3.386/stout5.950/clover13.210/null82.791/
+    stencil8.783s、solve822.774s/per68.564s/check17.525s/prod986.213s、
+    its67×12、max true_rel2.730e-9；wall Job12106389 load46.410/compact3.387/
+    stout7.133/clover6.110/null82.478/stencil8.770s、solve789.627s/per65.802s/
+    check17.970s/prod958.146s、its[64×8,65×4]、max3.972e-9；laplace
+    Job12107120 load42.405/compact3.392/stout4.036/clover5.558/null82.854/
+    stencil8.783s、solve855.915s/per71.326s/check18.207s/prod1016.424s、
+    its[76×8,62×4]、max5.718e-9。全部 48/48 rank st=0 finite conv全1。
+  - 混合精度 Clover BiCGStab 96CG（16 节点×6CG，grid(4,2,1,12)，
+    local(12,24,48,8)，Ht4，coarse factors 4,4,4,2 → lcoarse(3,6,12,2)）：
+    point Job12104020 load14.192/compact1.693/stout6.543/clover2.848s、
+    solve1061.472s/per88.456s/total1114.349s、its max1695、max rel4.561e-9；
+    wall Job12105003 load17.533/compact1.695/stout2.534/clover2.858s、
+    solve1053.733s/per87.811s/total1107.887s、its max1732、max rel4.989e-9；
+    laplace Job12105806 load15.729/compact1.696/stout2.592/clover2.852s、
+    solve1128.003s/per94.000s/total1179.552s、its max1822、max rel4.968e-9。
+  - L48 eigen assets：Job12102790 Stout boxes（grid(3,1,1,4) 12 ranks，
+    load64.637/stout129.841s，boxes3，unitarity1.869e-10，total198.561s）；
+    Job12102908 Lanczos（1 rank，load0.508s，shape(3,3,3,48,48,48)，
+    λ0=6.665573843532e-02，res5.146e-6，400it/401mv，total167.383s，
+    `eigen_l48_t0_n0.npy` 5,308,544B）。
+  - 配额/边界：L48 生产按用户要求 48/96/192CG；192CG（32 节点×6CG）提交
+    返回 ret=-40 `Exceed user avail resource quota`；48CG point/mixed
+    Job12102982 >27min bkill；单节点 6CG Job11959654 grid(3,1,1,2)
+    local(16,48,48,48) Hte25 direct_out188544B≤225024B 仅 setup 边界
+    （load116.6-119.0/stout23.9-26.4/clover20.2-20.5/total249.8-250.0s）。
+  - C 库未改，保持 G3.2 源码 sha `9a6dd30c…`、库 1,614,911B sha `3eca94ab…`。
+- 相邻同步：LIME 完整 Chroma XML/HMC 元数据 Job12106248 写入工作簿；
+  docs/en|zh 重写为 PyQCU 七页 RTD 结构（删除 synchronization.md）；版本
+  0.3.0；最终工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`。

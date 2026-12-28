@@ -8,19 +8,21 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 `refer/sw-docs/`（仅本地保留、不对外发布）。本库整体形式继承
 `refer/git-rep/PyQCU`。
 
-> **预览版本 `0.2.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
-> `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩与 C++ greedy 规划器），
-> 以及 `pyqsw.qsw` 移植与 `cpp/qsw` 神威 SW 从核后端：Wilson/Clover/Legacy-MG
-> 两级 wide 33-point 求解器（v8 SIMD、fine64/coarse_c64 混合精度、多 RHS
-> 批量/分块）、3D Laplacian、Gauss SU(3) 规范场生成、Stout 涂抹、Clover
-> 构造/求逆/Dslash/Dirac/BiCGStab，以及 SW-MPI local/global rank 通信与扩展
-> ghost halo。PyQCU 兼容层（`pyqsw.api`、`cann`、`dslash`、`lattice`、
-> `smear`、`solver`、`tools`、`production`、`torch`、`qsw.mrhs`）对齐上游公共
-> 导出与调用签名；Torch 参考后端通过上游公开契约（含多 rank MPI 用例）。
-> `python -m pyqsw --selftest` 以独立残差校验 Torch 与 SW 原生两层。真实
-> L24/L32 LIME 生产已在 48 核组（point/wall/laplace、MG/mixed、v8）验证。
-> 剩余边界：strict-MG 与 CUDA/KUPL 后端为 N/A；本地参考工作流及重配额 L16/L48
-> 生产对比待配额。
+> **发行版本 `0.3.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
+> `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩、C++ greedy 规划器，
+> 目标算子相对 `opt_einsum` 加速 2.3–178×），以及 `pyqsw.qsw` 移植与
+> `cpp/qsw` 神威 SW 从核后端：Wilson/Clover/Legacy-MG 两级 wide 33-point 求解器
+> （v8 SIMD、fine64/coarse_c64 混合精度、多 RHS 批量/tile、levels>2 / CA-GCR /
+> Chebyshev / 缓存 coarse assets）、3D Laplacian、Laplacian 本征求解、Gauss
+> SU(3) 规范场生成、Stout 涂抹、Clover 构造/求逆/Dslash/Dirac/BiCGStab，以及
+> SW-MPI local/global rank 通信与扩展 ghost halo。PyQCU 兼容层（`pyqsw.api`、
+> `cann`、`dslash`、`lattice`、`smear`、`solver`、`tools`、`production`、
+> `torch`、`qsw.mrhs`）对齐上游公共导出与调用签名；Torch 参考后端通过上游
+> 公开契约（含多 rank MPI 用例）。`python -m pyqsw --selftest` 以独立残差校验
+> Torch 与 SW 原生两层。真实 L24/L32/L48 LIME 生产矩阵（point/wall/laplace ×
+> Legacy-MG/mixed，12 源）与真实 SWPyTorch L16 2-MPE 对比（B1/B3/B5）均已完成，
+> `0.3.0` 收束此前任务书全部缺口。Strict-MG 与 CUDA/KUPL 后端为 N/A；LDM 默认
+> 使用最大运行安全池 `QSW_LDM_POOL_BYTES=225024 B`。
 
 ## 致谢
 
@@ -53,6 +55,15 @@ python -m pyqsw --selftest
 
 两个站点均由 Sphinx 从 `docs/en/` 与 `docs/zh/` 构建；按语言的 Read the Docs
 配置分别为 `docs/en/.readthedocs.yaml` 与 `docs/zh/.readthedocs.yaml`。
+
+## 实测汇总
+
+最终实测工作簿为
+[`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx)：
+生产/差分证据、性能展示图表与完整 LIME gauge 产生信息（文件名中的系综参数、
+SHA-256、SciDAC 校验和、Chroma ProgramInfo/HMCTrj/MCControl XML）。
+双语 Read the Docs 站点与 PyQCU 七页文档结构完全对齐（acknowledgements、
+overview、quickstart、core、auxiliary、install、supplement）。
 
 ## 代码托管
 

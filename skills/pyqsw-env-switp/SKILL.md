@@ -1077,7 +1077,7 @@ metadata:
     1.6MB lib 与25MB L16 解均验证精确）。注意 screen `log off` 复位，同一 screen
     同时只保留一个 logfile。
   - G2 证据详见 `logs/v20261228022300.txt`、`docs/{en,zh}/core.md` 与
-    `docs/{en,zh}/synchronization.md`；本地 111 tests OK（1 skipped）。
+    `docs/{en,zh}/supplement.md`；本地 111 tests OK（1 skipped）。
 
 - **2026-12-28 G3.1 非均匀 coarse 全 RHS fused allgatherv（负结果）**：在
   `applyMultigridACoarseSolveBatchQsw` 实现 opt-in 变长 `MPI_Allgatherv` 全 RHS 路径；
@@ -1137,5 +1137,45 @@ metadata:
     出现旧/新内容拼接（本次 runner 2006B=old+new），验证 wc/c 与行数，必要时
     先 `rm -f` 再上传；`stty -echo`+logfile+marker 探针命令稳定。
   - 证据/日志：`logs/v20261228115500.txt`；docs/{en,zh}/core.md、
-    synchronization.md 同步；本地 112 tests OK（2 skipped）；C 库不变
+    supplement.md 同步；本地 112 tests OK（2 skipped）；C 库不变
     sha `3eca94ab…`。
+
+- **2026-12-28 G4 L48 全矩阵 / LIME provenance / 文档与工作簿收口**：
+  - L48 12 源全矩阵 PASS（`logs/v20261228150100.txt`）：按用户要求生产使用
+    48CG/96CG/192CG；192CG（32 节点×6CG）提交被配额拒绝（ret=-40 Exceed user
+    avail resource quota），48CG mixed 尝试 Job12102982 >27min bkill，单节点
+    6CG Job11959654 仅作 setup/内存边界（direct_out188544B≤225024B）。
+  - Legacy-MG 48CG（8 节点×6CG，grid(6,1,1,8)，local(8,48,48,12)，Ht6，
+    coarse factors 4,4,4,2 → lcoarse(2,12,12,3)）：point Job12100462
+    load35.785/compact3.386/stout5.950/clover13.210/null82.791/stencil8.783s、
+    solve822.774s/per68.564s/prod986.213s/max rel2.730e-9；wall Job12106389
+    load46.410/compact3.387/stout7.133/clover6.110/null82.478/stencil8.770s、
+    solve789.627s/per65.802s/prod958.146s/max3.972e-9；laplace Job12107120
+    load42.405/compact3.392/stout4.036/clover5.558/null82.854/stencil8.783s、
+    solve855.915s/per71.326s/prod1016.424s/max5.718e-9（its 67×12 /
+    64×8+65×4 / 76×8+62×4，全部 conv1/st0/finite）。
+  - mixed BiCGStab 96CG（16 节点×6CG，grid(4,2,1,12)，local(12,24,48,8)，
+    Ht4，lcoarse(3,6,12,2)）：point Job12104020 load14.192/compact1.693/
+    stout6.543/clover2.848s、solve1061.472s/per88.456s/total1114.349s、
+    max rel4.561e-9；wall Job12105003 load17.533/compact1.695/stout2.534/
+    clover2.858s、solve1053.733s/per87.811s/total1107.887s、max4.989e-9；
+    laplace Job12105806 load15.729/compact1.696/stout2.592/clover2.852s、
+    solve1128.003s/per94.000s/total1179.552s、max4.968e-9（all finite）。
+  - 注意 total 语义：Legacy-MG `prod_total_s` 不含独立 check，mixed probe
+    `total_s` 包含 check（工作簿保留 solve/check/raw 列与注释）。
+  - L48 eigen assets：Job12102790 Stout boxes（grid(3,1,1,4) 12 ranks，
+    ldims(16,48,48,24)，load64.637/stout129.841/boxes3/unitarity1.869e-10/
+    total198.561s）+ Job12102908 Lanczos（1 rank，λ0=6.665573843532e-02，
+    res5.146e-6，400it/401mv，total167.383s，eigen npy 5,308,544B）。
+  - LIME provenance：基础头 Job12105727；完整 Chroma XML+8GB SHA-256
+    Job12106248（1 node 作业排队至 16 节点作业后；总耗时约5min）；
+    `lime_meta_full.json` 565,760B/gzip 21,184B；L24/L32/L48 sha256 前缀
+    a49773fa/daa59a53/e3b27a2e，SciDAC suma/sumb 78701b4c/e66a379a / 3d0aeffd/d77be5d2 / 798198ce/6768db7f、Chroma 3.43.0/3.43.0/3.44.1；HMC 信息含 SEOPREC_CLOVER、
+    clovCoeff 1.160920225783、stout n_smear1 rho0.125、beta6.2、boundary
+    1 1 1 -1、LCM_STS_FORCE_GRAD n_steps 8/10/15、RNG seeds、StartUpdateNum=
+    cfg。写入 `docs/PyQSW_final_measurements_20261228.xlsx`（21 runs、
+    G1/G2/G3/G5/G6/G8 证据、9 图表、stab88 外部参考、LIME 两表）。
+  - 文档/发布：Read the Docs 英/中重写为 PyQCU 七页结构（acks/overview/
+    quickstart/core/auxiliary/install/supplement；删除 synchronization.md；
+    quickstart/auxiliary 可运行脚本本地验证 PASS；sphinx -W 双语通过）；
+    版本 0.2.0→0.3.0；生产库保持 sha3eca94ab…；本地 112 tests OK（2 skipped）。

@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：`0.2.0` 发行版；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；Strict-MG/CUDA/KUPL 为 N/A；本地参考工作流待续；对外发布/上传必须获得用户明确授权。
+- 当前状态：`0.3.0` 发行版；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（含图表与 LIME gauge 产生信息）；对外发布/上传必须获得用户明确授权（0.3.0 在本轮用户最终交付指令下发布）。
 
 ## 关键约定
 
@@ -265,3 +265,25 @@ git ls-files -s -- refer/git-rep
   整批 Faddeev 有限优先，非有限才 chunk64），B5/B1 构建耗时恢复到可控配额；
   本地 112 tests OK（2 skipped）；C 库保持 G3.2 sha `3eca94ab…`；SW 队列空；
   剩余队列 G4 L48。
+
+- G4 L48 全矩阵与文档/工作簿收口（2026-12-28，`logs/v20261228150100.txt`）：
+  L48 12 源全矩阵 PASS——Legacy-MG 48CG（8 节点×6CG，grid(6,1,1,8)）point
+  Job12100462 solve822.774s/per68.564s/prod986.213s、wall Job12106389
+  solve789.627s/per65.802s/prod958.146s、laplace Job12107120 solve855.915s/
+  per71.326s/prod1016.424s（its 67×12/64×8+65×4/76×8+62×4，max true_rel
+  2.730e-9/3.972e-9/5.718e-9）；mixed BiCGStab 96CG（16 节点×6CG，
+  grid(4,2,1,12)）point Job12104020 solve1061.472s/per88.456s/total1114.349s
+  （max rel4.561e-9）、wall Job12105003 solve1053.733s/per87.811s/total
+  1107.887s（4.989e-9）、laplace Job12105806 solve1128.003s/per94.000s/
+  total1179.552s（4.968e-9）；全部 st=0/finite；L48 eigen Stout boxes
+  Job12102790 + Lanczos Job12102908（λ0=6.665573843532e-02/res5.146e-6/
+  400it/401mv/total167.383s）；192CG（32 节点）提交被用户配额拒绝
+  （ret=-40 Exceed user avail resource quota）；48CG mixed Job12102982
+  >27min bkill；单节点 6CG Job11959654 仅 setup 边界证据（direct_out188544B≤
+  225024B）。LIME 完整 Chroma ProgramInfo/HMCTrj/MCControl XML/SHA-256/
+  SciDAC 校验和通过 Job12105727/12106248 提取并写入
+  `docs/PyQSW_final_measurements_20261228.xlsx`（16 表、9 图表、21 行运行 +
+  G1/G2/G3/G5/G6/G8 证据 + stab88 外部参考 + LIME 完整记录）。Read the Docs
+  英/中重写为 PyQCU 七页结构（删除 synchronization.md，实用完整脚本内联），
+  `sphinx-build -W` 双语通过；版本同步 0.2.0→0.3.0；本地 112 tests OK
+  （2 skipped）；生产库 sha3eca94ab… 不变。

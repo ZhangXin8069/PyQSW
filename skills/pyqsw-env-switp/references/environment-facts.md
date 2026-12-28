@@ -3615,3 +3615,43 @@
     maxdiff0/Galerkin1.96e-7; full8192 attempt Job12096214 killed by quota.
   - Upload hazard: screen helper may append old+new file if target left in
     weird state; verify size+line count and `rm -f` before re-upload.
+
+- LIME gauge provenance extraction (2026-12-28):
+  - Login shell has no python3; submit `read_lime_meta_full.py` via a 1-node
+    `bsub` wrapper sourcing SWPython/SWPyTorch in the job.  Basic XML header
+    parsing took <1 min; full-record extraction + SHA-256 over 7.8 GB total
+    (L24 509,748,592 B, L32 1,208,077,112 B, L48 6,115,435,952 B) took
+    ~5 min behind the 16-node jobs (queued by quota while 16CG nodes busy;
+    1-node job only starts when total user node quota allows).
+  - `lime_meta_full.json` is 565,760 B because `scidac-file-xml` has Chroma
+    `ProgramInfo` XML and `scidac-record-xml` has full `HMCTrj`/`MCControl`
+    XML (large nested records).  Gzip 21,184 B; paced screen-log download verified sha256
+    `b79bc0898b4be12fa8927fcbcecc6c5fe86f0367c75bc834156eb35e27ab9272`.
+  - Extracted gauge-generation facts: L24/L32 Chroma 3.43.0 qdp0.1,
+    L48 Chroma 3.44.1; gauge beta 6.2/6.20; fermion SEOPREC_CLOVER,
+    HMC masses -0.277/-0.231..-0.2615, clovCoeff 1.160920225783,
+    stout n_smear=1 rho=0.125 boundary 1 1 1 -1; integrator
+    LCM_STS_FORCE_GRAD outer n_steps 8/10/15 sub n_steps 2; RNG seeds
+    L24 (593,465,1272,336), L32 (605,2079,1858,1687), L48 (2225,734,615,1531);
+    StartUpdateNum=cfg 9950/11000/7000; SciDAC suma/sumb L24 78701b4c/e66a379a,
+    L32 3d0aeffd/d77be5d2, L48 798198ce/6768db7f; file sha256 prefixes
+    a49773fa / daa59a53 / e3b27a2e.
+  - Never copy confidential `refer/` material into workbook/docs; LIME files
+    are the supplied gauge inputs and their metadata is safe provenance data.
+
+- G4 L48 matrix closure (2026-12-28, logs/v20261228150100.txt): user requires
+  L48 production at 48/96/192CG; 192CG (-N32 -np6) rejected by user quota
+  ret=-40; 48CG mixed Job12102982 killed >27min; single-node 6CG Job11959654
+  only setup boundary (direct_out188544B<=225024B). PASS: Legacy-MG 48CG
+  grid(6,1,1,8) local(8,48,48,12) Ht6 lcoarse(2,12,12,3): point Job12100462
+  solve822.774/per68.564/prod986.213s max_rel2.730e-9 (its67x12), wall
+  Job12106389 solve789.627/per65.802/prod958.146s max3.972e-9
+  (its64x8+65x4), laplace Job12107120 solve855.915/per71.326/prod1016.424s
+  max5.718e-9 (its76x8+62x4). Mixed BiCGStab 96CG grid(4,2,1,12)
+  local(12,24,48,8) Ht4 lcoarse(3,6,12,2): point Job12104020
+  solve1061.472/per88.456/total1114.349s max4.561e-9; wall Job12105003
+  solve1053.733/per87.811/total1107.887s max4.989e-9; laplace Job12105806
+  solve1128.003/per94.000/total1179.552s max4.968e-9. All st=0/finite.
+  L48 eigen assets Job12102790 (boxes3/unitarity1.869e-10/total198.561s) +
+  Job12102908 (lam6.665573843532e-02/res5.146e-6/400it/401mv total167.383s,
+  eigen npy5308544B).

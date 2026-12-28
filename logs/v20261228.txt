@@ -1,6 +1,6 @@
 # PyQSW 任务书（2026-12-28）—— 未闭合项与缺口全量收束【必须全部完成】
 
-状态：执行中（当前唯一活动任务书；承接 `logs/v20261227.txt` 历史记录与已完成门禁）
+状态：§4 G1–G8/G4 全部完成、0.3.0 发布收口中（当前唯一活动任务书；承接 `logs/v20261227.txt` 历史记录与已完成门禁）
 创建时间：2026-12-28
 用户最新指令：将这些未闭合项和缺口明确写入新任务书[必须全部完成]，同时整理并完善并更新任务书
 `logs/v20261228.txt` 以及所有此次相关的文档与日志与代码注释与 skills，并派发（如已派发则跳过）
@@ -9,6 +9,16 @@
 中明确为 N/A/弃用（strict-MG、CUDA/KUPL 等）且本节 §5 再次列出的项目不投入，其余 §4
 全部条目均为【必须完成】验收项，不得以“可选优化/待配额”无限延期，须逐项记录
 完成证据、负结果（若有）与关闭判据。
+
+用户最终交付追加要求（2026-12-28）：
+- 全部任务完成后汇总所有实测数据为 `.xlsx` 存放 `docs/`，模式参考 PyQCU `stab88`
+  工作簿（`PyQCU_final_measurements_20261223.xlsx`）；添加性能展示图表；添加输入 LIME
+  规范场的各种 gauge 产生信息（文件名及 LIME 文件内 gauge 元数据等）。
+- L48 实测使用 `[48CG, 96CG, 192CG]`（更少 CG 耗时过长、不符合真正生产需求）；192CG
+  受调度器用户配额拒绝时记录拒绝证据。
+- 更新所有文档、日志、skills、代码注释与接口；与 PyQCU 的 Read the Docs 完全对齐
+  （去除冗余日志堆积内容，保持实用七页结构），更新 Read the Docs 站点。
+- 最后完成 `push~tag` 并发布（含 PyPI 与 Read the Docs），执行前完成本地测试/审计。
 
 ## 1. 总目标、方法论与优先级
 
@@ -184,13 +194,35 @@
 - 关闭判据：三项均完成实现/评估/L8-L16-L24 差分与记录；性能优化须有可复现 Job 数据
   和默认路径决策；不允许只写方案不落地。
 
-### G4. L48 全矩阵生产验证【必须完成】
-- 当前仅完成 L48 单源 point 的单节点/跨节点实测；需完成 L48 生产矩阵：
-  - 场景覆盖 point/wall/laplace、MG/mixed（按配额分批）、多源/12 源、单节点与跨节点；
-  - 处理 L48 Clover/Ht 内存边界（`share_size`/`Ht` 限制、cross-node 分片）；
-  - 记录每场景 Job ID/资源/加载/stout/clover/solve/per-source/true_rel/finite/
-    与 AC9R stab88 对比；所有 rank st=0/finite，真残差门限达标；负结果/预算记录。
-- 关闭判据：L48 全矩阵通过并归档日志/文档/任务书/技能，配额使用按硬性节约规则。
+### G4. L48 全矩阵生产验证【已完成，2026-12-28，`logs/v20261228150100.txt`】
+- 场景覆盖 point/wall/laplace × Legacy-MG/mixed、12 源；Legacy-MG 48CG（8 节点×6CG）
+  与 mixed BiCGStab 96CG（16 节点×6CG）全矩阵 PASS；全部 rank st=0/finite，独立真
+  残差 max 5.718e-9（<1e-8，目标 5e-9）：
+  - point/MG Job12100462：solve822.774s/per68.564s/prod986.213s，its=67×12，
+    max rel 2.730e-9；
+  - wall/MG Job12106389：solve789.627s/per65.802s/prod958.146s，its=[64×8,65×4]，
+    max rel 3.972e-9；
+  - laplace/MG Job12107120：solve855.915s/per71.326s/prod1016.424s，its=[76×8,62×4]，
+    max rel 5.718e-9；
+  - point/mixed Job12104020：solve1061.472s/per88.456s/total1114.349s，its max1695，
+    max rel 4.561e-9；
+  - wall/mixed Job12105003：solve1053.733s/per87.811s/total1107.887s，its max1732，
+    max rel 4.989e-9；
+  - laplace/mixed Job12105806：solve1128.003s/per94.000s/total1179.552s，its max1822，
+    max rel 4.968e-9。
+- L48 本征资产：Stout boxes Job12102790（12 ranks，boxes3，unitarity1.869e-10，
+  total198.561s）+ Lanczos Job12102908（λ0=6.665573843532e-02，res5.146e-6，
+  400it/401mv，total167.383s，eigen npy 5,308,544B）。
+- LIME 完整 Chroma/HMC 元数据：Job12105727/12106248（SHA-256、SciDAC suma/sumb、
+  ProgramInfo/HMCTrj/MCControl XML）→ `docs/PyQSW_final_measurements_20261228.xlsx`
+  `08_LIME_Gauge_Provenance`/`08b_LIME_XML_Records`；L48 sha256 e3b27a2e…、
+  Chroma3.44.1、beta6.20/mu-0.277/ms-0.240/cfg7000。
+- 配额/负结果：用户要求 L48 实测使用 48/96/192CG；192CG（32 节点×6CG）提交被
+  调度器以 `Exceed user avail resource quota`（ret=-40）拒绝；48CG point/mixed
+  Job12102982 >27min 未完成后 bkill；单节点 6CG Job11959654 仅作 setup/内存边界
+  验证（direct_out188544B≤225024B，total249.8–250.0s）。
+- 关闭判据满足：L48 全矩阵通过并归档 G4 日志/工作簿/文档/任务书/技能；配额按硬性
+  节约规则；任务书 §4 全部 G1–G8 缺口完成。
 
 ### G5. 真实 SWPyTorch `torch-qsw` L16 标准规模多进程对比【必须完成】
 - **G5.1 B5 compact parity L16 标准规模**：当前 L16 全格点单 rank 参考耗时 >8min
@@ -289,8 +321,8 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`bwewzkupo`（command: `while true; do sleep 100; echo
-     "继续推进.任务书为[logs/20261228.txt]"; done`；`b6upm50l8`/`bu8r6uap2`/`bmjd2miqi`/`bfqc46obo`/`byu2z2sgd`/`buqfxq6nw`/`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
+   - 会话级 Monitor 任务：`bu1xy6184`（2026-12-28 15:01 重派；此前 `bdewag6r8`/`bzrtu6flf`/`bce14kn1r` 等）（command: `while true; do sleep 100; echo
+     "继续推进.任务书为[logs/20261228.txt]"; done`；`bgpmzq998`/`bwewzkupo`/`b6upm50l8`/`bu8r6uap2`/`bmjd2miqi`/`bfqc46obo`/`byu2z2sgd`/`buqfxq6nw`/`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
      `bg9s1n9iz`/`b701xqg0z`/`bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5`
      已按 30m 到期立即重派；30 分钟到期后必须立即重派并更新本项）；
    - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
@@ -299,7 +331,7 @@
      `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 守护 PID 18585 已停止；
    - 二者均不得有意停止；若会话级到期立即重派；独立守护需持续存活。
    - **2026-12-28 08:56 用户指令暂停、08:58 用户指令恢复监控器**：会话级 Monitor
-     `buqfxq6nw`/PID 43006 曾停止；现恢复为会话级 Monitor 与独立守护 PID 86371（后续 `byu2z2sgd`→`bfqc46obo`→`bmjd2miqi`→`bu8r6uap2`→`b6upm50l8`→`bwewzkupo` 按 30m 到期重派）；
+     `buqfxq6nw`/PID 43006 曾停止；现恢复为会话级 Monitor 与独立守护 PID 86371（后续 `byu2z2sgd`→`bfqc46obo`→`bmjd2miqi`→`bu8r6uap2`→`b6upm50l8`→`bwewzkupo`→`bgpmzq998`→`b6yh6udoi` 按 30m 到期重派）；
      `1997.sw`/`75946.sw` 保活守护持续运行。当前 SW screen 仍断联。
 7. **SW screen 保活**：`1997.sw`、`75946.sw` 保持 Attached，20 s keepalive；不得停止。
 
@@ -378,7 +410,15 @@
    MT_BATCH20.03–20.14s，maxdiff0/Galerkin0/SHA751a9192…/双 rank PASS）；
    附带 Torch inverse 快速路径修复（整批 linalg.inv/Faddeev 有限优先，非有限
    才 chunk64）；本地 112 tests OK（2 skipped）；C 库保持 G3.2 sha3eca94ab…。
-6. **G4 L48 全矩阵生产验证**：单节点/跨节点、多源、MG/mixed，按配额分批。
+6. ~~**G4 L48 全矩阵生产验证**~~【已完成，2026-12-28，`logs/v20261228150100.txt`】：
+   L48 12 源全矩阵 PASS（MG 48CG：point Job12100462 solve822.774s/prod986.213s、
+   wall Job12106389 solve789.627s/prod958.146s、laplace Job12107120 solve855.915s/
+   prod1016.424s；mixed 96CG：point Job12104020 solve1061.472s/total1114.349s、
+   wall Job12105003 solve1053.733s/total1107.887s、laplace Job12105806 solve1128.003s/
+   total1179.552s；全部 max true_rel≤5.718e-9、st=0/finite）；L48 eigen assets
+   Job12102790/12102908；LIME full Chroma/HMC 元数据 Job12106248 写入工作簿；
+   192CG 配额拒绝（ret=-40）与 48CG mixed Job12102982 bkill 记录在案；单节点 6CG
+   Job11959654 setup 边界证据保留。
 7. ~~**G1 本地参考 `refer/BlendingSystem` 工作流**~~【已完成，2026-12-28，
    `logs/v20261228031100.txt`】：本地私有 adapter（保密目录/忽略不入库）完成配置加载、
    dry-run 规划与 CPU smoke 执行，并用 `pyqsw.einsum` 独立数值交叉校验 Gram 正交

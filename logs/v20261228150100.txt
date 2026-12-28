@@ -1,0 +1,133 @@
+# 2026-12-28 G4 L48 全矩阵生产验证（48CG/96CG，12 源，point/wall/laplace × Legacy-MG/mixed）
+
+状态：G4 完成。真实神威 `switp` 计算节点原生 `sw-qsw` 后端（`cpp/qsw/libpyqsw_qsw.so`
+sha256 `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`，
+1,614,911 B）完成 L48 12 源全矩阵：
+- Legacy-MG 48CG（8 节点×6CG，grid `(6,1,1,8)`）：point / wall / laplace；
+- 混合精度 Clover BiCGStab 96CG（16 节点×6CG，grid `(4,2,1,12)`）：point / wall / laplace。
+全部 12 源收敛、独立真残差 < 1e-8（目标 5e-9），全部 rank st=0、finite；
+L48 本征资产（10×0.12 Stout 3 个空间盒 + 48^3 Lanczos）已生成并保留；LIME 规范场
+完整 Chroma XML/HMC 元数据、SHA-256 与 SciDAC 校验和已提取并写入最终实测工作簿。
+
+## 1. 输入与 L48 配置
+
+- 输入规范场：`beta6.20_mu-0.2770_ms-0.2400_L48x96_cfg_7000.lime`，
+  48^3×96，单文件 USQCD/QIO LIME；文件大小 6,115,435,952 B；SHA-256
+  `e3b27a2ee9ee3b78b6512549ca84340f8f65c60122d84356ce5693a0324b6acb`；
+  SciDAC checksum suma/sumb `798198ce`/`6768db7f`；Chroma 3.44.1 / QDP 0.1，
+  precision D (64-bit)，QDP_D3_ColorMatrix，colors=3 spins=4 typesize=144，
+  run_date `30 Dec 24 18:11:03 CST`。文件名/XML 系综参数：beta=6.20，
+  mu=-0.2770，ms=-0.2400，cfg=7000。完整 HMC XML：
+  `HMC::logdet_2flav` mass -0.2770、`HMC::logdet_1flav`/`HMC::rat_3strange`
+  mass -0.2400，`SEOPREC_CLOVER`，`clovCoeff=1.160920225783`，Stout
+  `n_smear=1 rho=0.125`，boundary `1 1 1 -1`，gauge `HMC::lw_tree_gauge`
+  beta 6.20/PERIODIC_GAUGEBC，MD integrator `LCM_STS_FORCE_GRAD` 外层
+  n_steps=15、子步=2、tau0=1.0，RNG seed `2225,734,615,1531`，
+  `StartUpdateNum=7000`，`SaveInterval=1`，`SavePrefix=./beta6.20_mu-0.2770_ms-0.2400_L48x96`。
+- 求解配置：mass=-0.277，csw=1.160920226，boundary_phase=(1,1,1,-1)，
+  complex128，Stout 1×0.125 dir_ignore=4 quda；Legacy-MG fresh cache：
+  E=4、block=4、nv_iters=3、nv_tol=0.1、FGMRES+MR、restart=20、
+  mu_pre=1、mu_post=28、max_iter=80、tol=5e-9、coarse_max_iter=8、
+  coarse_tol=1e-16、seed=42、`PYQSW_MG_FINE64=1`；混合 BiCGStab：
+  `PYQSW_CLOVER_MIXED=1`、n_rhs=12、tile=8、max_iter=2000、atol=5e-9。
+- 源：point/wall 各 12 spin-color（t=0）；laplace 为 4 spins × t_list[0,16,32]，
+  使用在 10×0.12 Stout（dir_ignore=4 quda）t=0 空间规范盒上求得的 3D
+  Laplacian 最低本征向量（λ0=`6.665573843532e-02`，true_res=`5.146e-06`，
+  400 it/401 mv，norm=1.0，文件 `eigen_l48_t0_n0.npy` 5,308,544 B）。
+- 资源约束：按用户要求 L48 实测使用 48CG/96CG/192CG（更少 CG 耗时过长）；
+  192CG（32 节点×6CG，grid `(4,2,2,12)`）提交被调度器按用户配额拒绝：
+  `job submit failed, ret = -40, reason: Exceed user avail resource quota`。
+  48CG mixed 尝试 Job12102982 在 >27 min 未完成后按配额规则 bkill（负/预算证据，
+  不作为完成行）；单节点 6CG 仅用于 setup/内存边界验证（Job11959654，见 §4）。
+
+## 2. L48 全矩阵结果（全部 12 源，独立真残差验收）
+
+- **point / Legacy-MG / 48CG**（Job12100462，8 节点×6CG，grid(6,1,1,8)，
+  Tparts 12×8，local(8,48,48,12)，Ht6，coarse factors 4,4,4,2 → lcoarse(2,12,12,3)）：
+  setup load=35.785s、compact=3.386s、stout=5.950s、clover=13.210s、
+  null=82.791s、stencil=8.783s；solve=822.774s、per_src=68.564s、
+  check=17.525s、prod_total=986.213s、raw_total=1003.738s；
+  its=[67×12]、conv 全 1；true_rel min/max `5.338e-10`/`2.730e-09`；
+  48/48 rank st=0 finite。
+- **wall / Legacy-MG / 48CG**（Job12106389，同 grid/配置）：
+  load=46.410s、compact=3.387s、stout=7.133s、clover=6.110s、
+  null=82.478s、stencil=8.770s；solve=789.627s、per_src=65.802s、
+  check=17.970s、prod_total=958.146s、raw_total=976.116s；
+  its=[64×8,65×4]、conv 全 1；true_rel min/max `1.833e-09`/`3.972e-09`；
+  48/48 rank st=0 finite。
+- **laplace / Legacy-MG / 48CG**（Job12107120，同 grid/配置，eigen 源）：
+  load=42.405s、compact=3.392s、stout=4.036s、clover=5.558s、null=82.854s、
+  stencil=8.783s；solve=855.915s、per_src=71.326s、check=18.207s、prod_total=1016.424s、raw_total=1034.631s；
+  its=[76×8,62×4]、conv 全 1；true_rel min/max `1.363e-10`/`5.718e-09`；
+  48/48 rank st=0 finite。
+- **point / mixed BiCGStab / 96CG**（Job12104020，16 节点×6CG，
+  grid(4,2,1,12)，Tparts 8×12，local(12,24,48,8)，Ht4，coarse factors 4,4,4,2
+  → lcoarse(3,6,12,2)）：
+  load=14.192s、compact=1.693s、stout=6.543s、clover=2.848s；
+  solve=1061.472s、per_src=88.456s、total_s=1114.349s（探针 total 含独立检查）；
+  its=[990,1022,969,978,987,961,1695,1130,1556,1027,998,1048]；
+  true_rel min/max `1.172e-13`/`4.561e-09`；finite=True。
+- **wall / mixed BiCGStab / 96CG**（Job12105003，同 grid/配置）：
+  load=17.533s、compact=1.695s、stout=2.534s、clover=2.858s；
+  solve=1053.733s、per_src=87.811s、total_s=1107.887s；
+  its=[1028,1644,1046,1732,956,1607,1015,1010,1683,1536,1569,1045]；
+  true_rel min/max `6.318e-14`/`4.989e-09`；finite=True。
+- **laplace / mixed BiCGStab / 96CG**（Job12105806，同 grid/配置，eigen 源）：
+  load=15.729s、compact=1.696s、stout=2.592s、clover=2.852s；
+  solve=1128.003s、per_src=94.000s、total_s=1179.552s；
+  its=[1783,1822,1768,1177,1020,998,1637,963,1048,1568,1558,1535]；
+  true_rel min/max `8.595e-14`/`4.968e-09`；finite=True。
+
+## 3. L48 本征资产与 LIME 元数据提取
+
+- Stout 3D 空间盒 Job12102790（12 ranks = 2 节点×6CG，grid(3,1,1,4)，
+  ldims(16,48,48,24)，Tparts(24,24,24,24)）：load=64.637s、stout=129.841s、
+  boxes=3、unitarity=`1.869e-10`、g3_norm=5.760000e+02、finite=True、
+  total=198.561s。
+- 单 rank 48^3 Lanczos Job12102908：load=0.508s、shape(3,3,3,48,48,48)、
+  nvec=331776；λ0=`6.665573843532e-02`（收敛 True）、true_res=`5.146e-06`、
+  its=400/mv=401、norm=0.999999999999e+00、total=167.383s；
+  输出 `pyqsw_sw/probe/eigen_l48_t0_n0.npy`（5,308,544 B）。
+- LIME 元数据：Job12105727 基础头/XML；Job12106248 全量 XML+SHA-256
+  （1 节点作业，在 16 节点作业结束后启动；总读取 7.84 GB，约 5 min）。
+  `lime_meta_full.json` 565,760 B（gzip 21,184 B，sha256
+  `b79bc0898b4be12fa8927fcbcecc6c5fe86f0367c75bc834156eb35e27ab9272`），
+  已存入最终工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`
+  （`08_LIME_Gauge_Provenance`、`08b_LIME_XML_Records`）。L24/L32 文件亦提取：
+  L24 `a49773fa…`/suma 78701b4c/sumb e66a379a/Chroma 3.43.0；L32 `daa59a53…`/
+  3d0aeffd/d77be5d2/Chroma 3.43.0。
+
+## 4. 预算/负结果/边界与既有证据
+
+- 48CG point/mixed 尝试 Job12102982：12:42 提交，运行 >27 min 未完成，
+  13:11 bkill；48CG mixed 不作为生产配置，改用 96CG 混合精度（Job12104020/
+  12105003/12105806 全部完成）。
+- 192CG 提交：`bsub -q q_sw_expr -shared -akernel -N 32 -np 6 ...` 返回
+  `ret=-40, reason: Exceed user avail resource quota`（无 Job ID，记录为配额
+  边界；不循环重试）。
+- 单节点 6CG 内存/LDM 边界：Job11959654（grid(3,1,1,2)，local(16,48,48,48)，
+  Hte=25，`direct_out` 188544 B ≤ `QSW_LDM_POOL_BYTES=225024 B`）完成
+  LIME+Stout+Clover 求逆检查，load 116.6–119.0s、stout 23.9–26.4s、
+  clover p0/p1 20.2–20.5s、抽样 `M*M^-1-I ≤ 7.77e-16`、total 249.8–250.0s；
+  仅作为单节点 setup/内存边界验证，不作为生产求解行（用户要求生产使用
+  48/96/192CG）。
+- 对比口径：PyQCU stab88 参考行（L24/L32 12 源；L48 1 源 temporary compromise）
+  已收入工作簿 `10_Baseline_stab88`/`10b_Comparison_vs_stab88`，并明确标注
+  不同硬件/后端/协议，仅作外部背景，不作同环境加速结论。
+- 生产库/源码未变：G3.2 最终源码 sha
+  `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`；
+  远程库 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`；
+  Torch backend sha
+  `57a84f51e654829ae85c5bf50ec6ebe56ea5ae64d8d39c8a80205e1987a74cac`。
+
+## 5. 同步
+
+- 最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（含性能图表、
+  全部运行明细、LIME 完整 Chroma/HMC 元数据、G1/G2/G3/G5/G6/G8 实测证据、
+  stab88 外部对比、Job 台账与 caveat 说明）。
+- 文档：Read the Docs 英/中七页与 PyQCU 结构完全对齐（删除冗余
+  synchronization.md，quickstart/core/auxiliary 使用可运行完整脚本），
+  `sphinx-build -W` 双语通过；docs/en|zh、docs/AGENTS.md、AGENTS.md、README 同步。
+- 本地测试：112 tests OK（2 skipped）；form/data-tracking/git diff --check/
+  sdist/twine check 见最终发布日志。

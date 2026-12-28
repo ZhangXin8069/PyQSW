@@ -1,86 +1,131 @@
 # Overview
 
-This documentation describes release `0.2.0` of PyQSW.
+This documentation describes PyQSW 0.3.0. PyQSW provides lattice-QCD Dirac
+operators, multigrid solvers and a single-rank `pyqcd.einsum` port for
+four-dimensional gauge fields on the Sunway `switp` (SW64) computing
+environment. The public Python port is the set of **root shortcuts** exported
+directly on `pyqsw`:
 
-PyQSW is a lattice-QCD project targeting the `switp` (Sunway) computing
-environment. The project will port:
+- six four-stage production facades: `pyqsw.mrhs` (`dirac_mrhs`),
+  `pyqsw.matvec` (`dirac_matvec`), `pyqsw.laplace_matvec`,
+  `pyqsw.laplace_eigen`, `pyqsw.stout_smear`, `pyqsw.gauss_gauge`
+  (`GaussGauge`);
+- root production helpers: `pyqsw.get_*` and `pyqsw.save_*` for layouts,
+  LIME/HDF5/NPY I/O, sources, boundary phases, spin bases, eigen lists,
+  perambulators and propagators;
+- the `pyqsw.einsum` namespace implementing the single-rank `pyqcd.einsum`
+  contract.
 
-- PyQCU — multi-rank;
-- PyQCD — primarily `pyqcd.einsum`, single-rank;
-- the local reference implementation kept under `refer/` (local-only, never
-  published).
+Internal modules, ctypes/native bindings and compatibility shims are
+implementation details and are not part of the user port.
 
-The overall repository form inherits `refer/git-rep/PyQCU`.
+## Production backends
 
-## Current status
+| Backend | Target | Implementation | Role |
+|---|---|---|---|
+| `sw-qsw` (`backend="qsw"`) | Sunway SW64 compute nodes | C/SW64 slave-core LDM/DMA kernels + SW-MPI bridge (`cpp/qsw/libpyqsw_qsw.so`) | **production** |
+| `torch-qsw` (`backend="torch"`) | CPU (portable) | PyTorch (`pyqsw.qsw.torch_backend`, `pyqsw.torch`) | reference, compatibility and same-environment comparison |
+| `sw-einsum` | Sunway SW64 | `cpp/einsum/libpyqswdeinsum_sw.so` with C++ greedy planner and slave-core LDM/DMA tiling | **production for `pyqsw.einsum`**; NumPy fallback when absent |
 
-Release `0.2.0` provides the importable `pyqsw` package, command-line
-diagnostics with `--selftest`, non-shipped tests, and this bilingual Read the
-Docs site, together with the ported components:
+`sw-qsw` uses one Python process per MPI rank, a 4D process grid
+(`grid_size`) and rank-local compact fields; native kernels use the SW64 slave
+LDM pool with the default maximum runtime-safe capacity
+`QSW_LDM_POOL_BYTES=225024 B` (256 KiB hardware LDM minus static/toolchain
+headroom). Multi-rank communication separates node-local and global ranks and
+runs over SW-MPI. Strict-MG, CUDA/KUPL and DCU/NPU backends are **N/A** and
+fail closed.
 
-- `pyqsw.einsum` — a single-rank public API compatible with `pyqcd.einsum`,
-  backed on SW compute nodes by `cpp/einsum` (slave-core LDM/DMA tiled
-  contraction kernels);
-- `pyqsw.qsw` — a `pyqcu.qcu`-style port supporting compact-parity Wilson
-  hopping/dslash, parity-Schur Wilson BiCGStab/CG, 3D colour Laplacian,
-  deterministic Gaussian SU(3) gauge generation (single- and multi-rank),
-  Stout smearing, single-rank Clover construction/inverse/dslash/Dirac and
-  Clover BiCGStab entries (including planar multi-RHS), and basic MG
-  restrict/prolong/coarse-dslash entries, backed by `cpp/qsw` LDM/DMA kernels
-  (Wilson/Laplacian/Clover/Stout and related operations) and SW-MPI multi-rank
-  communication (node-local vs global rank split);
-- the SWPyTorch-based `torch_qsw` reference path for the same operations and
-  same-environment comparison.
+## Root API contract
 
-Subsequent `main`-branch development after the `0.1.0` preview completed the
-Legacy-MG 2-level wide 33-point hierarchy (MR/FGMRES outers, fine64/coarse_c64
-mixed precision, multi-RHS batching/tiling with arbitrary RHS counts, v8 SIMD
-kernels, nonuniform 4D grids), LDM/DMA high-bandwidth kernels, SW-MPI
-local/global rank communication with extended ghost halos, and the PyQCU
-top-level compatibility layer (`pyqsw.api`, `cann`, `dslash`, `lattice`,
-`smear`, `solver`, `tools`, `production`, `torch`, `qsw.mrhs`). The public
-export/signature audit matches upstream; the Torch backend passes adapted
-upstream contracts including 1/2/4-rank MPI cases, and `python -m pyqsw
---selftest` checks Torch and native SW layers with independent residuals. Real
-L24/L32 LIME production is validated (48 core groups, point/wall/laplace,
-MG/mixed/v8). Remaining boundaries: Strict-MG and CUDA/KUPL backends are N/A;
-local reference workflow and heavy L16/L48 production runs are quota-gated.
+All six facades share one lifecycle:
 
-## Package interface
+1. `give(...)` stores caller-owned inputs/outputs and parameters by reference
+   (no tensor copies);
+2. `init()` opens the native hierarchy/session (or builds the reference
+   operator);
+3. `run()` executes over the current input/output lists and writes the output
+   tensors in place;
+4. `end()` releases intermediate/native resources without freeing the caller's
+   tensors.
 
-- `pyqsw.__version__` — the distribution version string;
-- `python -m pyqsw` / `pyqsw` — diagnostics with `--version`/`--json` and `--selftest`;
-- `pyqsw.einsum` — `contract`, `contract_path`, `contract_expression`,
-  `PathInfo`, `shared_intermediates`, `paths`, `backends`, `helpers`, `parser`.
-  On SW compute nodes the ctypes bridge loads `cpp/einsum/libpyqswdeinsum_sw.so`;
-  without the archive it falls back to NumPy execution.
-- `pyqsw.qsw` — `pyqcu.qcu`-style flat ABI helpers, parity-layout NumPy/torch
-  references, and ctypes wrappers for `applyWilsonDslashQsw`,
-  `applyWilsonBistabCgQsw`, `applyWilsonCgQsw`, their Schur companion entries,
-  `applyLaplacianQsw`, `applyStoutSmearQsw`, `applyGaussGaugeQsw`,
-  `applyCloverQsw`/`applyCloversQsw`/`applyCloverDslashQsw`/`applyDslashQsw`/
-  `applyCloverDiracQsw`/`applyCloverBistabCg*Qsw`, the iteration getter, and
-  `mpi_rank()`/`mpi_size()`/`mpi_barrier()` plus
-  `mpi_global_rank()`/`mpi_global_size()`/`mpi_local_rank()`/`mpi_local_size()`
-  helpers. Wilson dslash/solvers,
-  Laplacian, Gauss gauge, Stout and Clover are supported on single-rank and
-  four-dimensional MPI process grids with rank-local compact fields (Stout and
-  Clover use a host-side extended ghost halo around the LDM kernels). On SW compute nodes the bridge loads
-  `cpp/qsw/libpyqsw_qsw.so`; multi-rank Python jobs must be launched directly as
-  the `bsub` MPE task (for example `bsub ... -n 4 ... python3 script.py`) with
-  the SWPyTorch environment exported at submit time. The torch backend under
-  `pyqsw.qsw.torch_backend` provides the same-environment performance baseline.
-- `pyqsw.tools` — shared tools ported from `pyqcu.tools`; currently
-  `_legacy_mg_cache`, the backend-neutral Legacy-MG 33-tensor HDF5/ranked-slab
-  cache writer, manifest builder, slab/patch loader and validator (including
-  `pyqsw.tools._legacy_mg_cache.load_legacy_mg_cache_slab` and
-  `assemble_legacy_mg_cache`).
+Input and output tensors are **rank-local**: gauge `[3,3,4,x,y,z,t]`, fermion
+`[4,3,x,y,z,t]`; `whole_lat_size` is the global `[X,Y,Z,T]` and `grid_size`
+the process grid `[Gx,Gy,Gz,Gt]`, whose product must equal the MPI
+communicator size. Batch options (`mrhs_batch`, `matvec_batch`,
+`stout_smear_batch`, ...) must divide the list length; lists may be replaced
+between `init()` and `end()`. Parity layouts require even local extents.
 
-- `pyqsw.api`, `pyqsw.dslash`, `pyqsw.lattice`, `pyqsw.smear`,
-  `pyqsw.solver`, `pyqsw.production`, `pyqsw.torch` — PyQCU-compatible public
-  surfaces (top-level 103 lazy exports, validated configs/results, layout/source/
-  LIME/HDF5/propagator helpers, Torch dslash/smear/Krylov/MG and remote-cache
-  tools), including `python -m pyqsw --selftest` for Torch/QSW layers.
-- `pyqsw.qsw.mrhs` — high-level four-stage multi-RHS facade (`mrhs`/`MRHS`/
-  `dirac_mrhs`: give/init/run/end, `mrhs_batch` grouping, qsw native and
-  torch_backend routing, `last_report` report surface).
+## Production scope
+
+- `pyqsw.mrhs`: real Legacy multigrid (`solver="multigrid"`, `levels>=2`,
+  FGMRES/MR default; native also supports CA-GCR outer and Chebyshev smoother
+  and multi-level cached transitions) and standalone Clover BiCGStab
+  (`solver="bicgstab"`, `levels=1`), including shared-setup multi-RHS,
+  c128/c64 mixed precision (`mixed_precision=True` or `PYQSW_MG_FINE64=1`;
+  native Legacy-MG requires complex128 inputs and mixed MG uses `levels=2`)
+  and fused multi-RHS batching/tiling.
+- `pyqsw.matvec`: full Wilson-Clover dslash;
+  `pyqsw.laplace_matvec`: 3D gauge-covariant Laplacian;
+  `pyqsw.laplace_eigen`: multi-batch Laplacian eigenpairs;
+  `pyqsw.stout_smear`: multi-gauge stout smearing;
+  `pyqsw.gauss_gauge`: deterministic multi-field Gaussian SU(3) gauge
+  generation on the native and Torch backends (canonical full-layout
+  outputs).
+- Root production helpers for rank decomposition, format conversion, source
+  construction, contractions, perambulators/propagators and HDF5/LIME/NPY I/O.
+- `pyqsw.einsum`: single-rank `contract`, `contract_path`,
+  `contract_expression`, path planning and NumPy/SW native backends.
+
+## Measured production baseline
+
+All figures below were measured on the Sunway `switp` compute nodes with the
+native `sw-qsw` backend, LIME gauge inputs, mass `-0.277`, csw `1.160920226`,
+boundary phase `(1,1,1,-1)`, complex128 fields, no MG cache, and independent
+true-residual acceptance at `1e-8`/`5e-9` (every rank finite, solver status 0):
+
+| Case | Resources / grid | Sources | Solve time (s) | Production total (s)* | Independent true residual |
+|---|---|---:|---:|---:|---|
+| L48 point, Legacy-MG (`fgmres`+MR, E=4) | 48CG, 8 nodes x 6, grid `(6,1,1,8)` | 12 | 822.774 | 986.213 | max 2.730e-9 |
+| L48 wall, Legacy-MG (`fgmres`+MR, E=4) | 48CG, 8 nodes x 6, grid `(6,1,1,8)` | 12 | 789.627 | 958.146 | max 3.972e-9 |
+| L48 laplace, Legacy-MG (`fgmres`+MR, E=4) | 48CG, 8 nodes x 6, grid `(6,1,1,8)` | 12 | 855.915 | 1016.424 | max 5.718e-9 |
+| L48 point, mixed-precision BiCGStab | 96CG, 16 nodes x 6, grid `(4,2,1,12)` | 12 | 1061.472 | 1114.349 | max 4.561e-9 |
+| L48 wall, mixed-precision BiCGStab | 96CG, 16 nodes x 6, grid `(4,2,1,12)` | 12 | 1053.733 | 1107.887 | max 4.989e-9 |
+| L48 laplace, mixed-precision BiCGStab | 96CG, 16 nodes x 6, grid `(4,2,1,12)` | 12 | 1128.003 | 1179.552 | max 4.968e-9 |
+| L32 point, Legacy-MG v8 | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 180.158 | 211.077 | max 5.426e-9 |
+| L32 wall, Legacy-MG v8 | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 126.298 | 158.790 | max 7.898e-9 |
+| L32 laplace, Legacy-MG v8 | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 148.932 | 179.981 | max 5.289e-9 |
+| L32 point, mixed-precision BiCGStab | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 226.216 | 254.183 | max 4.748e-9 |
+| L32 wall, mixed-precision BiCGStab | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 220.841 | 246.625 | max 4.934e-9 |
+| L32 laplace, mixed-precision BiCGStab | 48CG, 8 nodes x 6, grid `(4,2,2,3)` | 12 | 247.384 | 272.145 | max 4.900e-9 |
+
+*Legacy-MG production total is `prod_total_s` (excludes the independent check
+time); mixed BiCGStab total is the probe `total_s` (includes its independent
+checks). See the workbook for separate solve/check/raw columns and full L24/L32/
+L48 12-source matrices.*
+
+L48 uses 48CG/96CG production grids (8/16 nodes x 6CG); a 192CG request
+(32 nodes x 6) was refused by the scheduler's per-user resource quota
+(`Exceed user avail resource quota`). L48 single-node (6CG) setup fits the
+memory/LDM boundary with `direct_out`, but full production solves use
+multi-node 48CG/96CG as required for practical wall-clock time. Full job
+records, all point/wall/laplace x MG/mixed matrix entries and the LIME gauge
+metadata are archived in the source repository under `logs/` and the final
+measurements workbook `docs/PyQSW_final_measurements_20261228.xlsx`; the
+complete workbook is the reference for comparing runs.
+
+Wall-clock numbers are conditional on the hardware, input and environment
+recorded in the Supplement; always verify the configuration and LIME input
+identity before comparing runs.
+
+## Documentation map
+
+- Quick Start — install and one complete production `pyqsw.mrhs` solve
+  (preset block at the top, gauge from `pyqsw.gauss_gauge` or LIME/HDF5 and
+  always smeared by `pyqsw.stout_smear`).
+- Core Features — `qsw` and `torch` facades and recipes.
+- Auxiliary Features — root production helpers, `pyqsw.einsum`, portable
+  validation and diagnostic commands.
+- Installation & Troubleshooting — native SW build, SWPyTorch runtime
+  environment, environment variables and common failure modes.
+- Supplement — canonical layouts, ABI/parity notes, LDM policy, verification
+  gates and release notes.

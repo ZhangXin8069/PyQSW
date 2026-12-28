@@ -1,9 +1,10 @@
 PyQSW
 =====
 
-Documentation for the PyQSW lattice-QCD porting project targeting ``switp``
-(the Sunway computing environment). The package and documentation layout
-follow the repository conventions of PyQCU.
+Production lattice-QCD Dirac operators, multigrid solvers and single-rank
+einsum contraction for **sw-qsw** (Sunway SW64 compute nodes) and **torch-qsw**
+(portable PyTorch reference), driven through the root `pyqsw` facades and
+root production helpers.
 
 .. code-block:: bash
 
@@ -50,9 +51,3 @@ follow the repository conventions of PyQCU.
    :caption: Supplement
 
    supplement
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Synchronization
-
-   synchronization

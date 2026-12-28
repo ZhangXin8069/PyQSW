@@ -1,7 +1,7 @@
 """Fail-closed compatibility module for deprecated strict-MG internals.
 
 Strict multigrid and the strict Galerkin/local-windowed builders are
-deprecated and N/A in PyQSW (see ``docs/{en,zh}/synchronization.md`` and
+deprecated and N/A in PyQSW (see ``docs/{en,zh}/supplement.md`` and
 ``logs/v20261228.txt`` §5).  The module remains importable so upstream private
 imports fail with a clear ``NotImplementedError`` instead of an
 ``ImportError``; no strict hierarchy is built.

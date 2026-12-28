@@ -2,7 +2,7 @@
 
 Synchronization status (updated 2026-12-27/28, see logs/v20261228.txt for the
 active taskbook, plus logs/v20261227.txt/logs/v20261226.txt/logs/v20261225.txt and
-docs/{en,zh}/synchronization.md): this module provides both basic operators
+docs/{en,zh}/core.md and docs/{en,zh}/supplement.md): this module provides both basic operators
 (Wilson dslash/Schur/BiCGStab/CG, Laplacian, Clover make/inverse/apply, Stout,
 Wuppertal smear, SU(3) gauge generation/checking, lattice sources) and the
 single-rank torch references ported from upstream torch-qcu: MR, FGMRES,
@@ -39,7 +39,7 @@ torch runs and L16-scale comparisons; CUDA host tuning/session
 utilities remain N/A for the SW runtime (see A8 audit).  Upstream deprecated
 components (e.g. strict-MG / strict Galerkin builders below) are no longer
 ported or expanded; their historical reference code is kept frozen and marked
-N/A (deprecated) in the synchronization matrix.
+N/A (deprecated) in the RTD core/supplement documentation and logs/v20261228.txt §5.
 
 Used as the ``torch-qsw`` baseline in the same SWPyTorch environment.  The
 operator is mathematically identical to ``cpp/qsw``; only the execution engine

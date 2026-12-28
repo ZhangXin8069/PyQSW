@@ -1,8 +1,9 @@
 PyQSW
 =====
 
-面向 switp（神威 SW 计算环境）的 PyQSW 格点 QCD 移植项目文档。
-打包与文档布局沿用 PyQCU 的仓库约定。
+面向 sw-qsw（神威 SW64 计算节点）与 torch-qsw（便携 PyTorch 参考）
+的生产级格点 QCD Dirac 算子、多重网格求解器与单 rank einsum 收缩；用户端口
+唯一指定为 `pyqsw` 根门面与根生产辅助函数。
 
 .. code-block:: bash
 
@@ -49,9 +50,3 @@ PyQSW
    :caption: 补充
 
    supplement
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Synchronization
-
-   synchronization

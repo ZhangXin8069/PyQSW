@@ -34,6 +34,9 @@
 !*.sh
 !*.tex
 !*.txt
+
+# Explicit user-requested final Excel workbook in docs (2026-12-28)
+!docs/PyQSW_final_measurements_20261228.xlsx
 !*.yaml
 
 # ==================================================

@@ -11,7 +11,7 @@ STRICT_GALERKIN_SCHEMA = "pyqcu.strict_galerkin"
 STRICT_GALERKIN_SCHEMA_VERSION = 1
 _MESSAGE = (
     "PYQSW::TORCH_TOOLS::STRICT_GALERKIN:\n strict Galerkin builders are "
-    "deprecated and N/A in PyQSW (see docs/{en,zh}/synchronization.md)")
+    "deprecated and N/A in PyQSW (see docs/{en,zh}/supplement.md)")
 
 
 class StrictGalerkinResult:

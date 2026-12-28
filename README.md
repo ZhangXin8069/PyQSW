@@ -9,23 +9,26 @@ environment. The SW environment development guide is kept in the local
 confidential `refer/sw-docs/` directory and is not published. The overall
 repository form inherits `refer/git-rep/PyQCU`.
 
-> **Preview release `0.2.0`.** PyQSW ships the `pyqsw.einsum` port with its
+> **Release `0.3.0`.** PyQSW ships the `pyqsw.einsum` port with its
 > Sunway SW native backend under `cpp/einsum` (slave-core LDM/DMA tiled
-> contraction, C++ greedy planner) and the `pyqsw.qsw` port with its SW
-> slave-core backend under `cpp/qsw`: Wilson/Clover/Legacy-MG 2-level wide
-> 33-stencil solver (v8 SIMD, fine64/coarse_c64 mixed precision, multi-RHS
-> batching/tiling), 3D colour Laplacian, Gaussian SU(3) gauge generation,
-> Stout smearing, Clover construction/inverse/Dslash/Dirac/BiCGStab, and
-> SW-MPI local/global rank communication with extended ghost halos. The
-> PyQCU compatibility layer (`pyqsw.api`, `cann`, `dslash`, `lattice`,
-> `smear`, `solver`, `tools`, `production`, `torch`, `qsw.mrhs`)
-> mirrors the upstream public exports and signatures; the Torch reference
-> backend passes upstream public contracts including multi-rank MPI cases.
-> `python -m pyqsw --selftest` verifies Torch and SW native layers with
-> independent residuals. Real L24/L32 LIME production was validated on 48
-> core groups (point/wall/laplace, MG and mixed, v8). Remaining boundaries:
-> strict-MG and CUDA/KUPL backends are N/A; the local reference workflow and
-> heavy L16/L48 production comparisons remain quota-gated.
+> contraction, C++ greedy planner, 2.3-178x faster than `opt_einsum` on
+> target kernels) and the `pyqsw.qsw` port with its SW slave-core backend
+> under `cpp/qsw`: Wilson/Clover/Legacy-MG 2-level wide 33-stencil solver
+> (v8 SIMD, fine64/coarse_c64 mixed precision, multi-RHS batch tiling,
+> levels>2 / CA-GCR / Chebyshev / cached coarse assets), 3D colour Laplacian,
+> Laplacian eigensolvers, Gaussian SU(3) gauge generation, Stout smearing,
+> Clover construction/inverse/Dslash/Dirac/BiCGStab, and SW-MPI local/global
+> rank communication with extended ghost halos. The PyQCU compatibility layer
+> (`pyqsw.api`, `cann`, `dslash`, `lattice`, `smear`, `solver`, `tools`,
+> `production`, `torch`, `qsw.mrhs`) mirrors the upstream public exports and
+> signatures; the Torch reference backend passes upstream public contracts
+> including multi-rank MPI cases. `python -m pyqsw --selftest` verifies Torch
+> and SW native layers with independent residuals. Real L24/L32/L48 LIME
+> production matrices (point/wall/laplace x Legacy-MG/mixed, 12 sources) and
+> real SWPyTorch L16 2-MPE comparisons (B1/B3/B5) are complete; the 0.3.0
+> release closes all previously open taskbook gaps. Strict-MG and CUDA/KUPL
+> backends are N/A; LDM defaults to the maximum runtime-safe pool
+> `QSW_LDM_POOL_BYTES=225024 B`.
 
 ## Acknowledgements
 
@@ -60,6 +63,16 @@ python -m pyqsw --selftest
 Both sites are built with Sphinx from `docs/en/` and `docs/zh/`; the
 per-language Read the Docs configurations are `docs/en/.readthedocs.yaml` and
 `docs/zh/.readthedocs.yaml`.
+
+## Measurements
+
+The final measurements workbook is
+[`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx):
+production/differential evidence, performance charts and full LIME gauge
+provenance (filename ensemble parameters, SHA-256, SciDAC checksums, Chroma
+ProgramInfo/HMCTrj/MCControl XML). The bilingual Read the Docs sites follow
+the seven-page PyQCU documentation structure (acknowledgements, overview,
+quickstart, core, auxiliary, install, supplement).
 
 ## Repositories
 
