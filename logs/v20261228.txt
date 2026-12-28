@@ -289,8 +289,8 @@
 5. 已知 SW 操作要点见 `skills/pyqsw-env-switp/references/environment-facts.md`；
    禁止恢复/扩展已弃用 strict/local strict builder；遇到 unsure API 先查上游与本地参考。
 6. **监控器（100 s 会话级 + 独立永久守护）**：
-   - 会话级 Monitor 任务：`byu2z2sgd`（command: `while true; do sleep 100; echo
-     "继续推进.任务书为[logs/20261228.txt]"; done`；`buqfxq6nw`/`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
+   - 会话级 Monitor 任务：`bfqc46obo`（command: `while true; do sleep 100; echo
+     "继续推进.任务书为[logs/20261228.txt]"; done`；`byu2z2sgd`/`buqfxq6nw`/`bivetnksz`/`b0gtbbdq7`/`bhbfvx5d6`/`bbtq093li`/`br8p2wocn`/`bdh6cjouc`/`bmeso76u6`/`bioo5tdwf`/`bedqwmxev`/`bk53mg0nt` 及更早
      `bg9s1n9iz`/`b701xqg0z`/`bipbj6rxw`/`b2l5i7btv`/`b6oicglrx`/`bt8o32i38`/`bntl2f8c5`
      已按 30m 到期立即重派；30 分钟到期后必须立即重派并更新本项）；
    - 独立 OS 守护脚本：`data/tmp/self_monitor_20261228.sh`（启动方式：脱离会话/PPID 1；
@@ -299,7 +299,7 @@
      `继续推进.任务书为[logs/20261228.txt]`）；旧 20261227 守护 PID 18585 已停止；
    - 二者均不得有意停止；若会话级到期立即重派；独立守护需持续存活。
    - **2026-12-28 08:56 用户指令暂停、08:58 用户指令恢复监控器**：会话级 Monitor
-     `buqfxq6nw`/PID 43006 曾停止；现恢复为会话级 `byu2z2sgd` 与独立守护 PID 86371；
+     `buqfxq6nw`/PID 43006 曾停止；现恢复为会话级 Monitor 与独立守护 PID 86371（后续 `byu2z2sgd` 30m 到期重派为 `bfqc46obo`）；
      `1997.sw`/`75946.sw` 保活守护持续运行。当前 SW screen 仍断联。
 7. **SW screen 保活**：`1997.sw`、`75946.sw` 保持 Attached，20 s keepalive；不得停止。
 
