@@ -1,6 +1,6 @@
 # PyQSW 任务书（2026-12-28）—— 未闭合项与缺口全量收束【必须全部完成】
 
-状态：§4 G1–G8/G4 全部完成、0.3.0 发布收口中（当前唯一活动任务书；承接 `logs/v20261227.txt` 历史记录与已完成门禁）
+状态：全部完成（2026-12-28）；G1–G8/G4 全部关闭、0.3.0 已发布 PyPI 与双语 Read the Docs（当前唯一活动任务书；承接 `logs/v20261227.txt` 历史记录与已完成门禁）
 创建时间：2026-12-28
 用户最新指令：将这些未闭合项和缺口明确写入新任务书[必须全部完成]，同时整理并完善并更新任务书
 `logs/v20261228.txt` 以及所有此次相关的文档与日志与代码注释与 skills，并派发（如已派发则跳过）
@@ -450,3 +450,29 @@
   `probe_b5_torch_compact_sw_mpi2_dist.py`（本地 L8 8/8 maxdiff0 PASS）；G5.2
   `probe_b1_torch_mg_sw_mpi2_l16std.py`（本地 2-rank L8 多级 rel1.69e-7、parity
   rel6.64e-7 PASS）；均位于忽略 `data/tmp/`，待 screen 恢复后上传。
+
+## 11. 最终交付与 0.3.0 发布记录（2026-12-28，`logs/v20261228151200.txt`）
+
+- G4 L48 全矩阵完成：Legacy-MG 48CG 12 源 point/wall/laplace Job12100462/
+  12106389/12107120（solve 822.774/789.627/855.915s，prod_total 986.213/
+  958.146/1016.424s，max true_rel 2.730e-9/3.972e-9/5.718e-9）；mixed
+  BiCGStab 96CG 12 源 Job12104020/12105003/12105806（solve 1061.472/
+  1053.733/1128.003s，max rel 4.561e-9/4.989e-9/4.968e-9）；全部 st0/finite；
+  L48 eigen assets Job12102790/12102908；192CG 配额拒绝 ret=-40；48CG mixed
+  Job12102982 bkill；单节点 6CG Job11959654 setup 边界证据。详见
+  `logs/v20261228150100.txt`。
+- 最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（21 runs、
+  15 表、9 图表、LIME 完整 Chroma/HMC 元数据 + SHA-256/SciDAC checksum、
+  G1/G2/G3/G5/G6/G8 实测证据、stab88 外部参考）。
+- 文档：双语文档与 PyQCU 七页 RTD 结构完全对齐，删除冗余 synchronization.md；
+  quickstart/auxiliary/core 可运行脚本本地 Torch 参考验证通过；`sphinx-build -W`
+  双语通过。版本同步 0.3.0。
+- 发布：commit `ade47b173714d5ba0e85614331e0fb2580ce2cc0` + 附注 tag `stab49`
+  推送 origin+gitlab、GitHub 镜像 main=ade47b1；PyPI 0.3.0 上传（用户明确授权
+  “Publish 0.3.0 to PyPI”）成功，JSON size1,598,254/sha256 53a99e6b…匹配，干净
+  安装 0.3.0 成功；RTD en build 37002175 / zh build 37002176 finished success
+  at ade47b1，线上中英文 7 页共 14 页 HTTP 200、标题 0.3.0、synchronization 404。
+- 本地 112 tests OK（2 skipped）；form audit/data boundary/diff check/Sphinx -W/
+  sdist/twine check 全通过；生产库 sha3eca94ab… 不变；SW 队列空；screen
+  `1997.sw`/`75946.sw` 与独立守护 PID86371 存活；会话级 Monitor 当前
+  `bu1xy6184`。本收尾日志提交并打附注标签 `stab50`（follow stab49）推送。

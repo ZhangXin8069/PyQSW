@@ -48,6 +48,12 @@ while IFS=$'\t' read -r severity rule path message; do
             # by the inherited PyQCU RTD layout; registered path by path.
             allowed=$((allowed + 1))
             ;;
+        WARNING:DOC_EXTENSION:docs/PyQSW_final_measurements_20261228.xlsx)
+            # Explicit user-requested final measurements workbook under docs/
+            # (charts + LIME provenance; mirrors the registered PyQCU stab88
+            # workbook exception); registered path by path.
+            allowed=$((allowed + 1))
+            ;;
         WARNING:TEST_LOCATION:skills/form/scripts/form-audit.test.sh)
             # Regression for the local form audit wrapper lives beside it.
             allowed=$((allowed + 1))

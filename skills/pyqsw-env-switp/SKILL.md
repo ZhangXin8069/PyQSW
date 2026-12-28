@@ -1179,3 +1179,15 @@ metadata:
     quickstart/core/auxiliary/install/supplement；删除 synchronization.md；
     quickstart/auxiliary 可运行脚本本地验证 PASS；sphinx -W 双语通过）；
     版本 0.2.0→0.3.0；生产库保持 sha3eca94ab…；本地 112 tests OK（2 skipped）。
+
+- **2026-12-28 0.3.0 发布（`logs/v20261228151200.txt`）**：release commit
+  `ade47b1` + 附注 tag `stab49` 推送 origin/gitlab 并同步 GitHub 镜像；PyPI
+  0.3.0 上传（auto-mode 首次拦截，用户通过 AskUserQuestion 明确授权
+  “Publish 0.3.0 to PyPI” 后成功）；sdist `pyqsw-0.3.0.tar.gz` 1,598,254 B
+  sha256 `53a99e6bbd2d14f60265a5b3e93c2ab96d83ee264cd46ebbd3d04b7a4b4fb0b3`；
+  PyPI JSON 与干净安装 0.3.0 通过。RTD en build 37002175 / zh build 37002176
+  finished success at ade47b1，线上中英文七页 14 页 HTTP 200、标题 0.3.0、
+  synchronization.html 404。最终工作簿
+  `docs/PyQSW_final_measurements_20261228.xlsx`；Gitignore 按 PyQCU 风格显式
+  白名单 `!docs/PyQSW_final_measurements_20261228.xlsx`（`.xlsx` 不在默认扩展
+  白名单，必须逐文件加白）；收尾日志提交再打 `stab50`（follow stab49）推送。

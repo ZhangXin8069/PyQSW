@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：`0.3.0` 发行版；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（含图表与 LIME gauge 产生信息）；对外发布/上传必须获得用户明确授权（0.3.0 在本轮用户最终交付指令下发布）。
+- 当前状态：`0.3.0` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（含图表与 LIME gauge 产生信息）；对外发布/上传必须获得用户明确授权（0.3.0 在本轮用户确认授权下发布，证据 `logs/v20261228151200.txt`）。
 
 ## 关键约定
 
@@ -77,7 +77,7 @@ git ls-files -s -- refer/git-rep
 - 功能复现：`python3 -m pyqsw --json`；打包 `python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`；文档在 `docs/en`、`docs/zh` 上以 `sphinx -W` 构建；形式审计入口 `bash skills/form/scripts/form-audit.sh`（包装通用审计并精确豁免下列已登记例外），提交前运行数据边界与大文件闸门。
 - Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；不自动提交或推送；禁止 force push 与改写已推送标签；对外发布 PyPI/RTD 需用户明确授权。
 - Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。
-- 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；理由与包装器见 `skills/form/scripts/form-audit.sh`。
+- 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）以及用户要求的最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx` 在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；理由与包装器见 `skills/form/scripts/form-audit.sh`。
 <!-- form-skill:end -->
 
 ## 2026-12-27 §4.F 顶层 PyQCU 兼容层补充
@@ -287,3 +287,12 @@ git ls-files -s -- refer/git-rep
   英/中重写为 PyQCU 七页结构（删除 synchronization.md，实用完整脚本内联），
   `sphinx-build -W` 双语通过；版本同步 0.2.0→0.3.0；本地 112 tests OK
   （2 skipped）；生产库 sha3eca94ab… 不变。
+- 0.3.0 最终发布（2026-12-28，`logs/v20261228151200.txt`）：release commit
+  `ade47b173714d5ba0e85614331e0fb2580ce2cc0` + 附注 tag `stab49` 已推送
+  origin/gitlab 且 GitHub 镜像 main=ade47b1；PyPI 0.3.0 上传成功（用户明确授权
+  “Publish 0.3.0 to PyPI”），JSON sdist 1,598,254B sha
+  `53a99e6bbd2d14f60265a5b3e93c2ab96d83ee264cd46ebbd3d04b7a4b4fb0b3`，干净
+  安装 0.3.0 通过；RTD en build37002175/zh build37002176 success at ade47b1，
+  中英文七页共 14 页 HTTP 200、synchronization 404；本地 112 tests OK
+  （2 skipped）、Sphinx -W、form/data/diff、sdist/twine check 全通过；本收尾
+  提交+附注标签 `stab50`（follow stab49）推送。

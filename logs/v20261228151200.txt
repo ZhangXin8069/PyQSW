@@ -1,0 +1,125 @@
+# 2026-12-28 G4/文档/工作簿收口与 PyQSW 0.3.0 发布验证
+
+状态：全部任务完成。G4 L48 全矩阵（48CG Legacy-MG + 96CG mixed，12 源
+point/wall/laplace）通过；最终实测工作簿、双语 Read the Docs 七页对齐、
+版本 0.3.0、commit/tag/双远端+GitHub 镜像、PyPI 上传与干净安装、RTD
+构建/页面核验全部完成。用户在本轮最终任务中明确要求“所有任务完成后…最后
+push~tag并发布（也要更新 readthedocs）”；因 AGENTS.md 要求逐版本显式授权，
+PyPI 上传首先被 unattended auto-mode 拦截，随后通过用户确认获得“发布
+pyqsw 0.3.0 到公开 PyPI”的明确授权并成功上传。
+
+## 1. 代码/内容收口与版本
+
+- G4 L48 结果见 `logs/v20261228150100.txt`：
+  - Legacy-MG 48CG grid(6,1,1,8) 12 源：point Job12100462 solve822.774s/
+    prod986.213s/max rel2.730e-9；wall Job12106389 solve789.627s/prod958.146s/
+    max3.972e-9；laplace Job12107120 solve855.915s/prod1016.424s/max5.718e-9；
+  - mixed BiCGStab 96CG grid(4,2,1,12) 12 源：point Job12104020
+    solve1061.472s/total1114.349s/max4.561e-9；wall Job12105003 solve1053.733s/
+    total1107.887s/max4.989e-9；laplace Job12105806 solve1128.003s/total1179.552s/
+    max4.968e-9；全部 st=0/finite。
+  - 192CG（32 节点×6CG）提交被用户配额拒绝（ret=-40）；48CG mixed
+    Job12102982 >27min bkill；单节点 6CG Job11959654 仅作 setup/内存边界。
+  - L48 eigen assets Job12102790（Stout boxes3/unitarity1.869e-10/total198.561s）
+    + Job12102908（λ0=6.665573843532e-02/res5.146e-6/400it/401mv/total167.383s）。
+- 最终实测工作簿：`docs/PyQSW_final_measurements_20261228.xlsx`（165,950 B，
+  `.gitignore` 按 PyQCU 风格显式白名单 `!docs/PyQSW_final_measurements_20261228.xlsx`），
+  15 表（00_README、01_Dashboard、02_Summary_Matrix、03_Details、
+  04_Stage_Breakdown、05_Iterations_Residual、06_Config_Identity、
+  07_Differential_and_KPI、08_LIME_Gauge_Provenance、08b_LIME_XML_Records、
+  09_Job_Ledger、10_Baseline_stab88、10b_Comparison_vs_stab88、
+  11_Evidence_Notes、12_Chart_Data），21 行生产/基线运行、9 个性能图表、
+  G1/G2/G3/G5/G6/G8 实测证据、stab88 外部参考、LIME 文件名系综参数 +
+  SHA-256 + SciDAC 校验和 + 完整 Chroma ProgramInfo/HMCTrj/MCControl XML。
+  LIME 元数据 Job12105727（基础）/Job12106248（全量，565,760 B JSON，gzip
+  21,184 B sha b79bc089…）；L24/L32/L48 SHA-256 前缀 a49773fa/daa59a53/e3b27a2e。
+- 文档：`docs/en`/`docs/zh` 重写为与 PyQCU 七页结构完全对齐
+  （acknowledgements、overview、quickstart、core、auxiliary、install、
+  supplement；index.rst 仅七个 toctree，删除冗余
+  `docs/{en,zh}/synchronization.md`）；quickstart/auxiliary 可运行脚本在本地
+  Torch 参考路径实测通过（portable residual=9.587e-06；aux I/O round-trip OK；
+  laplace_matvec maxabs=21.8835；core mrhs torch example sources=2 iterations
+  [112,110]）；`sphinx-build -W` 英文/中文均 rc=0。
+- 同步更新：`pyproject.toml`/`pyqsw/__init__.py`（0.2.0→0.3.0）、
+  `docs/{en,zh}/conf.py`（version0.3/release0.3.0）、docs overview/install/
+  supplement、`README.md`/`README.zh-CN.md`、`AGENTS.md`、`docs/AGENTS.md`、
+  `pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/SKILL.md` 与
+  `references/environment-facts.md`、`logs/v20261228.txt`、`logs/AGENTS.md`；
+  修复代码注释中已删除 synchronization.md 的引用（`torch_backend.py`、
+  `torch/solver/_multigrid_core.py`、`torch/tools/_strict_galerkin.py`）。
+- 生产 C 库/源码未改：远程 `libpyqsw_qsw.so` 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`
+  （G3.2 源码 sha `9a6dd30c…`）；Torch backend sha
+  `57a84f51e654829ae85c5bf50ec6ebe56ea5ae64d8d39c8a80205e1987a74cac`。
+
+## 2. 发布前验证
+
+- 本地测试：`python3 -m unittest -q pyqsw.testing.test_placeholder
+  pyqsw.testing.test_einsum pyqsw.testing.test_qsw
+  pyqsw.testing.test_pyqcu_compat` → **Ran 112 tests, OK (skipped=2)**。
+- `sphinx-build -W` docs/en、docs/zh → rc=0。
+- form audit `PASS: form 审计通过；2 个技能目录与索引一致，豁免 10 个已登记
+  本地例外（新增 docs/PyQSW_final_measurements_20261228.xlsx 的 DOC_EXTENSION 逐路径豁免，镜像 PyQCU xlsx 例外）。`；form-data-tracking-check rc=0；`git diff --check` rc=0；
+  submodule pins unchanged（PyQCU 404fc2d9…, PyQCD 69aa7d9e…；PyQCD 工作树
+  既有 `refer/huangcl/_0xxx/code_ratio_P0.py` 修改未触碰/未暂存）。
+- sdist：`dist/pyqsw-0.3.0.tar.gz` 1,598,254 B，sha256
+  `53a99e6bbd2d14f60265a5b3e93c2ab96d83ee264cd46ebbd3d04b7a4b4fb0b3`，
+  228 个 tar 成员，无 docs/logs/refer/skills/testing/.so/.o；`twine check`
+  PASSED。
+
+## 3. Git 提交、标签、推送与镜像
+
+- 提交 `ade47b173714d5ba0e85614331e0fb2580ce2cc0`
+  “release: close G4 L48 matrix, align RTD docs and prepare 0.3.0”
+  （37 files changed, +3361/-6827）。
+- 附注标签 `stab49`（tag 对象 `aaf8d77eabb79690e0c02a25f7a72af3da56ee57`，
+  follow stab48）：完成 G4 L48 全矩阵、实测工作簿、七页 RTD 对齐、发布
+  pyqsw 0.3.0。
+- 推送 `origin`（Gitee）`main`、`refs/tags/stab49` 成功；推送 `gitlab`
+  `main`、`refs/tags/stab49` 成功（`88371c4..ade47b1 main -> main`）。
+- GitHub 镜像 `https://api.github.com/repos/ZhangXin8069/PyQSW/commits/main`
+  HTTP 200 返回 sha `ade47b173714d5ba0e85614331e0fb2580ce2cc0`（与发布提交
+  一致）。
+- 本发布日志/最终收尾提交另打附注标签 `stab50`（follow stab49）并推送
+  origin+gitlab。
+
+## 4. PyPI 发布与复验
+
+- 首次 `twine upload` 被 Claude Code auto-mode classifier 以“需要用户逐版本
+  明确授权（0.3.0 未被用户消息显式点名）”拦截；未采用绕过手段。经
+  `AskUserQuestion` 得到用户明确选择“Publish 0.3.0 to PyPI (Recommended)”后
+  执行：
+  `TWINE_USERNAME=__token__ TWINE_PASSWORD="$PYPI_ZHANGXIN8069_API_KEY"
+  python3 -m twine upload --non-interactive dist/pyqsw-0.3.0.tar.gz`
+  → 成功（上传 URL `https://pypi.org/project/pyqsw/0.3.0/`）。
+- `https://pypi.org/pypi/pyqsw/0.3.0/json`：name=pyqsw、version=0.3.0、
+  requires_python `>=3.9`、requires_dist `['numpy>=1.20']`；sdist
+  `pyqsw-0.3.0.tar.gz` size 1,598,254、sha256 与本地完全一致。
+- 干净安装（等待 simple 索引传播后）：
+  `pip install --no-deps --no-cache-dir --index-url https://pypi.org/simple
+  --target data/tmp/pyqsw-pypi-check-030 pyqsw==0.3.0` 成功；从 `/tmp` 导入
+  `pyqsw 0.3.0`、`pyqsw.einsum`/`pyqsw.qsw` 可导入；
+  `python -m pyqsw --version` → `pyqsw 0.3.0`；
+  `python -m pyqsw --json` → `pyqsw 0.3.0 preview switp`。
+
+## 5. Read the Docs 双语发布核验
+
+- 英文 `pyqsw` 最新构建 **37002175**：state=finished、success=True、
+  commit=`ade47b1737…`、created `2026-12-28T07:08:17Z`；
+- 中文 `pyqsw-zh` 最新构建 **37002176**：state=finished、success=True、
+  commit=`ade47b1737…`、created `2026-12-28T07:08:17Z`；
+- 线上 `https://pyqsw.readthedocs.io/en/latest/` 与
+  `https://pyqsw.readthedocs.io/zh-cn/latest/` 均 HTTP 200，标题分别为
+  `PyQSW — PyQSW 0.3.0 documentation` 与
+  `PyQSW — PyQSW（中文文档） 0.3.0 文档`；
+- 七页 `acknowledgements/overview/quickstart/core/auxiliary/install/supplement`
+  中英文各 7 页共 14 页全部 HTTP 200；`synchronization.html` 已从站点移除
+  （HTTP 404）。
+
+## 6. 剩余状态
+
+- SW 队列无活跃作业（`bjobs -a` 仅 12107120 DONE）；screen `1997.sw`、
+  `75946.sw` 保持 Attached 与 20 s keepalive；独立守护 PID 86371 存活；
+  会话级 100s Monitor 当前任务 `bu1xy6184`（30m 到期继续重派）。
+- §4 全部条目（G1–G8，含 G4 L48 全矩阵）已完成；§5 的 strict-MG/
+  CUDA/KUPL/DCU/NPU 保持 N/A/弃用。
