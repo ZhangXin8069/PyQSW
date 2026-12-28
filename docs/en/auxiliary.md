@@ -211,6 +211,31 @@ A missing native library is reported as `SKIP`, while the Torch reference
 layer still runs and must reach `PASS`; self-test residual checks are
 independent recomputations, not solver recurrence residuals.
 
+## Autotuning (`pyqsw.tools.tune` and `mrhs.tune_solver`)
+
+`pyqsw.tools.tune` provides the backend-neutral `TuneKey`, `TuneCache`,
+`search`, budget/timeout/pruning controls and CLI (`python -m
+pyqsw.tools.tune --list/--show/--clear`). The cache JSON schema is
+`pyqsw.tune.v1`; profile/record sidecars are `pyqsw.solver.profile.csv` and
+`pyqsw.solver.record.csv` next to the JSON table; the default path is
+`$PYQCU_ROOT/data/tune/pyqsw-tune.json` (or `~/.cache/pyqsw/tune.json`).
+Environment variables keep the PyQCU-compatible names `PYQCU_TUNE`,
+`PYQCU_TUNE_CACHE`, `PYQCU_TUNE_BUDGET_MS` and `PYQCU_TUNE_TIMEOUT_S`.
+
+On an initialized native `qsw` Legacy-MG `pyqsw.mrhs`, call
+`m.tune_solver(source, repeat=1, budget=600.0, cache=None,
+use_cache=True, log=None)` to sweep the 12 outer/mu arms (first arm
+`fgmres-mu28-pre1`, the SW-tuned qsw-mg production `best_mg` preset, then the
+11 upstream arms). Candidate encoding uses the SW Legacy-MG mode word;
+timing is consolidated with MPI-MAX across ranks, acceptance is fail-closed
+and collective, rank 0 writes the cache, and the winner is applied to
+subsequent solves. The returned payload records `best_label`, `best_config`,
+`best_seconds`, per-candidate samples and `cache_path`.
+
+`pyqsw.tools.solver_tune` is the ported production planner/runner CLI
+(`--backend cuda|kupl|torch`, `--dry-run`, `--dump-candidates`, etc.); it
+reuses the same tune cache and sidecars.
+
 ## Torch fallback
 
 `backend="torch"` remains available in all root facades for CPU-only,

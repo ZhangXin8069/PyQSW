@@ -1,6 +1,6 @@
 # 概括
 
-本文档描述 PyQSW `0.4.0`。PyQSW 在神威 `switp`（SW64）计算环境中提供四维格点
+本文档描述 PyQSW `0.4.1`。PyQSW 在神威 `switp`（SW64）计算环境中提供四维格点
 上的格点 QCD Dirac 算子、多重网格求解器与单 rank `pyqcd.einsum` 移植。对外
 公开的 Python 用户端口只有直接导出在 `pyqsw` 根上的快捷入口：
 
@@ -51,11 +51,12 @@ CUDA/KUPL 与 DCU/NPU 后端为 **N/A**，按 fail-closed 处理。
   多右端、c128/c64 混合精度（`mixed_precision=True` 或
   `PYQSW_MG_FINE64=1`；原生 Legacy-MG 要求 complex128 输入且混合 MG 为
   `levels=2`）以及融合多右端批量/tile。默认 MG 预设（`default_mg`，
-  `qsw` 与 `torch` 后端共同使用）采用跨格点通用最优设置：
-  `levels=2, dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres",
-  smoother="mr", mu_pre=0, mu_post=20, nv_iters=3, nv_tol=0.1, restart=5,
-  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9`，来自真实
-  `default_mg`/`best_mg` × 24CG/48CG/96CG 实测。
+  `qsw` 与 `torch` 后端共同使用）采用 SW tune 得到的 qsw-mg 自身
+  `best_mg` 设置：`levels=2, dof=(12, 4)`（E=4, e=12）、
+  `mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr", mu_pre=1, mu_post=28,
+  nv_iters=3, nv_tol=0.1, restart=20, coarse_max_iter=8, coarse_tol=1e-16,
+  coarse_tol_factor=1e9`，来自 SW `best_mg` 调参与真实 `default_mg`/`best_mg`
+  × 24CG/48CG/96CG 实测。
 - `pyqsw.matvec`：完整 Wilson-Clover dslash；`pyqsw.laplace_matvec`：三维
   规范协变 Laplacian；`pyqsw.laplace_eigen`：多批 Laplacian 本征对；
   `pyqsw.stout_smear`：多规范场 stout smearing；`pyqsw.gauss_gauge`：原生与
@@ -102,28 +103,34 @@ L48 生产使用 48CG/96CG 网格（8/16 节点×6CG）；192CG 请求（32 节�
 ### 扩展 Legacy-MG 标度实测（`default_mg` / `best_mg` × 24CG/48CG/96CG）
 
 真实 SW 原生 `sw-qsw` 点源实测（`L24`/`L32` 12 源，batch 8+4；`L48` 4 源，
-batch 4 临时折中），E=20、block `4^4`、FGMRES+MR、`tol=5e-9`、`restart=5`、
-`max_iter=500`、`coarse_max_iter=8`、`coarse_tol=1e-16`、`nv_iters=3`、
-`nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`；全部收敛、状态 0、输出
-finite、独立真残差 max `<= 2.799e-9`：
+B4 临时折中；`L48` 24CG `best_mg` 为适配 `restart=20` 主机内存改用 B2+2），
+`FGMRES+MR`、`tol=5e-9`、`coarse_max_iter=8`、`coarse_tol=1e-16`、
+`nv_iters=3`、`nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`。`default_mg`
+臂为 PyQCU 风格基线（`E=20`、`dof=(12,20)`、block `4^4`、`mu_pre=0`、
+`mu_post=20`、`restart=5`、`max_iter=500`）；`best_mg` 臂为 SW tune 得到的
+qsw-mg 生产 `best_mg`（`E=4`、`dof=(12,4)`、block `4^4`、`mu_pre=1`、
+`mu_post=28`、`restart=20`、`max_iter=80`）。全部收敛、状态 0、输出 finite，
+独立真残差 max `<= 2.799e-9`（`best_mg` 臂 max `2.609e-9`）：
 
-| 格点 | CG | default_mg（`mu_post=20`）solve / total (s) | best_mg（`mu_post=16/8/6`）solve / total (s) | best / default solve |
+| 格点 | CG | default_mg（PyQCU 风格）solve / total (s) | best_mg（SW tune）solve / total (s) | default / best solve |
 |---|---:|---:|---:|---:|
-| L24 | 24 | 94.603 / 149.557 | 93.329 / 146.785 | 0.987× |
-| L24 | 48 | 48.291 / 83.539 | 47.417 / 84.271 | 0.982× |
-| L24 | 96 | 27.294 / 51.570 | 27.869 / 52.055 | 1.021× |
-| L32 | 24 | 440.934 / 576.710 | 572.214 / 706.277 | 1.298× |
-| L32 | 48 | 262.460 / 339.700 | 336.289 / 413.282 | 1.281× |
-| L32 | 96 | 159.726 / 204.330 | 215.992 / 260.331 | 1.352× |
-| L48 | 24 | 1056.753 / 1642.127 | 1324.782 / 1908.315 | 1.254× |
-| L48 | 48 | 385.932 / 722.626 | 493.399 / 829.322 | 1.278× |
-| L48 | 96 | 153.523 / 363.716 | 212.455 / 424.049 | 1.384× |
+| L24 | 24 | 94.603 / 149.557 | 70.140 / 90.874 | 1.349× |
+| L24 | 48 | 48.291 / 83.539 | 35.584 / 47.669 | 1.357× |
+| L24 | 96 | 27.294 / 51.570 | 21.881 / 32.199 | 1.247× |
+| L32 | 24 | 440.934 / 576.710 | 256.398 / 306.632 | 1.720× |
+| L32 | 48 | 262.460 / 339.700 | 139.743 / 173.083 | 1.878× |
+| L32 | 96 | 159.726 / 204.330 | 81.909 / 100.807 | 1.950× |
+| L48 | 24 | 1056.753 / 1642.127 | 1046.365 / 1256.913 | 1.010× |
+| L48 | 48 | 385.932 / 722.626 | 236.548 / 361.062 | 1.632× |
+| L48 | 96 | 153.523 / 363.716 | 122.726 / 192.354 | 1.251× |
 
-`default_mg` 采用跨格点通用最优设置（`mu_pre=0`、`mu_post=20`）；PyQCU 逐格点
-`best_mg`（`mu_post=16/8/6`）在 SW L32/L48 上更慢，L24 基本持平。SW wide
-Legacy-MG 路径要求 `PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0` 组合当前路径无法
-复现）；网格/CG 数亦不同于 PyQCU 基线。逐 run 阶段、迭代与残差见工作簿
-`13_Extended_MG_Scaling` 表与 `logs/v20261228192500.txt`。
+SW tune 得到的 qsw-mg 自身 `best_mg` 设置在所有格点/CG 组合获胜（L48 24CG
+solve 基本持平，E=4 setup 使 total 快 1.31×），已成为 `qsw`/`torch` 两个
+`mrhs` 后端共用的新 `default_mg` 预设。SW wide Legacy-MG 路径要求
+`PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0` 组合当前路径无法复现）；网格/CG 数
+亦不同于 PyQCU 基线。逐 run 阶段、迭代与残差见工作簿
+`13_Extended_MG_Scaling` 表与 `logs/v20261228192500.txt` /
+`logs/v20261228212000.txt`。
 
 墙钟数字依赖补页记录的硬件、输入与环境身份；比较前必须逐项核对配置与 LIME
 输入身份。

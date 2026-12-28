@@ -148,9 +148,10 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             self.assertEqual(obj.solver, "bicgstab")
             self.assertEqual(obj.outer, "fgmres")
             self.assertEqual(obj.smoother, "mr")
-            self.assertEqual(obj.mu_pre, 0)
-            self.assertEqual(obj.mu_post, 20)
+            self.assertEqual(obj.mu_pre, 1)
+            self.assertEqual(obj.mu_post, 28)
             self.assertEqual(obj.nv_tol, 0.1)
+            self.assertEqual(obj.restart, 20)
             self.assertEqual(obj.coarse_max_iter, 8)
             self.assertEqual(obj.coarse_tol, 1e-16)
             self.assertEqual(obj.coarse_tol_factor, 1e9)
@@ -162,16 +163,119 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             backend="torch")
         self.assertEqual(obj.solver, "multigrid")
         self.assertEqual(obj.levels, 2)
-        self.assertEqual(tuple(obj.dof), (12, 20))
+        self.assertEqual(tuple(obj.dof), (12, 4))
         self.assertEqual(tuple(obj.mg_grid), (4, 4, 4, 4))
         self.assertEqual(obj.nv_iters, 3)
         self.assertEqual(obj.nv_tol, 0.1)
-        self.assertEqual(obj.restart, 5)
+        self.assertEqual(obj.restart, 20)
         self.assertEqual(obj.outer, "fgmres")
         self.assertEqual(obj.smoother, "mr")
-        self.assertEqual(obj.mu_pre, 0)
-        self.assertEqual(obj.mu_post, 20)
+        self.assertEqual(obj.mu_pre, 1)
+        self.assertEqual(obj.mu_post, 28)
         obj.end()
+
+    def test_mpi_compat_sw_fallback_allreduce_is_collective(self):
+        env = os.environ.copy()
+        env["PYQSW_USE_MPI4PY"] = "0"
+        for name in ("RMS_RANK", "SJOB_STASK_NUM", "OMPI_COMM_WORLD_RANK",
+                     "OMPI_COMM_WORLD_SIZE", "PMI_RANK", "PMI_SIZE",
+                     "SLURM_PROCID", "SLURM_NTASKS"):
+            env.pop(name, None)
+        code = """
+import os, tempfile, threading
+from pyqsw._mpi_compat import MPI
+Comm = type(MPI.COMM_WORLD)
+os.environ["QSW_FAKE_MPI_DIR"] = tempfile.mkdtemp(prefix="pyqsw-ar-")
+barrier = threading.Barrier(2, timeout=2.0)
+out = [None, None]
+def worker(rank):
+    c = Comm()
+    c.Get_rank = lambda: rank
+    c.Get_size = lambda: 2
+    c._barrier = lambda: barrier.wait()
+    out[rank] = c.allreduce(float(rank + 1), op=MPI.MAX)
+threads = [threading.Thread(target=worker, args=(r,)) for r in (0, 1)]
+for t in threads: t.start()
+for t in threads: t.join(timeout=5.0)
+assert not any(t.is_alive() for t in threads)
+print(out[0], out[1])
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code], cwd=ROOT, env=env,
+            capture_output=True, text=True, timeout=15)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip().split(), ["2.0", "2.0"])
+
+    def test_mrhs_tune_solver_sw_encoding_and_cache_contract(self):
+        import tempfile
+        from pyqsw.qsw import define
+        from pyqsw.qsw.mrhs import (
+            mrhs, _QswLegacyMgAdapter, _qsw_legacy_mg_outer_words)
+        m = mrhs()
+        m._initialized = True
+        m.solver = "multigrid"
+        m.backend = "qsw"
+        m.smoother = "mr"
+        m.outer = "fgmres"
+        m.mu_pre = 1
+        m.mu_post = 28
+        m.ca_gcr_block_dim = 4
+        m.mass = 0.1
+        m.csw = 1.0
+        m.levels = 2
+        m.dof = (12, 4)
+        m.mg_grid = (4, 4, 4, 4)
+        m.nv_iters = 3
+        m.atol = 1e-4
+        m.acceptance_atol = 1e-4
+        m.whole_lat_size = (8, 8, 8, 16)
+        m.grid_size = (1, 1, 1, 1)
+        m.dtype = "complex128"
+        adapter = object.__new__(_QswLegacyMgAdapter)
+        adapter.p_solver = np.zeros(58, dtype=np.int32)
+        adapter.rank = 0
+        adapter.size = 1
+        sequence = []
+
+        def fake_solve_batch(sources, *, source_indices, batch_index,
+                             tolerance):
+            sequence.append((
+                int(adapter.p_solver[define._MG_USE_OUTER_MODE_]),
+                int(adapter.p_solver[define._MG_MU_PRE_])))
+            return [{"iterations": 5, "relative_residual": 1e-5,
+                     "preconditioner_gate_events": 0}]
+
+        adapter.solve_batch = fake_solve_batch
+        m._solver = adapter
+        src = np.zeros((4, 3, 8, 8, 8, 16), dtype=np.complex128)
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = os.path.join(tmp, "tune.json")
+            result = m.tune_solver(
+                src, repeat=1, budget=120.0, cache=cache, use_cache=False)
+            self.assertTrue(result["searched"])
+            self.assertFalse(result["cached"])
+            self.assertEqual(len(result["samples"]), 12)
+            self.assertEqual(result["samples"][0]["label"],
+                             "fgmres-mu28-pre1")
+            self.assertEqual(
+                sequence[0],
+                _qsw_legacy_mg_outer_words("fgmres", "mr", 1, 28))
+            self.assertEqual(
+                sequence[-1],
+                _qsw_legacy_mg_outer_words("bicgstab", "mr", 0, 0))
+            self.assertTrue(os.path.isfile(cache))
+            self.assertEqual(
+                json.load(open(cache, encoding="utf-8"))["schema"],
+                "pyqsw.tune.v1")
+            self.assertTrue(
+                os.path.isfile(os.path.join(tmp, "pyqsw.solver.profile.csv")))
+            self.assertTrue(
+                os.path.isfile(os.path.join(tmp, "pyqsw.solver.record.csv")))
+            before = len(sequence)
+            cached = m.tune_solver(
+                src, repeat=1, budget=120.0, cache=cache, use_cache=True)
+            self.assertTrue(cached["cached"])
+            self.assertEqual(len(sequence), before)
 
     def test_qsw_legacy_mg_outer_words(self):
         from pyqsw.qsw.mrhs import _qsw_legacy_mg_outer_words as encode

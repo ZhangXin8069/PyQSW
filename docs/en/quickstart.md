@@ -48,17 +48,17 @@ csw = 1.160920226
 boundary_phase = (1, 1, 1, -1)
 solver = "multigrid"          # "multigrid" (levels=2) or "bicgstab" (levels=1)
 levels = 2 if solver == "multigrid" else 1
-# default_mg preset: dof=(12,20), mg_grid=(4,4,4,4), outer="fgmres",
-# smoother="mr", mu_pre=0, mu_post=20, restart=5, coarse_max_iter=8,
+# default_mg preset: dof=(12,4), mg_grid=(4,4,4,4), outer="fgmres",
+# smoother="mr", mu_pre=1, mu_post=28, restart=20, coarse_max_iter=8,
 # coarse_tol=1e-16, coarse_tol_factor=1e9.  The tiny 4x4x4x8 demo below
-# overrides dof/mg_grid for fast documentation runs.
-dof = (12, 12)
-mg_grid = (2, 2, 2, 2)
+# uses the same MG preset for portability.
+dof = (12, 4)
+mg_grid = (4, 4, 4, 4)
 outer = "fgmres"
 smoother = "mr"
-mu_pre = 0
-mu_post = 20
-restart = 5
+mu_pre = 1
+mu_post = 28
+restart = 20
 coarse_max_iter = 8
 coarse_tol_factor = 1e9
 atol = 1e-5

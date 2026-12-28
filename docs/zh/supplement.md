@@ -96,19 +96,33 @@ RNG seed、`StartUpdateNum`（等于配置号）、保存间隔/前缀与运行�
 
 ## 发行说明
 
-- 版本 `0.4.0`：新增 18 个真实 SW `sw-qsw` Legacy-MG 扩展标度实测
-  （`default_mg`/`best_mg` × L24/L32/L48 × 24/48/96CG；L24/L32 12 源
-  point batch 8+4；L48 4 源 batch 4 临时折中），全部 run 状态 0、收敛、
-  finite，独立真残差 max `<= 2.799e-9`。`default_mg`（`mu_pre=0`、
-  `mu_post=20`）在 L24 基本持平、在 L32/L48 的 solve 时间较 `best_mg`
-  快 1.25–1.38×，因此其通用参数组成为 `qsw`/`torch` 两个 `mrhs` 后端的
-  新默认 MG 预设：`levels=2`、`dof=(12,20)`、`mg_grid=(4,4,4,4)`、
-  `outer="fgmres"`、`smoother="mr"`、`mu_pre=0`、`mu_post=20`、
-  `nv_iters=3`、`nv_tol=0.1`、`restart=5`、`coarse_max_iter=8`、
-  `coarse_tol=1e-16`、`coarse_tol_factor=1e9`、`min_size=4`。实测工作簿
-  新增 `13_Extended_MG_Scaling`（18 行），工作簿共 17 表 26 图。边界：
-  SW wide Legacy-MG 必须 `PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0` 当前
-  路径无法复现），且 SW 网格/CG 数不同于 PyQCU 基线。
+- 版本 `0.4.1`（修正 0.4.0 的默认预设尝试）：18 个真实 SW `sw-qsw`
+  Legacy-MG 扩展标度 run（`default_mg`/`best_mg` × L24/L32/L48 ×
+  24/48/96CG；L24/L32 12 源 point B8+4；L48 4 源 B4 临时折中，L48 24CG
+  `best_mg` 为适配 `restart=20` 主机内存改用 B2+2）对比 PyQCU 风格
+  `default_mg` 臂（E=20、`dof=(12,20)`、block `4^4`、`mu_pre=0`、
+  `mu_post=20`、`restart=5`、`max_iter=500`）与 SW tune 得到的 qsw-mg
+  生产 `best_mg` 臂（E=4、`dof=(12,4)`、block `4^4`、`mu_pre=1`、
+  `mu_post=28`、`restart=20`、`max_iter=80`），均为 FGMRES+MR、
+  `tol=5e-9`、`coarse_max_iter=8`、`coarse_tol=1e-16`、`nv_iters=3`、
+  `nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`。全部 rank 状态 0、收敛、
+  finite；独立真残差 max `<= 2.799e-9`（`best_mg` 臂 `<= 2.609e-9`）。
+  SW-tuned `best_mg` 在所有格点/CG 获胜（default/best solve 1.247–1.950×；
+  L48 24CG solve 1.010×，E=4 setup 使 total 1.306×），其通用设置成为
+  `qsw`/`torch` 共用新默认 `mrhs` MG 预设：`levels=2`、`dof=(12,4)`、
+  `mg_grid=(4,4,4,4)`、`outer="fgmres"`、`smoother="mr"`、`mu_pre=1`、
+  `mu_post=28`、`nv_iters=3`、`nv_tol=0.1`、`restart=20`、
+  `coarse_max_iter=8`、`coarse_tol=1e-16`、`coarse_tol_factor=1e9`、
+  `min_size=4`（SW 生产另用 `tol=5e-9`、`max_iter=80`、
+  `PYQSW_MG_FINE64=1`）。工作簿 `13_Extended_MG_Scaling` 表记录全部 18 行
+  （工作簿 17 表 26 图）。同版本 tune 修复：`pyqsw.tools.tune` 使用 schema
+  `pyqsw.tune.v1`、边车 `pyqsw.solver.{profile,record}.csv`、默认缓存
+  `$PYQCU_ROOT/data/tune/pyqsw-tune.json`（否则 `~/.cache/pyqsw/tune.json`）
+  与 `pyqsw_version`；`mrhs.tune_solver` 使用 SW Legacy-MG mode-word 编码、
+  前置 SW `fgmres-mu28-pre1` 臂（共 12 臂）、以 MPI-MAX 汇总计时、验收集体
+  一致且仅 rank 0 写缓存；修复 `_mpi_compat` SW fallback `Allreduce` 集体
+  死锁。边界：SW wide Legacy-MG 必须 `PYQSW_MG_FINE64=1`（PyQCU L48
+  `fine64=0` 当前路径无法复现），且 SW 网格/CG 数不同于 PyQCU 基线。
 - 版本 `0.3.0` 收束预览版后的缺口集：完整 L24/L32/L48 生产矩阵（L48
   48CG Legacy-MG 与 96CG mixed BiCGStab，point/wall/laplace 每场景 12 源；
   192CG 请求被调度器用户配额拒绝；单节点 6CG setup 边界 Job11959654）；原生 Legacy-MG `levels>2`、

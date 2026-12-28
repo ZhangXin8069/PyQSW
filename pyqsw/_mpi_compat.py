@@ -147,7 +147,6 @@ if MPI is None:  # pragma: no cover - SW fallback path
                             total = total + v
                     tmp = d / f"ar_{c}_sum.tmp.npy"
                     np.save(tmp, total, allow_pickle=False)
-                    self._barrier()
                     os.replace(tmp, sp)
                 # every rank waits for sum file
                 for _ in range(12000):

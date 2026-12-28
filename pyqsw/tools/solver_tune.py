@@ -12,10 +12,10 @@ The tuner evaluates the Cartesian product of
 * CUDA runtime launch block size (``PYQCU_CUDA_BLOCK_SIZE``) or KUPL
   per-rank OpenMP thread count
 
-and caches the winner with ``pyqcu.tools.tune``.  Every candidate runs in an
+and caches the winner with ``pyqsw.tools.tune``.  Every candidate runs in an
 isolated subprocess (fresh MPI/local process) with a hard parent-side timeout
 (process-group kill on expiry); the runner also supports ``min_wall_ms``
-pruning and the profile.csv / record.csv sidecars from ``pyqcu.tools.tune``.
+pruning and the profile.csv / record.csv sidecars from ``pyqsw.tools.tune``.
 
 The default ``staged`` strategy avoids measuring the full product on large
 production lattices:
@@ -509,9 +509,9 @@ def _library_identity(backend: str) -> str:
         return f"{backend}-lib:{digest[:16]}"
     try:
         import pyqcu
-        return f"{backend}-pyqcu:{getattr(pyqcu, '__version__', 'unknown')}"
+        return f"{backend}-pyqsw:{getattr(pyqcu, '__version__', 'unknown')}"
     except Exception:
-        return f"{backend}-pyqcu:unknown"
+        return f"{backend}-pyqsw:unknown"
 
 
 def _device_identity(backend: str) -> str:
@@ -1602,7 +1602,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                             for _stage, result in stage_results),
     )
     cache.put(primary_key, {
-        **primary.as_dict(), "schema": "pyqcu.tune.v1",
+        **primary.as_dict(), "schema": "pyqsw.tune.v1",
         "written_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
     })
     cache.save()

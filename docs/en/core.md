@@ -38,15 +38,16 @@ Key production options:
 Production MG configurations:
 
 - **new default_mg preset (both `qsw` and `torch` backends)**: when `solver` /
-  `levels` are left at their defaults, `pyqsw.mrhs` now uses the general
-  best-measured MG configuration: `levels=2, dof=(12, 20),
-  mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
-  nv_iters=3, nv_tol=0.1, restart=5, coarse_max_iter=8, coarse_tol=1e-16,
-  coarse_tol_factor=1e9, min_size=4` (see the extended `default_mg` / `best_mg`
-  × `24CG/48CG/96CG` measurements in the workbook);
+  `levels` are left at their defaults, `pyqsw.mrhs` now uses the SW-tuned
+  qsw-mg `best_mg` configuration: `levels=2, dof=(12, 4)` (E=4, e=12),
+  `mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr", mu_pre=1, mu_post=28,
+  nv_iters=3, nv_tol=0.1, restart=20, coarse_max_iter=8, coarse_tol=1e-16,
+  coarse_tol_factor=1e9, min_size=4` (SW production runs additionally use
+  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`; see the extended
+  `default_mg` / `best_mg` × `24CG/48CG/96CG` measurements in the workbook);
 - explicit Legacy-MG overrides: e.g. `solver="multigrid", levels=2,
-  dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr",
-  mu_pre=0, mu_post=20, restart=5, coarse_max_iter=8,
+  dof=(12, 4), mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr",
+  mu_pre=1, mu_post=28, restart=20, coarse_max_iter=8,
   coarse_tol=1e-16`;
 - mixed coarse hierarchy: set `mixed_precision=True` or `PYQSW_MG_FINE64=1`
   for c128-fine/c64-coarse Legacy-MG (`levels=2`) with the c64 fine smoother
@@ -92,17 +93,17 @@ csw = 1.160920226
 boundary_phase = (1, 1, 1, -1)
 solver = "multigrid"          # "multigrid" (levels=2) or "bicgstab" (levels=1)
 levels = 2 if solver == "multigrid" else 1
-# default_mg preset (production): dof=(12,20), mg_grid=(4,4,4,4),
-# outer="fgmres", smoother="mr", mu_pre=0, mu_post=20, restart=5,
+# default_mg preset (production): dof=(12,4), mg_grid=(4,4,4,4),
+# outer="fgmres", smoother="mr", mu_pre=1, mu_post=28, restart=20,
 # coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9;
-# this tiny demo overrides dof/mg_grid for fast documentation runs.
-dof = (12, 12)
-mg_grid = (2, 2, 2, 2)
+# this tiny 4x4x4x8 demo keeps the same MG preset for portability.
+dof = (12, 4)
+mg_grid = (4, 4, 4, 4)
 outer = "fgmres"
 smoother = "mr"
-mu_pre = 0
-mu_post = 20
-restart = 5
+mu_pre = 1
+mu_post = 28
+restart = 20
 coarse_max_iter = 8
 coarse_tol_factor = 1e9
 atol = 1e-5

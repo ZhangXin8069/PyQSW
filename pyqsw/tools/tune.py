@@ -43,8 +43,8 @@ Semantics
     runs one tuning job at a time; concurrent writers are last-write-wins on
     the whole file (unique temp paths prevent multi-node rank collisions).
     Two CSV sidecars are written next to the JSON table following the
-    PyQCD-einsum profile/record split: ``pyqcu.solver.profile.csv`` holds the
-    single winning row per key, and ``pyqcu.solver.record.csv`` holds every
+    PyQCD-einsum profile/record split: ``pyqsw.solver.profile.csv`` holds the
+    single winning row per key, and ``pyqsw.solver.record.csv`` holds every
     candidate/sample including skipped, timeout, error and pruned rows.
 Environment
 -----------
@@ -53,8 +53,8 @@ Environment
     (production runs then fall back to the caller's default candidate).
     Default: disabled;
 ``PYQCU_TUNE_CACHE``
-    Cache path override.  Default: ``$PYQCU_ROOT/data/tune/pyqcu-tune.json``
-    when ``PYQCU_ROOT`` is set, else ``~/.cache/pyqcu/tune.json``.
+    Cache path override.  Default: ``$PYQCU_ROOT/data/tune/pyqsw-tune.json``
+    when ``PYQCU_ROOT`` is set, else ``~/.cache/pyqsw/tune.json``.
 ``PYQCU_TUNE_BUDGET_MS``
     Wall-clock budget for one search, in milliseconds.  Once exceeded, the
     remaining candidates are marked ``skipped`` instead of measured.
@@ -114,24 +114,24 @@ MIN_WALL_FACTOR = 1.0
 
 #: Profile/record sidecars follow the PyQCD-einsum convention: a small
 #: winner table plus a full candidate record table next to the JSON cache.
-PROFILE_FILENAME = "pyqcu.solver.profile.csv"
-RECORD_FILENAME = "pyqcu.solver.record.csv"
+PROFILE_FILENAME = "pyqsw.solver.profile.csv"
+RECORD_FILENAME = "pyqsw.solver.record.csv"
 PROFILE_SCHEMA_VERSION = 2
 PROFILE_COLUMNS = (
     "schema_version", "backend", "operation", "geometry", "dtype", "device",
     "aux", "best_label", "best_config", "best_seconds", "min_wall_ms",
-    "cached", "updated_at", "host", "pyqcu_version",
+    "cached", "updated_at", "host", "pyqsw_version",
 )
 RECORD_COLUMNS = (
     "schema_version", "backend", "operation", "geometry", "dtype", "device",
     "aux", "label", "config", "status", "reason", "seconds",
     "median_seconds", "mad_seconds", "best", "details", "min_wall_ms",
-    "updated_at", "host", "pyqcu_version",
+    "updated_at", "host", "pyqsw_version",
 )
 
 _OFF = frozenset({"0", "false", "off", "no"})
 _ON = frozenset({"1", "true", "on", "yes"})
-_SCHEMA = "pyqcu.tune.v1"
+_SCHEMA = "pyqsw.tune.v1"
 
 
 class TuneTimeout(RuntimeError):
@@ -207,8 +207,8 @@ def default_cache_path() -> Path:
         return Path(explicit).expanduser()
     root = os.environ.get("PYQCU_ROOT")
     if root:
-        return Path(root).expanduser() / "data" / "tune" / "pyqcu-tune.json"
-    return Path.home() / ".cache" / "pyqcu" / "tune.json"
+        return Path(root).expanduser() / "data" / "tune" / "pyqsw-tune.json"
+    return Path.home() / ".cache" / "pyqsw" / "tune.json"
 
 
 def profile_path(cache_path: str | Path | None = None) -> Path:
@@ -234,9 +234,9 @@ def read_records(cache_path: str | Path | None = None) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _pyqcu_version() -> str:
+def _pyqsw_version() -> str:
     try:
-        from pyqcu import __version__
+        from pyqsw import __version__
         return str(__version__)
     except Exception:
         return "unknown"
@@ -517,7 +517,7 @@ class TuneCache:
         if self.profile_path is None and self.record_path is None:
             return
         host = _host_name()
-        version = _pyqcu_version()
+        version = _pyqsw_version()
         profile_rows: list[dict[str, Any]] = []
         record_rows: list[dict[str, Any]] = []
         for row_id, row in sorted(self.rows.items()):
@@ -545,7 +545,7 @@ class TuneCache:
                 "cached": row.get("cached", False),
                 "updated_at": updated,
                 "host": host,
-                "pyqcu_version": version,
+                "pyqsw_version": version,
             })
             for sample in row.get("samples", []) or []:
                 if not isinstance(sample, Mapping):
@@ -574,7 +574,7 @@ class TuneCache:
                     "min_wall_ms": min_wall,
                     "updated_at": updated,
                     "host": host,
-                    "pyqcu_version": version,
+                    "pyqsw_version": version,
                 })
         self._write_csv(self.profile_path, PROFILE_COLUMNS, profile_rows)
         self._write_csv(self.record_path, RECORD_COLUMNS, record_rows)
@@ -610,7 +610,7 @@ def _call_with_timeout(measure: Callable[[Mapping[str, Any]], Any],
 
     This in-process guard is useful for Python/synthetic callbacks.  For
     native CUDA/KUPL calls use the subprocess-isolated runner in
-    ``pyqcu.tools.solver_tune`` (a Python thread cannot interrupt a
+    ``pyqsw.tools.solver_tune`` (a Python thread cannot interrupt a
     blocked C/CUDA call; only the parent killing a subprocess can).
     """
     if timeout is None:

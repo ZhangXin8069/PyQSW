@@ -30,12 +30,15 @@ Reports are available through :attr:`mrhs.last_report` and
 residual, convergence, stop reason, and the native multi-RHS scope/tile/
 granularity fields.
 
-The default Legacy-MG preset (``default_mg``) uses the cross-lattice best
-measured configuration: ``dof=(12, 20)``, ``mg_grid=(4, 4, 4, 4)``,
-``outer="fgmres"``, ``smoother="mr"``, ``mu_pre=0``, ``mu_post=20``,
-``nv_tol=0.1``, ``restart=5``, ``coarse_max_iter=8``, ``coarse_tol=1e-16``,
-``coarse_tol_factor=1e9`` and ``min_size=4`` for both ``qsw`` and ``torch``
-backends.
+The default Legacy-MG preset (``default_mg``) uses the SW-tuned qsw-mg
+``best_mg`` configuration (L24/L32/L48 production tuning): ``dof=(12, 4)``
+(E=4, e=12), ``mg_grid=(4, 4, 4, 4)``, ``outer="fgmres"``, ``smoother="mr"``,
+``mu_pre=1``, ``mu_post=28``, ``nv_iters=3``, ``nv_tol=0.1``, ``restart=20``,
+``coarse_max_iter=8``, ``coarse_tol=1e-16``, ``coarse_tol_factor=1e9`` and
+``min_size=4`` for both ``qsw`` and ``torch`` backends.  Production SW
+measurements additionally use ``tol=5e-9``, ``max_iter=80`` and
+``PYQSW_MG_FINE64=1`` (L48 used per-axis coarse factors 4,4,4,2 when the
+local half-time extent was not divisible by four).
 """
 from __future__ import annotations
 
@@ -1232,19 +1235,19 @@ class mrhs:
             max_iter: int = 1000,
             solver: str | None = None,
             levels: int | None = None,
-            dof: Sequence[int] | int = (12, 20),
+            dof: Sequence[int] | int = (12, 4),
             mg_grid: Sequence[int] = (4, 4, 4, 4),
             nv_iters: int = 3,
             nv_tol: float = 1.0e-1,
-            restart: int = 5,
+            restart: int = 20,
             coarse_max_iter: int = 8,
             coarse_tol: float = 1.0e-16,
             coarse_tol_factor: float = 1.0e9,
             min_size: int = 4,
             outer: str = "fgmres",
             smoother: str = "mr",
-            mu_pre: int | None = 0,
-            mu_post: int | None = 20,
+            mu_pre: int | None = 1,
+            mu_post: int | None = 28,
             ca_gcr_block_dim: int = 4,
             support_parity: bool = False,
             mixed_precision: bool = False,
@@ -1838,6 +1841,18 @@ class mrhs:
                     budget: float = 600.0, cache: Any = None,
                     use_cache: bool = True,
                     log: Any = None) -> dict[str, Any]:
+        """Tune outer/mu_pre/mu_post on the active SW qsw Legacy-MG hierarchy.
+
+        Sweeps 12 arms: the SW-tuned production ``best_mg`` arm
+        ``fgmres-mu28-pre1`` followed by the 11 upstream arms.  Candidate
+        configurations are encoded with the SW Legacy-MG outer-mode word.
+        On multi-rank runs timing is consolidated with MPI-MAX, acceptance is
+        fail-closed and collective, and only rank 0 writes the
+        ``pyqsw.tools.tune`` cache and profile/record sidecars.  The winning
+        configuration is applied to subsequent solves and returned in the
+        payload (``best_label``, ``best_config``, ``best_seconds``,
+        ``samples``, ``cache_path``).
+        """
         if not self.initialized or self._solver is None:
             raise RuntimeError("init() must be called before tune_solver()")
         if (self.solver != "multigrid" or self.backend != "qsw"
@@ -1845,6 +1860,7 @@ class mrhs:
             raise NotImplementedError(
                 "tune_solver requires the native qsw Legacy-MG adapter")
         from . import define as _define
+        from .. import _mpi_compat
         import pyqsw.tools.tune as _tune
         adapter = self._solver
         src_np = _as_numpy(source)
@@ -1852,7 +1868,11 @@ class mrhs:
             raise ValueError(
                 "tune_solver source must be [4,3,x,y,z,t], got "
                 f"{src_np.shape}")
+        # Keep the upstream 11-arm contract and prepend the SW-tuned qsw-mg
+        # production best_mg candidate (fgmres+MR, mu_pre=1, mu_post=28).
         candidates = [
+            ("fgmres-mu28-pre1",
+             {"outer": "fgmres", "mu_post": 28, "mu_pre": 1}),
             ("fgmres-mu20", {"outer": "fgmres", "mu_post": 20, "mu_pre": 0}),
             ("fgmres-mu35", {"outer": "fgmres", "mu_post": 35, "mu_pre": 0}),
             ("fgmres-mu24", {"outer": "fgmres", "mu_post": 24, "mu_pre": 0}),
@@ -1872,31 +1892,54 @@ class mrhs:
             outer = str(config["outer"])
             mu_post = int(config.get("mu_post", 0))
             mu_pre = int(config.get("mu_pre", 0))
-            if outer == "bicgstab" and mu_post == 0 and mu_pre == 0:
-                raw = 0
-            else:
-                raw = (((mu_post + 1) & 0xFF) << 16) | 1
+            raw, pre_word = _qsw_legacy_mg_outer_words(
+                outer, self.smoother, mu_pre, mu_post,
+                ca_gcr_block_dim=int(getattr(self, "ca_gcr_block_dim", 4)))
             adapter.p_solver[_define._MG_USE_OUTER_MODE_] = int(raw)
-            adapter.p_solver[_define._MG_MU_PRE_] = (
-                int(mu_pre) if mu_pre > 0 else -1)
+            adapter.p_solver[_define._MG_MU_PRE_] = int(pre_word)
+
+        rank = int(getattr(adapter, "rank", 0))
+        size = int(getattr(adapter, "size", 1))
+        comm = (_mpi_compat.MPI.COMM_WORLD
+                if (size > 1 and _mpi_compat.MPI is not None) else None)
+        if comm is not None and int(comm.Get_size()) != size:
+            raise RuntimeError(
+                "tune_solver MPI communicator size mismatch: "
+                f"comm={comm.Get_size()} adapter={size}")
 
         def _measure(config: dict[str, Any]) -> dict[str, Any]:
             _apply(config)
+            if comm is not None:
+                comm.Barrier()
             started = perf_counter()
             rows = adapter.solve_batch(
                 [src_np], source_indices=[0], batch_index=0,
                 tolerance=max(float(self.atol), float(self.acceptance_atol)))
-            seconds = perf_counter() - started
+            local_seconds = perf_counter() - started
+            seconds = (float(comm.allreduce(
+                local_seconds, op=_mpi_compat.MPI.MAX))
+                if comm is not None else float(local_seconds))
             row = rows[0]
             rel = row.get("relative_residual")
-            if row.get("iterations") is None or rel is None:
+            tolerance = max(float(self.atol), float(self.acceptance_atol))
+            ok = row.get("iterations") is not None and rel is not None
+            if ok:
+                try:
+                    value = float(rel)
+                    ok = math.isfinite(value) and value <= tolerance
+                except (TypeError, ValueError):
+                    ok = False
+            if comm is not None:
+                ok = bool(comm.allreduce(
+                    1 if ok else 0, op=_mpi_compat.MPI.MIN))
+            if not ok:
+                if row.get("iterations") is None or rel is None:
+                    raise RuntimeError(
+                        "tuning candidate produced no native evidence on "
+                        f"one or more ranks: {row}")
                 raise RuntimeError(
-                    "tuning candidate produced no native evidence: "
-                    f"{row}")
-            if float(rel) > max(float(self.atol), float(self.acceptance_atol)):
-                raise RuntimeError(
-                    "tuning candidate exceeded acceptance tolerance: "
-                    f"{row}")
+                    "tuning candidate exceeded acceptance tolerance or was "
+                    f"non-finite on one or more ranks: {row}")
             return {
                 "solve_seconds": float(seconds),
                 "iterations": row.get("iterations"),
@@ -1921,7 +1964,8 @@ class mrhs:
         )
         cache_path = (Path(cache).expanduser() if cache is not None
                       else _tune.default_cache_path())
-        tune_cache = _tune.TuneCache(cache_path, save_enabled=True)
+        is_rank0 = (rank == 0)
+        tune_cache = _tune.TuneCache(cache_path, save_enabled=is_rank0)
         if not use_cache:
             tune_cache.rows.pop(key.row_id(), None)
         result = _tune.search(

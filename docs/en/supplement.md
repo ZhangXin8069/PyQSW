@@ -115,19 +115,34 @@ SciDAC checksum identity.
 
 ## Release notes
 
-- Version `0.4.0`: 18 additional real SW `sw-qsw` Legacy-MG scaling runs
-  (`default_mg`/`best_mg` x L24/L32/L48 x 24/48/96CG; L24/L32 12 point
-  sources batch 8+4; L48 4-source batch 4 temporary compromise) with all runs
-  status 0, converged, finite and max independent true residual `<= 2.799e-9`.
-  `default_mg` (`mu_pre=0`, `mu_post=20`) is near-tied on L24 and 1.25-1.38x
-  faster in solve time than `best_mg` on L32/L48, so its general parameter set
-  becomes the new default `mrhs` MG preset for both `qsw` and `torch`:
-  `levels=2`, `dof=(12,20)`, `mg_grid=(4,4,4,4)`, `outer="fgmres"`,
-  `smoother="mr"`, `mu_pre=0`, `mu_post=20`, `nv_iters=3`, `nv_tol=0.1`,
-  `restart=5`, `coarse_max_iter=8`, `coarse_tol=1e-16`,
-  `coarse_tol_factor=1e9`, `min_size=4`. The measurement workbook gains
-  `13_Extended_MG_Scaling` with 18 rows and 26 total charts (17 sheets).
-  Caveats: SW wide Legacy-MG requires `PYQSW_MG_FINE64=1` (PyQCU L48
+- Version `0.4.1` (supersedes the 0.4.0 default-preset attempt): 18 real SW
+  `sw-qsw` Legacy-MG scaling runs (`default_mg`/`best_mg` x L24/L32/L48 x
+  24/48/96CG; L24/L32 12 point sources B8+4; L48 4-source B4 temporary
+  compromise, L48 24CG `best_mg` B2+2 to fit host memory at `restart=20`)
+  compare the PyQCU-style `default_mg` arm (E=20, `dof=(12,20)`, block `4^4`,
+  `mu_pre=0`, `mu_post=20`, `restart=5`, `max_iter=500`) with the SW-tuned
+  qsw-mg production `best_mg` arm (E=4, `dof=(12,4)`, block `4^4`,
+  `mu_pre=1`, `mu_post=28`, `restart=20`, `max_iter=80`), both FGMRES+MR,
+  `tol=5e-9`, `coarse_max_iter=8`, `coarse_tol=1e-16`, `nv_iters=3`,
+  `nv_tol=0.1`, `seed=42`, `PYQSW_MG_FINE64=1`. All ranks status 0,
+  converged, finite; max independent true residual `<= 2.799e-9` (`best_mg`
+  arm `<= 2.609e-9`). SW-tuned `best_mg` wins every cell (default/best solve
+  ratio 1.247-1.950x; L48 24CG 1.010x solve and 1.306x total from lower E=4
+  setup), so its general settings become the shared `qsw`/`torch` default
+  `mrhs` MG preset: `levels=2`, `dof=(12,4)`, `mg_grid=(4,4,4,4)`,
+  `outer="fgmres"`, `smoother="mr"`, `mu_pre=1`, `mu_post=28`, `nv_iters=3`,
+  `nv_tol=0.1`, `restart=20`, `coarse_max_iter=8`, `coarse_tol=1e-16`,
+  `coarse_tol_factor=1e9`, `min_size=4` (SW production additionally uses
+  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`). The workbook
+  `13_Extended_MG_Scaling` sheet records all 18 rows (17 sheets, 26 charts).
+  Tune fixes in the same release: `pyqsw.tools.tune` uses schema
+  `pyqsw.tune.v1`, sidecars `pyqsw.solver.{profile,record}.csv`, default cache
+  `$PYQCU_ROOT/data/tune/pyqsw-tune.json` (else `~/.cache/pyqsw/tune.json`)
+  and `pyqsw_version`; `mrhs.tune_solver` uses the SW Legacy-MG mode-word
+  encoder, prepends the SW `fgmres-mu28-pre1` arm (12 arms total), consolidates
+  timing with MPI-MAX, gates acceptance collectively and writes cache only on
+  rank 0; the SW fallback `_mpi_compat` `Allreduce` collective deadlock is
+  fixed. Caveats: SW wide Legacy-MG requires `PYQSW_MG_FINE64=1` (PyQCU L48
   `fine64=0` is not reproducible on this path) and SW grids/CG counts differ
   from the PyQCU baseline.
 - Version `0.3.0` closes the post-preview gap set: full L24/L32/L48

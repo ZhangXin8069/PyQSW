@@ -2,9 +2,10 @@
 
 SW production calls should pass ``backend='qsw'`` for native kernels.  The
 default Legacy-MG preset (``default_mg``) is shared with ``pyqsw.qsw.mrhs``
-for both ``qsw`` and ``torch`` backends: ``levels=2``, ``dof=(12, 20)``,
+for both ``qsw`` and ``torch`` backends and follows the SW-tuned qsw-mg
+``best_mg`` configuration: ``levels=2``, ``dof=(12, 4)`` (E=4, e=12),
 ``mg_grid=(4, 4, 4, 4)``, ``outer="fgmres"``, ``smoother="mr"``,
-``mu_pre=0``, ``mu_post=20``, ``nv_iters=3``, ``nv_tol=0.1``, ``restart=5``,
+``mu_pre=1``, ``mu_post=28``, ``nv_iters=3``, ``nv_tol=0.1``, ``restart=20``,
 ``coarse_max_iter=8``, ``coarse_tol=1e-16``, ``coarse_tol_factor=1e9`` and
 ``min_size=4``.
 """
@@ -34,19 +35,19 @@ class mrhs(_BaseMRHS):
             max_iter: int = 1000,
             solver: str | None = None,
             levels: int | None = None,
-            dof: Sequence[int] | int = (12, 20),
+            dof: Sequence[int] | int = (12, 4),
             mg_grid: Sequence[int] = (4, 4, 4, 4),
             nv_iters: int = 3,
             nv_tol: float = 1.0e-1,
-            restart: int = 5,
+            restart: int = 20,
             coarse_max_iter: int = 8,
             coarse_tol: float = 1.0e-16,
             coarse_tol_factor: float = 1.0e9,
             min_size: int = 4,
             outer: str = "fgmres",
             smoother: str = "mr",
-            mu_pre: int | None = 0,
-            mu_post: int | None = 20,
+            mu_pre: int | None = 1,
+            mu_post: int | None = 28,
             ca_gcr_block_dim: int = 4,
             support_parity: bool = False,
             mixed_precision: bool = False,

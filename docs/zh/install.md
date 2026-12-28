@@ -93,7 +93,7 @@ report = json.loads(subprocess.run(
     [sys.executable, "-m", "pyqsw", "--json"],
     check=True, capture_output=True, text=True).stdout)
 assert report["package"] == "pyqsw"
-assert report["version"] == "0.4.0"
+assert report["version"] == "0.4.1"
 print("diagnostics OK", report["version"],
       {k: v.get("available") for k, v in report["backends"].items()})
 ```

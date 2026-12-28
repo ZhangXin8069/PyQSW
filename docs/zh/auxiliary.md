@@ -207,6 +207,29 @@ pyqsw --version
 缺失原生库报告为 `SKIP`，Torch 参考层仍须运行并达到 `PASS`；自检残差为
 独立重算，不使用求解器递推残差。
 
+## 自动调优（`pyqsw.tools.tune` 与 `mrhs.tune_solver`）
+
+`pyqsw.tools.tune` 提供后端无关的 `TuneKey`、`TuneCache`、`search`、
+预算/超时/剪枝控制及 CLI（`python -m pyqsw.tools.tune --list/--show/--clear`）。
+缓存 JSON schema 为 `pyqsw.tune.v1`；与 JSON 同目录的 profile/record 边车为
+`pyqsw.solver.profile.csv` 与 `pyqsw.solver.record.csv`；默认缓存路径为
+`$PYQCU_ROOT/data/tune/pyqsw-tune.json`（否则 `~/.cache/pyqsw/tune.json`）。
+环境变量保持 PyQCU 兼容名 `PYQCU_TUNE`、`PYQCU_TUNE_CACHE`、
+`PYQCU_TUNE_BUDGET_MS`、`PYQCU_TUNE_TIMEOUT_S`。
+
+在已初始化的原生 `qsw` Legacy-MG `pyqsw.mrhs` 上调用
+`m.tune_solver(source, repeat=1, budget=600.0, cache=None,
+use_cache=True, log=None)` 会扫描 12 个 outer/mu 候选（第一臂
+`fgmres-mu28-pre1` 为 SW tune 得到的 qsw-mg 生产 `best_mg` 预设，其后为
+上游 11 臂）。候选编码使用 SW Legacy-MG mode word；计时在各 rank 间以
+MPI-MAX 汇总，验收 fail-closed 且集体一致，rank 0 写缓存，获胜配置会应用
+到后续求解。返回 payload 包含 `best_label`、`best_config`、`best_seconds`、
+逐候选 samples 与 `cache_path`。
+
+`pyqsw.tools.solver_tune` 为移植的生产规划/运行 CLI（`--backend
+cuda|kupl|torch`、`--dry-run`、`--dump-candidates` 等），复用同一调优缓存与
+边车。
+
 ## Torch 回退
 
 所有根门面保留 `backend="torch"`，用于纯 CPU、无原生库、参考对照与兼容性

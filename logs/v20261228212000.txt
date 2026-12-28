@@ -1,0 +1,117 @@
+# 2026-12-28 sw-qsw Legacy-MG 扩展实测（SW-tuned best_mg 修正）与 pyqsw tune 功能检验/修复
+
+状态：完成。按用户更正，`best_mg` 指 pyqsw 在 SW 环境 tune 得到的 qsw-mg 自身
+`best_mg`（`E=4`/`dof=(12,4)`、`block 4^4`、FGMRES+MR、`mu_pre=1`、`mu_post=28`、
+`nv_iters=3`、`nv_tol=0.1`、`restart=20`、`max_iter=80`、`tol=5e-9`、
+`coarse_max_iter=8`、`coarse_tol=1e-16`、`seed=42`、`PYQSW_MG_FINE64=1`），而非 PyQCU
+stab88 的 per-lattice best_mg。已用该配置重跑 9 个 best_mg run（L24/L32/L48 ×
+24/48/96CG），全部 rank st=0/conv=1/finite，并将该通用参数组设为 `pyqsw.mrhs`/
+`pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设；同步修复并实机检验 pyqsw tune
+功能（`pyqsw.tools.tune` 命名/schema、`mrhs.tune_solver` 编码/多 rank 集体、
+`_mpi_compat` SW fallback Allreduce 死锁），版本 0.4.1。
+
+## 1. 扩展测试组（18 runs：default_mg 基线 vs SW-tuned best_mg）
+
+- 两臂统一：`FGMRES+MR`、`tol=5e-9`、`coarse_max_iter=8`、`coarse_tol=1e-16`、
+  `nv_iters=3`、`nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`；L24/L32 12 源 point
+  B8+4；L48 4 源 point B4 临时折中（L48 24CG best_mg 因 restart=20 时 B4 触发
+  host memory status2，以同配置/同 4 源/同 tol 分两批 B2+2 完成；其余 L48 用 B4）。
+- `default_mg` 臂（PyQCU 风格基线）：`E=20`/`dof=(12,20)`、`block 4^4`、
+  `mu_pre=0`、`mu_post=20`、`restart=5`、`max_iter=500`。
+- `best_mg` 臂（SW tune 得到 qsw-mg 生产 best_mg）：`E=4`/`dof=(12,4)`、
+  `mu_pre=1`、`mu_post=28`、`restart=20`、`max_iter=80`；L24/L32 网格同旧扩展，
+  L48 24CG grid(4,2,1,3) Tparts32×3、48CG grid(4,2,1,6) Tparts16×6、96CG
+  grid(4,2,1,12) Tparts8×12，coarse factors 4,4,4,4。
+- 全部 18 runs 所有 rank status 0、收敛、finite；总体最大独立真残差 2.799e-9，
+  SW-tuned best_mg 臂最大 2.609e-9。
+
+| lattice | arm | CG | Job | sources | load+compact | stout+clover | null | stencil | solve_s | per_src | prod_total_s | its | max_true_rel |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| L24 | default_mg | 24 | 12110855 | 12 | 5.557 | 3.264 | 36.475 | 7.303 | 94.603 | 7.884 | 149.557 | [35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35] | 2.731e-09 |
+| L24 | best_mg | 24 | 12120156 | 12 | 4.403 | 4.018 | 8.899 | 1.135 | 70.140 | 5.845 | 90.874 | [51, 51, 51, 51, 51, 51, 51, 51, 50, 50, 50, 50] | 2.396e-09 |
+| L24 | default_mg | 48 | 12111137 | 12 | 3.623 | 1.595 | 24.616 | 4.218 | 48.291 | 4.024 | 83.539 | [35, 35, 35, 35, 35, 35, 35, 35, 34, 34, 34, 34] | 2.408e-09 |
+| L24 | best_mg | 48 | 12120237 | 12 | 3.141 | 2.738 | 4.379 | 0.676 | 35.584 | 2.965 | 47.669 | [51, 51, 51, 51, 51, 51, 51, 51, 50, 50, 50, 50] | 2.414e-09 |
+| L24 | default_mg | 96 | 12111342 | 12 | 2.631 | 1.533 | 16.096 | 3.334 | 27.294 | 2.274 | 51.570 | [36, 35, 35, 36, 36, 35, 35, 36, 35, 36, 35, 36] | 2.799e-09 |
+| L24 | best_mg | 96 | 12120274 | 12 | 2.748 | 2.418 | 4.032 | 0.471 | 21.881 | 1.823 | 32.199 | [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50] | 2.571e-09 |
+| L32 | default_mg | 24 | 12111817 | 12 | 13.782 | 4.535 | 97.140 | 14.290 | 440.934 | 36.744 | 576.710 | [44, 44, 44, 44, 44, 44, 44, 44, 45, 45, 45, 45] | 2.323e-09 |
+| L32 | best_mg | 24 | 12120323 | 12 | 13.329 | 4.487 | 24.189 | 2.412 | 256.398 | 21.367 | 306.632 | [68, 68, 68, 68, 68, 68, 68, 68, 70, 70, 70, 70] | 2.392e-09 |
+| L32 | default_mg | 48 | 12112305 | 12 | 10.304 | 2.730 | 52.939 | 8.207 | 262.460 | 21.872 | 339.700 | [44, 44, 44, 44, 44, 44, 44, 44, 45, 45, 45, 45] | 1.941e-09 |
+| L32 | best_mg | 48 | 12120473 | 12 | 8.060 | 6.043 | 14.927 | 1.337 | 139.743 | 11.645 | 173.083 | [68, 68, 68, 68, 68, 68, 68, 68, 70, 70, 70, 70] | 2.386e-09 |
+| L32 | default_mg | 96 | 12112626 | 12 | 4.342 | 4.308 | 30.151 | 4.221 | 159.726 | 13.311 | 204.330 | [40, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 40] | 2.613e-09 |
+| L32 | best_mg | 96 | 12120635 | 12 | 4.410 | 4.420 | 7.842 | 0.694 | 81.909 | 6.826 | 100.807 | [71, 71, 71, 71, 71, 71, 71, 71, 74, 74, 74, 74] | 2.511e-09 |
+| L48 | default_mg | 24 | 12116145 | 4 | 69.051 | 17.268 | 405.202 | 76.969 | 1056.753 | 264.188 | 1642.127 | [42, 42, 42, 42] | 2.575e-09 |
+| L48 | best_mg | 24 | 12121348 | 4 | 57.847 | 26.057 | 97.101 | 13.668 | 1046.365 | 261.591 | 1256.913 | [66, 66, 66, 66] | 2.609e-09 |
+| L48 | default_mg | 48 | 12114971 | 4 | 38.978 | 9.840 | 235.347 | 43.984 | 385.932 | 96.483 | 722.626 | [42, 42, 40, 42] | 2.531e-09 |
+| L48 | best_mg | 48 | 12120808 | 4 | 31.470 | 15.060 | 61.989 | 7.976 | 236.548 | 59.137 | 361.062 | [66, 66, 66, 66] | 2.516e-09 |
+| L48 | default_mg | 96 | 12114313 | 4 | 19.541 | 5.476 | 159.280 | 21.704 | 153.523 | 38.381 | 363.716 | [42, 42, 40, 42] | 2.185e-09 |
+| L48 | best_mg | 96 | 12121047 | 4 | 15.528 | 8.051 | 38.206 | 3.877 | 122.726 | 30.682 | 192.354 | [67, 67, 67, 67] | 2.271e-09 |
+
+## 2. default_mg vs SW-tuned best_mg 对比
+
+- L24 24CG：default_mg solve 94.603s/per 7.884s/prod 149.557s/its 35 vs best_mg solve 70.140s/per 5.845s/prod 90.874s/its 51 -> default/best solve 1.349×，prod 1.646×。
+- L24 48CG：default_mg solve 48.291s/per 4.024s/prod 83.539s/its 35 vs best_mg solve 35.584s/per 2.965s/prod 47.669s/its 51 -> default/best solve 1.357×，prod 1.752×。
+- L24 96CG：default_mg solve 27.294s/per 2.274s/prod 51.570s/its 36 vs best_mg solve 21.881s/per 1.823s/prod 32.199s/its 50 -> default/best solve 1.247×，prod 1.602×。
+- L32 24CG：default_mg solve 440.934s/per 36.744s/prod 576.710s/its 45 vs best_mg solve 256.398s/per 21.367s/prod 306.632s/its 70 -> default/best solve 1.720×，prod 1.881×。
+- L32 48CG：default_mg solve 262.460s/per 21.872s/prod 339.700s/its 45 vs best_mg solve 139.743s/per 11.645s/prod 173.083s/its 70 -> default/best solve 1.878×，prod 1.963×。
+- L32 96CG：default_mg solve 159.726s/per 13.311s/prod 204.330s/its 44 vs best_mg solve 81.909s/per 6.826s/prod 100.807s/its 74 -> default/best solve 1.950×，prod 2.027×。
+- L48 24CG：default_mg solve 1056.753s/per 264.188s/prod 1642.127s/its 42 vs best_mg solve 1046.365s/per 261.591s/prod 1256.913s/its 66 -> default/best solve 1.010×，prod 1.306×。
+- L48 48CG：default_mg solve 385.932s/per 96.483s/prod 722.626s/its 42 vs best_mg solve 236.548s/per 59.137s/prod 361.062s/its 66 -> default/best solve 1.632×，prod 2.001×。
+- L48 96CG：default_mg solve 153.523s/per 38.381s/prod 363.716s/its 42 vs best_mg solve 122.726s/per 30.682s/prod 192.354s/its 67 -> default/best solve 1.251×，prod 1.891×。
+
+- 结论：SW-tuned qsw-mg best_mg（E4/block4^4/FGMRES+MR/mu_pre1/mu_post28/restart20/max_iter80/tol5e-9/coarse8/tol1e-16/nv3/nv_tol0.1/seed42）
+  在所有格点/CG 组合获胜（default/best solve 1.247–1.950×；L48 24CG solve 1.010×，
+  但 E4 setup 使 prod_total 1.306×）。其通用参数组已设为 `pyqsw.mrhs` 与
+  `pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设：`dof=(12,4)`、`mg_grid=(4,4,4,4)`、
+  `outer="fgmres"`、`smoother="mr"`、`mu_pre=1`、`mu_post=28`、`nv_iters=3`、
+  `nv_tol=0.1`、`restart=20`、`coarse_max_iter=8`、`coarse_tol=1e-16`、
+  `coarse_tol_factor=1e9`、`min_size=4`（SW 生产另用 `tol=5e-9`、`max_iter=80`、
+  `PYQSW_MG_FINE64=1`）。
+
+## 3. pyqsw tune 功能检验与修复
+
+- 发现并修复的问题：
+  1. `pyqsw.tools.tune` 仍使用 pyqcu 命名：schema `pyqcu.tune.v1`、边车
+     `pyqcu.solver.{profile,record}.csv`、默认路径 `pyqcu-tune.json`/`~/.cache/pyqcu/`、
+     版本列 `pyqcu_version` 且导入 pyqcu 失败返回 unknown。现改为 `pyqsw.tune.v1`、
+     `pyqsw.solver.profile.csv`/`pyqsw.solver.record.csv`、`$PYQCU_ROOT/data/tune/
+     pyqsw-tune.json` / `~/.cache/pyqsw/tune.json`、`pyqsw_version`（env 名保持
+     PyQCU 兼容：`PYQCU_TUNE*`/`PYQCU_ROOT`）；`pyqsw.tools.solver_tune` schema 同步
+     为 `pyqsw.tune.v1`。上游/适配 tune 契约测试 31 passed。
+  2. `mrhs.tune_solver` 手写 raw 编码而非 SW `_qsw_legacy_mg_outer_words`：
+     `bicgstab` 候选 mu0/pre0 写 raw=0（实际变成 FGMRES/MR/post20），与
+     `fgmres-mu20` 重复且与返回 config 不一致。现统一经 `_qsw_legacy_mg_outer_words`
+     编码 outer/smoother/mu_pre/mu_post，并前置 SW-tuned `fgmres-mu28-pre1` 候选
+     （共 12 臂：1 SW + 11 上游臂）。
+  3. `mrhs.tune_solver` 多 rank 缺失集体语义：原仅本地计时、各 rank 独立写缓存。
+     现加入 Barrier、MPI-MAX 计时汇总、验收结果 MPI-MIN 集体一致、仅 rank0 写
+     TuneCache/profile/record（非 rank0 不写），winner/属性各 rank 一致。
+  4. `pyqsw._mpi_compat` SW fallback `_Comm.Allreduce` 死锁：rank0 在分支内
+     调用 `self._barrier()`（native `qsw.mpi_barrier`），其他 rank 未进入该 barrier
+     而在轮询 sum 文件，2-rank 调优/归约挂起（实测 Job12121785/12122311 挂起后
+     bkill）。移除该非对称 barrier 后 Allreduce 工作正常；新增本地回归
+     `test_mpi_compat_sw_fallback_allreduce_is_collective`。
+- SW 实机验证（1 节点作业，SWPyTorch + PYQSW_MG_FINE64=1）：
+  - 单 rank（Job12121349，L8 grid(1,1,1,1)，new default preset）：init1.544s、
+    searched=True/cached=False/samples=12/total6.135s；best=`fgmres-mu35`
+    config `{outer:fgmres,mu_post:35,mu_pre:0}` seconds0.1815；10 臂 ok，
+    `fgmres-mu0`/`bicgstab` 因未收敛 status1 被 fail-closed 记录为 error；cache schema
+    `pyqsw.tune.v1` rows1、profile/record 存在、record_rows12；二次调用 cached=True/
+    searched=False/dt0.0063s；winner 应用后 `m.run()` its1/rel4.533e-5/convTrue/finite。
+  - 2 rank（Job12122425，L8 grid(2,1,1,1)，修复后）：两 rank 均 init1.23s、
+    searched=True/samples=12、best=`fgmres-mu20` config `{outer:fgmres,mu_post:20,
+    mu_pre:0}` seconds0.2672（两 rank 同 winner）；10 ok/2 error（mu0/bicgstab
+    fail-closed）；cache schema/rows/record_rows12 两侧一致；二次调用两 rank 均
+    cached=True/searched=False（dt≈0.007s）；应用 winner 后两 rank run its2/
+    rel1.500032e-5/convTrue/finite 且残差一致；total6.728s。
+  - 同配置 2 rank 直接 solve 对照 Job12122160：its2/rel1.231052e-6/convTrue/finite，
+    total1.467s，证明 2-rank 死锁源于 fallback Allreduce 而非 native MG。
+- 本地验证：完整套件 115 tests OK（2 skipped）；tune 适配契约 31 passed；
+  默认预设本地 Torch 4x4x4x8 smoke finite。
+
+## 4. 文档/工作簿/版本同步
+
+- `docs/{en,zh}`、`README*.md`、`pyqsw/qsw/mrhs.py`/`_mrhs.py` 默认预设值、
+  overview 扩展表、supplement 0.4.1 发行说明、auxiliary 自动调优章节同步；
+  工作簿 `13_Extended_MG_Scaling` 更新为 SW-tuned best_mg 9 行（17 表 26 图）；
+  版本同步 0.4.1；AGENTS/skills/taskbook 更新；远程生产 C 库/源码未改
+  （源码 sha 9a6dd30c…、库 1,614,911B sha 3eca94ab…）。
