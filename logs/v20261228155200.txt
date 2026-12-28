@@ -1,0 +1,23 @@
+# 2026-12-28 澄清 sw-qsw Legacy-MG 与 PyQCU stab88 best_mg 配置不对等
+
+状态：完成。用户询问“sw-qsw 的 mg 是否是 best_mg？”。核对 PyQCU stab88 源
+工作簿 `15_QCU_Config`（`best_mg`/`default_mg` 行）与 sw-qsw 生产探针 runner：
+
+- **不是同一配置**。`best_mg` 是 PyQCU stab88 在 CUDA/DCU 上的 tuned arm 标签：
+  levels=2, outer=fgmres, smoother=MR, mu_pre=0, mu_post=16 (L24)/8 (L32)/6 (L48),
+  dof=[12,20], mg_grid=[4,4,4,4], coarse_c64=1, fine64=1 (L24/L32)/0 (L48),
+  max_iter=5000, grids (1,1,1,2)/(1,1,1,4)/(2,1,1,4)；`default_mg` 仅 mu_post=20 等。
+- sw-qsw 生产 Legacy-MG 实测配置（`run_l24_matrix_case.sh` /
+  `run_l48_matrix_probe.sh` 等）：levels=2, outer=fgmres, smoother=MR,
+  **E=4, e=12**（非 dof[12,20]），coarse block factor 4（L24/L32 4,4,4,4；
+  L48 4,4,4,2 → lcoarse 2×12×12×3），**mu_pre=1, mu_post=28**，
+  **PYQSW_MG_FINE64=1**，tol=1e-8（L24/L32 point/wall）或 5e-9（L32 laplace/
+  L48），max_iter=80，restart=20，coarse_max_iter=8，coarse_tol=1e-16，
+  nv_iters=3，nv_tol=0.1，seed=42，batch 8+4；硬件为神威 SW64 48CG/96CG，
+  非 CUDA/DCU 2/4/8 ranks。故 10b 表中 `ref_solver=best_mg` 仅是 PyQCU 参考
+  arm 名称，不能把 sw-qsw LG 称为 best_mg，也不是同配置/同环境对比。
+- 已在工作簿新增 `10c_MG_Config_Comparison` 表逐项列出差异；更新
+  `10_Baseline_stab88`/`10b_Comparison_vs_stab88`/`00_README`/`11_Evidence_Notes`
+  注记（明确 NOT config-matched，comparison 为 arm-level external context）；
+  修正后工作簿 183,389 B，20 图表与 16 表保持；提交并推送附注标签 `stab53`
+  (follow stab52)。PyPI 0.3.0 sdist 不含 docs/workbook 无需重发。

@@ -491,3 +491,11 @@
   到 20 个性能对照图（L24/L32/L48 solve/per-source/total ×MG/mixed、L32 baseline vs v8 与 speedup、
   L48 setup stages、G2 native vs Torch、G3.2 A/B+speedup、G5 L16 timings、G6 target/small、G8 DMA、
   LDM budget）；82 个 refs 全部非空校验通过；工作簿修正提交并打附注标签 stab52（follow stab51）推送。
+
+- 澄清 sw-qsw Legacy-MG 与 PyQCU stab88 best_mg 配置对等性（2026-12-28，`logs/v20261228155200.txt`）：
+  用户询问；核对 PyQCU 15_QCU_Config 与 sw-qsw runner，确认**不是同一配置**（PyQCU best_mg:
+  dof[12,20]/mg_grid[4,4,4,4]/mu_pre0/mu_post16-8-6/coarse_c64=1/fine64=1-1-0/CUDA 2-4-8 ranks；
+  sw-qsw Legacy-MG: E=4/block4/mu_pre1/mu_post28/PYQSW_MG_FINE64=1/tol1e-8-5e-9/max_iter80/
+  restart20/coarse8/tol1e-16/nv3/nv_tol0.1/seed42/SW64 48CG）；新增工作簿
+  `10c_MG_Config_Comparison` 并更新 10b/00_README/11_Evidence_Notes 标注 NOT config-matched；
+  工作簿修正提交+附注标签 stab53（follow stab52）推送。
