@@ -1,0 +1,27 @@
+# 2026-12-28 修复 0.3.0 实测工作簿图表引用并按用户要求扩展性能对照图
+
+状态：完成。用户指出工作簿中“各种性能对照图等”缺失。检查发现 `01_Dashboard`
+原有 9 个 openpyxl BarChart 虽然存在于 xlsx，但 `add_chart` 把数据 Reference 绑定到
+了 `01_Dashboard` 自身（空单元格）而非 `12_Chart_Data`，导致图表数据区为空/图形
+不可见（XML 中 `<f>` 指向 `'01_Dashboard'!...`）。已修复并扩展图表：
+
+1. 修复 `add_chart(..., data_ws=chart_ws)`：所有图表数据引用显式指向
+   `'12_Chart_Data'!$B$..` 等实际数据表；类别轴改用 `StrRef`（openpyxl 默认
+   `set_categories` 写成 numRef），垂直/水平柱状图轴位置分别设为 `b/l` 与 `l/b`。
+2. 图表从 9 个扩展到 **20 个**，覆盖“各种性能对照图”：
+   - L24 / L32 / L48 各自的 solve 时间、per-source solve、生产总耗时
+     （Legacy-MG vs mixed BiCGStab，共 9 图）；
+   - L32 Legacy-MG baseline vs v8（solve）与 v8 production speedup（2 图）；
+   - L48 point Legacy-MG setup 阶段耗时（load/compact/stout/clover/null/stencil）；
+   - G2 L16 Legacy-MG native vs Torch timings（12 项）；
+   - G3.2 batch tiling A/B 与 speedup；
+   - G5 L16 2-MPE timing summary（B5/B1/B3）；
+   - G6 pyqsw.einsum target kernel speedup 与 small kernels speedup；
+   - G8 DMA microbenchmark throughput；
+   - LDM budget：硬件 256KiB vs 静态 251656B / 默认池 225024B / ldmreport private。
+3. 验证：xlsx 含 20 个 chart part + 20 个 dashboard chart objects；所有 82 个
+   `<f>` 引用均解析到 `12_Chart_Data` 且所引用单元格非空；类别引用为 strRef；
+   `01_Dashboard` KPI 与 00_README 记录 20 charts；工作簿
+   `docs/PyQSW_final_measurements_20261228.xlsx` 180,822 B。
+4. 提交修正并打附注标签 `stab52`（follow stab51）推送 origin/gitlab；PyPI 0.3.0
+   sdist 不含 docs/workbook，无需重发；RTD 文档正文未变。

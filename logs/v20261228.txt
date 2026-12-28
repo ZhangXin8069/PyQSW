@@ -484,3 +484,10 @@
   laplace-eigen）与 L48 total 比值仅在 source_count 对齐时给出；同步 README/Evidence
   notes；工作簿修正提交+附注标签 stab51（follow stab50）推送；PyPI 0.3.0 sdist 不含
   docs/workbook 无需重发。
+
+- 0.3.0 工作簿图表缺失修复与扩展（2026-12-28，`logs/v20261228154700.txt`）：用户指出“各种性能对照图等”缺失；
+  排查发现原 9 个 openpyxl 图表的 Reference 误绑定到 01_Dashboard 空单元格而非 12_Chart_Data，
+  数据区为空/图表不可见；已修复为显式 data_ws=12_Chart_Data、类别改 strRef、轴位置修正，并扩展
+  到 20 个性能对照图（L24/L32/L48 solve/per-source/total ×MG/mixed、L32 baseline vs v8 与 speedup、
+  L48 setup stages、G2 native vs Torch、G3.2 A/B+speedup、G5 L16 timings、G6 target/small、G8 DMA、
+  LDM budget）；82 个 refs 全部非空校验通过；工作簿修正提交并打附注标签 stab52（follow stab51）推送。
