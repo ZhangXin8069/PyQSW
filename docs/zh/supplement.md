@@ -115,7 +115,7 @@ RNG seed、`StartUpdateNum`（等于配置号）、保存间隔/前缀与运行�
   `coarse_max_iter=8`、`coarse_tol=1e-16`、`coarse_tol_factor=1e9`、
   `min_size=4`（SW 生产另用 `tol=5e-9`、`max_iter=80`、
   `PYQSW_MG_FINE64=1`）。工作簿 `13_Extended_MG_Scaling` 表记录全部 18 行
-  （工作簿 17 表 26 图）。同版本 tune 修复：`pyqsw.tools.tune` 使用 schema
+  （`13_Extended_MG_Scaling` 保留 18 行原始扩展数据，并与 18 行当前生产 `best_mg`/`mixed_bicgstab` 整合进 `02_Summary_Matrix` 共 36 个当前汇总 cell、03/04/05/06/09 明细表及 29 个 dashboard 图表：default_mg(旧, pre-stab58) vs SW-tuned best_mg 的 24/48/96CG solve/per-source/total 对比，以及当前 best_mg vs mixed BiCGStab 生产对比；工作簿 17 表 29 图）。同版本 tune 修复：`pyqsw.tools.tune` 使用 schema
   `pyqsw.tune.v1`、边车 `pyqsw.solver.{profile,record}.csv`、默认缓存
   `$PYQCU_ROOT/data/tune/pyqsw-tune.json`（否则 `~/.cache/pyqsw/tune.json`）
   与 `pyqsw_version`；`mrhs.tune_solver` 使用 SW Legacy-MG mode-word 编码、

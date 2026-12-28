@@ -133,8 +133,7 @@ SciDAC checksum identity.
   `outer="fgmres"`, `smoother="mr"`, `mu_pre=1`, `mu_post=28`, `nv_iters=3`,
   `nv_tol=0.1`, `restart=20`, `coarse_max_iter=8`, `coarse_tol=1e-16`,
   `coarse_tol_factor=1e9`, `min_size=4` (SW production additionally uses
-  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`). The workbook
-  `13_Extended_MG_Scaling` sheet records all 18 rows (17 sheets, 26 charts).
+  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`). `13_Extended_MG_Scaling` records the raw 18 extended rows, and those rows are integrated with the 18 current production `best_mg`/`mixed_bicgstab` rows in `02_Summary_Matrix` (36 current summary cells), details/stages/iterations/config/job-ledger sheets, and 29 dashboard charts comparing old `default_mg` (pre-stab58) vs SW-tuned `best_mg` by CG plus current `best_mg` vs mixed BiCGStab production timings (17 sheets).
   Tune fixes in the same release: `pyqsw.tools.tune` uses schema
   `pyqsw.tune.v1`, sidecars `pyqsw.solver.{profile,record}.csv`, default cache
   `$PYQCU_ROOT/data/tune/pyqsw-tune.json` (else `~/.cache/pyqsw/tune.json`)

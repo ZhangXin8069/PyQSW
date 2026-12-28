@@ -875,8 +875,9 @@
   restart5/max_iter500 基线；L24/L32 12 源 B8+4；L48 4 源 B4 临时折中（L48
   24CG best_mg 以同配置 B2+2 适配 restart20 主机内存）。全部 rank st=0/conv1/
   finite，总体 max true_rel2.799e-9（best 臂2.609e-9）；详见
-  `logs/v20261228212000.txt` 与工作簿 `13_Extended_MG_Scaling`（18 行，17 表
-  26 图）。
+  `logs/v20261228212000.txt` 与工作簿 `13_Extended_MG_Scaling`（18 行）；扩展
+  18 行已整合进 02_Summary_Matrix（36 当前 cell）、03/04/05/06/09 明细与 29 图
+  dashboard（17 表 29 图）。
 - 结果（default/best solve）：L24 24/48/96CG 1.349/1.357/1.247×；L32
   1.720/1.878/1.950×；L48 1.010/1.632/1.251×（24CG prod1.306×）。SW-tuned
   best_mg 全部胜出。

@@ -1,0 +1,42 @@
+# 2026-12-28 实测工作簿整合 default_mg（旧, pre-stab58）与 best_mg 及 29 图表更新
+
+状态：完成。用户要求“实测数据应该像 [PyQCU-stab88] 一样汇总！将
+[default_mg(旧,stab58之前), best_mg] 整合，并更新图表数据，不要拿过时数据糊弄我！”。
+已重建 `docs/PyQSW_final_measurements_20261228.xlsx`（220,523 B）：
+- `02_Summary_Matrix`：36 个当前整合 cell = 9 个 `default_mg` 扩展（旧, pre-stab58，
+  E=20/dof(12,20)/mu_pre0/mu_post20/restart5/max_iter500）+ 9 个 `best_mg`
+  扩展（SW-tuned qsw-mg，E=4/dof(12,4)/mu_pre1/mu_post28/restart20/max_iter80）
+  + 9 个生产 `best_mg`（wall/point/laplace；旧 workbook 的 `legacy_mg` 行已按
+  实际 SW-tuned 配置统一命名为 `best_mg`，并补齐 L32/mixed 缺失的 mass/csw/
+  boundary_phase/stout/mg_config/mixed_config 字段）+ 9 个生产 `mixed_bicgstab`。
+  `cg` 列区分 24/48/96CG（生产 48/96CG、扩展 24/48/96CG）；role 明确
+  “extended default_mg (old, pre-stab58)”“extended best_mg (SW-tuned; new
+  default_mg preset)”“production/production (48CG/96CG)”。pre-v8 历史基线 3 行
+  不进入 02 汇总与图表，只在 03_Details/07 作为明确历史证据保留。
+- `03_Details`、`04_Stage_Breakdown`、`05_Iterations_Residual`、
+  `06_Config_Identity`、`09_Job_Ledger` 均整合全部 39 行（18 生产 + 18 扩展 +
+  3 明确标注 historical pre-v8 baseline）；扩展行的 18 个 Job 全部进入 Job Ledger。
+- `07_Differential_and_KPI` 新增 9 行扩展对比（L24/L32/L48 × 24/48/96CG，
+  default_mg vs SW-tuned best_mg 的 solve/prod ratio）；G7 本地套件计数更新为
+  115 tests OK (2 skipped)（去掉过时的 112）。
+- `10c_MG_Config_Comparison` 新增第 5 列“PyQSW old default_mg (pre-stab58)”并
+  将第 4 列更名“PyQSW best_mg (SW-tuned; new default preset)”；`10b` 标题更新
+  PyQSW 0.4.1 并统一 solver 显示为 best_mg/mixed_bicgstab。
+- `12_Chart_Data` 与 `01_Dashboard`：图表由 26 增至 **29**（17 表）：
+  生产 source/solver 9 图改用 `best_mg` 当前生产值与标签；扩展 9 图（3 格点 ×
+  solve/per-source/production-total，24/48/96CG，series = `default_mg (old,
+  pre-stab58)` vs `best_mg (SW-tuned)`，使用 0.4.1 重测的最新 SW-tuned best_mg
+  数据）；L32 pre-v8 baseline-vs-v8、L48 best_mg setup、G2/G3.2/G5/G6/G8/LDM
+  保留并更新标签；全部 29 图数据引用（val/cat）非空校验 0 bad refs。
+  `00_README`/`11_Evidence_Notes`/`01_Dashboard` KPI 同步（39 detail rows /
+  36 current summary rows / 18 production / 18 extended / 3 historical baseline；
+  L48 生产 12-source 与扩展 4-source 分开标注）。
+- 文档/技能/AGENTS：`docs/{en,zh}/supplement.md` 更新工作簿整合与 29 图表说明；
+  `AGENTS.md` 状态、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/SKILL.md`、
+  `references/environment-facts.md`、`logs/AGENTS.md`、任务书同步。代码/版本
+  不变（0.4.1；sdist 已含 0.4.1 代码，工作簿为仓库 docs 资产）；生产 C 库/源码
+  未改（sha 3eca94ab…/9a6dd30c…）。
+- 验证：17 sheets / 29 charts / 36 current summary rows / 39 detail rows /
+  0 bad refs；本地 115 tests OK（2 skipped）无需重跑代码（无代码改动）；
+  form/data/diff/large-file 审计通过；提交+附注标签 `stab60`（follow stab59）
+  推送 origin/gitlab。

@@ -620,3 +620,28 @@
   线上中英文七页14页 HTTP200 标题0.4.1、synchronization 404；docs/skills/
   AGENTS/工作簿/日志同步；0.4.0 已被 0.4.1 修正。收尾日志/状态提交另打附注
   标签 stab59（follow stab58）推送。
+
+## 16. 实测工作簿整合 default_mg（旧, pre-stab58）与 best_mg 及 29 图表更新（2026-12-28，`logs/v20261228215000.txt`）
+
+- 用户要求：“实测数据应该像[PyQCU-stab88]一样汇总！将[default_mg(旧,stab58之前),
+  best_mg]整合，并更新图表数据，不要拿过时数据糊弄我！”。
+- 重建 `docs/PyQSW_final_measurements_20261228.xlsx`（220,523 B）：
+  - `02_Summary_Matrix` 36 当前整合 cell = 9 default_mg（旧, pre-stab58 扩展：
+    E20/dof12,20/mu_pre0/mu_post20/restart5/max_iter500）+ 9 best_mg（SW-tuned
+    扩展：E4/dof12,4/mu_pre1/mu_post28/restart20/max_iter80）+ 9 生产 best_mg
+    （wall/point/laplace；原 legacy_mg 行按实际 SW-tuned 配置统一命名 best_mg，
+    并补齐 L32/mixed 缺失配置字段）+ 9 生产 mixed_bicgstab；含 cg 列与 role
+    标注；3 行 pre-v8 历史 baseline 不进入汇总/图表，仅在 03/07 作为历史证据。
+  - 03_Details/04_Stage_Breakdown/05_Iterations_Residual/06_Config_Identity/
+    09_Job_Ledger 整合全部 39 行（18 生产 +18 扩展 +3 历史基线）；09 含全部
+    18 扩展 Job；07 新增 9 行扩展对比且 G7 112→115 tests；10c 增加 old
+    default_mg 第5列并更名 best_mg 列；10b 标题 0.4.1 且 solver 统一。
+  - 12_Chart_Data/01_Dashboard 更新为 29 图（17 表）：生产 source/solver 9 图
+    使用当前 best_mg 生产值与标签；扩展 9 图（L24/L32/L48 × solve/per-source/
+    production-total × 24/48/96CG，series=default_mg (old, pre-stab58) vs
+    best_mg (SW-tuned)）使用 0.4.1 重测最新数据；L32 baseline-v8/L48 setup/
+    G2/G3.2/G5/G6/G8/LDM 保留并更新标签；29 图全部 val/cat 引用非空 0 bad。
+  - 00_README/11_Evidence_Notes/KPI 更新（39 detail/36 current/18 production/
+    18 extended/3 baseline；L48 12源生产与4源扩展分开标注）；docs supplement/
+    AGENTS/skills/本任务书同步；代码与版本不变（0.4.1），C 库不变 sha3eca94ab…。
+  - 提交+附注标签 stab60（follow stab59）推送 origin/gitlab。

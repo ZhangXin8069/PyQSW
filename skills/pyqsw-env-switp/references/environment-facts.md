@@ -3676,7 +3676,7 @@
   (SW production additionally tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1; L48
   old production grid(6,1,1,8) needs per-axis coarse factors 4,4,4,2; extended
   grids use 4^4).  Workbook 13_Extended_MG_Scaling has 18 updated rows
-  (17 sheets/26 charts).  Remote production C source/library unchanged
+  (17 sheets); the 18 extended rows are integrated with the 18 production best_mg/mixed rows in 02_Summary_Matrix (36 current cells), 03/04/05/06/09 sheets and 29 dashboard charts (old default_mg pre-stab58 vs SW-tuned best_mg solve/per-source/prod_total by CG plus production best_mg vs mixed).  Remote production C source/library unchanged
   (9a6dd30c... / 1,614,911 B 3eca94ab...).
 
 - pyqsw tune verification and fixes (2026-12-28, logs/v20261228212000.txt):

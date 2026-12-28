@@ -1208,7 +1208,7 @@ metadata:
   mg_grid=(4,4,4,4), nv_tol=0.1, coarse_max_iter=8, coarse_tol=1e-16,
   coarse_tol_factor=1e9, outer="fgmres", smoother="mr", mu_pre=1, mu_post=28,
   min_size=4, restart=20`。注意：SW wide MG 必须 `PYQSW_MG_FINE64=1`；SW 网格/CG
-  不同于 PyQCU；工作簿 13_Extended_MG_Scaling 18 行/17 表26 图。
+  不同于 PyQCU；工作簿 13_Extended_MG_Scaling 18 行原始表，并整合进 02_Summary_Matrix（36 当前 cell）/03-06/09 明细与 29 图 dashboard（17 表 29 图）。
 
 - **2026-12-28 pyqsw tune 功能检验与修复（`logs/v20261228212000.txt`）**：
   - `pyqsw.tools.tune` 命名/schema 修复：`pyqsw.tune.v1`、
