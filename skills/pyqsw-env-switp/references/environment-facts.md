@@ -3686,3 +3686,35 @@
   Note: torch mixed standalone branch no longer rejects outer != bicgstab
   so the new default outer="fgmres" matches upstream tolerance; upstream
   parity test passes explicit legacy/new configs.
+
+- PyQSW 0.4.0 release (2026-12-28, logs/v20261228195500.txt): version bumped
+  0.3.0 -> 0.4.0 in pyproject.toml, pyqsw/__init__.py, docs/{en,zh}/conf.py,
+  docs/{en,zh}/overview.md, docs/{en,zh}/install.md, README/README.zh-CN;
+  docs supplement adds 0.4.0 release notes; core/quickstart examples and
+  pyqsw/_mrhs.py docstring document the new default_mg preset and extended
+  measurements.  Release commit 16c5ac1a8d322af33073eb27c967f325e858fc6e +
+  annotated tag stab56 (tag object dd96d314ffc08c32fa0def0f5d0ee520bec2e75a,
+  follow stab55) pushed origin/gitlab; GitHub mirror main=16c5ac1 HTTP 200;
+  tag-chain PASS 58 managed tags.  PyPI upload initially blocked by auto-mode
+  because the user's bare "发布" did not name PyPI/0.4.0; after AskUserQuestion
+  answer "Publish 0.4.0 to PyPI (Recommended)" upload succeeded:
+  dist/pyqsw-0.4.0.tar.gz 1,599,274 B sha256
+  b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f,
+  228 tar members, twine check PASSED; PyPI JSON name=pyqsw version=0.4.0
+  requires_python >=3.9 requires_dist ['numpy>=1.20'] with matching size/sha.
+  Clean install command: pip install --no-deps --no-cache-dir --index-url
+  https://pypi.org/simple --target data/tmp/pyqsw-pypi-check-040 pyqsw==0.4.0
+  succeeded; PYTHONPATH=/abs/target python -m pyqsw --version -> pyqsw
+  0.4.0; inspect.signature(pyqsw.mrhs.give) defaults verified (dof=(12,20),
+  mg_grid=(4,4,4,4), outer=fgmres, smoother=mr, mu_pre=0, mu_post=20,
+  nv_iters=3, nv_tol=0.1, restart=5, coarse_max_iter=8, coarse_tol=1e-16,
+  coarse_tol_factor=1e9, min_size=4).  RTD English build 37007311 and Chinese
+  build 37007312 finished/success at 16c5ac1; live latest title
+  "PyQSW 0.4.0 documentation" / "0.4.0 文档", seven pages per language
+  (14 total) HTTP 200, synchronization.html 404.  RTD builds auto-trigger
+  from GitHub mirror commit; verify via public API
+  https://readthedocs.org/api/v3/projects/{pyqsw,pyqsw-zh}/builds/?limit=4.
+  Local 113 tests OK (2 skipped), Sphinx -W both languages, form/data/diff/
+  large-file gates passed.  Remote production C source/library unchanged
+  (source sha 9a6dd30c..., library 1,614,911 B sha 3eca94ab...).  Final
+  closure log commit/tag: stab57 (follow stab56).

@@ -538,3 +538,39 @@
   （对象 `df4680a853f9870a42d928b51085a9d1d106569a`，follow stab53）已推送
   origin/gitlab；GitHub 镜像 main=6c167bf HTTP 200；本地 113 tests OK
   （2 skipped）；`logs/v20261228194000.txt` 记录收尾证据。
+
+## 13. PyQSW 0.4.0 发布（2026-12-28，`logs/v20261228195500.txt`）
+
+- 用户指令“push~tag并发布[注意更新所有相关文档和日志和skills和代码注释和
+  相关接口]”；版本同步 0.3.0→0.4.0（`pyproject.toml`、`pyqsw/__init__.py`、
+  `docs/{en,zh}/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`、
+  `README*.md`）；`docs/{en,zh}/supplement.md` 新增 0.4.0 发行说明；
+  `docs/{en,zh}/core.md` 参数表补 `coarse_tol`/示例更新，`quickstart.md`
+  预设注释与 `coarse_tol_factor=1e9` 更新；`pyqsw/_mrhs.py` docstring 补
+  新 `default_mg` 预设说明；`pyqsw/qsw/mrhs.py` 保持新默认签名与注释。
+- 发布前验证：本地 113 tests OK（2 skipped）、`python -m pyqsw --version`
+  0.4.0、Sphinx -W 双语、form/data/diff/large-file 全通过；sdist
+  `dist/pyqsw-0.4.0.tar.gz` 1,599,274B sha256
+  `b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f`，
+  228 members，无 docs/logs/refer/skills/testing/.so/.o；twine check PASSED。
+- Git：release commit `16c5ac1a8d322af33073eb27c967f325e858fc6e`
+  “release: prepare pyqsw 0.4.0 with extended MG preset” + 附注标签 `stab56`
+  （对象 `dd96d314ffc08c32fa0def0f5d0ee520bec2e75a`，follow stab55）推送
+  origin/gitlab；GitHub 镜像 main=16c5ac1 HTTP 200；`tag-chain.sh --check`
+  PASS（58 managed tags）。
+- PyPI 0.4.0：auto-mode 首次拦截上传（要求明确命名 PyPI+版本），经
+  `AskUserQuestion` 用户明确选择“Publish 0.4.0 to PyPI (Recommended)”后
+  `twine upload --non-interactive dist/pyqsw-0.4.0.tar.gz` 成功；PyPI JSON
+  name=pyqsw/version=0.4.0/requires-python>=3.9/requires-dist ['numpy>=1.20']，
+  sdist size 1,599,274/sha256 与本地一致；`pip install --no-deps --no-cache-dir
+  --index-url https://pypi.org/simple --target data/tmp/pyqsw-pypi-check-040
+  pyqsw==0.4.0` 干净安装成功；导入 0.4.0、`--version`/`--json` 0.4.0、
+  `inspect.signature(pyqsw.mrhs.give)` 新默认预设验证通过。
+- Read the Docs：英文 `pyqsw` build **37007311**、中文 `pyqsw-zh` build
+  **37007312** 均 finished/success at `16c5ac1`；线上 en/zh latest 标题
+  `PyQSW 0.4.0 documentation` / `PyQSW（中文文档） 0.4.0 文档`；七页
+  acknowledgements/overview/quickstart/core/auxiliary/install/supplement
+  中英文共 14 页 HTTP 200；synchronization.html 404。
+- 同步：`AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/SKILL.md`、
+  `references/environment-facts.md`、`logs/AGENTS.md`、本任务书更新发布
+  证据；收尾日志/状态提交另打附注标签 `stab57`（follow stab56）推送。

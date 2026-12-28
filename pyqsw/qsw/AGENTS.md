@@ -891,3 +891,8 @@
   `test_mrhs_default_mg_preset_both_facades`。本地完整套件 113 tests OK
   （2 skipped）；远程源码/库未改：源码 sha `9a6dd30c…`，库 1,614,911B sha
   `3eca94ab…`。
+- 0.4.0 发布（2026-12-28，`logs/v20261228195500.txt`）：版本/文档/示例/
+  docstring 同步新默认预设与 18 个扩展 run；release commit `16c5ac1` +
+  附注 tag `stab56` 推送 origin/gitlab；PyPI 0.4.0（sdist 1,599,274B sha
+  `b6038018…`，干净安装通过）与 RTD en/zh builds 37007311/37007312 均成功；
+  线上七页 0.4.0/HTTP200。

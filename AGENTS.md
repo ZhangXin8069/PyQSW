@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：`0.3.0` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（含图表与 LIME gauge 产生信息）；对外发布/上传必须获得用户明确授权（0.3.0 在本轮用户确认授权下发布，证据 `logs/v20261228151200.txt`）。
+- 当前状态：`0.4.0` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（17 表 26 图，含 18 个扩展 Legacy-MG run、图表与 LIME gauge 产生信息）；`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 MG 预设为通用 `default_mg`（dof=(12,20)、mg_grid=(4,4,4,4)、FGMRES+MR、mu_pre=0、mu_post=20、nv_tol=0.1、restart=5、coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4）；对外发布/上传必须获得用户明确授权（0.4.0 在本轮用户确认授权下发布，证据 `logs/v20261228195500.txt`）。
 
 ## 关键约定
 
@@ -311,3 +311,19 @@ git ls-files -s -- refer/git-rep
   mu_pre=0, mu_post=20`；工作簿新增 `13_Extended_MG_Scaling`（18 行，17 表
   26 图）与扩展图表；本地 113 tests OK（2 skipped）；远程库/源码未改
   sha `3eca94ab…`/`9a6dd30c…`；日志/AGENTS/README/docs/skills 同步。
+
+- 0.4.0 发布验证（2026-12-28，`logs/v20261228195500.txt`）：版本同步
+  0.3.0→0.4.0（pyproject/__init__/Sphinx conf/overview/install/README/docs）；
+  README、supplement 0.4.0 发行说明、core 参数表与 quickstart 示例、
+  `_mrhs.py` docstring 同步新 `default_mg` 预设与扩展实测；release commit
+  `16c5ac1a8d322af33073eb27c967f325e858fc6e` + 附注 tag `stab56` 推送
+  origin/gitlab，GitHub 镜像 main=16c5ac1 HTTP 200；PyPI 0.4.0 上传成功
+  （auto-mode 首次拦截，经 AskUserQuestion 用户明确选择 “Publish 0.4.0 to
+  PyPI (Recommended)” 后上传），sdist 1,599,274 B sha256
+  `b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f`、
+  228 members、twine check PASSED，PyPI JSON size/sha 一致，source/target
+  干净安装 0.4.0 与 `inspect.signature(pyqsw.mrhs.give)` 新默认预设验证通过；
+  RTD en build 37007311 / zh build 37007312 finished success at 16c5ac1，
+  中英文七页共 14 页 HTTP 200、标题 0.4.0、synchronization 404；本地 113
+  tests OK（2 skipped）、Sphinx -W 双语、form/data/diff/large-file 全通过；
+  收尾日志及状态同步提交另打附注标签 `stab57`（follow stab56）推送。

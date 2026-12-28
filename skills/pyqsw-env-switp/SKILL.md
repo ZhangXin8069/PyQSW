@@ -1214,3 +1214,26 @@ metadata:
   `logs/v20261228192500.txt`；`data/tmp/run_ext_mg.sh` runner（sha `80274fbc…`）
   与生成脚本在本地忽略目录。远程生产库/源码未改：源码 sha `9a6dd30c…`，库
   1,614,911B sha `3eca94ab…`；本地完整套件 113 tests OK（2 skipped）。
+
+- **2026-12-28 PyQSW 0.4.0 发布（`logs/v20261228195500.txt`）**：版本
+  0.3.0→0.4.0（`pyproject.toml`、`pyqsw/__init__.py`、`docs/{en,zh}/conf.py`、
+  `docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`、`README*.md`）；
+  `docs/{en,zh}/supplement.md` 新增 0.4.0 发行说明，`core.md` 参数表/示例、
+  `quickstart.md` 预设注释与 `coarse_tol_factor=1e9`、`pyqsw/_mrhs.py`
+  docstring 同步新 `default_mg` 预设与扩展实测。Release commit
+  `16c5ac1a8d322af33073eb27c967f325e858fc6e` + 附注 tag `stab56`（tag
+  对象 `dd96d314ffc08c32fa0def0f5d0ee520bec2e75a`，follow stab55）推送
+  origin/gitlab；GitHub 镜像 main=16c5ac1 HTTP 200；tag-chain PASS 58
+  managed tags。PyPI 0.4.0 上传成功（auto-mode 首次拦截，要求明确命名
+  PyPI+版本，经 `AskUserQuestion` 用户选择“Publish 0.4.0 to PyPI
+  (Recommended)”后上传）；sdist `dist/pyqsw-0.4.0.tar.gz` 1,599,274B
+  sha256 `b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f`，
+  228 members、twine check PASSED；PyPI JSON size/sha 匹配；`pip install
+  --no-deps --no-cache-dir --index-url https://pypi.org/simple --target
+  data/tmp/pyqsw-pypi-check-040 pyqsw==0.4.0` 干净安装成功，`--version`/
+  `--json` 0.4.0，`inspect.signature(pyqsw.mrhs.give)` 新默认预设验证通过。
+  RTD en build 37007311 / zh build 37007312 finished/success at 16c5ac1；
+  线上 en/zh latest 标题 0.4.0，七页共 14 页 HTTP 200、synchronization 404。
+  本地 113 tests OK（2 skipped）、Sphinx -W 双语、form/data/diff/large-file
+  审计全部通过；收尾日志/状态提交另打附注标签 `stab57`（follow stab56）
+  推送。
