@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：`0.4.0` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（17 表 26 图，含 18 个扩展 Legacy-MG run、图表与 LIME gauge 产生信息）；`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 MG 预设为通用 `default_mg`（dof=(12,20)、mg_grid=(4,4,4,4)、FGMRES+MR、mu_pre=0、mu_post=20、nv_tol=0.1、restart=5、coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4）；对外发布/上传必须获得用户明确授权（0.4.0 在本轮用户确认授权下发布，证据 `logs/v20261228195500.txt`）。
+- 当前状态：`0.4.1` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（17 表 26 图，含 18 个扩展 Legacy-MG run、图表与 LIME gauge 产生信息）；`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 MG 预设为 SW tune 得到的 qsw-mg 自身 `best_mg`（dof=(12,4)、mg_grid=(4,4,4,4)、FGMRES+MR、mu_pre=1、mu_post=28、nv_tol=0.1、restart=20、coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4；SW 生产另用 tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1）；`pyqsw.tools.tune` 使用 pyqsw.tune.v1/schema 与 pyqsw.solver.{profile,record}.csv；对外发布/上传必须获得用户明确授权（0.4.1 在本轮用户确认授权下发布，证据 `logs/v20261228212500.txt`）。
 
 ## 关键约定
 
@@ -297,33 +297,42 @@ git ls-files -s -- refer/git-rep
   （2 skipped）、Sphinx -W、form/data/diff、sdist/twine check 全通过；本收尾
   提交+附注标签 `stab50`（follow stab49）推送。
 
-- sw-qsw Legacy-MG 扩展实测与 `default_mg` 预设（2026-12-28，
-  `logs/v20261228192500.txt`）：18 个真实 SW 原生 run = {default_mg,best_mg} ×
-  {L24,L32,L48} × {24CG,48CG,96CG}（L24/L32 12 源 B8+4；L48 4 源 B4 临时折中），
-  E=20/block4^4/FGMRES+MR/tol5e-9/restart5/coarse8/tol1e-16/nv3/nv_tol0.1/
-  seed42/PYQSW_MG_FINE64=1；全部 st0/finite/conv1/max true_rel2.799e-9。L24
-  基本持平（best/default solve 0.982–1.021×）；L32 best/default solve
-  1.281–1.352×、prod1.217–1.274×；L48 solve1.254/1.278/1.384×（24/48/96CG）、
-  prod1.148–1.166×，default_mg（mu_post20）胜出。已将通用最优参数组设为
-  `pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设：
-  `dof=(12,20), mg_grid=(4,4,4,4), nv_tol=0.1, coarse_max_iter=8,
+- sw-qsw Legacy-MG 扩展实测与新的 `default_mg` 预设（2026-12-28，
+  `logs/v20261228192500.txt` / `logs/v20261228212000.txt`）：按用户更正，
+  `best_mg` 指 pyqsw 在 SW 环境 tune 得到的 qsw-mg 自身 best_mg
+  （E=4/dof(12,4)/block4^4/FGMRES+MR/mu_pre1/mu_post28/restart20/max_iter80/
+  tol5e-9/coarse8/tol1e-16/nv3/nv_tol0.1/seed42/PYQSW_MG_FINE64=1）。18 个真实
+  SW 原生 run = {default_mg,best_mg} × {L24,L32,L48} × {24CG,48CG,96CG}
+  （default_mg 为 PyQCU 风格 E20/block4^4/mu_pre0/mu_post20/restart5/max_iter500
+  基线；L24/L32 12 源 B8+4；L48 4 源 B4 临时折中，L48 24CG best B2+2 适配
+  restart20 内存）；全部 rank st=0/conv=1/finite，总体 max true_rel2.799e-9
+  （best 臂2.609e-9）。SW-tuned best_mg 在所有格点/CG 获胜：default/best solve
+  L24 1.247–1.357×、L32 1.720–1.950×、L48 1.010/1.632/1.251×（24/48/96CG；
+  L48 24CG prod1.306×）。已将通用 best_mg 参数组设为 `pyqsw.mrhs`/
+  `pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设：`dof=(12,4),
+  mg_grid=(4,4,4,4), nv_tol=0.1, restart=20, coarse_max_iter=8,
   coarse_tol=1e-16, coarse_tol_factor=1e9, outer="fgmres", smoother="mr",
-  mu_pre=0, mu_post=20`；工作簿新增 `13_Extended_MG_Scaling`（18 行，17 表
-  26 图）与扩展图表；本地 113 tests OK（2 skipped）；远程库/源码未改
-  sha `3eca94ab…`/`9a6dd30c…`；日志/AGENTS/README/docs/skills 同步。
+  mu_pre=1, mu_post=28, min_size=4`；工作簿 13_Extended_MG_Scaling 18 行更新；
+  `pyqsw.tools.tune` 命名/schema 修复为 `pyqsw.tune.v1`/`pyqsw.solver.*.csv`/
+  `pyqsw-tune.json`/`pyqsw_version`；`mrhs.tune_solver` 改用 SW 编码、前置
+  `fgmres-mu28-pre1`（12 臂）、多 rank MPI-MAX/集体验收/rank0 缓存；
+  `_mpi_compat` SW fallback Allreduce 死锁修复；本地 115 tests OK（2 skipped），
+  tune 契约 31 passed；远程库/源码未改 sha `3eca94ab…`/`9a6dd30c…`。
 
-- 0.4.0 发布验证（2026-12-28，`logs/v20261228195500.txt`）：版本同步
-  0.3.0→0.4.0（pyproject/__init__/Sphinx conf/overview/install/README/docs）；
-  README、supplement 0.4.0 发行说明、core 参数表与 quickstart 示例、
-  `_mrhs.py` docstring 同步新 `default_mg` 预设与扩展实测；release commit
-  `16c5ac1a8d322af33073eb27c967f325e858fc6e` + 附注 tag `stab56` 推送
-  origin/gitlab，GitHub 镜像 main=16c5ac1 HTTP 200；PyPI 0.4.0 上传成功
-  （auto-mode 首次拦截，经 AskUserQuestion 用户明确选择 “Publish 0.4.0 to
-  PyPI (Recommended)” 后上传），sdist 1,599,274 B sha256
-  `b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f`、
-  228 members、twine check PASSED，PyPI JSON size/sha 一致，source/target
-  干净安装 0.4.0 与 `inspect.signature(pyqsw.mrhs.give)` 新默认预设验证通过；
-  RTD en build 37007311 / zh build 37007312 finished success at 16c5ac1，
-  中英文七页共 14 页 HTTP 200、标题 0.4.0、synchronization 404；本地 113
-  tests OK（2 skipped）、Sphinx -W 双语、form/data/diff/large-file 全通过；
-  收尾日志及状态同步提交另打附注标签 `stab57`（follow stab56）推送。
+- 0.4.0 发布（2026-12-28，`logs/v20261228195500.txt`）：曾以 PyQCU 风格
+  default_mg 作为默认预设发布；该默认预设已被 0.4.1 修正（见
+  `logs/v20261228212500.txt`），0.4.0 保留为历史发布记录。
+
+- 0.4.1 发布验证（2026-12-28，`logs/v20261228212500.txt`）：修正默认预设为
+  SW-tuned best_mg，扩展重测与 tune 修复同步；release commit
+  `c9334c6e74f398715a16731f44efc28c3c6be5bf` + 附注 tag `stab58` 推送
+  origin/gitlab，GitHub 镜像 main=c9334c6 HTTP 200；PyPI 0.4.1 上传成功
+  （auto-mode 经 AskUserQuestion 用户明确选择 “Publish 0.4.1 to PyPI
+  (Recommended)”），sdist 1,600,224 B sha256
+  `7d3d385d0ae135bc567eaf540a55146dac6c2cabf91e60a00da226ee20ef2707`、
+  228 members、twine check PASSED，PyPI JSON size/sha 一致；干净安装 0.4.1
+  与签名/默认预设/tune 命名验证通过；RTD en build 37009305 / zh build 37009306
+  finished success at c9334c6，中英文七页共 14 页 HTTP 200、标题 0.4.1、
+  synchronization 404；本地 115 tests OK（2 skipped）、Sphinx -W 双语、
+  form/data/diff/large-file 全通过；收尾日志及状态同步提交另打附注标签
+  `stab59`（follow stab58）推送。

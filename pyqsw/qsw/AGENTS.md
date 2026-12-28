@@ -864,35 +864,29 @@
   docs/en|zh 重写为 PyQCU 七页 RTD 结构（删除 synchronization.md）；版本
   0.3.0；最终工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`。
 
-## 2026-12-28 sw-qsw Legacy-MG 扩展实测与 default_mg 预设
+## 2026-12-28 sw-qsw Legacy-MG 扩展实测与 default_mg 预设（SW-tuned best_mg 更正）
 
+- 按用户更正，`best_mg` 指 SW tune 得到的 qsw-mg 自身 best_mg：E=4/dof(12,4)、
+  mg_grid=(4,4,4,4)、outer=fgmres、smoother=mr、mu_pre=1、mu_post=28、
+  nv_iters=3、nv_tol=0.1、restart=20、max_iter=80、tol=5e-9、
+  coarse_max_iter=8、coarse_tol=1e-16、seed=42、PYQSW_MG_FINE64=1。
 - 18 个真实 SW 扩展 run：{default_mg, best_mg} × {L24,L32,L48} ×
-  {24CG,48CG,96CG}；point 源（L24/L32 12 源 B8+4；L48 4 源 B4 临时折中以适配
-  配额），E=20/block4^4/FGMRES+MR/tol5e-9/restart5/max_iter500/coarse8/
-  tol1e-16/nv3/nv_tol0.1/seed42/PYQSW_MG_FINE64=1；`default_mg`=mu_pre0/
-  mu_post20，`best_mg`=mu_pre0/mu_post16(L24)/8(L32)/6(L48)。全部 st=0/conv1/
-  finite/true_rel max≤2.799e-9；详见 `logs/v20261228192500.txt` 与工作簿
-  `13_Extended_MG_Scaling`（18 行，总计 17 表/26 图）。
-- 汇总（solve/prod_total 秒；best/default solve 比）：L24 24CG 94.603/149.557 vs
-  93.329/146.785（0.987×）、48CG 48.291/83.539 vs 47.417/84.271（0.982×）、
-  96CG 27.294/51.570 vs 27.869/52.055（1.021×）；L32 24CG 440.934/576.710 vs
-  572.214/706.277（1.298×）、48CG 262.460/339.700 vs 336.289/413.282（1.281×）、
-  96CG 159.726/204.330 vs 215.992/260.331（1.352×）；L48 24CG 1056.753/
-  1642.127 vs 1324.782/1908.315（1.254×）、48CG 385.932/722.626 vs 493.399/
-  829.322（1.278×）、96CG 153.523/363.716 vs 212.455/424.049（1.384×）。L24
-  基本持平；L32/L48 上 default_mg（mu_post=20）更快。
-- 新 `default_mg` 预设已应用到 `pyqsw/qsw/mrhs.py` 与 `pyqsw/_mrhs.py`
-  的 `give` 默认签名（qsw/torch 两后端共同）：`dof=(12,20),
-  mg_grid=(4,4,4,4), nv_iters=3, nv_tol=0.1, restart=5, coarse_max_iter=8,
-  coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4, outer="fgmres",
-  smoother="mr", mu_pre=0, mu_post=20`（默认 solver/levels 为 Legacy-MG
-  levels=2）。Torch mixed 独立路径取消 outer='bicgstab' 硬限制以对齐上游并
-  兼容新默认；兼容回归测试显式传入 legacy/new 配置验证上游数值对等；新增
-  `test_mrhs_default_mg_preset_both_facades`。本地完整套件 113 tests OK
-  （2 skipped）；远程源码/库未改：源码 sha `9a6dd30c…`，库 1,614,911B sha
-  `3eca94ab…`。
-- 0.4.0 发布（2026-12-28，`logs/v20261228195500.txt`）：版本/文档/示例/
-  docstring 同步新默认预设与 18 个扩展 run；release commit `16c5ac1` +
-  附注 tag `stab56` 推送 origin/gitlab；PyPI 0.4.0（sdist 1,599,274B sha
-  `b6038018…`，干净安装通过）与 RTD en/zh builds 37007311/37007312 均成功；
-  线上七页 0.4.0/HTTP200。
+  {24CG,48CG,96CG}；default_mg 为 PyQCU 风格 E=20/block4^4/mu_pre0/mu_post20/
+  restart5/max_iter500 基线；L24/L32 12 源 B8+4；L48 4 源 B4 临时折中（L48
+  24CG best_mg 以同配置 B2+2 适配 restart20 主机内存）。全部 rank st=0/conv1/
+  finite，总体 max true_rel2.799e-9（best 臂2.609e-9）；详见
+  `logs/v20261228212000.txt` 与工作簿 `13_Extended_MG_Scaling`（18 行，17 表
+  26 图）。
+- 结果（default/best solve）：L24 24/48/96CG 1.349/1.357/1.247×；L32
+  1.720/1.878/1.950×；L48 1.010/1.632/1.251×（24CG prod1.306×）。SW-tuned
+  best_mg 全部胜出。
+- 新 `default_mg` 预设已应用到 `pyqsw/qsw/mrhs.py` 与 `pyqsw/_mrhs.py`：
+  `dof=(12,4), mg_grid=(4,4,4,4), nv_iters=3, nv_tol=0.1, restart=20,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4,
+  outer="fgmres", smoother="mr", mu_pre=1, mu_post=28`。Torch mixed 路径保持
+  上游兼容；兼容回归测试更新。tune 修复：`tune_solver` 使用
+  `_qsw_legacy_mg_outer_words`、前置 `fgmres-mu28-pre1` 共12臂、多 rank
+  MPI-MAX/集体验收/rank0 缓存；`_mpi_compat` fallback Allreduce 死锁修复。
+  SW 单 rank/2 rank tune 实机 PASS；本地 115 tests OK（2 skipped）；远程
+  源码/库未改 sha `9a6dd30c…`/`1,614,911B 3eca94ab…`；0.4.1 已发布 PyPI/RTD
+  （`logs/v20261228212500.txt`）。

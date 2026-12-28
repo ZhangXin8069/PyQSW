@@ -574,3 +574,49 @@
 - 同步：`AGENTS.md`、`pyqsw/qsw/AGENTS.md`、`skills/pyqsw-env-switp/SKILL.md`、
   `references/environment-facts.md`、`logs/AGENTS.md`、本任务书更新发布
   证据；收尾日志/状态提交另打附注标签 `stab57`（follow stab56）推送。
+
+## 14. SW-tuned best_mg 扩展重测与 pyqsw tune 检验/修复（2026-12-28，`logs/v20261228212000.txt`）
+
+- 用户更正：“这里的‘best_mg’是指pyqsw在sw环境下tune得到的qsw-mg自身的
+  ‘best_mg’!”并补充“顺势检验pyqsw的tune功能,如果有问题则当场修复”。据此
+  确认 qsw-mg 自身 SW-tuned best_mg = E=4/dof(12,4)/block4^4/FGMRES+MR/
+  mu_pre=1/mu_post=28/restart=20/max_iter=80/tol=5e-9/coarse_max_iter=8/
+  coarse_tol=1e-16/nv_iters=3/nv_tol=0.1/seed=42/PYQSW_MG_FINE64=1。
+- 重跑 9 个 best_mg run（L24/L32/L48 × 24/48/96CG；L24/L32 12 源 B8+4；
+  L48 4 源 B4，L48 24CG best B2+2 以适配 restart=20 主机内存）：
+  全部 rank st=0/conv=1/finite；best 臂 max true_rel2.609e-9。default/best
+  solve：L24 1.349/1.357/1.247×，L32 1.720/1.878/1.950×，L48
+  1.010/1.632/1.251×（24/CG；L48 24CG prod1.306×）。SW-tuned best_mg 全部胜出。
+- 新默认预设：`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 `dof=(12,4),
+  mg_grid=(4,4,4,4), nv_iters=3, nv_tol=0.1, restart=20, coarse_max_iter=8,
+  coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4, outer="fgmres",
+  smoother="mr", mu_pre=1, mu_post=28`；工作簿13_Extended_MG_Scaling更新
+  SW-tuned best_mg 9行（17表26图）；版本同步0.4.1。
+- tune 修复：pyqsw.tools.tune 改pyqsw.tune.v1 schema/pyqsw.solver.*.csv/
+  pyqsw-tune.json/~/.cache/pyqsw/tune.json/pyqsw_version（env保持PYQCU_*）；
+  solver_tune schema同步；mrhs.tune_solver 改用_qsw_legacy_mg_outer_words、
+  前置fgmres-mu28-pre1共12臂、多rank Barrier+MPI-MAX计时+MPI-MIN验收+
+  仅rank0缓存；修复_mpi_compat SW fallback Allreduce集体死锁（移除rank0
+  分支内多余barrier；2-rank Jobs12121785/12122311挂起后bkill，Job12122160
+  直接solve对照PASS）。SW实机：单rank Job12121349 best=fgmres-mu35/
+  samples12/total6.135s/cache hit/应用run finite；2rank Job12122425 两rank
+  同best=fgmres-mu20/samples12/total6.55s/cache hit/应用run finite一致。
+  本地115 tests OK（2 skipped）、tune/solver_tune适配契约31 passed。
+
+## 15. PyQSW 0.4.1 发布（2026-12-28，`logs/v20261228212500.txt`）
+
+- 用户澄清 best_mg 与 tune 检验后，版本 0.4.0→0.4.1；release commit
+  `c9334c6e74f398715a16731f44efc28c3c6be5bf` + 附注标签 stab58（follow
+  stab57，tag 对象 40a679e1682c0dc2e8a394076323972d16e56103）推送
+  origin/gitlab；GitHub镜像main=c9334c6 HTTP200；tag-chain PASS 60 tags。
+- PyPI 0.4.1 上传成功（auto-mode 经 AskUserQuestion 用户明确选择“Publish
+  0.4.1 to PyPI (Recommended)”）；sdist dist/pyqsw-0.4.1.tar.gz 1,600,224B
+  sha256 7d3d385d0ae135bc567eaf540a55146dac6c2cabf91e60a00da226ee20ef2707、
+  228 members、twine check PASSED；PyPI JSON size/sha 一致；干净安装 0.4.1
+  通过（首次 simple 索引等待重试一次），--version/--json 0.4.1，签名默认值
+  dof(12,4)/mg_grid4^4/mu_pre1/mu_post28/restart20/nv_tol0.1/coarse8/tol1e-16/
+  factor1e9/min_size4 与 tune 常量 pyqsw.tune.v1/pyqsw.solver.*.csv 验证通过。
+- RTD en build 37009305 / zh build 37009306 finished success at c9334c6；
+  线上中英文七页14页 HTTP200 标题0.4.1、synchronization 404；docs/skills/
+  AGENTS/工作簿/日志同步；0.4.0 已被 0.4.1 修正。收尾日志/状态提交另打附注
+  标签 stab59（follow stab58）推送。

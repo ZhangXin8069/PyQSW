@@ -3656,65 +3656,72 @@
   Job12102908 (lam6.665573843532e-02/res5.146e-6/400it/401mv total167.383s,
   eigen npy5308544B).
 
-- Extended sw-qsw Legacy-MG scaling and new default_mg preset (2026-12-28,
-  logs/v20261228192500.txt): 18 real SW native runs = {default_mg,best_mg} x
-  {L24,L32,L48} x {24CG,48CG,96CG}, point sources (L24/L32 12 sources B8+4;
-  L48 4 sources B4 temporary compromise to fit quota, aligned with PyQCU
-  stab88 L48 QCU source_count=4), E=20, block4^4, FGMRES+MR, tol5e-9,
-  restart5, max_iter500, coarse_max_iter8, coarse_tol1e-16, nv_iters3,
-  nv_tol0.1, seed42, PYQSW_MG_FINE64=1.  default_mg: mu_pre0/mu_post20;
-  best_mg: mu_pre0/mu_post16 (L24), 8 (L32), 6 (L48).  All st=0, conv=1,
-  finite, true_rel max<=2.799e-9.  Results: L24 near tie (best/default solve
-  0.982-1.021x); L32 default clearly faster (best/default solve 1.281-1.352x,
-  prod 1.217-1.274x); L48 default faster (solve best/default 1.254x/1.278x/
-  1.384x at 24/48/96CG; prod 1.148-1.166x; L48 4-source).  Cross-lattice
-  general best is therefore the default_mg parameter set
-  (mu_pre0/mu_post20/E20/block4^4/FGMRES+MR/restart5/coarse8/tol1e-16/nv3/
-  nv_tol0.1), now the new default MG preset for both `pyqsw.mrhs` and
-  `pyqsw.qsw.mrhs` (qsw/torch): dof=(12,20), mg_grid=(4,4,4,4), nv_tol=0.1,
-  restart=5, coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9,
-  outer="fgmres", smoother="mr", mu_pre=0, mu_post=20 (default solver/levels
-  is Legacy-MG levels=2).  Caveats: SW wide Legacy-MG requires
-  PYQSW_MG_FINE64=1 (PyQCU L48 fine64=0 cannot be matched exactly on this
-  path); SW grids/CG differ from PyQCU; L48 24CG best_mg Job12117144 took
-  ~34 min (solve_total1324.782s, per331.196s, check7.120s,
-  prod1908.315s, its[61,61,60,60], max_true_rel2.744e-9).  Workbook sheet
-  13_Extended_MG_Scaling has 18 rows and 6 new charts (17 sheets / 26 charts
-  total); local test suite 113 tests OK (2 skipped); remote production
-  library/source unchanged: source sha 9a6dd30c..., library 1,614,911 B sha
-  3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d.
-  Note: torch mixed standalone branch no longer rejects outer != bicgstab
-  so the new default outer="fgmres" matches upstream tolerance; upstream
-  parity test passes explicit legacy/new configs.
+- Corrected sw-qsw Legacy-MG scaling and SW-tuned default_mg preset
+  (2026-12-28, logs/v20261228212000.txt): user clarified that best_mg means
+  pyqsw's SW-tuned qsw-mg best_mg (E=4/dof(12,4), block4^4, FGMRES+MR,
+  mu_pre=1, mu_post=28, nv_iters=3, nv_tol=0.1, restart=20, max_iter=80,
+  tol=5e-9, coarse_max_iter=8, coarse_tol=1e-16, seed=42,
+  PYQSW_MG_FINE64=1), NOT PyQCU stab88 per-lattice best_mg.  18 real SW runs
+  at 24/48/96CG: default_mg baseline E20/block4^4/mu_pre0/mu_post20/restart5/
+  max_iter500 vs SW-tuned best_mg above; L24/L32 12 point sources B8+4, L48
+  4-source B4 temporary compromise (L48 24CG best_mg B2+2 because B4 at
+  restart=20 hit host-memory status2).  All ranks st=0/conv=1/finite, overall
+  max true_rel 2.799e-9 (best arm 2.609e-9).  default/best solve ratios:
+  L24 1.349/1.357/1.247x, L32 1.720/1.878/1.950x, L48 1.010/1.632/1.251x
+  (24/48/96CG; L48 24CG prod ratio 1.306x due lower E4 setup).  SW-tuned
+  best_mg wins all cells and becomes the new shared qsw/torch default_mg
+  preset: dof=(12,4), mg_grid=(4,4,4,4), outer=fgmres, smoother=mr,
+  mu_pre=1, mu_post=28, nv_iters=3, nv_tol=0.1, restart=20,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4
+  (SW production additionally tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1; L48
+  old production grid(6,1,1,8) needs per-axis coarse factors 4,4,4,2; extended
+  grids use 4^4).  Workbook 13_Extended_MG_Scaling has 18 updated rows
+  (17 sheets/26 charts).  Remote production C source/library unchanged
+  (9a6dd30c... / 1,614,911 B 3eca94ab...).
 
-- PyQSW 0.4.0 release (2026-12-28, logs/v20261228195500.txt): version bumped
-  0.3.0 -> 0.4.0 in pyproject.toml, pyqsw/__init__.py, docs/{en,zh}/conf.py,
-  docs/{en,zh}/overview.md, docs/{en,zh}/install.md, README/README.zh-CN;
-  docs supplement adds 0.4.0 release notes; core/quickstart examples and
-  pyqsw/_mrhs.py docstring document the new default_mg preset and extended
-  measurements.  Release commit 16c5ac1a8d322af33073eb27c967f325e858fc6e +
-  annotated tag stab56 (tag object dd96d314ffc08c32fa0def0f5d0ee520bec2e75a,
-  follow stab55) pushed origin/gitlab; GitHub mirror main=16c5ac1 HTTP 200;
-  tag-chain PASS 58 managed tags.  PyPI upload initially blocked by auto-mode
-  because the user's bare "发布" did not name PyPI/0.4.0; after AskUserQuestion
-  answer "Publish 0.4.0 to PyPI (Recommended)" upload succeeded:
-  dist/pyqsw-0.4.0.tar.gz 1,599,274 B sha256
-  b6038018526635d4c7946d5a03bb0f810bf4d653a41e709b0f4b0a59332cd83f,
-  228 tar members, twine check PASSED; PyPI JSON name=pyqsw version=0.4.0
-  requires_python >=3.9 requires_dist ['numpy>=1.20'] with matching size/sha.
-  Clean install command: pip install --no-deps --no-cache-dir --index-url
-  https://pypi.org/simple --target data/tmp/pyqsw-pypi-check-040 pyqsw==0.4.0
-  succeeded; PYTHONPATH=/abs/target python -m pyqsw --version -> pyqsw
-  0.4.0; inspect.signature(pyqsw.mrhs.give) defaults verified (dof=(12,20),
-  mg_grid=(4,4,4,4), outer=fgmres, smoother=mr, mu_pre=0, mu_post=20,
-  nv_iters=3, nv_tol=0.1, restart=5, coarse_max_iter=8, coarse_tol=1e-16,
-  coarse_tol_factor=1e9, min_size=4).  RTD English build 37007311 and Chinese
-  build 37007312 finished/success at 16c5ac1; live latest title
-  "PyQSW 0.4.0 documentation" / "0.4.0 文档", seven pages per language
-  (14 total) HTTP 200, synchronization.html 404.  RTD builds auto-trigger
-  from GitHub mirror commit; verify via public API
-  https://readthedocs.org/api/v3/projects/{pyqsw,pyqsw-zh}/builds/?limit=4.
-  Local 113 tests OK (2 skipped), Sphinx -W both languages, form/data/diff/
-  large-file gates passed.  Remote production C source/library unchanged
-  (source sha 9a6dd30c..., library 1,614,911 B sha 3eca94ab...).  Final
-  closure log commit/tag: stab57 (follow stab56).
+- pyqsw tune verification and fixes (2026-12-28, logs/v20261228212000.txt):
+  - pyqsw.tools.tune now uses schema pyqsw.tune.v1, sidecars
+    pyqsw.solver.profile.csv / pyqsw.solver.record.csv, default cache
+    $PYQCU_ROOT/data/tune/pyqsw-tune.json else ~/.cache/pyqsw/tune.json,
+    pyqsw_version column (env names remain PYQCU_TUNE*/PYQCU_ROOT for
+    compatibility); tools.solver_tune schema pyqsw.tune.v1; adapted tune and
+    solver_tune contract tests 31 passed.
+  - mrhs.tune_solver uses _qsw_legacy_mg_outer_words (fixes raw encoding bug
+    where bicgstab-mu0 mapped to FGMRES/post20 duplicate), prepends SW-tuned
+    fgmres-mu28-pre1 (12 arms total), consolidates timing with MPI-MAX,
+    collective MPI-MIN acceptance, rank0-only TuneCache/profile/record writes.
+  - pyqsw._mpi_compat SW fallback _Comm.Allreduce deadlock fixed: removed an
+    asymmetric collective _barrier() inside the rank==0 branch (other ranks
+    were polling the sum file); two pre-fix 2-rank jobs Job12121785/12122311
+    hung and were bkill'd.  Added local regression
+    test_mpi_compat_sw_fallback_allreduce_is_collective.
+  - SW single-rank tune Job12121349 (L8, new default preset): init1.544s,
+    searched=True/cached=False/samples=12/total6.135s, best=fgmres-mu35
+    config {outer:fgmres,mu_post:35,mu_pre:0}, 10 ok + mu0/bicgstab
+    fail-closed error status1, cache schema pyqsw.tune.v1 rows1 profile/record
+    true record_rows12, second call cached=True/searched=False dt0.0063s,
+    applied winner run its1/rel4.533e-5/convTrue/finite.
+  - SW 2-rank tune Job12122425 (L8 grid(2,1,1,1)): both ranks init1.23s,
+    samples=12, same best=fgmres-mu20 seconds0.2672, cache/profile/record
+    record_rows12 consistent, second call both cached=True/searched=False
+    dt~0.007s, applied winner run both ranks its2/rel1.500032e-5/convTrue/
+    finite, total6.728s.  Direct 2-rank solve Job12122160 its2/rel1.231e-6
+    convTrue/finite total1.467s confirmed native MG fine.
+  - Local full suite 115 tests OK (2 skipped); tune contract tests 31 passed.
+  - pyqsw 0.4.1 release (logs/v20261228212500.txt): version bumped 0.4.0 ->
+    0.4.1; release commit c9334c6e74f398715a16731f44efc28c3c6be5bf + annotated
+    tag stab58 (object 40a679e1682c0dc2e8a394076323972d16e56103, follow
+    stab57) pushed origin/gitlab; GitHub main c9334c6 HTTP 200; tag-chain PASS
+    60 managed tags.  PyPI upload after AskUserQuestion answer "Publish 0.4.1 to
+    PyPI (Recommended)": dist/pyqsw-0.4.1.tar.gz 1,600,224 B sha256
+    7d3d385d0ae135bc567eaf540a55146dac6c2cabf91e60a00da226ee20ef2707, 228
+    tar members, twine check PASSED, PyPI JSON size/sha match.  Clean install
+    data/tmp/pyqsw-pypi-check-041 pyqsw==0.4.1 succeeded (one simple-index
+    retry); --version/--json 0.4.1; signature defaults verified
+    dof=(12,4)/mg_grid=(4,4,4,4)/mu_pre=1/mu_post=28/nv_tol=0.1/restart=20/
+    coarse_max_iter=8/coarse_tol=1e-16/coarse_tol_factor=1e9/min_size=4/
+    outer=fgmres/smoother=mr; tune constants verified.  RTD en build 37009305
+    / zh build 37009306 finished success at c9334c6; live latest title 0.4.1,
+    14 pages HTTP 200, synchronization 404.  Final closure log commit/tag:
+    stab59 (follow stab58).  Note: 0.4.0 remains on PyPI but is superseded by
+    0.4.1 (wrong default preset in 0.4.0).

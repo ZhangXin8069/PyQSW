@@ -1,0 +1,130 @@
+# 2026-12-28 PyQSW 0.4.1 发布验证（SW-tuned best_mg 预设更正与 tune 修复）
+
+状态：全部完成。按用户更正，“best_mg”指 pyqsw 在 SW 环境 tune 得到的
+qsw-mg 自身 best_mg（E=4/block4^4/FGMRES+MR/mu_pre=1/mu_post=28/restart=20/
+max_iter=80/tol=5e-9/coarse_max_iter=8/coarse_tol=1e-16/nv3/nv_tol=0.1/
+seed=42/PYQSW_MG_FINE64=1），而非 PyQCU stab88 的 per-lattice best_mg。
+已重跑 9 个 best_mg run（L24/L32/L48 × 24/48/96CG）并将该通用参数组设为
+`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设；同步检验并
+修复 pyqsw tune 功能（含 SW 单 rank/2 rank 实机）；版本 0.4.1 发布到 PyPI
+与双语 Read the Docs。
+
+## 1. 扩展实测修正与默认预设
+
+- 详见 `logs/v20261228212000.txt` 与工作簿 `13_Extended_MG_Scaling`（18 行，
+  17 表 26 图）。两臂统一 FGMRES+MR、tol=5e-9、coarse_max_iter=8、
+  coarse_tol=1e-16、nv_iters=3、nv_tol=0.1、seed=42、PYQSW_MG_FINE64=1；
+  L24/L32 12 源 point B8+4；L48 4 源 B4 临时折中（L48 24CG best_mg 因
+  restart=20 时 B4 host memory status2 改同配置 B2+2）。
+  - `default_mg` 臂（PyQCU 风格基线）：E=20/dof=(12,20)、block 4^4、
+    mu_pre=0、mu_post=20、restart=5、max_iter=500。
+  - `best_mg` 臂（SW-tuned qsw-mg best_mg）：E=4/dof=(12,4)、block 4^4、
+    mu_pre=1、mu_post=28、restart=20、max_iter=80。
+- 全部 18 run 所有 rank st=0/conv=1/finite，总体最大独立真残差 2.799e-9，
+  best_mg 臂最大 2.609e-9。SW-tuned best_mg 在所有格点/CG 获胜：
+  default/best solve = L24 24CG 94.603/70.140 (1.349×)、48CG 48.291/35.584
+  (1.357×)、96CG 27.294/21.881 (1.247×)；L32 24CG 440.934/256.398 (1.720×)、
+  48CG 262.460/139.743 (1.878×)、96CG 159.726/81.909 (1.950×)；L48 24CG
+  1056.753/1046.365 (1.010× solve；prod 1642.127/1256.913=1.306×，E=4 setup
+  更低)、48CG 385.932/236.548 (1.632×；prod 2.002×)、96CG 153.523/122.726
+  (1.251×；prod 1.891×)。
+- 新 `default_mg` 预设（qsw/torch 共同默认）：`dof=(12,4)`、`mg_grid=(4,4,4,4)`、
+  `nv_iters=3`、`nv_tol=0.1`、`restart=20`、`coarse_max_iter=8`、
+  `coarse_tol=1e-16`、`coarse_tol_factor=1e9`、`min_size=4`、`outer="fgmres"`、
+  `smoother="mr"`、`mu_pre=1`、`mu_post=28`（默认 solver/levels 为 Legacy-MG
+  levels=2）；SW 生产另用 tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1；L48 旧
+  production grid(6,1,1,8) 需 per-axis coarse factors 4,4,4,2，扩展网格用 4^4。
+
+## 2. pyqsw tune 功能检验与修复
+
+- 修复 `pyqsw.tools.tune` pyqcu 残留命名：schema `pyqsw.tune.v1`、边车
+  `pyqsw.solver.profile.csv` / `pyqsw.solver.record.csv`、默认缓存
+  `$PYQCU_ROOT/data/tune/pyqsw-tune.json` / `~/.cache/pyqsw/tune.json`、
+  `pyqsw_version` 列；`pyqsw.tools.solver_tune` schema 同步；环境变量名保持
+  PyQCU 兼容（`PYQCU_TUNE*`/`PYQCU_ROOT`）。适配 tune/solver_tune 契约测试
+  31 passed。
+- 修复 `mrhs.tune_solver`：
+  - 统一使用 `_qsw_legacy_mg_outer_words` 编码 SW Legacy-MG outer mode 与
+    mu_pre 字（原手写 raw 把 bicgstab-mu0 映射为 FGMRES/post20，与
+    fgmres-mu20 重复）；
+  - 前置 SW-tuned `fgmres-mu28-pre1` 候选（共 12 臂 = 1 SW + 11 上游臂）；
+  - 多 rank：Barrier + MPI-MAX 计时汇总 + 验收 MPI-MIN 集体一致 + 仅 rank0
+    写 TuneCache/profile/record；winner 各 rank 一致。
+- 修复 `pyqsw._mpi_compat` SW fallback `_Comm.Allreduce` 死锁：原 rank0 在
+  `if rank==0` 分支内调用 collective `_barrier()`，其他 rank 在轮询 sum 文件，
+  导致 2-rank Allreduce/tune 挂起（实测 Job12121785/12122311 挂起后 bkill）；
+  移除该非对称 barrier，新增本地回归
+  `test_mpi_compat_sw_fallback_allreduce_is_collective`。
+- SW 实机验证（SWPyTorch + PYQSW_MG_FINE64=1）：
+  - 单 rank Job12121349（L8 1-rank，新 default preset）：init1.544s、
+    searched=True/cached=False/samples=12/total6.135s；best=`fgmres-mu35`
+    config `{outer:fgmres,mu_post:35,mu_pre:0}` seconds0.1815；10 臂 ok，
+    `fgmres-mu0`/`bicgstab` 因未收敛 status1 fail-closed 记为 error；cache
+    schema pyqsw.tune.v1/rows1/profile+record true/record_rows12；二次调用
+    cached=True/searched=False/dt0.0063s；winner 应用后 m.run() its1/
+    rel4.533e-5/convTrue/finite。
+  - 2 rank Job12122425（L8 grid(2,1,1,1)）：修复后两 rank 同 best=
+    `fgmres-mu20` config `{outer:fgmres,mu_post:20,mu_pre:0}` seconds0.2672、
+    searched=True/samples=12/total6.55s；10 ok/2 error（mu0/bicgstab
+    fail-closed）；cache schema/rows/record_rows12 一致；二次调用两 rank 均
+    cached=True/searched=False（dt~0.007s）；应用 winner 后两 rank m.run()
+    its2/rel1.500032e-5/convTrue/finite 一致；total6.728s。
+  - 2 rank 直接 solve 对照 Job12122160：its2/rel1.231052e-6/convTrue/finite，
+    total1.467s；证明修复前死锁在 fallback Allreduce 而非 native MG。
+
+## 3. 版本与文档/工作簿同步
+
+- 版本 0.4.0→0.4.1：`pyproject.toml`、`pyqsw/__init__.py`、
+  `docs/{en,zh}/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`、
+  `README*.md`；工作簿 00_README package=pyqsw 0.4.1，13_Extended_MG_Scaling
+  更新 SW-tuned best_mg 9 行；README/overview/core/quickstart/supplement/
+  auxiliary（自动调优章节）同步；`pyqsw/qsw/mrhs.py`/`_mrhs.py` 默认签名与
+  docstring、`tune_solver` docstring 同步；AGENTS/skills/taskbook/logs 更新。
+- 远程生产 C 源码/库未改：源码 sha
+  `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`；
+  远程库 1,614,911 B sha
+  `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`。
+
+## 4. 发布前验证
+
+- 本地完整套件：**Ran 115 tests, OK (skipped=2)**；新增
+  `test_mrhs_default_mg_preset_both_facades`（更新为 SW-tuned 预设）、
+  `test_mrhs_tune_solver_sw_encoding_and_cache_contract`、
+  `test_mpi_compat_sw_fallback_allreduce_is_collective`；tune/solver_tune
+  适配契约 31 passed；默认预设本地 Torch 4x4x4x8 smoke finite。
+- `python3 -m pyqsw --version` → `pyqsw 0.4.1`；`sphinx-build -W` 英/中均
+  rc=0；`git diff --check`、`form-audit.sh --strict`（2 技能/10 豁免）、
+  `form-data-tracking-check --quiet`、`form-large-files-check` 全通过。
+- sdist：`dist/pyqsw-0.4.1.tar.gz` 1,600,224 B，sha256
+  `7d3d385d0ae135bc567eaf540a55146dac6c2cabf91e60a00da226ee20ef2707`，
+  228 tar 成员，无 docs/logs/refer/skills/testing/.so/.o；`twine check` PASSED。
+
+## 5. Git 与发布验证
+
+- Release 提交 `c9334c6e74f398715a16731f44efc28c3c6be5bf`
+  “fix: adopt SW-tuned qsw-mg best_mg preset and fix SW tune path”；附注标签
+  `stab58`（tag 对象 `40a679e1682c0dc2e8a394076323972d16e56103`，follow
+  stab57）已推送 origin/gitlab；GitHub 镜像 main=c9334c6 HTTP 200；
+  `tag-chain.sh --check` PASS（60 managed tags）。
+- PyPI 0.4.1：经 `AskUserQuestion` 用户明确选择 “Publish 0.4.1 to PyPI
+  (Recommended)” 后执行 `twine upload --non-interactive
+  dist/pyqsw-0.4.1.tar.gz` 成功（`https://pypi.org/project/pyqsw/0.4.1/`）。
+  PyPI JSON：name=pyqsw/version=0.4.1/requires-python>=3.9/requires-dist
+  ['numpy>=1.20']；sdist size 1,600,224 / sha256 与本地一致。干净安装：
+  `pip install --no-deps --no-cache-dir --index-url https://pypi.org/simple
+  --target data/tmp/pyqsw-pypi-check-041 pyqsw==0.4.1` 成功（首次 simple
+  索引导入需等待重试一次）；`--version`/`--json` 0.4.1；`inspect.signature(
+  pyqsw.mrhs.give)` 验证 dof=(12,4)、mg_grid=(4,4,4,4)、outer=fgmres、
+  smoother=mr、mu_pre=1、mu_post=28、nv_iters=3、nv_tol=0.1、restart=20、
+  coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4；
+  `pyqsw.tools.tune` 常量验证 `pyqsw.solver.profile.csv`/
+  `pyqsw.solver.record.csv`/`pyqsw.tune.v1`。
+- Read the Docs：英文 `pyqsw` build **37009305**、中文 `pyqsw-zh` build
+  **37009306** 均 finished/success at `c9334c6`；线上 latest 标题
+  `PyQSW 0.4.1 documentation` / `PyQSW（中文文档） 0.4.1 文档`；七页
+  acknowledgements/overview/quickstart/core/auxiliary/install/supplement
+  中英文共 14 页 HTTP 200；synchronization.html 404。
+- SW 队列已清空（含修复前挂起作业已 bkill/退出）；本地 screen `1997.sw`、
+  `75946.sw` 保持 Attached；监控器按用户指令保持暂停；子库 pins 未变
+  （PyQCU 404fc2d9…、PyQCD 69aa7d9e…；PyQCD 既有工作树修改未触碰）。
+- 本发布日志/状态收尾提交另打附注标签 `stab59`（follow stab58）推送。
