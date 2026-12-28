@@ -50,7 +50,12 @@ CUDA/KUPL 与 DCU/NPU 后端为 **N/A**，按 fail-closed 处理。
   独立 Clover BiCGStab（`solver="bicgstab"`、`levels=1`），支持共享 setup
   多右端、c128/c64 混合精度（`mixed_precision=True` 或
   `PYQSW_MG_FINE64=1`；原生 Legacy-MG 要求 complex128 输入且混合 MG 为
-  `levels=2`）以及融合多右端批量/tile。
+  `levels=2`）以及融合多右端批量/tile。默认 MG 预设（`default_mg`，
+  `qsw` 与 `torch` 后端共同使用）采用跨格点通用最优设置：
+  `levels=2, dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres",
+  smoother="mr", mu_pre=0, mu_post=20, nv_iters=3, nv_tol=0.1, restart=5,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9`，来自真实
+  `default_mg`/`best_mg` × 24CG/48CG/96CG 实测。
 - `pyqsw.matvec`：完整 Wilson-Clover dslash；`pyqsw.laplace_matvec`：三维
   规范协变 Laplacian；`pyqsw.laplace_eigen`：多批 Laplacian 本征对；
   `pyqsw.stout_smear`：多规范场 stout smearing；`pyqsw.gauss_gauge`：原生与
@@ -93,6 +98,32 @@ L48 生产使用 48CG/96CG 网格（8/16 节点×6CG）；192CG 请求（32 节�
 条目与 LIME 规范场元数据归档在源码仓库 `logs/` 与
 `docs/PyQSW_final_measurements_20261228.xlsx` 最终实测工作簿中；比较运行以
 前者与工作簿为准。
+
+### 扩展 Legacy-MG 标度实测（`default_mg` / `best_mg` × 24CG/48CG/96CG）
+
+真实 SW 原生 `sw-qsw` 点源实测（`L24`/`L32` 12 源，batch 8+4；`L48` 4 源，
+batch 4 临时折中），E=20、block `4^4`、FGMRES+MR、`tol=5e-9`、`restart=5`、
+`max_iter=500`、`coarse_max_iter=8`、`coarse_tol=1e-16`、`nv_iters=3`、
+`nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`；全部收敛、状态 0、输出
+finite、独立真残差 max `<= 2.799e-9`：
+
+| 格点 | CG | default_mg（`mu_post=20`）solve / total (s) | best_mg（`mu_post=16/8/6`）solve / total (s) | best / default solve |
+|---|---:|---:|---:|---:|
+| L24 | 24 | 94.603 / 149.557 | 93.329 / 146.785 | 0.987× |
+| L24 | 48 | 48.291 / 83.539 | 47.417 / 84.271 | 0.982× |
+| L24 | 96 | 27.294 / 51.570 | 27.869 / 52.055 | 1.021× |
+| L32 | 24 | 440.934 / 576.710 | 572.214 / 706.277 | 1.298× |
+| L32 | 48 | 262.460 / 339.700 | 336.289 / 413.282 | 1.281× |
+| L32 | 96 | 159.726 / 204.330 | 215.992 / 260.331 | 1.352× |
+| L48 | 24 | 1056.753 / 1642.127 | 1324.782 / 1908.315 | 1.254× |
+| L48 | 48 | 385.932 / 722.626 | 493.399 / 829.322 | 1.278× |
+| L48 | 96 | 153.523 / 363.716 | 212.455 / 424.049 | 1.384× |
+
+`default_mg` 采用跨格点通用最优设置（`mu_pre=0`、`mu_post=20`）；PyQCU 逐格点
+`best_mg`（`mu_post=16/8/6`）在 SW L32/L48 上更慢，L24 基本持平。SW wide
+Legacy-MG 路径要求 `PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0` 组合当前路径无法
+复现）；网格/CG 数亦不同于 PyQCU 基线。逐 run 阶段、迭代与残差见工作簿
+`13_Extended_MG_Scaling` 表与 `logs/v20261228192500.txt`。
 
 墙钟数字依赖补页记录的硬件、输入与环境身份；比较前必须逐项核对配置与 LIME
 输入身份。

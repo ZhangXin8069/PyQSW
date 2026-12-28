@@ -28,7 +28,12 @@ repository form inherits `refer/git-rep/PyQCU`.
 > real SWPyTorch L16 2-MPE comparisons (B1/B3/B5) are complete; the 0.3.0
 > release closes all previously open taskbook gaps. Strict-MG and CUDA/KUPL
 > backends are N/A; LDM defaults to the maximum runtime-safe pool
-> `QSW_LDM_POOL_BYTES=225024 B`.
+> `QSW_LDM_POOL_BYTES=225024 B`. The default `mrhs` MG preset (`default_mg`, both
+> `qsw` and `torch` backends) uses the general best-measured configuration
+> `dof=(12,20)`, `mg_grid=(4,4,4,4)`, FGMRES+MR, `mu_pre=0`, `mu_post=20`,
+> `nv_iters=3`, `nv_tol=0.1`, `restart=5`, `coarse_max_iter=8`,
+> `coarse_tol=1e-16` from the extended `default_mg`/`best_mg` × 24/48/96CG
+> real measurements.
 
 ## Acknowledgements
 

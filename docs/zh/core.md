@@ -36,9 +36,15 @@ SW-MPI）实现；`torch` 后端是便携参考与同环境性能对照基线。
 
 生产 MG 配置：
 
-- 真实 Legacy-MG：`solver="multigrid", levels=2, dof=(12, 12),
-  mg_grid=(2, 2, 2, 2), outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
-  restart=5, coarse_max_iter=8, coarse_tol_factor=1e5`；
+- **新的 `default_mg` 预设（`qsw` 与 `torch` 后端共同默认）**：当 `solver`/
+  `levels` 使用默认值时，`pyqsw.mrhs` 现在采用跨格点通用最优 MG 配置：
+  `levels=2, dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres",
+  smoother="mr", mu_pre=0, mu_post=20, nv_iters=3, nv_tol=0.1, restart=5,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4`
+  （见工作簿中 `default_mg`/`best_mg` × `24CG/48CG/96CG` 扩展实测）；
+- 显式 Legacy-MG 覆盖：例如 `solver="multigrid", levels=2, dof=(12, 20),
+  mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
+  restart=5, coarse_max_iter=8, coarse_tol=1e-16`；
 - 混合粗层层级：设置 `mixed_precision=True` 或 `PYQSW_MG_FINE64=1` 选择
   c128 细层/c64 粗层 Legacy-MG（`levels=2`）并启用 c64 细层平滑镜像；
   `PYQSW_MG_MRHS_TILE`/`PYQSW_MRHS_TILE` 可覆盖批量 tile；

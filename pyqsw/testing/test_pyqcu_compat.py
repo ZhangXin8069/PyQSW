@@ -105,15 +105,19 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             m = mod.mrhs().give(outs, g, lat, (1, 1, 1, 1), **base)
             m.init(); m.run(); report = m.last_report; m.end()
             return outs, report
+        legacy_mg = dict(
+            outer="bicgstab", smoother="default", mu_pre=None, mu_post=None)
         for kw in (
-            dict(mrhs_batch=1, solver="bicgstab", levels=1),
+            dict(mrhs_batch=1, solver="bicgstab", levels=1, **legacy_mg),
             dict(mrhs_batch=1, solver="bicgstab", levels=1,
-                 mixed_precision=True),
+                 mixed_precision=True, **legacy_mg),
             dict(mrhs_batch=2, solver="bicgstab", levels=1,
-                 mixed_precision=True),
+                 mixed_precision=True, **legacy_mg),
             dict(mrhs_batch=2, solver="multigrid", levels=2,
                  dof=(12, 2), mg_grid=(2, 2, 2, 2), restart=2,
-                 min_size=4),
+                 min_size=4, outer="fgmres", smoother="mr", mu_pre=0,
+                 mu_post=20, nv_tol=0.1, coarse_max_iter=8,
+                 coarse_tol=1e-16, coarse_tol_factor=1e9),
         ):
             o_u, r_u = solve(self.up, **kw)
             o_p, r_p = solve(self.py, **kw)
@@ -126,6 +130,48 @@ class TestPyqcuPublicCompatibility(unittest.TestCase):
             self.assertEqual(
                 [x["iterations"] for x in r_u["sources"]],
                 [x["iterations"] for x in r_p["sources"]])
+
+    def test_mrhs_default_mg_preset_both_facades(self):
+        torch = self.torch
+        lat = (4, 4, 4, 8)
+        g = torch.zeros((3, 3, 4, *lat), dtype=torch.complex128)
+        src = torch.zeros((4, 3, *lat), dtype=torch.complex128)
+        out = torch.zeros_like(src)
+        from pyqsw import mrhs as top_mrhs
+        from pyqsw.qsw.mrhs import mrhs as qsw_mrhs
+        for mod_cls in (top_mrhs, qsw_mrhs):
+            obj = mod_cls().give(
+                [out], g, lat, (1, 1, 1, 1),
+                local_fermion_in_list_in_SCxyzt=[src], mrhs_batch=1,
+                backend="torch", solver="bicgstab", levels=1,
+                mixed_precision=True)
+            self.assertEqual(obj.solver, "bicgstab")
+            self.assertEqual(obj.outer, "fgmres")
+            self.assertEqual(obj.smoother, "mr")
+            self.assertEqual(obj.mu_pre, 0)
+            self.assertEqual(obj.mu_post, 20)
+            self.assertEqual(obj.nv_tol, 0.1)
+            self.assertEqual(obj.coarse_max_iter, 8)
+            self.assertEqual(obj.coarse_tol, 1e-16)
+            self.assertEqual(obj.coarse_tol_factor, 1e9)
+            self.assertEqual(obj.min_size, 4)
+            obj.end()
+        obj = qsw_mrhs().give(
+            [out], g, lat, (1, 1, 1, 1),
+            local_fermion_in_list_in_SCxyzt=[src], mrhs_batch=1,
+            backend="torch")
+        self.assertEqual(obj.solver, "multigrid")
+        self.assertEqual(obj.levels, 2)
+        self.assertEqual(tuple(obj.dof), (12, 20))
+        self.assertEqual(tuple(obj.mg_grid), (4, 4, 4, 4))
+        self.assertEqual(obj.nv_iters, 3)
+        self.assertEqual(obj.nv_tol, 0.1)
+        self.assertEqual(obj.restart, 5)
+        self.assertEqual(obj.outer, "fgmres")
+        self.assertEqual(obj.smoother, "mr")
+        self.assertEqual(obj.mu_pre, 0)
+        self.assertEqual(obj.mu_post, 20)
+        obj.end()
 
     def test_qsw_legacy_mg_outer_words(self):
         from pyqsw.qsw.mrhs import _qsw_legacy_mg_outer_words as encode

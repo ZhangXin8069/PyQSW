@@ -1,0 +1,53 @@
+# 2026-12-28 sw-qsw Legacy-MG 扩展测试组实测：default_mg / best_mg × 24CG / 48CG / 96CG
+
+状态：全部 18 个扩展实测完成（L24/L32 12 源 point；L48 4 源 point 临时折中，与 PyQCU stab88 L48 QCU source_count=4 对齐以适配配额）。所有 run st=0、conv=1、finite=True、独立真残差 max≤2.799e-09。生产库未改：G3.2 源码 sha `9a6dd30c…`，远程库 sha `3eca94ab…`。
+
+## 1. 统一协议与测试组
+
+- 测试组：`default_mg`（mu_pre=0, mu_post=20）与 `best_mg`（PyQCU stab88 best_mg：mu_pre=0, mu_post=16 L24 / 8 L32 / 6 L48）；通用 MG 参数：levels=2, E=20 (dof 12,20), block 4^4, outer=fgmres, smoother=MR, nv_iters=3, nv_tol=0.1, restart=5, max_iter=500, coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9, seed=42, tol=5e-9, source point, PYQSW_MG_FINE64=1；批量 L24/L32 为 12 源 B8+4，L48 为 4 源 B4（temporary compromise，配额原因）。
+- 网格：L24 24CG grid(6,1,1,4) local(4,24,24,16) Ht8 coarse(1,6,6,2)；48CG grid(6,1,1,8) local(4,24,24,8) Ht4 coarse(1,6,6,1)；96CG grid(6,2,1,8) local(4,12,24,8) Ht4 coarse(1,3,6,1)。L32 24CG grid(4,2,1,3) Tparts24/24/16 local(8,16,32,24/24/16) Ht12/12/8 coarse(2,4,8,3/3/2)；48CG grid(4,2,2,3) Tparts24/24/16 local(8,16,16,24/24/16) coarse(2,4,4,3/3/2)；96CG grid(4,4,2,3) Tparts24/24/16 local(8,8,16,24/24/16) coarse(2,2,4,3/3/2)。L48 24CG grid(4,2,1,3) Tparts32×3 local(12,24,48,32) Ht16 coarse(3,6,12,4)；48CG grid(4,2,1,6) Tparts16×6 local(12,24,48,16) Ht8 coarse(3,6,12,2)；96CG grid(4,2,1,12) Tparts8×12 local(12,24,48,8) Ht4 coarse(3,6,12,1)。
+- 资源：24CG=4 节点×6 核组/24 ranks；48CG=8 节点×6/48 ranks；96CG=16 节点×6/96 ranks；L48 24CG 使用 share_size14000，其余 share_size8192（每任务）。
+
+## 2. 实测结果
+
+| lattice | arm | CG | Job | sources | load+compact | stout+clover | null | stencil | solve_s | per_src | prod_total_s | its | max_true_rel |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| L24 | default_mg | 24 | 12110855 | 12 | 5.557 | 3.264 | 36.475 | 7.303 | 94.603 | 7.884 | 149.557 | [35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35, 35] | 2.731e-09 |
+| L24 | best_mg | 24 | 12111448 | 12 | 4.209 | 3.483 | 36.137 | 7.285 | 93.329 | 7.777 | 146.785 | [37, 35, 37, 37, 37, 37, 37, 37, 37, 37, 37, 37] | 2.724e-09 |
+| L24 | default_mg | 48 | 12111137 | 12 | 3.623 | 1.595 | 24.616 | 4.218 | 48.291 | 4.024 | 83.539 | [35, 35, 35, 35, 35, 35, 35, 35, 34, 34, 34, 34] | 2.408e-09 |
+| L24 | best_mg | 48 | 12111584 | 12 | 3.081 | 3.782 | 24.585 | 4.211 | 47.417 | 3.951 | 84.271 | [37, 35, 37, 37, 37, 37, 35, 37, 36, 36, 35, 35] | 2.683e-09 |
+| L24 | default_mg | 96 | 12111342 | 12 | 2.631 | 1.533 | 16.096 | 3.334 | 27.294 | 2.274 | 51.570 | [36, 35, 35, 36, 36, 35, 35, 36, 35, 36, 35, 36] | 2.799e-09 |
+| L24 | best_mg | 96 | 12111735 | 12 | 2.596 | 2.050 | 15.569 | 3.303 | 27.869 | 2.322 | 52.055 | [39, 39, 39, 39, 39, 39, 39, 39, 38, 38, 38, 38] | 2.714e-09 |
+| L32 | default_mg | 24 | 12111817 | 12 | 13.782 | 4.535 | 97.140 | 14.290 | 440.934 | 36.744 | 576.710 | [44, 44, 44, 44, 44, 44, 44, 44, 45, 45, 45, 45] | 2.323e-09 |
+| L32 | best_mg | 24 | 12112949 | 12 | 11.958 | 4.505 | 97.276 | 14.290 | 572.214 | 47.684 | 706.277 | [65, 65, 65, 65, 65, 65, 60, 60, 63, 60, 63, 60] | 2.543e-09 |
+| L32 | default_mg | 48 | 12112305 | 12 | 10.304 | 2.730 | 52.939 | 8.207 | 262.460 | 21.872 | 339.700 | [44, 44, 44, 44, 44, 44, 44, 44, 45, 45, 45, 45] | 1.941e-09 |
+| L32 | best_mg | 48 | 12113603 | 12 | 9.268 | 3.363 | 53.074 | 8.223 | 336.289 | 28.024 | 413.282 | [60, 60, 55, 65, 65, 60, 60, 67, 64, 60, 60, 55] | 2.394e-09 |
+| L32 | default_mg | 96 | 12112626 | 12 | 4.342 | 4.308 | 30.151 | 4.221 | 159.726 | 13.311 | 204.330 | [40, 44, 44, 44, 44, 44, 44, 44, 44, 44, 44, 40] | 2.613e-09 |
+| L32 | best_mg | 96 | 12113942 | 12 | 4.293 | 4.172 | 30.097 | 4.194 | 215.992 | 17.999 | 260.331 | [60, 65, 60, 65, 65, 60, 60, 60, 69, 65, 65, 55] | 2.730e-09 |
+| L48 | default_mg | 24 | 12116145 | 4 | 69.051 | 17.268 | 405.202 | 76.969 | 1056.753 | 264.188 | 1642.127 | [42, 42, 42, 42] | 2.575e-09 |
+| L48 | best_mg | 24 | 12117144 | 4 | 66.891 | 16.957 | 405.846 | 76.950 | 1324.782 | 331.196 | 1908.315 | [61, 61, 60, 60] | 2.744e-09 |
+| L48 | default_mg | 48 | 12114971 | 4 | 38.978 | 9.840 | 235.347 | 43.984 | 385.932 | 96.483 | 722.626 | [42, 42, 40, 42] | 2.531e-09 |
+| L48 | best_mg | 48 | 12115528 | 4 | 39.572 | 9.854 | 234.002 | 43.952 | 493.399 | 123.350 | 829.322 | [59, 59, 59, 59] | 2.503e-09 |
+| L48 | default_mg | 96 | 12114313 | 4 | 19.541 | 5.476 | 159.280 | 21.704 | 153.523 | 38.381 | 363.716 | [42, 42, 40, 42] | 2.185e-09 |
+| L48 | best_mg | 96 | 12114617 | 4 | 21.574 | 5.388 | 158.714 | 21.713 | 212.455 | 53.114 | 424.049 | [75, 101, 55, 60] | 2.773e-09 |
+
+## 3. default_mg vs best_mg 对比（solve_s / per_src / 结论）
+
+- L24 24CG：default_mg solve 94.603s/per 7.884s/its 35 vs best_mg solve 93.329s/per 7.777s/its 37 -> best_mg/default_mg solve ratio 0.987×（prod ratio 0.981×）。
+- L24 48CG：default_mg solve 48.291s/per 4.024s/its 35 vs best_mg solve 47.417s/per 3.951s/its 37 -> best_mg/default_mg solve ratio 0.982×（prod ratio 1.009×）。
+- L24 96CG：default_mg solve 27.294s/per 2.274s/its 36 vs best_mg solve 27.869s/per 2.322s/its 39 -> best_mg/default_mg solve ratio 1.021×（prod ratio 1.009×）。
+- L32 24CG：default_mg solve 440.934s/per 36.744s/its 45 vs best_mg solve 572.214s/per 47.684s/its 65 -> best_mg/default_mg solve ratio 1.298×（prod ratio 1.225×）。
+- L32 48CG：default_mg solve 262.460s/per 21.872s/its 45 vs best_mg solve 336.289s/per 28.024s/its 67 -> best_mg/default_mg solve ratio 1.281×（prod ratio 1.217×）。
+- L32 96CG：default_mg solve 159.726s/per 13.311s/its 44 vs best_mg solve 215.992s/per 17.999s/its 69 -> best_mg/default_mg solve ratio 1.352×（prod ratio 1.274×）。
+- L48 24CG：default_mg solve 1056.753s/per 264.188s/its 42 vs best_mg solve 1324.782s/per 331.196s/its 61 -> best_mg/default_mg solve ratio 1.254×（prod ratio 1.162×）。
+- L48 48CG：default_mg solve 385.932s/per 96.483s/its 42 vs best_mg solve 493.399s/per 123.350s/its 59 -> best_mg/default_mg solve ratio 1.278×（prod ratio 1.148×）。
+- L48 96CG：default_mg solve 153.523s/per 38.381s/its 42 vs best_mg solve 212.455s/per 53.114s/its 101 -> best_mg/default_mg solve ratio 1.384×（prod ratio 1.166×）。
+
+- 结论：L24 两 arm 基本持平（solve 差异 <2.5%，best_mg 在 24/48CG 略快、96CG 略慢）；L32 与 L48 上 default_mg（mu_post=20）明显更快（L32 solve 为 best_mg 的 1.28–1.35×；L48 4 源下 24CG 1.25×、48CG 1.28×、96CG 1.38×，prod_total 1.15–1.17×）。因此全格点通用最优约为 default_mg 参数组（mu_pre=0/mu_post=20/E=20/block4^4/FGMRES+MR/restart5/coarse8/tol1e-16/nv3/nv_tol0.1），将作为 sw/torch qsw 新的 `default_mg` 预设。
+
+## 4. 配置差异与边界说明
+
+- PyQCU best_mg per-lattice mu_post=16(L24)/8(L32)/6(L48) 与 default_mg mu_post20 的差异如上；硬件/网格/rank/CG 不同（PyQCU CUDA 2/4/8 ranks vs SW64 24/48/96CG），仍为外部对照。
+- SW wide Legacy-MG 路径要求 PYQSW_MG_FINE64=1；L48 PyQCU stab88 best_mg/default_mg fine64=0、coarse_c64=1，SW 当前支持的是 c128-fine/c64-coarse + c64 fine mirror 组合，属精度配置差异。
+- L48 扩展测试使用 4 源（B4 temporary compromise）以适配配额，与 PyQCU stab88 L48 QCU source_count=4 一致（Quda L48 4/2/1）；L24/L32 为 12 源 B8+4。
+- 所有 run 配置/阶段/迭代/独立真残差已在 `docs/PyQSW_final_measurements_20261228.xlsx` 的 `13_Extended_MG_Scaling` 表与对应图表中记录；日志索引 `logs/AGENTS.md`。

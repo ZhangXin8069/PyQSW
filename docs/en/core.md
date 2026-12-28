@@ -37,9 +37,17 @@ Key production options:
 
 Production MG configurations:
 
-- real Legacy-MG: `solver="multigrid", levels=2, dof=(12, 12),
-  mg_grid=(2, 2, 2, 2), outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
-  restart=5, coarse_max_iter=8, coarse_tol_factor=1e5`;
+- **new default_mg preset (both `qsw` and `torch` backends)**: when `solver` /
+  `levels` are left at their defaults, `pyqsw.mrhs` now uses the general
+  best-measured MG configuration: `levels=2, dof=(12, 20),
+  mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr", mu_pre=0, mu_post=20,
+  nv_iters=3, nv_tol=0.1, restart=5, coarse_max_iter=8, coarse_tol=1e-16,
+  coarse_tol_factor=1e9, min_size=4` (see the extended `default_mg` / `best_mg`
+  × `24CG/48CG/96CG` measurements in the workbook);
+- explicit Legacy-MG overrides: e.g. `solver="multigrid", levels=2,
+  dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres", smoother="mr",
+  mu_pre=0, mu_post=20, restart=5, coarse_max_iter=8,
+  coarse_tol=1e-16`;
 - mixed coarse hierarchy: set `mixed_precision=True` or `PYQSW_MG_FINE64=1`
   for c128-fine/c64-coarse Legacy-MG (`levels=2`) with the c64 fine smoother
   mirror; `PYQSW_MG_MRHS_TILE`/`PYQSW_MRHS_TILE` override batch tiling;

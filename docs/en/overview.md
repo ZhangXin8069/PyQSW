@@ -63,7 +63,12 @@ between `init()` and `end()`. Parity layouts require even local extents.
   (`solver="bicgstab"`, `levels=1`), including shared-setup multi-RHS,
   c128/c64 mixed precision (`mixed_precision=True` or `PYQSW_MG_FINE64=1`;
   native Legacy-MG requires complex128 inputs and mixed MG uses `levels=2`)
-  and fused multi-RHS batching/tiling.
+  and fused multi-RHS batching/tiling. The default MG preset (`default_mg`,
+  both `qsw` and `torch` backends) uses the general best-measured settings:
+  `levels=2, dof=(12, 20), mg_grid=(4, 4, 4, 4), outer="fgmres",
+  smoother="mr", mu_pre=0, mu_post=20, nv_iters=3, nv_tol=0.1, restart=5,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9`, derived from
+  real `default_mg`/`best_mg` × 24CG/48CG/96CG measurements.
 - `pyqsw.matvec`: full Wilson-Clover dslash;
   `pyqsw.laplace_matvec`: 3D gauge-covariant Laplacian;
   `pyqsw.laplace_eigen`: multi-batch Laplacian eigenpairs;
@@ -112,6 +117,35 @@ records, all point/wall/laplace x MG/mixed matrix entries and the LIME gauge
 metadata are archived in the source repository under `logs/` and the final
 measurements workbook `docs/PyQSW_final_measurements_20261228.xlsx`; the
 complete workbook is the reference for comparing runs.
+
+### Extended Legacy-MG scaling (`default_mg` / `best_mg` x 24CG/48CG/96CG)
+
+Real SW native `sw-qsw` point-source measurements (`L24`/`L32`: 12 sources,
+batch 8+4; `L48`: 4 sources, batch 4 temporary compromise to fit quota) with
+E=20, block `4^4`, FGMRES+MR, `tol=5e-9`, `restart=5`, `max_iter=500`,
+`coarse_max_iter=8`, `coarse_tol=1e-16`, `nv_iters=3`, `nv_tol=0.1`,
+`seed=42`, `PYQSW_MG_FINE64=1`; all runs converged with status 0, finite
+outputs and max independent true residual `<= 2.799e-9`:
+
+| Lattice | CG | default_mg (`mu_post=20`) solve / total (s) | best_mg (`mu_post=16/8/6`) solve / total (s) | best / default solve |
+|---|---:|---:|---:|---:|
+| L24 | 24 | 94.603 / 149.557 | 93.329 / 146.785 | 0.987x |
+| L24 | 48 | 48.291 / 83.539 | 47.417 / 84.271 | 0.982x |
+| L24 | 96 | 27.294 / 51.570 | 27.869 / 52.055 | 1.021x |
+| L32 | 24 | 440.934 / 576.710 | 572.214 / 706.277 | 1.298x |
+| L32 | 48 | 262.460 / 339.700 | 336.289 / 413.282 | 1.281x |
+| L32 | 96 | 159.726 / 204.330 | 215.992 / 260.331 | 1.352x |
+| L48 | 24 | 1056.753 / 1642.127 | 1324.782 / 1908.315 | 1.254x |
+| L48 | 48 | 385.932 / 722.626 | 493.399 / 829.322 | 1.278x |
+| L48 | 96 | 153.523 / 363.716 | 212.455 / 424.049 | 1.384x |
+
+`default_mg` adopts the general cross-lattice best settings (`mu_pre=0`,
+`mu_post=20`); the PyQCU per-lattice `best_mg` values (`mu_post=16/8/6`) were
+slower on SW L32/L48, while L24 was essentially tied. SW wide Legacy-MG
+requires `PYQSW_MG_FINE64=1` (the PyQCU L48 `fine64=0` combination is not
+reproducible on this path); grids/CG counts also differ from the PyQCU
+baseline. Per-run stages, iterations and residuals are in workbook sheet
+`13_Extended_MG_Scaling` and `logs/v20261228192500.txt`.
 
 Wall-clock numbers are conditional on the hardware, input and environment
 recorded in the Supplement; always verify the configuration and LIME input

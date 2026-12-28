@@ -499,3 +499,38 @@
   restart20/coarse8/tol1e-16/nv3/nv_tol0.1/seed42/SW64 48CG）；新增工作簿
   `10c_MG_Config_Comparison` 并更新 10b/00_README/11_Evidence_Notes 标注 NOT config-matched；
   工作簿修正提交+附注标签 stab53（follow stab52）推送。
+
+## 12. sw-qsw Legacy-MG 扩展实测（default_mg/best_mg × 24CG/48CG/96CG）与新的 default_mg 预设
+
+- 用户要求：“sw-qsw-mg扩展测试组[default_mg,best_mg],'**CG'扩展测试组
+  [24CG,48CG,96CG],由此开始扩展实测数据”；“所有实测完成后,将一般的‘best_mg’
+  设置作为[sw,torch]-qsw的新的‘default_mg’预设”。
+- 18 个真实 SW 原生扩展 run 完成（`logs/v20261228192500.txt`）：{default_mg,
+  best_mg} × {L24,L32,L48} × {24CG,48CG,96CG}；L24/L32 12 源 point B8+4，
+  L48 4 源 point B4 临时折中（对齐 PyQCU stab88 L48 QCU source_count=4，
+  适配配额）；统一协议 E=20/block4^4/FGMRES+MR/tol5e-9/restart5/max_iter500/
+  coarse8/tol1e-16/nv3/nv_tol0.1/seed42/PYQSW_MG_FINE64=1；default_mg=mu_pre0/
+  mu_post20，best_mg=mu_pre0/mu_post16(L24)/8(L32)/6(L48)。全部 st=0/conv1/
+  finite/true_rel max≤2.799e-9；lattice 阶段/迭代/residual 与 job 台账见工作簿
+  `13_Extended_MG_Scaling`（18 行）与扩展日志。
+- 结果（default_mg vs best_mg，solve/prod_total s）：L24 24CG 94.603/149.557 vs
+  93.329/146.785；48CG 48.291/83.539 vs 47.417/84.271；96CG 27.294/51.570 vs
+  27.869/52.055（基本持平，best/default solve 0.982–1.021×）。L32 24CG
+  440.934/576.710 vs 572.214/706.277；48CG 262.460/339.700 vs 336.289/413.282；
+  96CG 159.726/204.330 vs 215.992/260.331（default 更快，solve 1.281–1.352×、
+  prod 1.217–1.274×）。L48 24CG 1056.753/1642.127 vs 1324.782/1908.315；
+  48CG 385.932/722.626 vs 493.399/829.322；96CG 153.523/363.716 vs 212.455/
+  424.049（default 更快，solve 1.254/1.278/1.384×、prod 1.148–1.166×）。
+  结论：跨格点通用最优参数组为 default_mg（mu_pre0/mu_post20/E20/block4^4/
+  FGMRES+MR/restart5/coarse8/tol1e-16/nv3/nv_tol0.1）。
+- 新 default_mg 预设已应用（`pyqsw/qsw/mrhs.py` 与 `pyqsw/_mrhs.py`）：
+  `dof=(12,20), mg_grid=(4,4,4,4), nv_iters=3, nv_tol=0.1, restart=5,
+  coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9, min_size=4,
+  outer="fgmres", smoother="mr", mu_pre=0, mu_post=20`，qsw/torch 共同默认
+  （默认 solver/levels 为 Legacy-MG levels=2）；Torch mixed 独立路径移除
+  outer='bicgstab' 限制以兼容新默认并对齐上游；兼容测试显式传入 legacy/new
+  配置验证上游数值对等，并新增 `test_mrhs_default_mg_preset_both_facades`；
+  本地完整套件 113 tests OK（2 skipped）。工作簿重建（17 表 26 图，
+  `13_Extended_MG_Scaling` 18 行）；README/AGENTS/docs/en|zh core+overview+supplement
+  （概述扩展表）/skills/logs 同步；远程源码/生产库未改：源码 sha `9a6dd30c…`，
+  远程库 1,614,911B sha `3eca94ab…`；SW 队列空。

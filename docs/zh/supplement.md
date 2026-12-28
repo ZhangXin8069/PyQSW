@@ -107,6 +107,13 @@ RNG seed、`StartUpdateNum`（等于配置号）、保存间隔/前缀与运行�
   fail-closed）；完整 L24/L32/L48 生产矩阵（含 L48 point/wall/laplace、MG/
   mixed 与本征资产）；以及与 PyQCU 文档结构完全对齐的本七页双语 Read the Docs
   站点。
+- 已发布 `0.3.0` sdist 之后的源码更新：新增 18 个真实 SW `sw-qsw` Legacy-MG
+  扩展 run（`default_mg`/`best_mg` × L24/L32/L48 × 24/48/96CG；L48 为 4 源
+  batch-4 临时折中）以及 `qsw`/`torch` 两个 `mrhs` 后端共用的新通用
+  `default_mg` 预设（`dof=(12,20)`, `mg_grid=(4,4,4,4)`, FGMRES+MR,
+  `mu_pre=0`, `mu_post=20`, `nv_tol=0.1`, `coarse_max_iter=8`,
+  `coarse_tol=1e-16`, `coarse_tol_factor=1e9`）。结果与边界见概述页和
+  工作簿 `13_Extended_MG_Scaling` 表；发布新的 PyPI 版本仍需用户明确授权。
 - `docs/PyQSW_final_measurements_20261228.xlsx` 最终实测工作簿汇总全部生产与
   差分证据，含性能展示图表和 LIME 规范场产生信息（文件名系综参数、SHA-256、
   SciDAC 校验和及 Chroma ProgramInfo/HMCTrj/MCControl XML 记录）。历史日志与临时探针保留在源码仓库 `logs/` 与 `data/`（临时

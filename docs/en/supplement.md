@@ -128,6 +128,15 @@ SciDAC checksum identity.
   fail-closed); full L24/L32/L48 production matrices including L48
   point/wall/laplace, MG/mixed and eigen assets; and this seven-page bilingual
   Read the Docs site aligned with the PyQCU documentation structure.
+- Source update after the published `0.3.0` sdist: 18 additional real SW
+  `sw-qsw` Legacy-MG runs (`default_mg`/`best_mg` x L24/L32/L48 x 24/48/96CG;
+  L48 uses 4-source batch-4 temporary compromise) and the new general
+  `default_mg` preset (`dof=(12,20)`, `mg_grid=(4,4,4,4)`, FGMRES+MR,
+  `mu_pre=0`, `mu_post=20`, `nv_tol=0.1`, `coarse_max_iter=8`,
+  `coarse_tol=1e-16`, `coarse_tol_factor=1e9`) for both `qsw` and `torch`
+  `mrhs` backends. Results and caveats are summarized in the Overview and
+  workbook `13_Extended_MG_Scaling`; publishing a new PyPI release requires
+  explicit user authorization.
 - The final measurement workbook `docs/PyQSW_final_measurements_20261228.xlsx`
   collects all production and differential evidence with performance charts
   and LIME gauge provenance (filename ensemble parameters, SHA-256, SciDAC

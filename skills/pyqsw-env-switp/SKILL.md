@@ -1191,3 +1191,26 @@ metadata:
   `docs/PyQSW_final_measurements_20261228.xlsx`；Gitignore 按 PyQCU 风格显式
   白名单 `!docs/PyQSW_final_measurements_20261228.xlsx`（`.xlsx` 不在默认扩展
   白名单，必须逐文件加白）；收尾日志提交再打 `stab50`（follow stab49）推送。
+
+- **2026-12-28 sw-qsw Legacy-MG 扩展实测（`default_mg`/`best_mg` × 24CG/48CG/96CG）
+  与新的 `default_mg` 预设（`logs/v20261228192500.txt`）**：18 个真实 SW 原生 run
+  （L24/L32 12 源 point B8+4；L48 4 源 point B4 临时折中，与 PyQCU stab88 L48 QCU
+  source_count=4 对齐以适配配额），E=20/block4^4/FGMRES+MR/tol5e-9/restart5/
+  max_iter500/coarse8/tol1e-16/nv3/nv_tol0.1/seed42/PYQSW_MG_FINE64=1；
+  `default_mg`=`mu_pre=0,mu_post=20`，`best_mg`=`mu_pre=0,mu_post=16(L24)/8(L32)/
+  6(L48)`。全部 st=0/conv1/finite/true_rel max≤2.799e-9。结果：L24 两 arm 基本
+  持平（best/default solve 0.982–1.021×）；L32 default 明显更快（solve
+  1.281–1.352×，prod 1.217–1.274×）；L48 default 更快（solve 1.254/1.278/1.384×
+  对应 24/48/96CG，prod 1.148–1.166×）。故跨格点通用最优参数组为 `default_mg`
+  （mu_pre0/mu_post20/E20/block4^4/FGMRES+MR/restart5/coarse8/tol1e-16/nv3/
+  nv_tol0.1），已设为 `pyqsw.mrhs` 与 `pyqsw.qsw.mrhs`（`qsw`/`torch` 共同）新
+  默认预设：`dof=(12,20), mg_grid=(4,4,4,4), nv_tol=0.1, coarse_max_iter=8,
+  coarse_tol=1e-16, coarse_tol_factor=1e9, outer="fgmres", smoother="mr",
+  mu_pre=0, mu_post=20`（默认 solver/levels 即 Legacy-MG levels=2）。注意：
+  SW wide MG 必须 `PYQSW_MG_FINE64=1`（PyQCU L48 `fine64=0/coarse_c64=1` 组合
+  当前路径无法精确复现，属精度配置差异）；L48 24CG best Job12117144 约34min
+  （solve_total=1324.782s/per331.196s/prod1908.315s，its[61,61,60,60]）；
+  工作簿新增 `13_Extended_MG_Scaling` 18 行和扩展图表（总计17表26图），日志
+  `logs/v20261228192500.txt`；`data/tmp/run_ext_mg.sh` runner（sha `80274fbc…`）
+  与生成脚本在本地忽略目录。远程生产库/源码未改：源码 sha `9a6dd30c…`，库
+  1,614,911B sha `3eca94ab…`；本地完整套件 113 tests OK（2 skipped）。

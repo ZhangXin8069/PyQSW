@@ -296,3 +296,18 @@ git ls-files -s -- refer/git-rep
   中英文七页共 14 页 HTTP 200、synchronization 404；本地 112 tests OK
   （2 skipped）、Sphinx -W、form/data/diff、sdist/twine check 全通过；本收尾
   提交+附注标签 `stab50`（follow stab49）推送。
+
+- sw-qsw Legacy-MG 扩展实测与 `default_mg` 预设（2026-12-28，
+  `logs/v20261228192500.txt`）：18 个真实 SW 原生 run = {default_mg,best_mg} ×
+  {L24,L32,L48} × {24CG,48CG,96CG}（L24/L32 12 源 B8+4；L48 4 源 B4 临时折中），
+  E=20/block4^4/FGMRES+MR/tol5e-9/restart5/coarse8/tol1e-16/nv3/nv_tol0.1/
+  seed42/PYQSW_MG_FINE64=1；全部 st0/finite/conv1/max true_rel2.799e-9。L24
+  基本持平（best/default solve 0.982–1.021×）；L32 best/default solve
+  1.281–1.352×、prod1.217–1.274×；L48 solve1.254/1.278/1.384×（24/48/96CG）、
+  prod1.148–1.166×，default_mg（mu_post20）胜出。已将通用最优参数组设为
+  `pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）新 `default_mg` 预设：
+  `dof=(12,20), mg_grid=(4,4,4,4), nv_tol=0.1, coarse_max_iter=8,
+  coarse_tol=1e-16, coarse_tol_factor=1e9, outer="fgmres", smoother="mr",
+  mu_pre=0, mu_post=20`；工作簿新增 `13_Extended_MG_Scaling`（18 行，17 表
+  26 图）与扩展图表；本地 113 tests OK（2 skipped）；远程库/源码未改
+  sha `3eca94ab…`/`9a6dd30c…`；日志/AGENTS/README/docs/skills 同步。

@@ -3655,3 +3655,34 @@
   L48 eigen assets Job12102790 (boxes3/unitarity1.869e-10/total198.561s) +
   Job12102908 (lam6.665573843532e-02/res5.146e-6/400it/401mv total167.383s,
   eigen npy5308544B).
+
+- Extended sw-qsw Legacy-MG scaling and new default_mg preset (2026-12-28,
+  logs/v20261228192500.txt): 18 real SW native runs = {default_mg,best_mg} x
+  {L24,L32,L48} x {24CG,48CG,96CG}, point sources (L24/L32 12 sources B8+4;
+  L48 4 sources B4 temporary compromise to fit quota, aligned with PyQCU
+  stab88 L48 QCU source_count=4), E=20, block4^4, FGMRES+MR, tol5e-9,
+  restart5, max_iter500, coarse_max_iter8, coarse_tol1e-16, nv_iters3,
+  nv_tol0.1, seed42, PYQSW_MG_FINE64=1.  default_mg: mu_pre0/mu_post20;
+  best_mg: mu_pre0/mu_post16 (L24), 8 (L32), 6 (L48).  All st=0, conv=1,
+  finite, true_rel max<=2.799e-9.  Results: L24 near tie (best/default solve
+  0.982-1.021x); L32 default clearly faster (best/default solve 1.281-1.352x,
+  prod 1.217-1.274x); L48 default faster (solve best/default 1.254x/1.278x/
+  1.384x at 24/48/96CG; prod 1.148-1.166x; L48 4-source).  Cross-lattice
+  general best is therefore the default_mg parameter set
+  (mu_pre0/mu_post20/E20/block4^4/FGMRES+MR/restart5/coarse8/tol1e-16/nv3/
+  nv_tol0.1), now the new default MG preset for both `pyqsw.mrhs` and
+  `pyqsw.qsw.mrhs` (qsw/torch): dof=(12,20), mg_grid=(4,4,4,4), nv_tol=0.1,
+  restart=5, coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9,
+  outer="fgmres", smoother="mr", mu_pre=0, mu_post=20 (default solver/levels
+  is Legacy-MG levels=2).  Caveats: SW wide Legacy-MG requires
+  PYQSW_MG_FINE64=1 (PyQCU L48 fine64=0 cannot be matched exactly on this
+  path); SW grids/CG differ from PyQCU; L48 24CG best_mg Job12117144 took
+  ~34 min (solve_total1324.782s, per331.196s, check7.120s,
+  prod1908.315s, its[61,61,60,60], max_true_rel2.744e-9).  Workbook sheet
+  13_Extended_MG_Scaling has 18 rows and 6 new charts (17 sheets / 26 charts
+  total); local test suite 113 tests OK (2 skipped); remote production
+  library/source unchanged: source sha 9a6dd30c..., library 1,614,911 B sha
+  3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d.
+  Note: torch mixed standalone branch no longer rejects outer != bicgstab
+  so the new default outer="fgmres" matches upstream tolerance; upstream
+  parity test passes explicit legacy/new configs.
