@@ -68,8 +68,10 @@ python -m pyqsw --selftest
 最终实测工作簿为
 [`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx)：
 生产/差分证据、18 个扩展 `default_mg`/`best_mg` × 24/48/96CG 真实 SW
-Legacy-MG run、性能展示图表与完整 LIME gauge 产生信息（文件名中的系综参数、
-SHA-256、SciDAC 校验和、Chroma ProgramInfo/HMCTrj/MCControl XML）。
+Legacy-MG run、4 组 44 个性能图表及逐图详细图注/配置目录、完整 54 行 PyQCU
+stab88 参考与 72 行当前全部 arm 对比（显式标注 CG 组覆盖缺口），以及完整 LIME
+gauge 产生信息（文件名中的系综参数、SHA-256、SciDAC 校验和、Chroma
+ProgramInfo/HMCTrj/MCControl XML）。
 双语 Read the Docs 站点与 PyQCU 七页文档结构完全对齐（acknowledgements、
 overview、quickstart、core、auxiliary、install、supplement）。
 

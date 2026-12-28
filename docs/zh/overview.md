@@ -102,7 +102,7 @@ L48 生产使用 48CG/96CG 网格（8/16 节点×6CG）；192CG 请求（32 节�
 
 ### 扩展 Legacy-MG 标度实测（`default_mg` / `best_mg` × 24CG/48CG/96CG）
 
-真实 SW 原生 `sw-qsw` 点源实测（`L24`/`L32` 12 源，batch 8+4；`L48` 4 源，
+真实 SW 原生 `sw-qsw` 点源实测（`L24`/`L32` 12 源，batch B8+4；`L48` 4 源，
 B4 临时折中；`L48` 24CG `best_mg` 为适配 `restart=20` 主机内存改用 B2+2），
 `FGMRES+MR`、`tol=5e-9`、`coarse_max_iter=8`、`coarse_tol=1e-16`、
 `nv_iters=3`、`nv_tol=0.1`、`seed=42`、`PYQSW_MG_FINE64=1`。`default_mg`

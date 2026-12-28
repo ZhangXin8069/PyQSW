@@ -30,7 +30,7 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 - 版本同步点：`pyproject.toml`、`pyqsw/__init__.py`、`docs/en/conf.py`、`docs/zh/conf.py`、`docs/{en,zh}/overview.md`、`docs/{en,zh}/install.md`。
 - 发布形态：参考 PyQCU，只发 sdist（`python3 -m build --sdist`）；`pyqsw/testing/`、`docs/`、`logs/`、`refer/`、`skills/` 不进 sdist。
 - 文档站点：Read the Docs 项目 slug `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD 网页按语言指定并添加 `zh-cn` 翻译。
-- 当前状态：`0.4.1` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（17 表 29 图，整合 36 行当前 cell：18 生产 best_mg/mixed + 18 扩展 default_mg(旧,pre-stab58)/best_mg 臂；03 明细含 3 行 pre-v8 历史基线；含图表与 LIME gauge 产生信息）；`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 MG 预设为 SW tune 得到的 qsw-mg 自身 `best_mg`（dof=(12,4)、mg_grid=(4,4,4,4)、FGMRES+MR、mu_pre=1、mu_post=28、nv_tol=0.1、restart=20、coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4；SW 生产另用 tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1）；`pyqsw.tools.tune` 使用 pyqsw.tune.v1/schema 与 pyqsw.solver.{profile,record}.csv；对外发布/上传必须获得用户明确授权（0.4.1 在本轮用户确认授权下发布，证据 `logs/v20261228212500.txt`）。
+- 当前状态：`0.4.1` 已发布（PyPI + 双语 Read the Docs）；包含 `pyqsw.einsum` + `cpp/einsum`、`pyqsw.qsw` Legacy-MG v8 + `cpp/qsw` SW 原生内核、PyQCU 兼容公共层与 Torch 参考后端；G1–G8 全部缺口与 L24/L32/L48 生产矩阵闭合；Strict-MG/CUDA/KUPL 为 N/A；LDM 默认最大安全池 `QSW_LDM_POOL_BYTES=225024 B`；双语文档与 PyQCU 七页 RTD 结构对齐；最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx`（19 表 44 图，整合 36 行当前 cell：18 生产 best_mg/mixed + 18 扩展 default_mg(旧,pre-stab58)/best_mg 臂；10 完整 54 行 PyQCU-stab88 参考含 default_mg，10b 72 行当前全部 arm 对比含 CG 组与 qcu/quda，10d 27 家族显式 CG 覆盖缺口，14 图表 44 行详细图注/配置目录，批次统一 B8+4/B4/B2+2/B12 (tile=8)；03 明细含 3 行 pre-v8 历史基线；含图表与 LIME gauge 产生信息）；`pyqsw.mrhs`/`pyqsw.qsw.mrhs`（qsw/torch）默认 MG 预设为 SW tune 得到的 qsw-mg 自身 `best_mg`（dof=(12,4)、mg_grid=(4,4,4,4)、FGMRES+MR、mu_pre=1、mu_post=28、nv_tol=0.1、restart=20、coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9、min_size=4；SW 生产另用 tol=5e-9/max_iter=80/PYQSW_MG_FINE64=1）；`pyqsw.tools.tune` 使用 pyqsw.tune.v1/schema 与 pyqsw.solver.{profile,record}.csv；对外发布/上传必须获得用户明确授权（0.4.1 在本轮用户确认授权下发布，证据 `logs/v20261228212500.txt`）。
 
 ## 关键约定
 
@@ -336,3 +336,23 @@ git ls-files -s -- refer/git-rep
   synchronization 404；本地 115 tests OK（2 skipped）、Sphinx -W 双语、
   form/data/diff/large-file 全通过；收尾日志及状态同步提交另打附注标签
   `stab59`（follow stab58）推送。
+
+
+- 实测工作簿去歧义与补全对比/图组/图注（2026-12-28，`logs/v20261228222000.txt`）：
+  按用户反馈“xlsx中不应出现类似上述的歧义!而且与pyqcu-stab88的对比中qsw的
+  实测数据不全[例如CG组],性能展示图中图注信息太少[各种详细的配置信息]且图组
+  不全[例如CG组,与pyqcu-stab88的对比组]”重建工作簿（262,971 B，sha256
+  `132c39cc980b4043bfdc4d43c8cd105e03c2cd25da54f92762ca5b59325cb1fc`，
+  19 表 44 图）：全簿批次统一规范 B8+4/B4/B2+2/B12 (tile=8)，10_Baseline
+  保留 PyQCU raw batch 并新增 reference_batch_semantics，无裸歧义变体；
+  10_Baseline_stab88 扩为完整 54 行（qcu/quda × default_mg/best_mg/mixed ×
+  L24/L32/L48 × point/wall/laplace-eigen），10b_Comparison_vs_stab88 扩为
+  72 行（全部 36 当前 QSW 行 × qcu/quda，含 our_cg/our_role/our_batch 与
+  aligned-only ratio，全标 NOT config-matched），新增 10d_QSW_Coverage（27
+  家族 measured/missing CG 显式缺口），修复 10c 第 6 列重复并补全 old
+  default_mg；图表 29→44（Production 9 + CG group 15 含 6 speedup +
+  PyQCU-stab88 对比 9 含所有当前 QSW CG 组 vs qcu/quda + evidence 11），
+  每图标题含臂配置/批/源数/网格，新增 14_Chart_Annotations 44 行详细图注/
+  配置/数据引用目录与 01_Dashboard 可见配置图例；0 bad refs；docs/README/
+  AGENTS/skills/任务书同步；代码/0.4.1/C 库源码不变；提交+附注标签 stab61
+  （follow stab60）推送。

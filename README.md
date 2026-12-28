@@ -76,9 +76,11 @@ per-language Read the Docs configurations are `docs/en/.readthedocs.yaml` and
 The final measurements workbook is
 [`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx):
 production/differential evidence, 18 extended `default_mg`/`best_mg` ×
-24/48/96CG real SW Legacy-MG runs, performance charts and full LIME gauge
-provenance (filename ensemble parameters, SHA-256, SciDAC checksums, Chroma
-ProgramInfo/HMCTrj/MCControl XML). The bilingual Read the Docs sites follow
+24/48/96CG real SW Legacy-MG runs, 44 performance charts in 4 groups with
+detailed per-chart caption/config catalog, full 54-row PyQCU stab88 reference
+and 72-row all-current-arm comparison with explicit CG-group coverage gaps,
+and full LIME gauge provenance (filename ensemble parameters, SHA-256, SciDAC
+checksums, Chroma ProgramInfo/HMCTrj/MCControl XML). The bilingual Read the Docs sites follow
 the seven-page PyQCU documentation structure (acknowledgements, overview,
 quickstart, core, auxiliary, install, supplement).
 

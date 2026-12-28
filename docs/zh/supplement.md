@@ -26,7 +26,7 @@
 | 定位 | 生产 | 参考、兼容与同环境性能对照 |
 | 原生 C ABI 符号 | 冻结 C ABI 封装（`apply*Qsw`、`get*Qsw`、`verify*Qsw`；ctypes 桥） | 不适用（Python/Torch） |
 | Legacy MG | levels 2..5 递归 V-cycle；in-run setup 与 `coarse_assets` 缓存；FGMRES/CA-GCR 外层；MR/Chebyshev 平滑 | levels >= 2 参考 LegacyMultigrid；默认/MR 平滑 |
-| 融合多右端 | Legacy-MG 与独立 Clover BiCGStab；批量 tile（B=12 默认 8+4） | Torch 批量 Krylov / 参考多右端 |
+| 融合多右端 | Legacy-MG 与独立 Clover BiCGStab；批量 tile（12-RHS 默认 B8+4 分批） | Torch 批量 Krylov / 参考多右端 |
 | 混合粗层/fine64 | c128 细层/c64 粗层混合 Legacy-MG（`levels=2`）与独立 c128/c64 混合 BiCGStab | c128/c64 混合独立 BiCGStab（`levels=1`） |
 | 多 rank | SW-MPI local/global rank，Stout/Clover 扩展 ghost halo | 分布式奇偶检查的 MPI halo 上下文 |
 
@@ -115,7 +115,7 @@ RNG seed、`StartUpdateNum`（等于配置号）、保存间隔/前缀与运行�
   `coarse_max_iter=8`、`coarse_tol=1e-16`、`coarse_tol_factor=1e9`、
   `min_size=4`（SW 生产另用 `tol=5e-9`、`max_iter=80`、
   `PYQSW_MG_FINE64=1`）。工作簿 `13_Extended_MG_Scaling` 表记录全部 18 行
-  （`13_Extended_MG_Scaling` 保留 18 行原始扩展数据，并与 18 行当前生产 `best_mg`/`mixed_bicgstab` 整合进 `02_Summary_Matrix` 共 36 个当前汇总 cell、03/04/05/06/09 明细表及 29 个 dashboard 图表：default_mg(旧, pre-stab58) vs SW-tuned best_mg 的 24/48/96CG solve/per-source/total 对比，以及当前 best_mg vs mixed BiCGStab 生产对比；工作簿 17 表 29 图）。同版本 tune 修复：`pyqsw.tools.tune` 使用 schema
+  （`13_Extended_MG_Scaling` 保留 18 行原始扩展数据，并与 18 行当前生产 `best_mg`/`mixed_bicgstab` 整合进 `02_Summary_Matrix` 共 36 个当前汇总 cell、03/04/05/06/09 明细表及 44 个 dashboard 图表：default_mg(旧, pre-stab58) vs SW-tuned best_mg 的 24/48/96CG solve/per-source/total 对比，以及当前 best_mg vs mixed BiCGStab 生产对比；工作簿 19 表 44 图）。`10_Baseline_stab88` 复制完整 54 行 PyQCU stab88 参考（含 default_mg）；`10b_Comparison_vs_stab88` 将全部 36 行当前 QSW 实测对 qcu/quda 双参考展开为 72 行对照（含 `our_cg`/`our_role` 列）；`10d_QSW_Coverage` 将已测/缺失 CG 组列为显式缺口；`14_Chart_Annotations` 为每图提供详细图注/配置行（臂参数、源数、硬件/库、边界与数据引用）；全部表统一 B8+4/B4/B2+2/B12 (tile=8) 规范批次记号。同版本 tune 修复：`pyqsw.tools.tune` 使用 schema
   `pyqsw.tune.v1`、边车 `pyqsw.solver.{profile,record}.csv`、默认缓存
   `$PYQCU_ROOT/data/tune/pyqsw-tune.json`（否则 `~/.cache/pyqsw/tune.json`）
   与 `pyqsw_version`；`mrhs.tune_solver` 使用 SW Legacy-MG mode-word 编码、
@@ -135,8 +135,10 @@ RNG seed、`StartUpdateNum`（等于配置号）、保存间隔/前缀与运行�
   mixed 与本征资产）；以及与 PyQCU 文档结构完全对齐的本七页双语 Read the Docs
   站点。
 - `docs/PyQSW_final_measurements_20261228.xlsx` 最终实测工作簿汇总全部生产与
-  差分证据，含性能展示图表和 LIME 规范场产生信息（文件名系综参数、SHA-256、
-  SciDAC 校验和及 Chroma ProgramInfo/HMCTrj/MCControl XML 记录）。历史日志与临时探针保留在源码仓库 `logs/` 与 `data/`（临时
+  差分证据（19 表、36 个当前汇总 cell、完整 54 行 PyQCU stab88 参考、72 行当前
+  全部 arm 对比、显式 CG 组覆盖缺口、4 组 44 个图表及 44 行图表图注/配置目录）
+  和 LIME 规范场产生信息（文件名系综参数、SHA-256、SciDAC 校验和及 Chroma
+  ProgramInfo/HMCTrj/MCControl XML 记录）。历史日志与临时探针保留在源码仓库 `logs/` 与 `data/`（临时
   探针被忽略），不进入本文档站点。
 - Strict-MG、CUDA/KUPL 与 DCU/NPU 路径在 PyQSW 中为 N/A/已弃用，按
   fail-closed 拒绝或在诊断中报告 `N/A`。

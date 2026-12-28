@@ -876,8 +876,12 @@
   24CG best_mg 以同配置 B2+2 适配 restart20 主机内存）。全部 rank st=0/conv1/
   finite，总体 max true_rel2.799e-9（best 臂2.609e-9）；详见
   `logs/v20261228212000.txt` 与工作簿 `13_Extended_MG_Scaling`（18 行）；扩展
-  18 行已整合进 02_Summary_Matrix（36 当前 cell）、03/04/05/06/09 明细与 29 图
-  dashboard（17 表 29 图）。
+  18 行已整合进 02_Summary_Matrix（36 当前 cell）、03/04/05/06/09 明细与 44 图
+  dashboard（19 表 44 图）；10_Baseline_stab88 全 54 行参考（含 default_mg），
+  10b 72 行全部 36 当前 QSW 行 × qcu/quda 对照（含 CG/role/源数，NOT
+  config-matched），10d_QSW_Coverage 27 家族显式 CG 缺口，14_Chart_Annotations
+  44 行详细图注/配置目录；全簿批次统一 B8+4/B4/B2+2/B12 (tile=8)（无裸 8+4
+  等歧义变体；G3.2 用 12-RHS batch 表述）；详见 `logs/v20261228222000.txt`。
 - 结果（default/best solve）：L24 24/48/96CG 1.349/1.357/1.247×；L32
   1.720/1.878/1.950×；L48 1.010/1.632/1.251×（24CG prod1.306×）。SW-tuned
   best_mg 全部胜出。

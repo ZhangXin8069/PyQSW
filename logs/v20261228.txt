@@ -645,3 +645,26 @@
     18 extended/3 baseline；L48 12源生产与4源扩展分开标注）；docs supplement/
     AGENTS/skills/本任务书同步；代码与版本不变（0.4.1），C 库不变 sha3eca94ab…。
   - 提交+附注标签 stab60（follow stab59）推送 origin/gitlab。
+
+
+## 17. 实测工作簿去歧义、补全 PyQCU-stab88 对比、CG/对比图组与详细图注（2026-12-28，`logs/v20261228222000.txt`）
+
+- 用户反馈 xlsx 中 `8+4` 与 `B8+4` 等批次歧义、与 PyQCU-stab88 对比中 qsw
+  实测数据不全（例如 CG 组）、性能图图注配置信息太少且图组不全（CG 组、
+  PyQCU-stab88 对比组）。
+- 工作簿重建 19 表 44 图（262,971 B，sha256 132c39cc…）：
+  - 全簿批次统一规范 B8+4 / B4 / B2+2 / B12 (tile=8)；02/10b/13/G3.2/10c/
+    README/图例一致；10_Baseline 保留 PyQCU raw 批次并新增语义列；无裸变体。
+  - 10_Baseline_stab88 扩为完整 54 行（含 default_mg）；10b 扩为 72 行
+    （全部 36 当前 QSW 行 × qcu/quda，含 our_cg/our_role/our_batch 与
+    aligned-only ratio）；新增 10d_QSW_Coverage 27 家族显式 measured/missing
+    CG 缺口；修复 10c 重复第 6 列并补全 old default_mg 配置。
+  - 图表 29→44（Production 9 + CG group 15 含 6 speedup + PyQCU 对比 9 +
+    evidence 11）；每图标题含臂配置/批/源数/网格；新增 14_Chart_Annotations
+    44 行详细图注/配置目录 + 01_Dashboard 可见图例配置块；12_Chart_Data 新增
+    15 表；0 bad refs；无 stale 计数。
+  - docs/{en,zh}/supplement.md、overview.md、README*.md、AGENTS.md、
+    pyqsw/qsw/AGENTS.md、skills、logs/AGENTS.md、任务书同步；代码/0.4.1/
+    远程 C 库源码不变。本地 115 tests OK（2 skipped）、Sphinx -W EN/ZH、
+    form/data/diff/large-file 审计通过；提交+附注标签 stab61（follow stab60）
+    推送 origin/gitlab。

@@ -1,0 +1,63 @@
+# 2026-12-28 实测工作簿消除批次歧义、补全 PyQCU-stab88 对比与 CG/对比图组及详细图注
+
+状态：完成。用户反馈：“xlsx中不应出现类似上述的歧义!而且与pyqcu-stab88的对比中
+qsw的实测数据不全[例如CG组],性能展示图中图注信息太少[各种详细的配置信息]
+且图组不全[例如CG组,与pyqcu-stab88的对比组]”。已重建
+`docs/PyQSW_final_measurements_20261228.xlsx`（262,971 B，sha256
+132c39cc980b4043bfdc4d43c8cd105e03c2cd25da54f92762ca5b59325cb1fc，19 表 44 图）：
+
+- 批次记号统一消除歧义：新增 `_norm_batch`，全工作簿所有表/图统一规范为
+  `B8+4`（12 RHS 分 8、4 两批，probe sizes=[8,4]，wide MG tile=8）、`B4`
+  （4 RHS 单批）、`B2+2`（2+2 两批，L48 24CG SW-tuned best_mg restart20 主机内存
+  适配）、`B12 (tile=8)`（mixed BiCGStab 12-RHS tile=8 组）。02_Summary_Matrix
+  批次值 = B8+4 21 / B12 (tile=8) 9 / B4 5 / B2+2 1；10b our_batch、13 raw
+  batch 同步；G3.2 表/图/07 行移除裸 B12 与 8+4 混用（改为
+  “12-RHS batch base vs candidate tile=8”）；10c 第 5 列旧 default_mg 行的
+  `B8+4/B4/B2+2` 统一；10_Baseline 保留 PyQCU raw
+  `reference_batch_or_mode_raw`（quda 占位 'quda'、qcu 数值 12/8/4/1）并新增
+  `reference_batch_semantics`（QUDA mrhs=1(source_count=N) / PyQCU QCU
+  batch=b(source_count=N)）；00_README、01_Dashboard 可见图例、11_Evidence_Notes
+  说明统一规范；全簿扫描无裸 8+4/2+2/B12 歧义变体（仅单元格坐标除外）。
+- 补全 PyQCU-stab88 对比：
+  - `10_Baseline_stab88` 由 36 行扩充为完整 54 行参考（qcu/quda ×
+    default_mg/best_mg/mixed_bicgstab × L24/L32/L48 × point/wall/laplace-eigen；
+    保留 source_count/compromise_marker 与 PyQCU 原始 raw batch 列 + 语义列）。
+  - `10b_Comparison_vs_stab88` 由仅生产 40 行扩为全部 36 行当前 QSW 实测
+    （18 生产 + 18 扩展 CG 组）对 qcu+quda 双参考 = 72 行对照；新增 our_cg、
+    our_role、our_batch、our_resources、ratio_solve/ratio_per_source（context）
+    列；总时间比值仅在 source_count 一致时给出；全部行标明 NOT config-matched；
+    10d_QSW_Coverage 显式列出 27 个 lattice/source/solver 家族的 measured_cg /
+    missing_cg / jobs / source_counts / status：default_mg point 24/48/96CG 全测，
+    best_mg point 全测、wall/laplace 仅 48CG（24/96CG 为显式缺口），mixed
+    L24/L32 48CG、L48 96CG（其余 CG 为显式缺口），不改写为 0 或臆测值。
+  - 修复 10c_MG_Config_Comparison 旧版第 6 列重复/空列问题，现干净 5 列
+    （parameter / PyQCU best_mg / PyQCU default_mg / PyQSW best_mg SW-tuned /
+    PyQSW old default_mg pre-stab58），并补全 old default_mg 参数。
+- 图表扩充与图注/配置增强（29→44 图，4 组）：
+  - Production matrix 9 图（L24/L32/L48 × solve/per-source/prod-total，
+    best_mg vs mixed，标题写入臂配置/批/tol/源数/网格）。
+  - CG group 15 图（原 9 图 + 新增 6 张 old default_mg / SW-tuned best_mg
+    speedup：L24/L32/L48 × solve/production-total），全部使用 0.4.1 重测数据。
+  - PyQCU-stab88 comparison group 新增 9 图（L24/L32/L48 ×
+    default_mg/best_mg/mixed_bicgstab，按 per-source solve 对比 qcu/quda；
+    qsw 系列含全部 CG 组，缺失组合以空值+显式缺口标注，标题/图注明示
+    NOT config/hardware matched）。
+  - Optimization/evidence 11 图保留并补充配置图注（L32 v8、L48 setup、G2、
+    G3.2、G5、G6、G8、LDM）。
+  - 新增 `14_Chart_Annotations`（44 行）：chart_no/group/title/anchor/
+    data_table/val_ref/cat_ref/metric_units/categories/series/arm_configs/
+    source_count/hardware_library/caveats；`01_Dashboard` KPI 下方新增可见
+    “Chart legend / detailed config caption”块（批次规范、old/new best_mg 完整
+    配置、生产 best_mg 协议、mixed 配置、硬件/库/LDM、源约定/计数、PyQCU
+    对比 caveat、图组目录、显式缺口）；每图标题含完整臂配置与批次/源数。
+  - 12_Chart_Data 新增 CG speedup 6 表 + PyQCU comparison 9 表；全部 44 图
+    val/cat 引用非空 0 bad refs；无 stale 29 图表/17 表文案。
+- 文档/技能/日志同步：docs/{en,zh}/supplement.md、overview.md、README*.md、
+  AGENTS.md、pyqsw/qsw/AGENTS.md、skills/pyqsw-env-switp/SKILL.md 与
+  references/environment-facts.md、logs/AGENTS.md、logs/v20261228.txt。代码、
+  版本 0.4.1、远程 C 库/源码均未改（sha 3eca94ab… / 9a6dd30c…）。
+- 验证：工作簿 19 表 / 44 图 / 44 annotations / 72 comparison rows / 54
+  baseline rows / 27 coverage families / 36 current summary rows / 39 detail；
+  clean 5-col 10c；0 bad chart refs；本地 115 tests OK（2 skipped）无需改代码；
+  Sphinx -W EN/ZH、form/data/diff/large-file 审计通过；提交+附注标签 stab61
+  （follow stab60）推送 origin/gitlab。

@@ -29,7 +29,7 @@
 | Role | production | reference, compatibility, same-environment comparison |
 | Native C ABI symbols | frozen C ABI wrappers (`apply*Qsw`, `get*Qsw`, `verify*Qsw`; ctypes bridge) | not applicable (Python/Torch) |
 | Legacy MG | levels 2..5 recursive V-cycle; in-run setup and cached `coarse_assets`; FGMRES/CA-GCR outer; MR/Chebyshev smoother | levels >= 2 reference LegacyMultigrid; default/MR smoother |
-| Fused multi-RHS | Legacy-MG and standalone Clover BiCGStab; batch tiling (B=12 -> 8+4 by default) | batched Torch Krylov / reference multi-RHS |
+| Fused multi-RHS | Legacy-MG and standalone Clover BiCGStab; batch tiling (12-RHS batch -> B8+4 by default) | batched Torch Krylov / reference multi-RHS |
 | Mixed coarse / fine64 | c128-fine/c64-coarse mixed Legacy-MG (`levels=2`) and standalone c128/c64 mixed BiCGStab | c128/c64 mixed standalone BiCGStab (`levels=1`) |
 | Multi-rank | SW-MPI local/global ranks, extended ghost halos for Stout/Clover | MPI halo context for distributed parity checks |
 
@@ -133,7 +133,7 @@ SciDAC checksum identity.
   `outer="fgmres"`, `smoother="mr"`, `mu_pre=1`, `mu_post=28`, `nv_iters=3`,
   `nv_tol=0.1`, `restart=20`, `coarse_max_iter=8`, `coarse_tol=1e-16`,
   `coarse_tol_factor=1e9`, `min_size=4` (SW production additionally uses
-  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`). `13_Extended_MG_Scaling` records the raw 18 extended rows, and those rows are integrated with the 18 current production `best_mg`/`mixed_bicgstab` rows in `02_Summary_Matrix` (36 current summary cells), details/stages/iterations/config/job-ledger sheets, and 29 dashboard charts comparing old `default_mg` (pre-stab58) vs SW-tuned `best_mg` by CG plus current `best_mg` vs mixed BiCGStab production timings (17 sheets).
+  `tol=5e-9`, `max_iter=80`, `PYQSW_MG_FINE64=1`). `13_Extended_MG_Scaling` records the raw 18 extended rows, and those rows are integrated with the 18 current production `best_mg`/`mixed_bicgstab` rows in `02_Summary_Matrix` (36 current summary cells), details/stages/iterations/config/job-ledger sheets, and 44 dashboard charts comparing old `default_mg` (pre-stab58) vs SW-tuned `best_mg` by CG plus current `best_mg` vs mixed BiCGStab production timings (19 sheets). `10_Baseline_stab88` copies the full 54-row PyQCU stab88 reference (including `default_mg`), `10b_Comparison_vs_stab88` compares all 36 current QSW rows against both qcu and quda (72 context rows, with `our_cg`/`our_role` columns), and `10d_QSW_Coverage` lists measured and missing CG groups as explicit gaps. `14_Chart_Annotations` provides one detailed caption/config row per chart (arm parameters, source counts, hardware/library, caveats, cell refs); all sheets use canonical batch labels `B8+4`, `B4`, `B2+2`, `B12 (tile=8)`.
   Tune fixes in the same release: `pyqsw.tools.tune` uses schema
   `pyqsw.tune.v1`, sidecars `pyqsw.solver.{profile,record}.csv`, default cache
   `$PYQCU_ROOT/data/tune/pyqsw-tune.json` (else `~/.cache/pyqsw/tune.json`)
@@ -149,7 +149,7 @@ SciDAC checksum identity.
   per point/wall/laplace scenario; 192CG request rejected by scheduler user
   quota; single-node 6CG setup boundary Job11959654); native Legacy-MG
   `levels>2`, CA-GCR/Chebyshev, cached `coarse_assets` transitions and Torch
-  parity; G3.2 multi-RHS batch tiling (B=12 default 8+4, L16/L24/L32 A/B up to
+  parity; G3.2 multi-RHS batch tiling (12-RHS batch default B8+4 split, L16/L24/L32 A/B up to
   1.476x) with negative G3.3 batch-null rollback; real SWPyTorch L16 2-MPE
   comparisons (B5 compact parity, B1 LegacyMultigrid, B3 build_stencil);
   `pyqsw.einsum` SW native performance boundary against `opt_einsum`;
@@ -158,9 +158,12 @@ SciDAC checksum identity.
   point/wall/laplace, MG/mixed and eigen assets; and this seven-page bilingual
   Read the Docs site aligned with the PyQCU documentation structure.
 - The final measurement workbook `docs/PyQSW_final_measurements_20261228.xlsx`
-  collects all production and differential evidence with performance charts
-  and LIME gauge provenance (filename ensemble parameters, SHA-256, SciDAC
-  checksums, and Chroma ProgramInfo/HMCTrj/MCControl XML records).
+  collects all production and differential evidence (19 sheets, 36 current
+  summary cells, full 54-row PyQCU stab88 reference, 72-row all-current-arm
+  comparison, explicit CG-group coverage gaps, 44 charts in 4 groups, and a
+  44-row chart caption/config catalog) with LIME gauge provenance (filename
+  ensemble parameters, SHA-256, SciDAC checksums, and Chroma
+  ProgramInfo/HMCTrj/MCControl XML records).
   Historical logs and temporary probes remain in the source repository under
   `logs/` and `data/` (ignored for temporary probes), not in this
   documentation site.

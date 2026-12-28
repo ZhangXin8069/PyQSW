@@ -123,7 +123,7 @@ complete workbook is the reference for comparing runs.
 ### Extended Legacy-MG scaling (`default_mg` / `best_mg` x 24CG/48CG/96CG)
 
 Real SW native `sw-qsw` point-source measurements (`L24`/`L32`: 12 sources,
-batch 8+4; `L48`: 4 sources, B4 temporary compromise to fit quota; `L48` 24CG
+batch B8+4; `L48`: 4 sources, B4 temporary compromise to fit quota; `L48` 24CG
 `best_mg` B2+2 to fit host memory at `restart=20`), `FGMRES+MR`,
 `tol=5e-9`, `coarse_max_iter=8`, `coarse_tol=1e-16`, `nv_iters=3`,
 `nv_tol=0.1`, `seed=42`, `PYQSW_MG_FINE64=1`. The `default_mg` arm is the
