@@ -1976,3 +1976,14 @@ scale validation is incomplete; **N/A** = not supported (documented).
 > inner S matvec dominance; G3.3/debug reverted.  Final source sha `9a6dd30c...`,
 > remote library 1,614,911 B sha `3eca94ab...`; local suite 112 tests OK
 > (2 skipped); see `logs/v20261228100600.txt`.
+
+> **2026-12-28 G5 real SWPyTorch L16 2-MPE closure**: Torch `inverse()` fast path
+> (full-batch linalg.inv / full-batch Faddeev if finite, chunk64 only on
+> non-finite) restores B5/B1 build within quota.  B5 Job12095591 x/t-split
+> 8/8 methods maxdiff0/rel0/finite (x total236.2s, t total233.7s); B1 Job12099065
+> with G2 L16 parity assets sliced x-split (CONSTRUCT59.1s/INIT0.04-0.23s/
+> SOLVE371.64s, it2, rel3.818823e-5 both ranks, finite/PASS); B3 Job12099543
+> L16 coarse8^4 256-probe subset MT_FAST27.56-27.70/MT_SLOW46.27-46.42/
+> MT_BATCH20.03-20.14s, maxdiff0/Galerkin0/SHA751a9192.../both ranks PASS.
+> No C changes; local suite 112 tests OK (2 skipped); production qsw library
+> sha `3eca94ab...`; see `logs/v20261228115500.txt`.

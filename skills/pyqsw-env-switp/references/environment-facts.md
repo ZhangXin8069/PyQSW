@@ -3585,3 +3585,33 @@
     to `[switp@...]` prompt.  Use `stty -echo`+screen logfile+marker for command
     capture (`data/tmp/sw_screen_cmd.py`) and `sw_upload_gz.py` chunk256 paced
     for uploads; avoid fast long lines (shell `>` continuation).
+
+- G5 SWPyTorch L16 2-MPE closure (2026-12-28):
+  - Torch `inverse()` fast path: full-batch `torch.linalg.inv` then full-batch
+    Faddeev if finite; chunk64 only when non-finite (SWPyTorch complex128 large
+    sum bug).  Remote `torch_backend.py` sha
+    57a84f51e654829ae85c5bf50ec6ebe56ea5ae64d8d39c8a80205e1987a74cac; local
+    suite 112 tests OK (2 skipped).
+  - B5 compact parity L16 Job12095591 (2-MPE, x/t-split parity_only=True,
+    shape16x16x16x32): all 8 methods maxdiff0/rel0/finite PASS; x total
+    236.1968/236.2998 s (op58.6079/58.9223), t total 233.6802/233.7230 s
+    (op58.7043/58.8845); torch 1.13.0a0, import16.36 s, input14.6 s.
+  - B1 LegacyMultigrid L16 Job12099065 (2-MPE x-split support_parity=True,
+    dof[12,4], min_size2, max_level2, tol1e-4, max_iter6, num_restart2,
+    seed123): G2 global L16 parity asset HDF5 g2_l16_assets_t0.h5 (84,942,848 B)
+    sliced per x-split rank (coarse local 4x8x8x8) passed via mapping
+    coarse_assets; CONSTRUCT59.118/59.310 s, INIT0.230/0.037 s, SOLVE
+    371.635/371.637 s, it=2, xnorm 628.3593/627.7244, residual rel
+    3.818823e-05 both ranks, finite/PASS.  Uncached attempt Job12096784 ran
+    ~32 min then failed in probe `tb.norm_torch` `_mpi_compat` file reduction;
+    probe now uses local numpy norm + FileComm Allreduce and reuses
+    mg.op_list[0] for residual.  If h5py global asset is available, slicing it
+    is a valid quota optimization for 2-MPE x-split cached init.
+  - B3 build_stencil/build_stencil_mt L16 coarse8^4 256-probe subset Job12099543
+    (fine16^4, coarse8^4, E=2,e=2, 128 selected coarse points x2): MT_FAST
+    27.562/27.695 s, MT_SLOW 46.271/46.416 s, MT_BATCH 20.027/20.138 s;
+    maxdiff0, Galerkin0, SHA 751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b
+    identical both ranks, PASS.  Mid-size fine8^4/coarse4^4 512-probe Job12096110
+    maxdiff0/Galerkin1.96e-7; full8192 attempt Job12096214 killed by quota.
+  - Upload hazard: screen helper may append old+new file if target left in
+    weird state; verify size+line count and `rm -f` before re-upload.

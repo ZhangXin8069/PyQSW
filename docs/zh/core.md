@@ -1172,3 +1172,33 @@ dry-run 规划执行、单进程 CPU smoke 流程，并用 `pyqsw.einsum.contrac
   debug 补丁回退；最终源码仅含 G3.2 sha `9a6dd30c…`，远程库 1,614,911 B sha
   `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`；本地
   112 tests OK（2 skipped）；详见 `logs/v20261228100600.txt`。
+
+## 2026-12-28 G5 真实 SWPyTorch L16 标准规模 2-MPE 对比
+
+- Torch `inverse()` 快速路径：优先整批 `torch.linalg.inv(batched)`，有限则返回；
+  无 LAPACK 时先整批 Faddeev-LeVerrier（c64 有限），仅结果非有限（如 SWPyTorch
+  complex128 大 sum bug）才回落 chunk64 并逐块校验。B5/B1 L16 构建从 >10min
+  卡顿恢复到配额可控；本地完整套件 112 tests OK（2 skipped）。
+- G5.1 B5 compact parity L16 Job12095591（2-MPE，全局 16×16×16×32，x/t 两
+  分布式 `OperatorTorch parity_only=True`，phase(-1,1,1,-1)）：x total
+  236.1968/236.2998s（op_s58.6079/58.9223s），t total233.6802/233.7230s
+  （op_s58.7043/58.8845s）；8 个 compact parity 方法 full/eo/oe/ee/oo/par/
+  give_b/give_x 全部 maxdiff0 rel0 finite ok=True，双 rank `B5_DIST2_SUMMARY
+  PASS`。
+- G5.2 B1 LegacyMultigrid L16 Job12099065（2-MPE x-split，support_parity=True，
+  dof_list=[12,4]，min_size2/max_level2/tol1e-4/max_iter6/num_restart2/seed123）：
+  将 G2 原生全局 L16 parity 33-tensor assets（`g2_l16_assets_t0.h5`，84,942,848B）
+  按 x-split rank 切片为本地 coarse(4,8,8,8) 通过 mapping `coarse_assets` 传入；
+  CONSTRUCT59.118/59.310s、INIT0.230/0.037s、SOLVE371.635/371.637s、it2、
+  xnorm628.3593/627.7244、独立残差 rel=3.818823e-5（双 rank 相同）、finite、
+  PASS。
+- G5.3 B3 build_stencil/build_stencil_mt L16 coarse8^4 256-probe 子集
+  Job12099543（2-MPE，fine16^4/coarse8^4/E2/e2，128 选点×2=256 probes）：
+  MT_FAST27.562/27.695s、MT_SLOW46.271/46.416s、MT_BATCH20.027/20.138s；
+  MT_SLOW/MT_BATCH 对 MT_FAST maxdiff0、Galerkin 采样 maxdiff0、两 rank 局部
+  3-tensor SHA 相同 `751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b`、
+  PASS。中规模 fine8^4/coarse4^4 512-probe 参考 Job12096110 亦 maxdiff0/
+  Galerkin1.96e-7；全 8192-probe 尝试 Job12096214 在单线程参考 >7min 后按配额
+  终止；按任务书 256 probes 口径完成。
+- C 代码未改；生产库保持 G3.2 1,614,911 B sha `3eca94ab…`；详见
+  `logs/v20261228115500.txt`。

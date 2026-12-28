@@ -1730,3 +1730,13 @@
 > batch16.25–16.40s vs E4 9.2s），nv_iters=0 Job12091682 0.273s 证明内层 S
 > matvec 主导；G3.3/debug 回退。最终源码 sha `9a6dd30c…`，远程库 1,614,911 B
 > sha `3eca94ab…`；本地 112 tests OK（2 skipped）；详见 `logs/v20261228100600.txt`。
+
+> **2026-12-28 G5 真实 SWPyTorch L16 2-MPE 收口**：Torch `inverse()` 快速路径修复
+> （整批 linalg.inv/整批 Faddeev 有限优先，仅非有限回落 chunk64）使 B5/B1 构建
+> 配额可控。B5 Job12095591 x/t-split 8/8 方法 maxdiff0/rel0/finite（x total236.2s、
+> t total233.7s）；B1 Job12099065 用 G2 L16 parity assets 按 x-split 切片
+> （CONSTRUCT59.1s/INIT0.04–0.23s/SOLVE371.64s、it2、双 rank rel3.818823e-5、
+> finite/PASS）；B3 Job12099543 L16 coarse8^4 256-probe 子集 MT_FAST27.56–27.70/
+> MT_SLOW46.27–46.42/MT_BATCH20.03–20.14s，maxdiff0/Galerkin0/SHA751a9192…/
+> 双 rank PASS。C 代码未改；本地 112 tests OK（2 skipped）；生产库 sha
+> `3eca94ab…`；详见 `logs/v20261228115500.txt`。

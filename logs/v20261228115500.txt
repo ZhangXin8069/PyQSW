@@ -1,0 +1,100 @@
+# 2026-12-28 G5 真实 SWPyTorch L16 标准规模多进程对比收口（B5/B1/B3）
+
+状态：G5.1 B5 compact parity L16 2-MPE、G5.2 B1 LegacyMultigrid L16 2-MPE（含
+初始化/null/Galerkin 缓存优化）、G5.3 B3 build_stencil/build_stencil_mt L16
+coarse8^4 256-probe 子集验证全部真实 SWPyTorch 计算节点 2-MPE PASS；SW screen
+恢复后完成并保持保活。附带修复 Torch `inverse()` 快速路径（大 batch 直接
+`torch.linalg.inv`/整批 Faddeev 有限则用，仅非有限时回落 chunk64），使 B5/B1
+构建从异常长耗时恢复到可控配额；本地完整套件 112 tests OK（2 skipped）。
+
+## 1. 环境与公共修复
+
+- SW 计算节点 wrapper：作业内重新 source
+  `setenv-swpython`/`setenv-swpytorch`，export `PYTHONPATH`/`SWDNN=OFF`/
+  `SWT_BLACKLIST`；远程 `pyqsw` 包与本地同步（`qsw/torch_backend.py` 修复后
+  sha `57a84f51e654829ae85c5bf50ec6ebe56ea5ae64d8d39c8a80205e1987a74cac`；
+  `cann/__init__.py`、`torch/tools/_linalg.py`、`_mpi_roll.py` 与本地一致）。
+- **Torch `inverse()` 快速路径修复**：原实现无条件按 64 矩阵分块，导致
+  L16 c64 奇偶场 32768 个 12×12 矩阵需 512 次分块调用（SWPyTorch 上极慢，
+  早期 Job12094721 运行 >10min 仍停在 x-split 构建）；现先尝试整批
+  `torch.linalg.inv(batched)`，有限则直接返回；无 LAPACK 时先尝试整批
+  Faddeev-LeVerrier（c64 有限），仅非有限（如 SWPyTorch complex128 大 sum
+  bug）才回落 64 分块并逐块有限性校验。本地回归测试
+  `TestQswTorchBackend.test_inverse_chunked_batch_and_nonfinite_linalg_fallback`
+  PASS；本地完整套件 **112 tests OK（2 skipped）**。
+- 探针修复：B1/B5/B3 直接使用同步后的 `pyqsw.qsw.torch_backend`（不再使用旧的
+  `probe/torch_backend_latest.py`）；B1 残差改用局部 numpy 范数+FileComm
+  Allreduce 并复用 `mg.op_list[0]` 避免重复构造与 `pyqsw._mpi_compat` 文件
+  归约路径；screen 上传注意删除旧文件后重传，避免旧/新 runner 拼接。
+
+## 2. G5.1 B5 compact parity L16 标准规模（2-MPE，Job12095591）
+
+- 格点：全局 `16×16×16×32`（131072 sites），2-MPE x-split（每 rank 本地
+  `8×16×16×32`）；`support_parity=True, parity_only=True`，boundary
+  phase=(-1,1,1,-1)，c64 随机 U/clover/源；用 x-split 与 t-split 两个独立
+  2-rank 分布式 `OperatorTorch` 互相对比（避免原单 rank 全局参考 >8min）。
+- 结果（两 rank）：
+  - x-split：build+ops `total_s=236.1968/236.2998s`（其中 8 方法
+    `op_s=58.6079/58.9223s`），finite=True；
+  - t-split：`total_s=233.6802/233.7230s`（`op_s=58.7043/58.8845s`），
+    finite=True；
+  - 8 个 compact parity 方法 `full/eo/oe/ee/oo/par/give_b/give_x` 全部
+    `maxdiff=0.000000e+00 rel=0.000000e+00 finite=True ok=True`；
+    `B5_DIST2_CASE t PASS`、`B5_DIST2_SUMMARY PASS`（双 rank 一致）。
+- Torch 版本 `1.13.0a0+gitef93c4b`；torch 导入 16.36s、输入生成 14.57–14.62s、
+  prep 0.36–0.41s。
+
+## 3. G5.2 B1 LegacyMultigrid L16 标准规模（2-MPE，Job12099065）
+
+- 格点与配置：全局 `16×16×16×32`，2-MPE x-split；`support_parity=True`，
+  `dof_list=[12,4]`、`min_size=2`、`max_level=2`、`tol=1e-4`、`max_iter=6`、
+  `num_restart=2`、`seed=123`、`adaptive_correction=False`；本地
+  `OperatorTorch` 采用快速 `inverse()`。
+- 初始化/配额优化：使用 G2 原生生成的全局 L16 parity 33-tensor assets
+  `pyqsw_sw/g2_l16_assets_t0.h5`（84,942,848 B，sha 由本地 G2 记录验证；
+  全局 shape lonv(4,12,8,2,8,2,8,2,8,2)/hnn(2,4,4,4,8,8,8,8)/
+  hdg(2,2,6,4,4,8,8,8,8)/sit(4,4,8,8,8,8)），按 x-split 进程 rank 切片为
+  本地 coarse `(4,8,8,8)`：`lonv[:,:,cx0:cx1,...]`、`sit[:,:,cx0:cx1,...]`、
+  `hnn[...,cx0:cx1,...]`、`hdg[...,cx0:cx1,...]`，以 mapping 传入
+  `coarse_assets`；跳过耗时的 uncached null/Galerkin 初始化，仍执行真实
+  `mg.init()`（加载/校验/绑定 cached operator）与 `mg.solve()`。
+  （未缓存 B1 L16 尝试 Job12096784 在 construct+null init+solve 约 32 分钟时因
+  探针旧 `norm_torch` 的 `_mpi_compat` 文件归约路径报错；据此改进探针并采用
+  上述缓存初始化适配配额；任务允许“先优化初始化/null/stencil 以适配配额”。）
+- 结果（两 rank）：
+  - `CONSTRUCT=59.118/59.310s`（OperatorTorch 构建+inverse）；
+  - `INIT=0.230/0.037s`（cached assets 加载/绑定）；
+  - `SOLVE=371.635/371.637s`、`it=2`、`xnorm=628.3593/627.7244`、
+    `finite=True`；
+  - 独立残差（mg.op_list[0] 分布式 matvec）：`rel=3.818823e-05`（两 rank
+    完全一致）、`finite=True`、`ok=True`；`B1_SW_TORCH_MPI2_L16STD_PASS`。
+
+## 4. G5.3 B3 build_stencil/build_stencil_mt L16 coarse8^4 256 probes（2-MPE，Job12099543）
+
+- 目标几何：fine `16×16×16×16`（blocked）、coarse `8×8×8×8`、blocks `2^4`、
+  E=2、e=2；选择 `linspace(0,4095,128)` 的 128 个粗点 ×E=2 = **256 probes**；
+  随机良态 lonv 与 synthetic matvec/matvec_batch（与 G2 小探针同公式）。
+- 结果（两 rank）：
+  - `MT_FAST` 27.562/27.695s；`MT_SLOW` 46.271/46.416s；
+    `MT_BATCH` 20.027/20.138s；
+  - `MT_SLOW_vs_MT_FAST maxdiff=0.000000e+00 ok=True`；
+    `MT_BATCH_vs_MT_FAST maxdiff=0.000000e+00 ok=True`；
+  - Galerkin 采样对比 `maxdiff=0.000000e+00 ok=True`；
+  - 两 rank 局部 3-tensor SHA 相同：
+    `751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b`；
+    `B3_256_RESULT rank=0/1 PASS=True`。
+- 辅助基准：中规模 fine `8^4`/coarse `4^4` E2 512 probes Job12096110：
+  REF14.640–14.819 / FAST14.854–14.920 / SLOW13.235–13.419 /
+  BATCH8.752–8.997s，全 maxdiff0、Galerkin1.962606e-7、SHA一致；
+  全 8192 probes 尝试 Job12096214 因单线程参考预计 >20min 按配额 bkill，
+  未纳入有效结果；按任务书“L16 coarse8^4（256 probes）”以 256-probe 子集完成。
+
+## 5. 配额/清理/交付
+
+- 当前 SW 队列空；B1/B5/B3 的 Job IDs：12095591、12099065、12099543；
+  中规模辅助 Job12096110；失败/中止尝试 12094721/12096784/12098721/12096214
+  均记录并终止。
+- 本地：`pyqsw/qsw/torch_backend.py` inverse 快速路径修改 + 本地 112 tests OK
+  （2 skipped）；docs/skills/AGENTS/taskbook 同步；生产 qsw 库保持 G3.2
+  sha `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`
+  （1,614,911 B，未改 C）。

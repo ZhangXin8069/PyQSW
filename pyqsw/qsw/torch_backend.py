@@ -608,10 +608,22 @@ def inverse(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     flat = clover_term.reshape(12, 12, -1)
     batched = flat.permute(2, 0, 1).contiguous()
     n = int(batched.shape[0])
-    # SWPyTorch has no LAPACK for the full SW64 build; torch.linalg.inv raises
-    # RuntimeError (caught below).  Its reference batched matmul/reduction can
-    # also produce non-finite values for large batches, so process chunks of
-    # at most 64 matrices and validate finiteness of every chunk.
+    # Fast path: one batched call when the backend supports LAPACK (or a
+    # full-batch Faddeev-LeVerrier is finite, as for small unified batches).
+    # SWPyTorch has no LAPACK for the full SW64 build (RuntimeError caught),
+    # and its reference batched matmul/reduction can produce non-finite values
+    # for large complex128 batches; if the full-batch Faddeev result is
+    # non-finite, fall back to finiteness-checked chunks of 64 matrices.
+    try:
+        candidate = torch.linalg.inv(batched)
+    except RuntimeError:
+        candidate = None
+    if candidate is not None and bool(torch.isfinite(candidate).all()):
+        return candidate.permute(1, 2, 0).reshape(shape).contiguous()
+    if candidate is None:
+        candidate = _faddeev_leverrier_inverse(batched)
+        if bool(torch.isfinite(candidate).all()):
+            return candidate.permute(1, 2, 0).reshape(shape).contiguous()
     chunk = 64
     if n <= chunk:
         parts = [batched]
@@ -622,11 +634,12 @@ def inverse(clover_term: torch.Tensor, verbose: bool = False) -> torch.Tensor:
     for part in parts:
         inv = None
         try:
-            candidate = torch.linalg.inv(part)
+            candidate_part = torch.linalg.inv(part)
         except RuntimeError:
-            candidate = None
-        if candidate is not None and bool(torch.isfinite(candidate).all()):
-            inv = candidate
+            candidate_part = None
+        if candidate_part is not None and bool(
+                torch.isfinite(candidate_part).all()):
+            inv = candidate_part
         else:
             inv = _faddeev_leverrier_inverse(part)
         if not bool(torch.isfinite(inv).all()):

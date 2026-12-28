@@ -809,3 +809,21 @@
   不减少逐 RHS 算术；E=8/4-lane 不收益，负结果回退 G3.3 与 debug，最终仅保留
   G3.2。源码 sha `9a6dd30c…`，远程库 1,614,911 B sha `3eca94ab…`；本地完整
   套件 112 tests OK（2 skipped）。
+
+## 2026-12-28 G5 SWPyTorch L16 2-MPE 对比与 inverse 快速路径
+
+- `pyqsw/qsw/torch_backend.py` `inverse()`：先整批 `torch.linalg.inv(batched)`，
+  有限返回；无 LAPACK 时先整批 Faddeev-LeVerrier（c64 有限），仅当结果非有限
+  （如 SWPyTorch complex128 大 sum bug）回落 chunk64 + 逐块有限校验。修复后
+  B5/B1 L16 构建由 >10min 未完成恢复到可控耗时；本地 `test_inverse_chunked_batch
+  _and_nonfinite_linalg_fallback` 与完整套件 112 tests OK（2 skipped）。
+- G5 SW 证据（`logs/v20261228115500.txt`）：B5 Job12095591 x/t split 各 8 方法
+  maxdiff0/rel0/finite（x total236.2s op58.6s、t total233.7s op58.7s）；
+  B1 Job12099065 2-MPE x-split support_parity=True，G2 全局 L16 parity assets
+  按 x-split 切片（lonv x-block/coarse x 轴切片，local coarse 4×8×8×8），
+  CONSTRUCT59.1s、INIT0.04–0.23s、SOLVE371.64s、it2、xnorm~628、
+  rel3.818823e-5 双 rank 一致、finite/PASS；B3 Job12099543 L16 coarse8^4
+  256 probes（fine16^4、E2、128 selected×2）：MT_FAST27.56–27.70s、
+  MT_SLOW46.27–46.42s、MT_BATCH20.03–20.14s、maxdiff0/Galerkin0/
+  SHA751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b、
+  双 rank PASS。

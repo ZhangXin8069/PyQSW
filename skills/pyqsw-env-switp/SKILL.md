@@ -1111,3 +1111,31 @@ metadata:
     `[switp@...]` 提示符并让 keepalive 闸门恢复；日常命令可用 `stty -echo` +
     screen logfile + marker 捕获（`sw_screen_cmd.py`），上传用 `sw_upload_gz.py`
     （chunk256、paced，避免长行/过快导致 shell 进入 `>` 续行）。
+
+- **2026-12-28 G5 真实 SWPyTorch L16 2-MPE 收口（B5/B1/B3）**：
+  - **Torch inverse 性能坑**：`torch_backend.inverse()` 曾无条件按 64 矩阵分块，
+    L16 c64 奇偶场 32768 个 12×12 inverse 需 512 次分块，SWPyTorch 上 B5 x-split
+    构建 >10min 未完成；改为整批 `torch.linalg.inv`/整批 Faddeev 有限优先，
+    仅非有限（SWPyTorch complex128 大 sum bug）才 chunk64，B5 x total 236.2s。
+  - B5 Job12095591（L16 2-MPE x/t-split parity_only=True）：8/8 方法 maxdiff0/
+    rel0/finite PASS；x total236.2s/op58.6s、t total233.7s/op58.7s。
+  - B1 Job12099065（L16 2-MPE x-split support_parity=True，dof[12,4]，
+    min_size2/max_level2/tol1e-4/max_iter6）：用 G2 全局 L16 parity 33-tensor
+    assets（84,942,848B）按 x-split 切片（lonv x-block/coarse x 轴，本地 coarse
+    4×8×8×8）经 mapping `coarse_assets` 传入；CONSTRUCT59.1s、INIT0.04–0.23s、
+    SOLVE371.64s、it2、rel3.818823e-5 双 rank 相同、PASS。未缓存 init 在
+    SWPyTorch 上 >30min，配额受限时优先用此缓存初始化优化；探针勿调用
+    `tb.norm_torch` 做跨 rank norm（会走 `_mpi_compat` 文件归约而非测试
+    FileComm），应用局部 numpy norm + FileComm.Allreduce，并复用
+    `mg.op_list[0]` 避免重复构造 OperatorTorch。
+  - B3 Job12099543（L16 coarse8^4 256-probe 子集：fine16^4/E2/128选点×2）：
+    MT_FAST27.56–27.70s、MT_SLOW46.27–46.42s、MT_BATCH20.03–20.14s；
+    maxdiff0/Galerkin0/SHA751a9192…/双 rank PASS。全8192 probes 参考单线程
+    >20min 按配额 bkill；任务书 256 probes 口径已完成；中规模 fine8^4/coarse4^4
+    512 probes 参考 Job12096110 maxdiff0/Galerkin1.96e-7。
+  - screen 上传注意：目标文件若残留旧内容，`sw_upload_gz.py` 在某些情况下可能
+    出现旧/新内容拼接（本次 runner 2006B=old+new），验证 wc/c 与行数，必要时
+    先 `rm -f` 再上传；`stty -echo`+logfile+marker 探针命令稳定。
+  - 证据/日志：`logs/v20261228115500.txt`；docs/{en,zh}/core.md、
+    synchronization.md 同步；本地 112 tests OK（2 skipped）；C 库不变
+    sha `3eca94ab…`。

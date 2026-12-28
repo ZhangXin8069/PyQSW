@@ -1480,3 +1480,37 @@ suite 112 tests OK (2 skipped); no C changes; production library unchanged
   Final source contains only G3.2 sha `9a6dd30c...`; remote library 1,614,911 B
   sha `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`;
   local suite 112 tests OK (2 skipped); details `logs/v20261228100600.txt`.
+
+## 2026-12-28 G5 real SWPyTorch L16 standard-scale 2-MPE comparison
+
+- Torch `inverse()` fast path: try full-batch `torch.linalg.inv(batched)`; if
+  finite return; without LAPACK try full-batch Faddeev-LeVerrier (finite for
+  c64) and only fall back to finiteness-checked 64-matrix chunks when the
+  full result is non-finite (SWPyTorch large complex128 reduction bug).  This
+  restores B5/B1 L16 construction from >10 min stalls to quota-feasible time;
+  local suite 112 tests OK (2 skipped).
+- G5.1 B5 compact parity L16 Job12095591 (2-MPE, global 16x16x16x32, x-split
+  and t-split distributed OperatorTorch parity_only=True, phase=(-1,1,1,-1)):
+  x total 236.1968/236.2998 s (op_s 58.6079/58.9223 s), t total
+  233.6802/233.7230 s (op_s 58.7043/58.8845 s); all 8 compact parity methods
+  (`full/eo/oe/ee/oo/par/give_b/give_x`) maxdiff=0 rel=0 finite=True ok=True,
+  `B5_DIST2_SUMMARY PASS` on both ranks.
+- G5.2 B1 LegacyMultigrid L16 Job12099065 (2-MPE x-split, support_parity=True,
+  dof_list=[12,4], min_size=2, max_level=2, tol=1e-4, max_iter=6,
+  num_restart=2, seed=123): native G2 global L16 parity 33-tensor assets
+  (`g2_l16_assets_t0.h5`, 84,942,848 B) sliced per x-split rank to local
+  coarse (4,8,8,8) and passed via mapping `coarse_assets`; CONSTRUCT
+  59.118/59.310 s, INIT 0.230/0.037 s, SOLVE 371.635/371.637 s, it=2,
+  xnorm=628.3593/627.7244, independent residual rel=3.818823e-5 on both ranks,
+  finite=True, PASS.
+- G5.3 B3 build_stencil/build_stencil_mt L16 coarse8^4 256-probe subset
+  Job12099543 (2-MPE, fine16^4/coarse8^4/E=2/e=2, 128 selected coarse points
+  x 2 = 256 probes): MT_FAST 27.562/27.695 s, MT_SLOW 46.271/46.416 s,
+  MT_BATCH 20.027/20.138 s (both ranks); MT_SLOW/MT_BATCH vs MT_FAST maxdiff=0,
+  Galerkin sample maxdiff=0, local 3-tensor SHA
+  `751a9192d804befd65a8ad384aa57a5a0a2a3d1e1b5580e2ccbf5c158d82376b`
+  identical on both ranks, PASS.  Mid-size fine8^4/coarse4^4 512-probe
+  reference Job12096110 also maxdiff0/Galerkin 1.96e-7; full 8192-probe attempt
+  Job12096214 was killed by quota after >7 min in single-thread reference.
+- No C changes; production qsw library remains G3.2 1,614,911 B sha
+  `3eca94ab...`; details `logs/v20261228115500.txt`.

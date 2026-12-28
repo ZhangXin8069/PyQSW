@@ -253,3 +253,15 @@ git ls-files -s -- refer/git-rep
   `9a6dd30ca5c191037d9648995276a4b682da7e6dea7cb9b4c165a87423e0a0b2`；远程库
   1,614,911 B sha `3eca94ab0c143c648b0359e20593f608e0504d5a8387be9609643aa1c6f9b47d`；
   本地完整套件 112 tests OK（2 skipped）。队列下一项 G5/G4。
+
+- G5 收口（2026-12-28，`logs/v20261228115500.txt`）：真实 SWPyTorch 2-MPE
+  L16 标准规模三项 PASS：B5 compact parity Job12095591（x/t 两分布式路径 8/8
+  方法 maxdiff0/rel0/finite；x total236.2s/total t233.7s）、B1 LegacyMultigrid
+  Job12099065（G2 原生全局 L16 parity assets 按 x-split 切片；construct59.1s、
+  init0.04–0.23s、solve371.64s、it2、rel3.818823e-5 双 rank 一致、finite）、
+  B3 build_stencil/mt L16 coarse8^4 256 probes Job12099543（MT_FAST27.56–27.70/
+  MT_SLOW46.27–46.42/MT_BATCH20.03–20.14s，maxdiff0/Galerkin0/SHA751a9192…/双
+  rank PASS）。附带修复 Torch `inverse()` 快速路径（整批 `torch.linalg.inv`/
+  整批 Faddeev 有限优先，非有限才 chunk64），B5/B1 构建耗时恢复到可控配额；
+  本地 112 tests OK（2 skipped）；C 库保持 G3.2 sha `3eca94ab…`；SW 队列空；
+  剩余队列 G4 L48。
