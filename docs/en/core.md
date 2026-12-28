@@ -32,7 +32,7 @@ Key production options:
 | `atol`, `acceptance_atol`, `max_iter` | solver target and independent acceptance gate |
 | `mrhs_batch` | list length divisor; `>1` opens one shared setup per group and enables native fused multi-RHS when supported |
 | `dof`, `mg_grid`, `min_size`, `nv_iters`, `nv_tol`, `seed` | Legacy-MG null space and hierarchy geometry |
-| `outer`, `smoother`, `mu_pre`, `mu_post`, `restart`, `coarse_max_iter`, `coarse_tol_factor` | outer Krylov and smoothing/coarse controls |
+| `outer`, `smoother`, `mu_pre`, `mu_post`, `restart`, `coarse_max_iter`, `coarse_tol`, `coarse_tol_factor` | outer Krylov and smoothing/coarse controls |
 | `mixed_precision` | standalone c128/c64 mixed BiCGStab when `levels=1` |
 
 Production MG configurations:
@@ -92,6 +92,10 @@ csw = 1.160920226
 boundary_phase = (1, 1, 1, -1)
 solver = "multigrid"          # "multigrid" (levels=2) or "bicgstab" (levels=1)
 levels = 2 if solver == "multigrid" else 1
+# default_mg preset (production): dof=(12,20), mg_grid=(4,4,4,4),
+# outer="fgmres", smoother="mr", mu_pre=0, mu_post=20, restart=5,
+# coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9;
+# this tiny demo overrides dof/mg_grid for fast documentation runs.
 dof = (12, 12)
 mg_grid = (2, 2, 2, 2)
 outer = "fgmres"
@@ -100,7 +104,7 @@ mu_pre = 0
 mu_post = 20
 restart = 5
 coarse_max_iter = 8
-coarse_tol_factor = 1e5
+coarse_tol_factor = 1e9
 atol = 1e-5
 acceptance_atol = 1e-4
 max_iter = 500

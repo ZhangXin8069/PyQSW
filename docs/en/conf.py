@@ -8,8 +8,8 @@ project = "PyQSW"
 copyright = "2026, ZhangXin8069"
 author = "ZhangXin8069"
 
-version = "0.3"
-release = "0.3.0"
+version = "0.4"
+release = "0.4.0"
 
 extensions = ["myst_parser"]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}

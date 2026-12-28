@@ -9,7 +9,7 @@ environment. The SW environment development guide is kept in the local
 confidential `refer/sw-docs/` directory and is not published. The overall
 repository form inherits `refer/git-rep/PyQCU`.
 
-> **Release `0.3.0`.** PyQSW ships the `pyqsw.einsum` port with its
+> **Release `0.4.0`.** PyQSW ships the `pyqsw.einsum` port with its
 > Sunway SW native backend under `cpp/einsum` (slave-core LDM/DMA tiled
 > contraction, C++ greedy planner, 2.3-178x faster than `opt_einsum` on
 > target kernels) and the `pyqsw.qsw` port with its SW slave-core backend
@@ -25,15 +25,16 @@ repository form inherits `refer/git-rep/PyQCU`.
 > including multi-rank MPI cases. `python -m pyqsw --selftest` verifies Torch
 > and SW native layers with independent residuals. Real L24/L32/L48 LIME
 > production matrices (point/wall/laplace x Legacy-MG/mixed, 12 sources) and
-> real SWPyTorch L16 2-MPE comparisons (B1/B3/B5) are complete; the 0.3.0
-> release closes all previously open taskbook gaps. Strict-MG and CUDA/KUPL
+> real SWPyTorch L16 2-MPE comparisons (B1/B3/B5) are complete; the 0.4.0
+> release adds 18 real SW Legacy-MG extended runs and promotes the general
+> best-measured settings to the default `mrhs` MG preset. Strict-MG and CUDA/KUPL
 > backends are N/A; LDM defaults to the maximum runtime-safe pool
 > `QSW_LDM_POOL_BYTES=225024 B`. The default `mrhs` MG preset (`default_mg`, both
 > `qsw` and `torch` backends) uses the general best-measured configuration
 > `dof=(12,20)`, `mg_grid=(4,4,4,4)`, FGMRES+MR, `mu_pre=0`, `mu_post=20`,
 > `nv_iters=3`, `nv_tol=0.1`, `restart=5`, `coarse_max_iter=8`,
-> `coarse_tol=1e-16` from the extended `default_mg`/`best_mg` × 24/48/96CG
-> real measurements.
+> `coarse_tol=1e-16`, `coarse_tol_factor=1e9`, `min_size=4` from the extended
+> `default_mg`/`best_mg` × 24/48/96CG real measurements.
 
 ## Acknowledgements
 
@@ -73,7 +74,8 @@ per-language Read the Docs configurations are `docs/en/.readthedocs.yaml` and
 
 The final measurements workbook is
 [`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx):
-production/differential evidence, performance charts and full LIME gauge
+production/differential evidence, 18 extended `default_mg`/`best_mg` ×
+24/48/96CG real SW Legacy-MG runs, performance charts and full LIME gauge
 provenance (filename ensemble parameters, SHA-256, SciDAC checksums, Chroma
 ProgramInfo/HMCTrj/MCControl XML). The bilingual Read the Docs sites follow
 the seven-page PyQCU documentation structure (acknowledgements, overview,

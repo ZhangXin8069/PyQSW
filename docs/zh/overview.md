@@ -1,6 +1,6 @@
 # 概括
 
-本文档描述 PyQSW `0.3.0`。PyQSW 在神威 `switp`（SW64）计算环境中提供四维格点
+本文档描述 PyQSW `0.4.0`。PyQSW 在神威 `switp`（SW64）计算环境中提供四维格点
 上的格点 QCD Dirac 算子、多重网格求解器与单 rank `pyqcd.einsum` 移植。对外
 公开的 Python 用户端口只有直接导出在 `pyqsw` 根上的快捷入口：
 

@@ -115,6 +115,21 @@ SciDAC checksum identity.
 
 ## Release notes
 
+- Version `0.4.0`: 18 additional real SW `sw-qsw` Legacy-MG scaling runs
+  (`default_mg`/`best_mg` x L24/L32/L48 x 24/48/96CG; L24/L32 12 point
+  sources batch 8+4; L48 4-source batch 4 temporary compromise) with all runs
+  status 0, converged, finite and max independent true residual `<= 2.799e-9`.
+  `default_mg` (`mu_pre=0`, `mu_post=20`) is near-tied on L24 and 1.25-1.38x
+  faster in solve time than `best_mg` on L32/L48, so its general parameter set
+  becomes the new default `mrhs` MG preset for both `qsw` and `torch`:
+  `levels=2`, `dof=(12,20)`, `mg_grid=(4,4,4,4)`, `outer="fgmres"`,
+  `smoother="mr"`, `mu_pre=0`, `mu_post=20`, `nv_iters=3`, `nv_tol=0.1`,
+  `restart=5`, `coarse_max_iter=8`, `coarse_tol=1e-16`,
+  `coarse_tol_factor=1e9`, `min_size=4`. The measurement workbook gains
+  `13_Extended_MG_Scaling` with 18 rows and 26 total charts (17 sheets).
+  Caveats: SW wide Legacy-MG requires `PYQSW_MG_FINE64=1` (PyQCU L48
+  `fine64=0` is not reproducible on this path) and SW grids/CG counts differ
+  from the PyQCU baseline.
 - Version `0.3.0` closes the post-preview gap set: full L24/L32/L48
   production matrices (L48 48CG Legacy-MG and 96CG mixed BiCGStab, 12 sources
   per point/wall/laplace scenario; 192CG request rejected by scheduler user
@@ -128,15 +143,6 @@ SciDAC checksum identity.
   fail-closed); full L24/L32/L48 production matrices including L48
   point/wall/laplace, MG/mixed and eigen assets; and this seven-page bilingual
   Read the Docs site aligned with the PyQCU documentation structure.
-- Source update after the published `0.3.0` sdist: 18 additional real SW
-  `sw-qsw` Legacy-MG runs (`default_mg`/`best_mg` x L24/L32/L48 x 24/48/96CG;
-  L48 uses 4-source batch-4 temporary compromise) and the new general
-  `default_mg` preset (`dof=(12,20)`, `mg_grid=(4,4,4,4)`, FGMRES+MR,
-  `mu_pre=0`, `mu_post=20`, `nv_tol=0.1`, `coarse_max_iter=8`,
-  `coarse_tol=1e-16`, `coarse_tol_factor=1e9`) for both `qsw` and `torch`
-  `mrhs` backends. Results and caveats are summarized in the Overview and
-  workbook `13_Extended_MG_Scaling`; publishing a new PyPI release requires
-  explicit user authorization.
 - The final measurement workbook `docs/PyQSW_final_measurements_20261228.xlsx`
   collects all production and differential evidence with performance charts
   and LIME gauge provenance (filename ensemble parameters, SHA-256, SciDAC

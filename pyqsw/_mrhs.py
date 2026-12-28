@@ -1,6 +1,12 @@
 """Top-level PyQCU-compatible mrhs facade (default backend torch like upstream).
 
-SW production calls should pass ``backend='qsw'`` for native kernels.
+SW production calls should pass ``backend='qsw'`` for native kernels.  The
+default Legacy-MG preset (``default_mg``) is shared with ``pyqsw.qsw.mrhs``
+for both ``qsw`` and ``torch`` backends: ``levels=2``, ``dof=(12, 20)``,
+``mg_grid=(4, 4, 4, 4)``, ``outer="fgmres"``, ``smoother="mr"``,
+``mu_pre=0``, ``mu_post=20``, ``nv_iters=3``, ``nv_tol=0.1``, ``restart=5``,
+``coarse_max_iter=8``, ``coarse_tol=1e-16``, ``coarse_tol_factor=1e9`` and
+``min_size=4``.
 """
 from __future__ import annotations
 from typing import Any, Sequence

@@ -31,7 +31,7 @@ SW-MPI）实现；`torch` 后端是便携参考与同环境性能对照基线。
 | `atol`、`acceptance_atol`、`max_iter` | 求解目标与独立验收门 |
 | `mrhs_batch` | 列表长度因子；`>1` 时每组共享一次 setup，并在支持时启用原生融合多右端 |
 | `dof`、`mg_grid`、`min_size`、`nv_iters`、`nv_tol`、`seed` | Legacy-MG null space 与层级几何 |
-| `outer`、`smoother`、`mu_pre`、`mu_post`、`restart`、`coarse_max_iter`、`coarse_tol_factor` | 外层 Krylov 与平滑/粗层控制 |
+| `outer`、`smoother`、`mu_pre`、`mu_post`、`restart`、`coarse_max_iter`、`coarse_tol`、`coarse_tol_factor` | 外层 Krylov 与平滑/粗层控制 |
 | `mixed_precision` | `levels=1` 时选择 c128/c64 混合精度 BiCGStab |
 
 生产 MG 配置：
@@ -87,6 +87,10 @@ csw = 1.160920226
 boundary_phase = (1, 1, 1, -1)
 solver = "multigrid"          # "multigrid" (levels=2) or "bicgstab" (levels=1)
 levels = 2 if solver == "multigrid" else 1
+# default_mg 预设（生产）：dof=(12,20)、mg_grid=(4,4,4,4)、
+# outer="fgmres"、smoother="mr"、mu_pre=0、mu_post=20、restart=5、
+# coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9；
+# 下面小例子为快速文档运行覆盖 dof/mg_grid。
 dof = (12, 12)
 mg_grid = (2, 2, 2, 2)
 outer = "fgmres"
@@ -95,7 +99,7 @@ mu_pre = 0
 mu_post = 20
 restart = 5
 coarse_max_iter = 8
-coarse_tol_factor = 1e5
+coarse_tol_factor = 1e9
 atol = 1e-5
 acceptance_atol = 1e-4
 max_iter = 500

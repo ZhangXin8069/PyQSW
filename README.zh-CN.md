@@ -8,7 +8,7 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 `refer/sw-docs/`（仅本地保留、不对外发布）。本库整体形式继承
 `refer/git-rep/PyQCU`。
 
-> **发行版本 `0.3.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
+> **发行版本 `0.4.0`。** PyQSW 包含单 rank `pyqsw.einsum` 移植与
 > `cpp/einsum` 神威 SW 从核原生后端（LDM/DMA 分块收缩、C++ greedy 规划器，
 > 目标算子相对 `opt_einsum` 加速 2.3–178×），以及 `pyqsw.qsw` 移植与
 > `cpp/qsw` 神威 SW 从核后端：Wilson/Clover/Legacy-MG 两级 wide 33-point 求解器
@@ -20,13 +20,15 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 > `torch`、`qsw.mrhs`）对齐上游公共导出与调用签名；Torch 参考后端通过上游
 > 公开契约（含多 rank MPI 用例）。`python -m pyqsw --selftest` 以独立残差校验
 > Torch 与 SW 原生两层。真实 L24/L32/L48 LIME 生产矩阵（point/wall/laplace ×
-> Legacy-MG/mixed，12 源）与真实 SWPyTorch L16 2-MPE 对比（B1/B3/B5）均已完成，
-> `0.3.0` 收束此前任务书全部缺口。Strict-MG 与 CUDA/KUPL 后端为 N/A；LDM 默认
+> Legacy-MG/mixed，12 源）与真实 SWPyTorch L16 2-MPE 对比（B1/B3/B5）均已完成；
+> `0.4.0` 新增 18 个真实 SW Legacy-MG 扩展 run，并将跨格点通用最优参数组设为
+> 默认 `mrhs` MG 预设。Strict-MG 与 CUDA/KUPL 后端为 N/A；LDM 默认
 > 使用最大运行安全池 `QSW_LDM_POOL_BYTES=225024 B`。默认 `mrhs` MG 预设
 > （`default_mg`，`qsw` 与 `torch` 后端共同使用）采用跨格点通用最优实测配置：
 > `dof=(12,20)`、`mg_grid=(4,4,4,4)`、FGMRES+MR、`mu_pre=0`、`mu_post=20`、
 > `nv_iters=3`、`nv_tol=0.1`、`restart=5`、`coarse_max_iter=8`、
-> `coarse_tol=1e-16`，来自 `default_mg`/`best_mg` × 24/48/96CG 真实实测。
+> `coarse_tol=1e-16`、`coarse_tol_factor=1e9`、`min_size=4`，来自
+> `default_mg`/`best_mg` × 24/48/96CG 真实实测。
 
 ## 致谢
 
@@ -64,7 +66,8 @@ python -m pyqsw --selftest
 
 最终实测工作簿为
 [`docs/PyQSW_final_measurements_20261228.xlsx`](docs/PyQSW_final_measurements_20261228.xlsx)：
-生产/差分证据、性能展示图表与完整 LIME gauge 产生信息（文件名中的系综参数、
+生产/差分证据、18 个扩展 `default_mg`/`best_mg` × 24/48/96CG 真实 SW
+Legacy-MG run、性能展示图表与完整 LIME gauge 产生信息（文件名中的系综参数、
 SHA-256、SciDAC 校验和、Chroma ProgramInfo/HMCTrj/MCControl XML）。
 双语 Read the Docs 站点与 PyQCU 七页文档结构完全对齐（acknowledgements、
 overview、quickstart、core、auxiliary、install、supplement）。

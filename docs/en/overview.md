@@ -1,6 +1,6 @@
 # Overview
 
-This documentation describes PyQSW 0.3.0. PyQSW provides lattice-QCD Dirac
+This documentation describes PyQSW 0.4.0. PyQSW provides lattice-QCD Dirac
 operators, multigrid solvers and a single-rank `pyqcd.einsum` port for
 four-dimensional gauge fields on the Sunway `switp` (SW64) computing
 environment. The public Python port is the set of **root shortcuts** exported
