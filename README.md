@@ -37,6 +37,17 @@ repository form inherits `refer/git-rep/PyQCU`.
 > qsw-mg `best_mg` settings and the extended `default_mg`/`best_mg` ×
 > 24/48/96CG real measurements.
 
+## Platforms and backends
+
+| Target | Backend | Status | Notes |
+|---|---|---|---|
+| Sunway SW64 (`switp`) | `backend="qsw"` / `sw-einsum` | **production** | Native slave-core LDM/DMA libraries `cpp/qsw/libpyqsw_qsw.so` and `cpp/einsum/libpyqswdeinsum_sw.so`; one process per MPI rank; complex128 native MG |
+| CPU / portable | `backend="torch"` / NumPy `pyqsw.einsum` | reference | Torch reference for `qsw`; NumPy fallback for `einsum`; useful on non-SW hosts |
+| CUDA / KUPL / DCU / NPU / Strict-MG | — | **N/A** | Fail-closed diagnostics; use `qsw` or `torch` |
+
+Python 3.9+ with NumPy is required for the base package. Torch, h5py and
+mpi4py are optional runtime dependencies for the corresponding facades/I/O.
+
 ## Acknowledgements
 
 PyQSW inherits the repository form and packaging conventions of
@@ -60,7 +71,59 @@ python -m pyqsw
 python -m pyqsw --json
 pyqsw --version
 python -m pyqsw --selftest
+python -m pyqsw.test --quick --json
 ```
+
+`python -m pyqsw` and `--json` report installed versions and native library
+availability (`qsw.available`, `einsum.available`; `kupl`/`cuda` are `N/A`).
+`--selftest` reports per-layer `PASS` / `SKIP` / `FAIL`: a missing native SW
+library yields `qsw: SKIP` on non-SW hosts, while numerical failures exit with
+status `2`. The formal `python -m pyqsw.test` port is shipped in the sdist and
+reports `PASS` / `SKIP` / `FAIL` per case.
+
+## Quick API and layouts
+
+| Entry | Purpose |
+|---|---|
+| `pyqsw.mrhs()` | Multi-RHS / single-source Clover BiCGStab and Legacy-MG solver lifecycle (`give -> init -> run -> end`) |
+| `pyqsw.matvec()` | Wilson-Clover dslash / Dirac operator application |
+| `pyqsw.gauss_gauge()`, `pyqsw.stout_smear()` | Gauge generation and stout smearing |
+| `pyqsw.laplace_matvec()`, `pyqsw.laplace_eigen()` | 3D gauge-covariant Laplacian and eigenpairs |
+| `pyqsw.get_*` / `pyqsw.save_*` | Rank slicing, LIME/HDF5/NPY I/O, sources, phases and contraction helpers |
+| `pyqsw.einsum` | Single-rank `pyqcd.einsum` port (`contract`, `contract_path`, `contract_expression`) |
+
+A minimal NumPy/SW-fallback check:
+
+```python
+import numpy as np
+import pyqsw.einsum as qe
+
+a = np.ones((2, 2), dtype=np.complex128)
+b = np.eye(2, dtype=np.complex128)
+out = qe.contract("ij,jk->ik", a, b)
+assert out.shape == (2, 2) and np.allclose(out, a)
+```
+
+Root facades exchange **rank-local** tensors: gauge `[3, 3, 4, X, Y, Z, T]`
+and fermion `[4, 3, X, Y, Z, T]`, with `whole_lat_size = [X, Y, Z, T]` and
+`grid_size = [Gx, Gy, Gz, Gt]` satisfying `prod(grid_size) == MPI size`.
+Parity layouts require even local extents. Inputs/outputs are caller-owned and
+written in place; `last_report` carries solver status, iterations, residuals
+and acceptance flags. See the Quick Start documentation for complete scripts.
+
+## Exit status and diagnostics
+
+| Command / status | Meaning |
+|---|---|
+| `python -m pyqsw --version` / `--json` | Exit `0`; prints version/backend availability |
+| `python -m pyqsw --selftest` | Exit `0` when overall PASS (layer SKIP allowed if optional native layer absent); exit `2` on numerical failure |
+| `python -m pyqsw.test --quick` | Exit `0` all selected cases PASS/SKIP; `1` FAIL/ERROR or all SKIP; `2` usage/environment error |
+| `PASS` / `SKIP` / `FAIL` | PASS verified; SKIP optional backend/device unavailable; FAIL numerical or gate failure |
+
+Common symptoms and fixes: `qsw.available=false` means build the SW64 library
+or set `PYQSW_QSW_LIB`; `SKIP` on `qsw` is expected on non-SW hosts; a grid
+error means `prod(grid_size)` must equal the MPI rank count; see the
+Installation & Troubleshooting page for the full table.
 
 ## Documentation
 
@@ -101,8 +164,9 @@ MIT. See [LICENSE](LICENSE).
 
 * `pyqsw/` — package and CLI; includes `pyqsw/einsum/` (single-rank `pyqcd.einsum` port) and `pyqsw/qsw/` (single-rank and MPI multi-rank `pyqcu.qcu` port with Wilson, Laplacian, Stout, Gauss, Clover and multigrid entries).
 * `cpp/einsum/`, `cpp/qsw/` — Sunway SW64 host/slave native backends (`swgcc -mdynamic -shared`).
-* `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`, `test_pyqcu_compat`).
-* `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs.
+* `pyqsw/test/` — formal shipped quick test port (`python -m pyqsw.test --quick`).
+* `pyqsw/testing/` — non-shipped tests (`test_placeholder`, `test_einsum`, `test_qsw`, `test_pyqcu_compat`, `docs_examples`).
+* `docs/en/`, `docs/zh/` — bilingual Sphinx sources for Read the Docs (7 pages + 4 `guide/*.py` source-checkout scripts per language).
 * `skills/` — project skills (`form`, `pyqsw-env-switp`).
 * `refer/git-rep/` — pinned public reference submodules; other `refer/`
   content is local-only and never published.

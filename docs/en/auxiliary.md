@@ -262,5 +262,7 @@ import numpy as np
 a = np.ones((8, 8), dtype=np.complex128)
 b = np.ones((8, 8), dtype=np.complex128)
 out = qe.contract("ij,jk->ik", a, b)
+assert out.shape == (8, 8)
+assert np.allclose(out, 8.0)
 print(out.shape, qe.__name__)
 ```

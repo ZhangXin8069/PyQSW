@@ -85,13 +85,17 @@ python -m pyqsw --json         # machine-readable backend report
 python -m pyqsw --selftest     # small Torch/QSW solves with true residual
 python -m pyqsw --selftest --lattice 4 4 4 8
 pyqsw --version
+python -m pyqsw.test --list --json
+python -m pyqsw.test --quick --json
 ```
 
 `--selftest` reports a missing native library as `SKIP`, not as a failed
 installation; the Torch reference layer still runs and prints `PASS`. The
 self-test recomputes independent residuals and makes no performance claim.
 `--lattice` takes four even integers (>= 4); a bare `--lattice` without
-values is rejected.
+values is rejected. The shipped formal test port `python -m pyqsw.test`
+(`pyqsw/test/`) runs stdlib-runner quick checks after installation; it is
+separate from the checkout-only `pyqsw/testing/` suite.
 
 ```python
 import json

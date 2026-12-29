@@ -1,0 +1,44 @@
+# 2026-12-29 新版 form 12 维覆盖审计与整改（~form[新版]~push~tag）
+
+状态：完成。用户指令：`~form[新版]~push~tag`。
+
+- 读取新版 `configure/skills/form/SKILL.md`（含 `scope-coverage.md`），执行强制 12 维
+  Step 2 覆盖表并留证；库类型 complex，主导 Python/C++/Bash/Markdown。
+- 新发现与整改：
+  - `.gitignore` 删除广域 `!*.yaml`，为 LICENSE/README*/pyproject/MANIFEST/setup.py/
+    docs/*/.readthedocs.yaml 补逐条显式 release 白名单，并追加 `**/__pycache__/`、
+    `**/*.py[cod]`、`**/.cache/`、`.DS_Store` 最终忽略覆盖；`git check-ignore -v --no-index`
+    命中显式放行/忽略行；sdist 0.4.1 233 members，`twine check` PASSED，forbidden=0，
+    SOURCES.txt 201 行无 `/home/`，含 pyqsw/test 4 文件且排除 pyqsw/testing。
+  - docs 双语每侧补齐 15 个跟踪文件：新增 `docs/{en,zh}/guide/{production,mrhs,
+    native_mg,root_facades}.py`（8 文件，py_compile/--help 通过，torch 小格点
+    mrhs/production/root_facades 实跑 PASS，native_mg 缺库正确 SKIP exit2）；修正
+    auxiliary linux fence assert；同步双语 Python 围栏逐字节一致；12 个 SW 原生依赖块
+    添加 `# docs-skip` 原因标记；新增 `python3 -m pyqsw.testing.docs_examples` 门
+    （ok=10 skipped=12 failed=0）；Sphinx -W EN/ZH 构建成功。
+  - 新增正式随包测试端口 `pyqsw/test/`（`__init__.py`/`common.py`/`cases.py`/
+    `__main__.py`/`README.md`/`AGENTS.md`）：stdlib runner，不 import pytest/
+    `pyqsw.testing`，无 `test_*.py`；`--list` 6 cases、`--check` PASS、`--quick`
+    PASS=5 SKIP=1 FAIL=0 ERROR=0（SW 原生 status SKIP）；`pyqsw/__init__.py` docstring
+    与 README/docs install 同步正式端口；非正式 115 tests OK（2 skipped）。
+  - `skills/pyqsw-env-switp/SKILL.md` 1261→240 行（<500），详细历史拆至
+    `references/measurement-history.md`（1042 行）并更新 AGENTS/SKILL 指针；
+    2 技能目录/索引 2/2、frontmatter/AGENTS/指针审计通过。
+  - 双语 README（173/160 行）补全用户契约：平台/后端表、安装验证 PASS/SKIP/FAIL
+    语义、快速 API 与布局（最小 assert 示例）、退出状态/排错、文末开发者章节。
+  - 根 AGENTS 托管块经 `data/tmp/form-section.md` 同步更新：docs 15 文件/索引、
+    正式 `pyqsw.test` 与非正式测试/文档示例门入口、历史中文注释只读例外、logs 时间戳
+    历史台账保留约定；`form-agents-sync.sh --check` 已是最新；docs/AGENTS 与
+    pyqsw/qsw/AGENTS 同步。
+- 12 维证据：命名/标签 `tag-chain.sh --check` PASS（67 managed tags）；C ABI 65/65
+  （qsw）与 7/7（einsum）与 Python binding 同步；历史中文注释 49 文件 15,700 行登记
+  只读例外；data-tracking exit0；无 `logs/<tag>` 目录且 `git show stab65:logs/...`
+  可读；submodule 160000/README 合规；`git diff --check` exit0。
+- 验证：`form-audit.sh --strict` PASS（2 技能目录/2 豁免）、`form-audit.test.sh`
+  PASS、`form-agents-sync --check` 最新、本地 115 tests OK（2 skipped）、
+  `pyqsw.test --quick` 5 PASS/1 SKIP、docs 示例门 ok10/skipped12/failed0、
+  Sphinx -W EN/ZH 成功、twine check PASSED、暂存后大文件闸门通过。
+- Git 交付：仅暂存本次文件，提交+规范附注标签 stab66（follow stab65，格式
+  `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
+  无 force push/标签改写；版本 0.4.1、工作簿 sha256 132c39cc…、远程 C 库
+  1,614,911B sha3eca94ab… 不变。

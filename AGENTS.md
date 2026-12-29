@@ -18,10 +18,10 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 | `refer/git-rep/` | 公开参考 Git 子库（submodule）：`PyQCU`、`PyQCD`；来源、固定提交与致谢见 `refer/git-rep/README.md` |
 | `refer/` 其余内容 | **保密本地资料**，仅保留在工作区，不入库、不上传；由根 `.gitignore` 第 7 节隔绝 |
 | `skills/` | 项目技能库；契约继承 `refer/git-rep/PyQCU/skills/AGENTS.md`，含 `form` 特化与 `pyqsw-env-switp`（SW 环境配置与实测经验） |
-| `docs/` | 正式任务文档；`docs/en/`、`docs/zh/` 为 Read the Docs 双语 Sphinx 站点源文，`docs/.gitignore` 仅忽略 `_build/` |
+| `docs/` | 正式任务文档；`docs/en/`、`docs/zh/` 为 Read the Docs 双语 Sphinx 站点源文（每侧 15 文件：4 配置 + 七节页面 + `guide/*.py` 4 脚本），`docs/.gitignore` 仅忽略 `_build/` |
 | `logs/` | agent 三态时间戳日志与 `logs/AGENTS.md` 索引 |
 | `data/` | 本地运行时数据与临时工作区；仅契约文件入库 |
-| `pyqsw/` | Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`einsum/`（单 rank `pyqcd.einsum` 移植与 SW 原生后端绑定）、`qsw/`（`pyqcu.qcu` 移植：单/多 rank Wilson dslash 与奇偶 Schur BiCGStab/CG、Laplacian、Gauss 规范场、Stout 涂抹与 Clover 构造/求逆/Dslash/Dirac/BiCGStab、Clover 多 RHS、MG restrict/prolong/coarse dslash、33-point coarse wide dslash、coarse A BiCGStab、物理 A-MG 传递、null-vector 构建/块局部 CGS2、Strict-MG parity 传递/粗网格 hopping/prepare/reconstruct/matpc/fine MATPC；LDM/DMA 高带宽内核与 SW-MPI local/global rank 通信、torch 参考基线与原生绑定）、`tools/`（`pyqcu.tools` 共享工具移植，当前含 `_legacy_mg_cache.py`：Legacy-MG 33-tensor 全局/ranked-slab HDF5 缓存读写、manifest 与校验工具）、`testing/`（不随 sdist 发布的测试） |
+| `pyqsw/` | Python 包：`__init__.py`（`__version__`）、`__main__.py`（CLI 诊断）、`einsum/`（单 rank `pyqcd.einsum` 移植与 SW 原生后端绑定）、`qsw/`（`pyqcu.qcu` 移植：单/多 rank Wilson dslash 与奇偶 Schur BiCGStab/CG、Laplacian、Gauss 规范场、Stout 涂抹与 Clover 构造/求逆/Dslash/Dirac/BiCGStab、Clover 多 RHS、MG restrict/prolong/coarse dslash、33-point coarse wide dslash、coarse A BiCGStab、物理 A-MG 传递、null-vector 构建/块局部 CGS2、Strict-MG parity 传递/粗网格 hopping/prepare/reconstruct/matpc/fine MATPC；LDM/DMA 高带宽内核与 SW-MPI local/global rank 通信、torch 参考基线与原生绑定）、`tools/`（`pyqcu.tools` 共享工具移植，当前含 `_legacy_mg_cache.py`：Legacy-MG 33-tensor 全局/ranked-slab HDF5 缓存读写、manifest 与校验工具）、`test/`（随 sdist 发布的正式快速测试端口 `python -m pyqsw.test --quick`）、`testing/`（不随 sdist 发布的非正式测试/文档示例门） |
 | `cpp/` | 原生后端源码：`cpp/einsum/`（Sunway SW64 主从混合收缩后端）、`cpp/qsw/`（SW64 从核 LDM/DMA Wilson dslash、奇偶求解器、Laplacian、Stout、Gauss、Clover、MG 基础/33-point/物理/Strict 内核，host 端 extended ghost halo 多 rank Stout/Clover 与 SW-MPI local/global communicator；均含冻结 C ABI 与 `make.sh`；编译产物 `.so/.o` 不入库） |
 
 ## 打包与发布
@@ -73,13 +73,13 @@ git ls-files -s -- refer/git-rep
 - 根入口文件白名单：`AGENTS.md`、`.gitignore`、`.gitmodules`、`LICENSE`、`README.md`、`README.zh-CN.md`、`pyproject.toml`、`setup.py`、`MANIFEST.in`。
 - 参考 Git 库：统一以 submodule 放在 `refer/git-rep/<name>`；`refer/git-rep/README.md` 记录来源、固定提交、用途与致谢；本库分析文档放 `refer/git-rep/docs/`；子库工作树只读。
 - 保密边界：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外的全部内容为保密本地资料，只保留在工作区，禁止入库、上传或复制其内容写入公开报告或日志；根 `.gitignore` 第 7 节以 `/refer/*` 加白名单隔绝，禁止 `git add -f` 或修改规则绕过。
-- 文档/日志/数据：正式文档放 `docs/`（md/tex/pdf/图片及 `docs/.gitignore`）；`docs/en/` 与 `docs/zh/` 为 Read the Docs 双语站点源文，per-language 配置为 `docs/{en,zh}/.readthedocs.yaml`，仓库根不设 `.readthedocs.yaml`；`logs/` 使用 `vYYYYMMDD[HH[MM[SS]]].txt` 紧凑时间戳，索引为 `logs/AGENTS.md`；`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`，`data/cache/**` 零例外。
+- 文档/日志/数据：正式文档放 `docs/`（md/tex/pdf/图片及 `docs/.gitignore`）；`docs/en/` 与 `docs/zh/` 为 Read the Docs 双语站点源文，每侧 15 个跟踪文件（4 配置 + 七节页面 + `guide/*.py` 4 文件），per-language 配置为 `docs/{en,zh}/.readthedocs.yaml`，仓库根不设 `.readthedocs.yaml`；`docs/AGENTS.md` 必须逐项索引 `docs/` 下全部已跟踪非 RTD 文档；`logs/` 使用 `vYYYYMMDD[HH[MM[SS]]].txt` 紧凑时间戳，索引为 `logs/AGENTS.md`；`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`，`data/cache/**` 零例外。
 - docs 索引：`docs/AGENTS.md` 必须逐项索引 `docs/` 下全部已跟踪的非 RTD 文档（文件名或 stem 出现），新增/删除文档时同步维护索引；RTD 源文（`docs/en|zh`）按站点结构管理。
-- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（`pyqsw/testing/` 不随 sdist 发布；`test_qsw` 的本地原生 smoke 在无 SW 库时自动跳过；当前 115 tests OK，2 skipped）。
+- 测试入口：正式随包端口 `python3 -m pyqsw.test --quick`（`pyqsw/test/` 随 sdist 发布，stdlib runner，不 import pytest/`pyqsw.testing`）；非正式源码套件 `python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（`pyqsw/testing/` 不随 sdist 发布；`test_qsw` 无 SW 库时自动跳过；当前 115 tests OK，2 skipped）；文档示例门 `python3 -m pyqsw.testing.docs_examples`。
 - 功能复现：`python3 -m pyqsw --json`；打包 `python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`；文档在 `docs/en`、`docs/zh` 上以 `sphinx -W` 构建；形式审计入口 `bash skills/form/scripts/form-audit.sh`（包装通用审计并精确豁免下列已登记例外），提交前运行数据边界与大文件闸门。
 - Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；不自动提交或推送；禁止 force push 与改写已推送标签；对外发布 PyPI/RTD 需用户明确授权。
 - Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。
-- 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）以及用户要求的最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx` 在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；理由与包装器见 `skills/form/scripts/form-audit.sh`。
+- 本地例外：`docs/en|zh` 的 Read the Docs 站点源文件（`.readthedocs.yaml`、`conf.py`、`index.rst`、`requirements.txt`）以及用户要求的最终实测工作簿 `docs/PyQSW_final_measurements_20261228.xlsx` 在通用 `DOC_EXTENSION` 规则下逐路径豁免；`skills/form/scripts/form-audit.test.sh` 的 `TEST_LOCATION` 逐路径豁免；历史第一方代码既有中文注释/docstring（含 `pyqsw/einsum` 生成/移植文件）登记为只读例外，不在格式批次批量重写，新改代码注释保持英文；`logs/` 沿用本地约定保留 `vYYYYMMDD*.txt` 只读历史台账与 `logs/AGENTS.md` 索引，不保留 `logs/<tag>/**` 目录，历史报告用 `git show <tag>:<path>` 回溯；理由与包装器见 `skills/form/scripts/form-audit.sh`。
 <!-- form-skill:end -->
 
 ## 2026-12-27 §4.F 顶层 PyQCU 兼容层补充

@@ -31,6 +31,16 @@ PyQSW 是一个格点 QCD 项目，目标是将 PyQCU（多 rank）、PyQCD（�
 > 得到的 qsw-mg 自身 `best_mg` 设置与 `default_mg`/`best_mg` × 24/48/96CG
 > 真实实测。
 
+## 平台与后端
+
+| 目标 | 后端 | 状态 | 说明 |
+|---|---|---|---|
+| 神威 SW64（`switp`） | `backend="qsw"` / `sw-einsum` | **生产** | 原生从核 LDM/DMA 库 `cpp/qsw/libpyqsw_qsw.so` 与 `cpp/einsum/libpyqswdeinsum_sw.so`；一个进程一个 MPI rank；原生 MG 使用 complex128 |
+| CPU / 可移植 | `backend="torch"` / NumPy `pyqsw.einsum` | 参考 | `qsw` 的 Torch 参考实现与 `einsum` 的 NumPy 回落，可在非 SW 主机使用 |
+| CUDA / KUPL / DCU / NPU / Strict-MG | — | **N/A** | fail-closed 诊断；请使用 `qsw` 或 `torch` |
+
+基础包需要 Python 3.9+ 与 NumPy；Torch、h5py、mpi4py 为对应门面/I/O 的可选运行时依赖。
+
 ## 致谢
 
 PyQSW 的仓库形式与打包约定继承自 ZhangXin8069 的
@@ -53,7 +63,56 @@ python -m pyqsw
 python -m pyqsw --json
 pyqsw --version
 python -m pyqsw --selftest
+python -m pyqsw.test --quick --json
 ```
+
+`python -m pyqsw` 与 `--json` 报告安装版本与原生库可用性（`qsw.available`、
+`einsum.available`；`kupl`/`cuda` 为 `N/A`）。`--selftest` 按层报告
+`PASS` / `SKIP` / `FAIL`：非 SW 主机缺少原生 SW 库时 `qsw: SKIP`，数值失败以状态
+`2` 退出。随 sdist 发布的正式测试端口 `python -m pyqsw.test` 逐用例报告
+`PASS` / `SKIP` / `FAIL`。
+
+## 快速 API 与数据布局
+
+| 入口 | 用途 |
+|---|---|
+| `pyqsw.mrhs()` | 多右端/单源 Clover BiCGStab 与 Legacy-MG 求解器生命周期（`give -> init -> run -> end`） |
+| `pyqsw.matvec()` | Wilson-Clover dslash / Dirac 算子作用 |
+| `pyqsw.gauss_gauge()`、`pyqsw.stout_smear()` | 规范场生成与 stout 涂抹 |
+| `pyqsw.laplace_matvec()`、`pyqsw.laplace_eigen()` | 3D 协变 Laplacian 与本征对 |
+| `pyqsw.get_*` / `pyqsw.save_*` | rank 切片、LIME/HDF5/NPY I/O、源、边界相位与收缩辅助函数 |
+| `pyqsw.einsum` | 单 rank `pyqcd.einsum` 移植（`contract`、`contract_path`、`contract_expression`） |
+
+最小 NumPy/SW 回落检查：
+
+```python
+import numpy as np
+import pyqsw.einsum as qe
+
+a = np.ones((2, 2), dtype=np.complex128)
+b = np.eye(2, dtype=np.complex128)
+out = qe.contract("ij,jk->ik", a, b)
+assert out.shape == (2, 2) and np.allclose(out, a)
+```
+
+根门面交换 **rank-local** 张量：规范场 `[3, 3, 4, X, Y, Z, T]`、费米子
+`[4, 3, X, Y, Z, T]`，其中 `whole_lat_size = [X, Y, Z, T]`、`grid_size =
+[Gx, Gy, Gz, Gt]` 满足 `prod(grid_size) == MPI size`；奇偶布局要求本地长度为偶数。
+输入输出由调用方持有并原地写入，`last_report` 携带求解状态、迭代数、残差与验收标志；
+完整脚本见快速开始文档。
+
+## 退出状态与排错
+
+| 命令 / 状态 | 含义 |
+|---|---|
+| `python -m pyqsw --version` / `--json` | 退出 `0`；输出版本/后端可用性 |
+| `python -m pyqsw --selftest` | 总体 PASS 时退出 `0`（缺少可选原生层允许该层 SKIP）；数值失败退出 `2` |
+| `python -m pyqsw.test --quick` | 选中用例全 PASS/SKIP 退出 `0`；出现 FAIL/ERROR 或全 SKIP 退出 `1`；用法/环境错误退出 `2` |
+| `PASS` / `SKIP` / `FAIL` | PASS 已验证；SKIP 表示可选后端/设备不可用；FAIL 表示数值或门禁失败 |
+
+常见症状与修复：`qsw.available=false` 需要构建 SW64 库或设置 `PYQSW_QSW_LIB`；非 SW
+主机上 `qsw` 显示 `SKIP` 属预期；网格报错表示 `prod(grid_size)` 必须等于 MPI rank 数；
+完整排错表见“安装与排错”页面。
 
 ## 文档
 
@@ -92,8 +151,9 @@ MIT。见 [LICENSE](LICENSE)。
 
 * `pyqsw/` — 包与命令行入口，含 `pyqsw/einsum/`（单 rank `pyqcd.einsum` 移植）与 `pyqsw/qsw/`（单 rank 与 MPI 多 rank `pyqcu.qcu` 移植，含 Wilson、Laplacian、Stout、Gauss、Clover 与 multigrid 入口）。
 * `cpp/einsum/`、`cpp/qsw/` — 神威 SW64 主从混合原生后端（`swgcc -mdynamic -shared`）。
-* `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`、`test_pyqcu_compat`）。
-* `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文。
+* `pyqsw/test/` — 随包发行的正式快速测试端口（`python -m pyqsw.test --quick`）。
+* `pyqsw/testing/` — 不随源发行包发布的测试（`test_placeholder`、`test_einsum`、`test_qsw`、`test_pyqcu_compat`、`docs_examples`）。
+* `docs/en/`、`docs/zh/` — Read the Docs 双语 Sphinx 源文（每语言 7 页 + 4 个 `guide/*.py` 源码检出脚本）。
 * `skills/` — 项目技能（`form`、`pyqsw-env-switp`）。
 * `refer/git-rep/` — 固定的公开参考 submodule；`refer/` 其余内容仅在本地保留，
   不对外发布。

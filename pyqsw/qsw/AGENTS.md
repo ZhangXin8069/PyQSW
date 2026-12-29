@@ -904,3 +904,8 @@
   tag 对象 `9e604832…`（commit 46ecc89…），stab62 新 tag 对象 `6405af4d…`
   （commit 5ab50f9…）；用户授权后 force-with-lease 更新 origin/gitlab；工作簿/
   代码/C 库不变；sync 提交+附注标签 stab63（follow stab62）。
+
+- 新版 form 收口（2026-12-29，`logs/v20261229143600.txt`）：新增随 sdist 的正式快速测试
+  端口 `pyqsw/test/`（`python -m pyqsw.test --quick`）；`pyqsw/testing/` 保持非正式/
+  文档示例门；docs 每侧补齐 4 个 `guide/*.py` 共 15 文件；C ABI 65/65 与
+  `pyqsw/qsw/qsw.py` 同步；代码 0.4.1/工作簿/C 库不变；提交+标签 stab66 推送。

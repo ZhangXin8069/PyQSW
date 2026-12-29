@@ -17,7 +17,8 @@ switp（SW 神威计算环境）环境配置、约定与实测经验技能。
   避免 600s 空闲超时导致 SSH 断联；不新建 SSH 通道、不传文件/密钥、不改远端
   `authorized_keys` 等安全配置；仅在用户明确要求/授权时可按用户给出的方式做直连 SSH
   登录尝试（只做认证/只读验证）。目标机 authorized_keys 不能绕过 JumpServer 网关认证。
-- 文件：`references/environment-facts.md`（已记录 2026-12-23 登录节点实测事实、
+- 文件：`references/measurement-history.md`（登录节点摘要、工作流程与逐日实测归档，
+  由 SKILL.md 按 <500 行约定拆分）；`references/environment-facts.md`（已记录 2026-12-23 登录节点实测事实、
   2026-12-24 计算节点架构实测 `sw_64`/`sw39000` 与无 `lscpu`、SWPython/SWPyTorch
   环境配置与验证、计算节点作业实测、JumpServer 登录重试、默认 screen 接入与保活、
   `bsub` 文档接入方式与队列状态、SWPyTorch 主机算子 blacklist 配置与 `pyqsw.qsw`

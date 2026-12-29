@@ -64,6 +64,7 @@ SW-MPI）实现；`torch` 后端是便携参考与同环境性能对照基线。
 `pyqsw.stout_smear` 涂抹：
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -89,10 +90,10 @@ csw = 1.160920226
 boundary_phase = (1, 1, 1, -1)
 solver = "multigrid"          # "multigrid" (levels=2) or "bicgstab" (levels=1)
 levels = 2 if solver == "multigrid" else 1
-# default_mg 预设（生产）：dof=(12,4)、mg_grid=(4,4,4,4)、
-# outer="fgmres"、smoother="mr"、mu_pre=1、mu_post=28、restart=20、
-# coarse_max_iter=8、coarse_tol=1e-16、coarse_tol_factor=1e9；
-# 下面 4x4x4x8 小例子保持同一 MG 预设。
+# default_mg preset (production): dof=(12,4), mg_grid=(4,4,4,4),
+# outer="fgmres", smoother="mr", mu_pre=1, mu_post=28, restart=20,
+# coarse_max_iter=8, coarse_tol=1e-16, coarse_tol_factor=1e9;
+# this tiny 4x4x4x8 demo keeps the same MG preset for portability.
 dof = (12, 4)
 mg_grid = (4, 4, 4, 4)
 outer = "fgmres"
@@ -214,6 +215,7 @@ print(backend, "sources=", len(sources),
 双场生成 + 涂抹脚本：
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -290,6 +292,7 @@ print(backend, "fields=", n_fields,
 身份：
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -373,6 +376,7 @@ print(backend, "matvec maxabs=", float(torch.abs(images[0]).max()))
 `grid_size[3] == 1`）。边界相位语义相同（接受四项边界相位，使用空间三向）：
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -466,6 +470,7 @@ print(backend, "laplace maxabs=", float(torch.abs(lap_out[0]).max()))
 （脚本中的 `tol` 随 `dtype` 预设），更大格点需要更大的 `ncv`：
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch

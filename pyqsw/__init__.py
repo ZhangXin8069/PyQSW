@@ -16,7 +16,9 @@ Public subpackages
   backends.
 * :mod:`pyqsw.tools` — MPI/layout, HDF5, environment, budget, and plotting
   helpers.
-* :mod:`pyqsw.testing` — local (non-shipped) unit tests.
+* :mod:`pyqsw.test` — formal shipped quick test port
+  (``python -m pyqsw.test --quick``).
+* :mod:`pyqsw.testing` — local (non-shipped) unit tests and docs example gate.
 
 The Torch path is always available; SW native ``qsw``/``einsum`` libraries
 are optional and reported by ``python -m pyqsw --json`` and

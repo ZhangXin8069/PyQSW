@@ -37,12 +37,14 @@
 
 # Explicit user-requested final Excel workbook in docs (2026-12-28)
 !docs/PyQSW_final_measurements_20261228.xlsx
-!*.yaml
 
 # ==================================================
-# 4. Ignore hidden files and directories
+# 4. Ignore hidden files/directories and runtime caches
 # ==================================================
 .*
+__pycache__/
+*.py[cod]
+.cache/
 
 # ==================================================
 # 5. Keep common files and directories
@@ -74,14 +76,18 @@
 !makefile
 
 # ==================================================
-# 6. Release / packaging files (must be tracked)
+# 6. Release / packaging files (must be tracked; explicit ! per release file)
 # ==================================================
+!LICENSE
+!README.md
+!README.zh-CN.md
 !pyproject.toml
 !MANIFEST.in
-!docs/en/.readthedocs.yaml
-!docs/zh/.readthedocs.yaml
+!setup.py
 !docs/en/**
 !docs/zh/**
+!docs/en/.readthedocs.yaml
+!docs/zh/.readthedocs.yaml
 *.egg-info/
 build/
 dist/
@@ -107,3 +113,11 @@ dist/
 # 9. Confidential local-only skill derived from local confidential docs
 # ==================================================
 /skills/sw-docs/
+
+# ==================================================
+# 10. Runtime caches and OS metadata (final override)
+# ==================================================
+**/__pycache__/
+**/*.py[cod]
+**/.cache/
+.DS_Store

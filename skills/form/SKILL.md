@@ -51,6 +51,8 @@ metadata:
 ```bash
 bash skills/form/scripts/form-audit.sh
 bash skills/form/scripts/form-audit.test.sh
+python3 -m pyqsw.test --quick
+python3 -m pyqsw.testing.docs_examples
 python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat
 python3 -m pyqsw --json
 python3 -m build --sdist
@@ -66,8 +68,10 @@ git ls-files -s -- refer/git-rep
 
 当前 `pyqsw` 0.4.1 已包含 `pyqsw.einsum` 单 rank SW 原生移植、`pyqsw.qsw`
 （单/多 rank Wilson/Clover/Legacy-MG、LDM/DMA 与 SW-MPI 原生内核、Torch 参考后端）、
-PyQCU 兼容公共层（103 lazy exports）、PyQCU/PyQCD 对应测试与 `<switp>` 实测证据；
-G1–G8、L24/L32/L48 生产矩阵、19 表 44 图最终实测工作簿与双语七页 RTD 已收口；本地完整
-套件当前 115 tests OK（2 skipped）。新增测试按 PyQCU 约定在 `pyqsw/testing/` 组织并
-同步根 `AGENTS.md`；对外发布 PyPI/RTD 需用户明确授权。本地 `form-audit.sh` 包装器
-精确豁免已登记的 RTD 源文件、实测工作簿与本地回归测试位置，通用审计器保持未修改。
+PyQCU 兼容公共层（103 lazy exports）、正式随包测试端口 `pyqsw/test/`（`python -m
+pyqsw.test --quick`）与非正式 `pyqsw/testing/` 套件、`<switp>` 实测证据；G1–G8、
+L24/L32/L48 生产矩阵、19 表 44 图最终实测工作簿与双语七页 RTD（每侧 15 文件：4 配置 +
+七节页面 + `guide/*.py` 4 脚本）已收口；本地完整套件当前 115 tests OK（2 skipped），
+文档示例门 `python -m pyqsw.testing.docs_examples` 通过。根 `AGENTS.md` 托管块同步
+12 维本地规则与已登记例外；对外发布 PyPI/RTD 需用户明确授权。本地 `form-audit.sh`
+包装器精确豁免已登记的 RTD 源文件、实测工作簿与本地回归测试位置，通用审计器保持未修改。

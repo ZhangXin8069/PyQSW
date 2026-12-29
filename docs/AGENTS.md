@@ -1,8 +1,11 @@
 # AGENTS.md — docs
 
 PyQSW 正式文档与 Read the Docs 双语站点源文目录。`docs/en/` 与 `docs/zh/` 各含
-`.readthedocs.yaml`、`conf.py`、`requirements.txt`、`index.rst` 及七节页面
-（acknowledgements / overview / quickstart / core / auxiliary / install / supplement）。
+`.readthedocs.yaml`、`conf.py`、`requirements.txt`、`index.rst`、七节页面
+（acknowledgements / overview / quickstart / core / auxiliary / install / supplement）
+与 `guide/` 下 4 个源码检出脚本（`production.py`、`mrhs.py`、`native_mg.py`、
+`root_facades.py`），每侧共 15 个跟踪文件；双语 Python 围栏逐字节一致并通过
+`python -m pyqsw.testing.docs_examples`（示例门）。
 
 - RTD 项目 slug 为 `pyqsw`（repo `https://github.com/ZhangXin8069/PyQSW.git`，默认分支 `main`）；
   英文配置路径 `docs/en/.readthedocs.yaml`，中文配置 `docs/zh/.readthedocs.yaml` 在 RTD

@@ -78,11 +78,15 @@ python -m pyqsw --json         # 机器可读后端报告
 python -m pyqsw --selftest     # Torch/QSW 小规模真实残差自检
 python -m pyqsw --selftest --lattice 4 4 4 8
 pyqsw --version
+python -m pyqsw.test --list --json
+python -m pyqsw.test --quick --json
 ```
 
 `--selftest` 将缺失原生库报告为 `SKIP`，不视为安装失败；Torch 参考层仍运行
 并输出 `PASS`。自检使用独立重算残差，不代表性能结论。`--lattice` 必须给出
-四个偶数整数（>=4），裸 `--lattice` 会被拒绝。
+四个偶数整数（>=4），裸 `--lattice` 会被拒绝。随发行包交付的正式测试端口
+`python -m pyqsw.test`（`pyqsw/test/`）在安装后运行标准库 runner 的快速检查，
+与仅源码 checkout 可用的 `pyqsw/testing/` 套件分离。
 
 ```python
 import json

@@ -728,3 +728,30 @@
 - Git：仅暂存本次文件，提交+规范附注标签 stab65（follow stab64，格式
   `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
   无 force push/标签改写；代码/0.4.1/工作簿 sha256 132c39cc…/远程库 sha3eca94ab… 不变。
+
+
+## 21. ~form[新版] 12 维覆盖审计与整改（2026-12-29，`logs/v20261229143600.txt`）
+
+- 用户指令 `~form[新版]~push~tag`；按新版 form Skill（`scope-coverage.md`）完成 12 维
+  Step 2 覆盖表并留证（complex，Python/C++/Bash/Markdown）。
+- 整改：
+  - `.gitignore` 去除广域 `!*.yaml`，逐文件显式 release 白名单；check-ignore 核验。
+  - docs 每侧补齐 15 文件（新增 `docs/{en,zh}/guide/{production,mrhs,native_mg,
+    root_facades}.py` 共 8 文件）；修复 aux fence assert；双语 Python 围栏字节一致；
+    SW-only 块加 `# docs-skip` 原因；新增 `pyqsw/testing/docs_examples.py` 门
+    ok=10 skipped=12 failed=0；Sphinx -W EN/ZH 通过。
+  - 新增正式随包测试端口 `pyqsw/test/`（stdlib runner，无 pytest/test_*，不 import
+    testing；`--check` PASS，`--quick` 5 PASS/1 SKIP）；非正式 115 tests OK（2 skipped）；
+    sdist 233 members、twine PASSED、含 pyqsw/test 4 文件、forbidden=0、SOURCES 无 /home/。
+  - `skills/pyqsw-env-switp/SKILL.md` 1261→240 行，详情拆至
+    `references/measurement-history.md`；指针/索引/AGENTS 同步。
+  - 双语 README 补平台/后端表、PASS/SKIP/FAIL、快速 API/布局、退出状态/排错；
+    `pyqsw/__init__.py` docstring、docs install、docs/AGENTS、pyqsw/qsw/AGENTS、
+    根 AGENTS 托管块与 skills/form/SKILL 同步。
+  - 12 维证据：tag-chain PASS 67；C ABI 65/65+7/7；历史中文注释 49 文件 15,700 行只读
+    例外登记；data-tracking exit0；无 logs/<tag> 目录且 `git show stab65:logs/...` 可读；
+    submodule 160000/README 合规；git diff --check exit0；大文件闸门通过。
+- 未决/例外：历史 `pyqsw/einsum` 中文注释与旧标签标点差异只读保留；SW-only 文档块在
+  非 SW 环境 skip 12 块；RTD 线上重建属于外部步骤。
+- Git：仅暂存本次文件，提交+规范附注标签 stab66（follow stab65）推送 origin/gitlab；
+  无 force push/标签改写；版本 0.4.1、工作簿 sha256 132c39cc…、远程 C 库 sha3eca94ab… 不变。

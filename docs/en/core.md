@@ -68,6 +68,7 @@ generates its gauge with `pyqsw.gauss_gauge` and smears it with
 `pyqsw.stout_smear`:
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -223,6 +224,7 @@ one direction) and `staple_convention` (`"quda"` default or `"legacy"`).
 smearing recipe:
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -300,6 +302,7 @@ for the portable reference and tests; `matvec_batch` divides the list length. `m
 operator identity:
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -385,6 +388,7 @@ print(backend, "matvec maxabs=", float(torch.abs(images[0]).max()))
 accepted; the spatial three are used):
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
@@ -480,6 +484,7 @@ steps); tiny lattices with c64 need a relaxed tolerance (`tol` above follows
 `dtype`) and larger lattices need a larger `ncv`:
 
 ```python
+# docs-skip: requires native SW libpyqsw_qsw.so (Sunway SW64 compute node)
 import math
 
 import torch
