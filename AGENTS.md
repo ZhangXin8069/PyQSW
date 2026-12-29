@@ -50,7 +50,8 @@ SW 计算环境开发指南为 `refer/sw-docs`（本地保密目录，仅本地�
 
 ```bash
 git diff --check
-"$HOME/configure/skills/form/scripts/form-audit.sh" --root "$(git rev-parse --show-toplevel)" --strict
+bash skills/form/scripts/form-audit.sh
+bash skills/form/scripts/form-audit.test.sh
 "$HOME/configure/skills/form/scripts/form-data-tracking-check.sh" --root "$(git rev-parse --show-toplevel)" --quiet
 git submodule status -- refer/git-rep
 git ls-files -s -- refer/git-rep
@@ -73,7 +74,7 @@ git ls-files -s -- refer/git-rep
 - 参考 Git 库：统一以 submodule 放在 `refer/git-rep/<name>`；`refer/git-rep/README.md` 记录来源、固定提交、用途与致谢；本库分析文档放 `refer/git-rep/docs/`；子库工作树只读。
 - 保密边界：`refer/` 下除 `refer/git-rep/` 与 `refer/AGENTS.md` 外的全部内容为保密本地资料，只保留在工作区，禁止入库、上传或复制其内容写入公开报告或日志；根 `.gitignore` 第 7 节以 `/refer/*` 加白名单隔绝，禁止 `git add -f` 或修改规则绕过。
 - 文档/日志/数据：正式文档放 `docs/`（md/tex/pdf/图片及 `docs/.gitignore`）；`docs/en/` 与 `docs/zh/` 为 Read the Docs 双语站点源文，per-language 配置为 `docs/{en,zh}/.readthedocs.yaml`，仓库根不设 `.readthedocs.yaml`；`logs/` 使用 `vYYYYMMDD[HH[MM[SS]]].txt` 紧凑时间戳，索引为 `logs/AGENTS.md`；`data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`，`data/cache/**` 零例外。
-- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw`（`pyqsw/testing/` 不随 sdist 发布；`test_qsw` 的本地原生 smoke 在无 SW 库时自动跳过）。
+- 测试入口：`python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat`（`pyqsw/testing/` 不随 sdist 发布；`test_qsw` 的本地原生 smoke 在无 SW 库时自动跳过；当前 115 tests OK，2 skipped）。
 - 功能复现：`python3 -m pyqsw --json`；打包 `python3 -m build --sdist && python3 -m twine check dist/pyqsw-*.tar.gz`；文档在 `docs/en`、`docs/zh` 上以 `sphinx -W` 构建；形式审计入口 `bash skills/form/scripts/form-audit.sh`（包装通用审计并精确豁免下列已登记例外），提交前运行数据边界与大文件闸门。
 - Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；不自动提交或推送；禁止 force push 与改写已推送标签；对外发布 PyPI/RTD 需用户明确授权。
 - Git 大文件：除用户明确要求外，禁止提交单个大于 `10,000,000` 字节的文件；每批暂存后运行 `scripts/form-large-files-check.sh`，命中时停止提交并提醒。

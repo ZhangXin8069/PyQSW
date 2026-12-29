@@ -1,0 +1,34 @@
+# 2026-12-29 ~form 形式治理审计、文档/技能同步与稳定交付
+
+状态：完成。用户指令：`~form~push~tag`。
+
+- 类型与范围：PyQSW 为 complex 库，主导 Python，辅助 C++/Bash/Markdown；按
+  `skills/form/SKILL.md` 与根 `AGENTS.md` 执行只读审计、必要同步与功能复现；
+  不改代码、版本（0.4.1）、工作簿、C 库，无新增 SW 作业。
+- 审计结论：顶层目录/根入口/文件名/Agent 规则名/标签边界/docs/logs/data/参考子库/
+  技能索引全部合规；本地包装器 `skills/form/scripts/form-audit.sh --strict` PASS
+  （2 个技能目录一致，豁免 2 个已登记例外）；`form-audit.test.sh` PASS；
+  `form-data-tracking-check.sh --quiet` exit0；`form-snapshot-verify.sh --quiet`
+  exit0；`git diff --check` exit0；子库 `PyQCU=404fc2d9…`、`PyQCD=69aa7d9e…`
+  均 160000，README 来源/致谢/docs 合规。
+- 整改：
+  - `AGENTS.md` 快速验证改用本地 `skills/form/scripts/form-audit.sh` 包装器并补
+    `form-audit.test.sh`；测试入口补 `pyqsw.testing.test_pyqcu_compat` 与当前
+    115 tests（2 skipped）状态；同步托管源 `data/tmp/form-section.md` 并执行
+    `form-agents-sync.sh --content ... --check`（已是最新）。
+  - `skills/AGENTS.md` 更新 `pyqsw-env-switp` 描述（移除过时骨架/待实测文字）。
+  - `skills/form/SKILL.md` 更新验证入口（补 `test_pyqcu_compat`）与当前
+    0.4.1/einsum/qsw/兼容层/115 tests/工作簿/RTD 状态，保留本地包装器豁免说明。
+  - 新增 `docs/form_audit_pyqsw_20261229.md`；更新 `logs/AGENTS.md` 与本任务书。
+  - 历史标签说明：stab61/stab62 已规范化并由 stab63 记录；更早 `stab0/stab7/8/9/55/60`
+    存在历史标点/起始格式差异，作为历史证据保留，未改写已推送对象。
+- 功能复现：本地 4 模块测试 115 tests OK（2 skipped）；`python3 -m pyqsw --json`
+  version 0.4.1；`python3 -m build --sdist` 成功，`twine check dist/pyqsw-*.tar.gz`
+  0.2.0/0.3.0/0.4.0/0.4.1 全 PASSED；0.4.1 sdist 无 docs/logs/refer/skills/
+  testing/workbook/`__pycache__`/`.so/.o` 条目（forbidden=0）；`sphinx -W` EN/ZH
+  在 `data/release_check` 构建成功；暂存后大文件闸门通过（限制 10,000,000B）。
+- Git 交付：仅暂存本次文档/日志/技能文件，提交+规范附注标签 `stab64`
+  （`follow stab63, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
+  无 force push、无标签改写；版本 0.4.1、工作簿 sha256
+  `132c39cc980b4043bfdc4d43c8cd105e03c2cd25da54f92762ca5b59325cb1fc`、
+  远程生产库 1,614,911B sha3eca94ab… 不变。

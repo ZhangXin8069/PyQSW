@@ -50,7 +50,7 @@ metadata:
 ```bash
 bash skills/form/scripts/form-audit.sh
 bash skills/form/scripts/form-audit.test.sh
-python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw
+python3 -m unittest pyqsw.testing.test_placeholder pyqsw.testing.test_einsum pyqsw.testing.test_qsw pyqsw.testing.test_pyqcu_compat
 python3 -m pyqsw --json
 python3 -m build --sdist
 python3 -m twine check dist/pyqsw-*.tar.gz
@@ -63,7 +63,10 @@ git submodule status -- refer/git-rep
 git ls-files -s -- refer/git-rep
 ```
 
-当前 `pyqsw/` 已包含 `pyqsw.einsum` 单 rank 移植与 `pyqsw.qsw`（单 rank/MPI 多 rank
-Wilson dslash 与奇偶 Schur 求解器）移植及对应 `cpp/einsum`、`cpp/qsw` Sunway SW
-后端源码；其余 PyQCU/PyQCD 入口仍待扩展。新增测试按 PyQCU 约定在 `pyqsw/testing/`
-组织并更新根 `AGENTS.md`。对外发布 PyPI/RTD 需用户明确授权。
+当前 `pyqsw` 0.4.1 已包含 `pyqsw.einsum` 单 rank SW 原生移植、`pyqsw.qsw`
+（单/多 rank Wilson/Clover/Legacy-MG、LDM/DMA 与 SW-MPI 原生内核、Torch 参考后端）、
+PyQCU 兼容公共层（103 lazy exports）、PyQCU/PyQCD 对应测试与 `<switp>` 实测证据；
+G1–G8、L24/L32/L48 生产矩阵、19 表 44 图最终实测工作簿与双语七页 RTD 已收口；本地完整
+套件当前 115 tests OK（2 skipped）。新增测试按 PyQCU 约定在 `pyqsw/testing/` 组织并
+同步根 `AGENTS.md`；对外发布 PyPI/RTD 需用户明确授权。本地 `form-audit.sh` 包装器
+精确豁免已登记的 RTD 源文件、实测工作簿与本地回归测试位置，通用审计器保持未修改。

@@ -686,3 +686,25 @@
 - 同步修正 AGENTS/logs/AGENTS/任务书/pyqsw.qsw AGENTS/SKILL 的 tag 对象散列；本地
   115 tests OK（2 skipped）、form/data/diff/large-file 审计通过；本 sync 提交+附注标签
   stab63（follow stab62，规范格式）推送 origin/gitlab。
+
+
+## 19. ~form 形式治理审计与稳定交付（2026-12-29，`logs/v20261229130200.txt`）
+
+- 用户指令 `~form~push~tag`；按 `skills/form/SKILL.md` 与根 AGENTS 执行只读审计、必要
+  文档/技能同步与功能复现；仓库 complex/Python+C++/Bash/Markdown；不改代码/0.4.1/
+  工作簿/C 库，无新增 SW 作业。
+- 审计与整改：顶层目录/根入口/文件名/AGENTS/标签边界/docs/logs/data/子库/技能索引合规；
+  `AGENTS.md` 快速验证改本地 `skills/form/scripts/form-audit.sh` 并加入
+  `form-audit.test.sh`，测试入口补 `test_pyqcu_compat` 与 115 tests；同步
+  `data/tmp/form-section.md` 并 `form-agents-sync.sh --check` 最新；`skills/AGENTS.md`
+  更新 `pyqsw-env-switp` 描述；`skills/form/SKILL.md` 更新 0.4.1 状态与验证入口；新增
+  `docs/form_audit_pyqsw_20261229.md`；日志索引/任务书同步。历史标签
+  `stab0/stab7/8/9/55/60` 格式差异仅记录不改写；stab61–63 已规范。
+- 验证：form-audit PASS（2 技能目录，2 豁免）、form-audit.test PASS、data-tracking
+  exit0、form-agents-sync check 最新、snapshot verify exit0、git diff --check exit0、
+  子库 160000 且 README/docs 合规；本地 115 tests OK（2 skipped）；`python3 -m pyqsw --json`
+  0.4.1；sdist 0.4.1 构建成功 + twine check 全 PASSED + forbidden 0；Sphinx -W EN/ZH
+  成功；暂存后大文件闸门通过。
+- Git：仅暂存本次文件，提交+规范附注标签 stab64（follow stab63，格式
+  `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
+  无 force push/标签改写；工作簿 sha256 132c39cc…、远程库 sha3eca94ab… 不变。
