@@ -708,3 +708,23 @@
 - Git：仅暂存本次文件，提交+规范附注标签 stab64（follow stab63，格式
   `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
   无 force push/标签改写；工作簿 sha256 132c39cc…、远程库 sha3eca94ab… 不变。
+
+
+## 20. ~form 复跑：docs 索引缺失整改与交付（2026-12-29，`logs/v20261229133700.txt`）
+
+- 用户指令 `~form~push~tag`。复跑时通用审计新增 `DOC_INDEX_MISSING` 规则，发现
+  `docs/form_audit_pyqsw_20261229.md`、`docs/form_pyqsw_20261223.md`、
+  `docs/placeholder_framework_pyqsw_20261223.md` 未在 `docs/AGENTS.md` 索引。
+- 整改：`docs/AGENTS.md` 新增文档索引表（含全部已跟踪非 RTD 文档与最终工作簿
+  `docs/PyQSW_final_measurements_20261228.xlsx`）；根 `AGENTS.md` 托管块通过
+  `data/tmp/form-section.md` 同步增加 docs 索引规则并经 `form-agents-sync.sh --check`
+  确认最新；`skills/form/SKILL.md` 补本地规则；`docs/form_audit_pyqsw_20261229.md`
+  追加补审；`logs/AGENTS.md` 与本任务书同步。
+- 验证：`bash skills/form/scripts/form-audit.sh --strict` PASS（2 技能目录，2 个已登记
+  豁免）；`form-audit.test.sh` PASS；`form-data-tracking-check.sh --quiet` exit0；
+  `form-agents-sync.sh --check` 最新；`git diff --check` exit0；本地 4 模块测试
+  115 tests OK（2 skipped）；`python3 -m pyqsw --json` version 0.4.1；暂存后大文件闸门
+  通过（限制 10,000,000B）。
+- Git：仅暂存本次文件，提交+规范附注标签 stab65（follow stab64，格式
+  `follow <prev>, 1. ...; 2. ...; 3. ...; [claude code].`）推送 origin/gitlab；
+  无 force push/标签改写；代码/0.4.1/工作簿 sha256 132c39cc…/远程库 sha3eca94ab… 不变。

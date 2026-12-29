@@ -17,6 +17,17 @@ PyQSW 正式文档与 Read the Docs 双语站点源文目录。`docs/en/` 与 `d
 - 文件名使用内容或目的领域名称，不使用 Git 标签名；不放入运行日志、临时产物或 `refer/`
   下的保密资料。参考子库分析文档保存到 `refer/git-rep/docs/`，不放在本目录。
 
+## 文档索引
+
+`docs/` 下全部已跟踪的非 RTD 文档在此索引；新增/删除文档时同步维护本表。
+
+| 文件 | 说明 |
+|---|---|
+| `docs/form_pyqsw_20261223.md` | PyQSW 形式继承与参考子库初始化记录（2026-12-23） |
+| `docs/placeholder_framework_pyqsw_20261223.md` | 占位框架、占位包与双语 RTD 配置记录（2026-12-23） |
+| `docs/form_audit_pyqsw_20261229.md` | 形式治理审计、整改与验证证据（2026-12-29） |
+| `docs/PyQSW_final_measurements_20261228.xlsx` | 最终实测工作簿（19 表 44 图 + LIME gauge 产生信息；受登记例外保护，不进 sdist） |
+
 ## 构建检查
 
 ```bash

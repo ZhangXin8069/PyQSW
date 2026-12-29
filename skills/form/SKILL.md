@@ -42,6 +42,7 @@ metadata:
   不得绕过或使用 `git add -f`。
 - `data/` 仅跟踪 `.gitignore`、`AGENTS.md`、`README.md`；`data/cache/**` 零例外。
 - `logs/` 使用紧凑时间戳 `vYYYYMMDD[HH[MM[SS]]].txt`，索引为 `logs/AGENTS.md`。
+- `docs/AGENTS.md` 必须索引 `docs/` 下全部已跟踪的非 RTD 文档（文件名或 stem 出现），新增/删除文档时同步维护索引。
 - Git 交付：只暂存本任务文件，禁止 `git add -A` / `git add .`；禁止 force push 与改写
   已推送标签；提交前运行大文件闸门（默认上限 `10,000,000` 字节）。
 

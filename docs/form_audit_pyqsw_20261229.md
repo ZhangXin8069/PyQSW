@@ -56,3 +56,17 @@
   不擅自改写已推送对象。
 - 恢复方式：本次仅文档/日志/技能同步，可用 `git revert <本任务提交>` 恢复；工作簿
   sha256 仍为 `132c39cc980b4043bfdc4d43c8cd105e03c2cd25da54f92762ca5b59325cb1fc`。
+
+## 2026-12-29 补审（~form~push~tag 复跑）
+
+- 通用审计新增 `DOC_INDEX_MISSING` 规则后发现 `docs/form_audit_pyqsw_20261229.md`、
+  `docs/form_pyqsw_20261223.md`、`docs/placeholder_framework_pyqsw_20261223.md` 未在
+  `docs/AGENTS.md` 索引。
+- 整改：`docs/AGENTS.md` 新增“文档索引”表，列出全部已跟踪非 RTD 文档与最终工作簿；
+  同步将“docs/AGENTS.md 必须逐项索引 docs 下已跟踪非 RTD 文档”写入根 AGENTS 托管块
+  （经 `form-agents-sync.sh --content data/tmp/form-section.md --check` 校验）和本地
+  `skills/form/SKILL.md`。
+- 复跑结果：`bash skills/form/scripts/form-audit.sh --strict` PASS（2 个技能目录一致，
+  豁免 2 个已登记例外）；`form-audit.test.sh` PASS；`form-data-tracking-check.sh --quiet`
+  exit 0；`form-agents-sync.sh --check` 最新；`git diff --check` exit 0；本地
+  115 tests OK（2 skipped）；`python3 -m pyqsw --json` 0.4.1；其余代码/工作簿/C 库不变。
